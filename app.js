@@ -745,6 +745,7 @@ function drawPlayhead(){
  const display=previewProject();
  const focus=showPlayhead&&playIndex<display.rows.length?playIndex:-1;
  $('chart').innerHTML=svg(focus,display);
+ if($('sheetChartPreview').open)drawSheetChartPreview();
 }
 function renderTimeline(){
  const labels=$('trackLabels'), clips=$('clips'), ruler=$('ruler');
@@ -943,6 +944,10 @@ function loadSheet(){
 function previewProject(){
  return sheetPreview?{...state,...sheetPreview,markers:[]}:state;
 }
+function drawSheetChartPreview(){
+ $('sheetChartGraphic').innerHTML=svg(-1,previewProject());
+}
+$('sheetChartPreview').ontoggle=()=>{if($('sheetChartPreview').open)drawSheetChartPreview()};
 function refreshSheetPreview(dirty){
  sheetPreview=null;
  if(dirty){

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=cb42d57af172">
+<link rel="stylesheet" href="./styles.css?v=12a855c79626">
 </head><body>
 <div id="homeView">
 <header class="top home-top">
@@ -46,6 +46,7 @@
 <div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart"></div></div><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output></div><details id="chartValues" class="chart-values"><summary>View chart data</summary><div id="chartValuesTable" class="chart-values-table" tabindex="0" role="region" aria-label="Chart data table"></div></details></div>
 <div id="data" class="pane panel">
 <h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><p>Paste from a spreadsheet or edit cells. Valid edits preview on the chart. Apply to save.</p>
+<details id="sheetChartPreview" class="sheet-chart-preview"><summary>Preview chart here</summary><div id="sheetChartGraphic"></div></details>
 <div class="data-actions"><button id="addRow">＋ Row</button><button id="addColumn">＋ Column</button><button id="deleteRow">Delete row</button><button id="deleteColumn">Delete column</button></div>
 <div class="sheet-scroll"><table class="sheet" id="sheet" aria-label="Chart data spreadsheet"></table></div>
 <div class="data-actions"><button class="primary" id="applySheet">Apply to chart</button><button id="discardSheet" hidden>Discard draft</button></div><p id="sheetStatus" class="sheet-status" role="status"></p>
@@ -115,4 +116,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=eb74f4b99981" defer></script></body></html>
+<script src="./app.js?v=b1891468a45e" defer></script></body></html>
