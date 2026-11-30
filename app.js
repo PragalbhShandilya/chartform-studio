@@ -5,10 +5,10 @@ const chartNumberFormats=Object.fromEntries(['scientific','compact','standard'].
 const colors = ['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
 const initial = {
  title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
- xTitle:'',yTitle:'',seriesColors:{},pointColors:{},type:'line',color:'#506de1',background:'#ffffff',grid:true,points:true,legend:true,
+ xTitle:'',yTitle:'',valueMin:'',valueMax:'',xMin:'',xMax:'',chartFont:'system',gridHorizontal:true,gridVertical:true,seriesColors:{},pointColors:{},type:'line',color:'#506de1',background:'#ffffff',grid:true,points:true,legend:true,
  headers:['Quarter','Actual','Plan'],
  rows:[['Q1 ’24',24,27],['Q2 ’24',31,31],['Q3 ’24',29,34],['Q4 ’24',42,38],['Q1 ’25',39,41],['Q2 ’25',46,44],['Q3 ’25',53,47],['Q4 ’25',58,51]],
- motion:'none', motionDuration:'1.5', markers:[], source:'Illustrative dataset'
+ motion:'none', motionDuration:'1.5',motionKeyTime:'50',motionKeyValue:'50', markers:[], source:'Illustrative dataset'
 };
 function stored(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
 const themePicker=$('workspaceTheme');
@@ -46,8 +46,18 @@ function pointColor(project,row,series){
  if(axislessTypes.includes(project.type)&&row>0)return sliceColors[(row-1)%sliceColors.length];
  return seriesColor(project,series);
 }
+const chartFonts={system:'system-ui, sans-serif',arial:'Arial, sans-serif',verdana:'Verdana, sans-serif',trebuchet:'Trebuchet MS, sans-serif',georgia:'Georgia, serif',times:'Times New Roman, serif',courier:'Courier New, monospace'};
+const valueRangeTypes=type=>!['pie','donut','heatmap','histogram','waterfall'].includes(type);
+function hasNumericScatter(project){
+ return project.type==='scatter'&&project.rows.every(row=>String(row[0]).trim()&&Number.isFinite(Number(row[0])));
+}
+function axisRange(lower,upper){
+ if(lower===''||upper===''||lower==null||upper==null)return null;
+ const min=Number(lower),max=Number(upper);
+ return Number.isFinite(min)&&Number.isFinite(max)&&Number.isFinite(max-min)&&min<max?[min,max]:null;
+}
 const chartTextFields=['title','subtitle','xTitle','yTitle'];
-const styleKeys=['type','color','seriesColors','background','grid','points','legend','motion','motionDuration'];
+const styleKeys=['type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionKeyTime','motionKeyValue'];
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function notice(message){$('status').textContent=message}
 function workspaceLocation(target){
@@ -119,7 +129,10 @@ function render(){
  $('projectName').textContent=state.title;
  const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.'};
  syncColorControls();
+ syncMotionTiming();
  clearChartReadout();
+ syncAxisControls();
+ $('gridDirections').hidden=!state.grid;
  $('axisFields').hidden=axislessTypes.includes(state.type);
  $('typeHint').textContent=hints[state.type]||'';
  renderTimeline();
@@ -133,6 +146,33 @@ function render(){
  setMotionPosition(100);
  $('source').textContent=state.source||'Custom data';
 }
+function motionKey(project){
+ const time=Number(project.motionKeyTime),value=Number(project.motionKeyValue);
+ return [Number.isInteger(time)&&time>=1&&time<=99?time/100:.5,
+  Number.isInteger(value)&&value>=0&&value<=100?value/100:.5];
+}
+function motionProgress(time,[keyTime,keyValue]){
+ return time<=keyTime?time*keyValue/keyTime:keyValue+(time-keyTime)*(1-keyValue)/(1-keyTime);
+}
+function motionEase(key,start=0,length=1){
+ const times=[0,key[0],1];
+ for(const boundary of [start,start+length]){
+  const [time,value]=key;
+  if(boundary>0&&boundary<1&&boundary!==value)times.push(boundary<value?time*boundary/value:time+(boundary-value)*(1-time)/(1-value));
+ }
+ return 'linear('+[...new Set(times)].sort((a,b)=>a-b).map(time=>
+  Math.max(0,Math.min(1,(motionProgress(time,key)-start)/length)).toFixed(5)+' '+(time*100).toFixed(5)+'%'
+ ).join(',')+')';
+}
+function syncMotionTiming(){
+ const [time,value]=motionKey(state);
+ const x=2+96*time,y=42-40*value;
+ $('motionCurve').setAttribute('points','2,42 '+x+','+y+' 98,2');
+ $('motionKeyDot').setAttribute('cx',x);
+ $('motionKeyDot').setAttribute('cy',y);
+ $('motionTiming').disabled=state.motion==='none';
+}
+$('resetMotionTiming').onclick=()=>update({motionKeyTime:'50',motionKeyValue:'50'});
 function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const state=stateSnapshot;
  const {rows,headers,type}=state;
@@ -142,9 +182,10 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const series=headers.length-1,width=820,height=480,left=yTitle?100:76,right=780,top=132,bottom=xTitle?413:433;
  const xLabelY=bottom+23;
  const stacked=type==='stacked';
- const numericX=type==='scatter'&&rows.every(row=>String(row[0]).trim()&&Number.isFinite(Number(row[0])));
+ const numericX=hasNumericScatter(state);
  const xs=numericX?rows.map(row=>Number(row[0])):[];
- const xMin=Math.min(...xs),xMax=Math.max(...xs);
+ const xRange=numericX?axisRange(state.xMin,state.xMax):null;
+ const [xMin,xMax]=xRange??[Math.min(...xs),Math.max(...xs)];
  const totals=row=>row.slice(1).reduce(([negative,positive],v)=>v<0?[negative+v,positive]:[negative,positive+(v||0)],[0,0]);
  const values=stacked?rows.flatMap(totals):rows.flatMap(r=>r.slice(1)).filter(v=>v!==null);
  const minValue=Math.min(0,...values),maxValue=Math.max(0,...values);
@@ -154,13 +195,21 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const domainMin=minValue/scale,domainMax=maxValue/scale;
  const roughStep=(domainMax-domainMin||1)/5, power=10**Math.floor(Math.log10(roughStep));
  const unit=[1,2,2.5,5,10].find(n=>n>=roughStep/power)*power;
- const min=Math.floor(domainMin/unit)*unit,max=Math.max(min+unit,Math.ceil(domainMax/unit)*unit);
- const ticks=Math.round((max-min)/unit);
- const fraction=v=>(v/scale-min)/(max-min);
+ const autoMin=Math.floor(domainMin/unit)*unit,autoMax=Math.max(autoMin+unit,Math.ceil(domainMax/unit)*unit);
+ const range=valueRangeTypes(type)?axisRange(state.valueMin,state.valueMax):null;
+ const ticks=range?5:Math.round((autoMax-autoMin)/unit);
+ const fraction=v=>{
+  const position=range?(v-range[0])/(range[1]-range[0]):(v/scale-autoMin)/(autoMax-autoMin);
+  return Math.max(-10000,Math.min(10000,position));
+ };
+ const gridHorizontal=state.grid&&state.gridHorizontal!==false,gridVertical=state.grid&&state.gridVertical!==false;
  const y=v=>bottom-fraction(v)*(bottom-top);
- const tickValue=v=>Math.max(-Number.MAX_VALUE,Math.min(Number.MAX_VALUE,v*scale));
+ const tickValue=index=>{
+  if(range){const t=index/ticks;return range[0]*(1-t)+range[1]*t;}
+  return Math.max(-Number.MAX_VALUE,Math.min(Number.MAX_VALUE,(autoMin+unit*index)*scale));
+ };
  const xScale=Number.isFinite(xMax-xMin)?1:Math.max(Math.abs(xMin),Math.abs(xMax));
- const step=(right-left)/rows.length,x=i=>numericX?left+(right-left)*(xMax===xMin?.5:(xs[i]/xScale-xMin/xScale)/(xMax/xScale-xMin/xScale)):left+step*(i+.5);
+ const step=(right-left)/rows.length,x=i=>numericX?left+(right-left)*(xMax===xMin?.5:Math.max(-10000,Math.min(10000,(xs[i]/xScale-xMin/xScale)/(xMax/xScale-xMin/xScale)))):left+step*(i+.5);
  const color=i=>seriesColor(state,i);
  const num=value=>{
   const magnitude=Math.abs(value);
@@ -174,8 +223,15 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  let body='<rect width="820" height="480" fill="'+state.background+'"/>'+label(34,46,short(state.title,55),'font-size="27" font-weight="750"')+label(34,72,short(state.subtitle,106),'fill="'+muted+'" font-size="14"');
  const motion=(animated||progress!==null)&&['reveal','fade','stagger'].includes(state.motion)?state.motion:'';
  const duration=Math.max(.5,Math.min(5,Number(state.motionDuration)||1.5));
- const motionCss=motion&&progress===null?'.motion-reveal{animation:cf-reveal '+duration+'s cubic-bezier(.2,.6,.3,1) both}.motion-fade{animation:cf-fade '+duration+'s ease both}.motion-stagger .markpoint{animation:cf-fade '+(duration*.35)+'s ease both;animation-delay:var(--delay)}.motion-stagger .series-path{animation:cf-fade '+(duration*.35)+'s ease '+(duration*.65)+'s both}@keyframes cf-reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}@keyframes cf-fade{from{opacity:0}to{opacity:1}}@media(prefers-reduced-motion:reduce){.motion-reveal,.motion-fade,.motion-stagger .markpoint,.motion-stagger .series-path{animation:none}}':'';
- const frame=progress===null?null:Math.max(0,Math.min(1,progress));
+ const key=motionKey(state);
+ const motionCss=motion&&progress===null?
+  '.motion-reveal{animation:cf-reveal '+duration+'s linear both;animation-timing-function:'+motionEase(key)+'}'+
+  '.motion-fade{animation:cf-fade '+duration+'s linear both;animation-timing-function:'+motionEase(key)+'}'+
+  '.motion-stagger .markpoint,.motion-stagger .series-path{animation:cf-fade '+duration+'s linear both;animation-timing-function:var(--motion-ease)}'+
+  '.motion-stagger .series-path{--motion-ease:'+motionEase(key,.65,.35)+'}'+
+  '@keyframes cf-reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}@keyframes cf-fade{from{opacity:0}to{opacity:1}}'+
+  '@media(prefers-reduced-motion:reduce){.motion-reveal,.motion-fade,.motion-stagger .markpoint,.motion-stagger .series-path{animation:none}}':'';
+ const frame=progress===null?null:motionProgress(Math.max(0,Math.min(1,progress)),key);
  const opacity=value=>' opacity="'+Math.max(0,Math.min(1,value)).toFixed(4)+'"';
  let seriesAttrs='';
  if(frame!==null&&motion==='fade')seriesAttrs=opacity(frame);
@@ -187,18 +243,21 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const seriesStart='<g class="series'+(motion?' motion-'+motion:'')+'"'+seriesAttrs+'>';
  const delayAt=(i,length=rows.length)=>{
   const start=.65*i/Math.max(1,length-1);
-  return motion!=='stagger'?'':frame===null?' style="--delay:'+(duration*start).toFixed(4)+'s"':opacity((frame-start)/.35);
+  return motion!=='stagger'?'':frame===null?' style="--motion-ease:'+motionEase(key,start,.35)+'"':opacity((frame-start)/.35);
  };
  const axisStyle='font-size="12" font-weight="650" text-anchor="middle" fill="'+ink+'"';
  const xAxisCenter=((type==='horizontal'?145:left)+right)/2;
  let axisTitles=xTitle?label(xAxisCenter,456,short(xTitle,90),axisStyle):'';
  if(yTitle)axisTitles+=label(24,(top+bottom)/2,short(yTitle,48),axisStyle+' transform="rotate(-90 24 '+((top+bottom)/2)+')"');
  const credit=state.sourceNote?label(34,473,short(state.sourceNote,112),'font-size="9" fill="'+muted+'"'):'';
- const wrap=content=>'<svg data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 480" role="img" aria-label="'+escape(state.title)+'" font-family="system-ui, sans-serif" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+content+axisTitles+credit+'</svg>';
- const special=renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,xLabelY,x,fraction,tickValue,min,unit,ticks,color,num,short,label,muted,rule,delayAt,focusIndex});
- if(special)return wrap(body+special.axes+seriesStart+special.marks+'</g>');
+ const wrap=content=>'<svg data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 480" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+content+axisTitles+credit+'</svg>';
+ const plotLeft=type==='horizontal'?145:left;
+ const clipStart=range||xRange?'<svg x="'+plotLeft+'" y="'+top+'" width="'+(right-plotLeft)+'" height="'+(bottom-top)+'" viewBox="'+plotLeft+' '+top+' '+(right-plotLeft)+' '+(bottom-top)+'" style="overflow:hidden">':'';
+ const clipEnd=clipStart?'</svg>':'';
+ const special=renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,xLabelY,x,fraction,tickValue,ticks,gridHorizontal,gridVertical,color,num,short,label,muted,rule,delayAt,focusIndex});
+ if(special)return wrap(body+special.axes+clipStart+seriesStart+special.marks+'</g>'+clipEnd);
  if(state.legend){let offset=34;for(let i=0;i<series;i++){const name=short(headers[i+1],12);body+='<circle cx="'+offset+'" cy="103" r="4" fill="'+color(i)+'"/>'+label(offset+9,107,name,'font-size="10" fill="'+muted+'"');offset+=17+String(name).length*6}}
- for(let i=0;i<=ticks;i++){const v=min+(unit*i),h=bottom-i/ticks*(bottom-top);if(state.grid)body+='<path d="M'+left+' '+h+'H'+right+'" stroke="'+rule+'"/>';body+=label(left-9,h+4,num(tickValue(v)),'text-anchor="end" font-size="11" fill="'+muted+'"')}
+ for(let i=0;i<=ticks;i++){const h=bottom-i/ticks*(bottom-top);if(gridHorizontal)body+='<path d="M'+left+' '+h+'H'+right+'" stroke="'+rule+'"/>';body+=label(left-9,h+4,num(tickValue(i)),'text-anchor="end" font-size="11" fill="'+muted+'"')}
  const markerGroups=new Map();
  for(const marker of state.markers||[]){
   if(!Number.isInteger(marker.index)||marker.index<0||marker.index>=rows.length)continue;
@@ -213,10 +272,10 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
   body+='<path d="M'+mx+' '+(top+12)+'V'+bottom+'" stroke="'+state.color+'" opacity=".7" stroke-dasharray="3 3"/>';
   body+=label(mx+(anchor==='end'?-5:5),top+8,markerLabel,'fill="'+ink+'" font-size="10" text-anchor="'+anchor+'"');
  }
- body+='<path d="M'+left+' '+y(0)+'H'+right+'" stroke="'+rule+'"/>';
+ if(fraction(0)>=0&&fraction(0)<=1)body+='<path d="M'+left+' '+y(0)+'H'+right+'" stroke="'+rule+'"/>';
  const stride=Math.ceil(rows.length/10);
  function xTick(px,text){
-  if(state.grid)body+='<path d="M'+px+' '+top+'V'+bottom+'" stroke="'+rule+'" stroke-dasharray="2 3"/>';
+  if(gridVertical)body+='<path d="M'+px+' '+top+'V'+bottom+'" stroke="'+rule+'" stroke-dasharray="2 3"/>';
   body+=label(px,xLabelY,text,'text-anchor="middle" font-size="11" fill="'+muted+'"');
  }
  if(numericX){
@@ -231,7 +290,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
   });
  }
  if(focusIndex>=0)body+='<path d="M'+x(focusIndex)+' '+top+'V'+bottom+'" stroke="'+state.color+'" opacity=".55" stroke-dasharray="4 4"/>';
- body+=seriesStart;
+ body+=clipStart+seriesStart;
  const stacks=rows.map(()=>[0,0]);
  for(let j=0;j<series;j++){
   const c=color(j), column=j+1, segments=[];let segment=[];
@@ -260,10 +319,10 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
    }
   }
  }
- body+='</g>';
+ body+='</g>'+clipEnd;
  return wrap(body);
 }
-function renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,xLabelY,x,fraction,tickValue,min,unit,ticks,color,num,short,label,muted,rule,delayAt,focusIndex}){
+function renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,xLabelY,x,fraction,tickValue,ticks,gridHorizontal,gridVertical,color,num,short,label,muted,rule,delayAt,focusIndex}){
  if(!['pie','donut','horizontal','histogram','heatmap','waterfall'].includes(type))return null;
  let axes='',marks='';
  const caption=(px,py,text,anchor='start')=>label(px,py,text,'font-size="11" fill="'+muted+'" text-anchor="'+anchor+'"');
@@ -299,9 +358,9 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
  if(type==='horizontal'){
   const start=145,step=(bottom-top)/rows.length,bw=Math.min(18,step*.8/series),scale=v=>start+fraction(v)*(right-start);
   for(let i=0;i<=ticks;i++){
-   const v=min+i*unit, px=start+i/ticks*(right-start);
-   if(state.grid||Math.abs(v)<unit/100)axes+='<path d="M'+px+' '+top+'V'+bottom+'" stroke="'+rule+'"/>';
-   axes+=caption(px,xLabelY,num(tickValue(v)),'middle');
+   const px=start+i/ticks*(right-start);
+   if(gridVertical||tickValue(i)===0)axes+='<path d="M'+px+' '+top+'V'+bottom+'" stroke="'+rule+'"/>';
+   axes+=caption(px,xLabelY,num(tickValue(i)),'middle');
   }
   for(const [i,row] of rows.entries()){
    const cy=top+step*(i+.5);
@@ -356,13 +415,13 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   });
   axes+=caption(left,106,'Running total · '+headers[1]);
  }
- const tickStep=type==='histogram'?Math.max(1,Math.ceil(high/5)):null;
- if(tickStep)high=Math.ceil(high/tickStep)*tickStep;
- const tickCount=tickStep?high/tickStep:5;
+ const histogramTickStep=type==='histogram'?Math.max(1,Math.ceil(high/5)):null;
+ if(histogramTickStep)high=Math.ceil(high/histogramTickStep)*histogramTickStep;
+ const tickCount=histogramTickStep?high/histogramTickStep:5;
  const scale=v=>bottom-(v-low)/(high-low||1)*(bottom-top),step=(right-left)/entries.length;
  for(let i=0;i<=tickCount;i++){
   const v=low+i*(high-low||1)/tickCount,py=scale(v);
-  if(state.grid)axes+='<path d="M'+left+' '+py+'H'+right+'" stroke="'+rule+'"/>';
+  if(gridHorizontal)axes+='<path d="M'+left+' '+py+'H'+right+'" stroke="'+rule+'"/>';
   axes+=caption(left-8,py+4,num(v),'end');
  }
  axes+='<path d="M'+left+' '+scale(0)+'H'+right+'" stroke="'+rule+'"/>';
@@ -617,7 +676,7 @@ document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=
  section.focus({preventScroll:true});
  section.scrollIntoView({block:'start'});
 });
-for(const k of [...chartTextFields,...styleKeys.filter(key=>!['color','seriesColors'].includes(key))])$(k).addEventListener('input',e=>update({[k]:e.target.type==='checkbox'?e.target.checked:e.target.value}));
+for(const k of [...chartTextFields,...styleKeys.filter(key=>!['color','seriesColors'].includes(key))])$(k).addEventListener(k.startsWith('motionKey')?'change':'input',e=>{if(k.startsWith('motionKey')&&(!e.target.validity.valid||e.target.value==='')){e.target.value=state[k];return}update({[k]:e.target.type==='checkbox'?e.target.checked:e.target.value})});
 let colorRows,colorHeaders,colorType;
 function selectedColorTarget(){
  return [Number($('colorSeries').value),$('colorPoint').value];
@@ -659,6 +718,53 @@ $('resetPointColor').onclick=()=>{
  delete pointColors[point+':'+series];
  update({pointColors});
 };
+const axisKeys=['valueMin','valueMax','xMin','xMax'];
+function syncAxisControls(){
+ const valueAxis=valueRangeTypes(state.type),numericX=hasNumericScatter(state);
+ $('valueRangeFields').hidden=!valueAxis;
+ $('xRangeFields').hidden=!numericX;
+ $('axisRangeForm').parentElement.hidden=!valueAxis&&!numericX;
+ for(const key of axisKeys)$(key).value=state[key]??'';
+}
+$('axisRangeForm').onsubmit=event=>{
+ event.preventDefault();
+ const keys=hasNumericScatter(state)?axisKeys:axisKeys.slice(0,2);
+ const values=Object.fromEntries(keys.map(key=>[key,$(key).value]));
+ for(const [min,max] of [keys.slice(0,2),keys.slice(2)].filter(pair=>pair.length)){
+  if((values[min]||values[max])&&!axisRange(values[min],values[max])){
+   $('axisRangeStatus').textContent='Enter both limits, with the minimum below the maximum.';
+   $(min).focus();
+   return;
+  }
+ }
+ update(values);
+ $('axisRangeStatus').textContent='Axis ranges updated.';
+};
+$('resetAxisRange').onclick=()=>{
+ update(Object.fromEntries(axisKeys.map(key=>[key,''])));
+ $('axisRangeStatus').textContent='Automatic ranges restored.';
+};
+const paletteColors=[
+ '#ffffff','#f8fafc','#e2e8f0','#94a3b8','#64748b','#334155','#0f172a','#000000',
+ '#fef2f2','#fca5a5','#ef4444','#b91c1c','#831843','#db2777','#f472b6','#fce7f3',
+ '#fff7ed','#fdba74','#f97316','#c2410c','#92400e','#d97706','#facc15','#fef3c7',
+ '#f7fee7','#bef264','#65a30d','#3f6212','#14532d','#16a34a','#4ade80','#dcfce7',
+ '#ecfeff','#67e8f9','#06b6d4','#0e7490','#134e4a','#0d9488','#2dd4bf','#ccfbf1',
+ '#eff6ff','#93c5fd','#3b82f6','#1d4ed8','#312e81','#4f46e5','#818cf8','#e0e7ff',
+ '#faf5ff','#d8b4fe','#a855f7','#7e22ce','#4c1d95','#9333ea','#c084fc','#f3e8ff'
+];
+for(const color of paletteColors){
+ const swatch=document.createElement('button');
+ swatch.type='button';
+ swatch.style.background=color;
+ swatch.title=color;
+ swatch.setAttribute('aria-label','Use '+color);
+ swatch.onclick=()=>{
+  if($('paletteTarget').value==='background')update({background:color});
+  else $('color').oninput({target:{value:color}});
+ };
+ $('colorPalette').append(swatch);
+}
 $('new').onclick=()=>{update({...initial,title:'Untitled chart',subtitle:'',headers:['Category','Value'],rows:[['A',0]],source:'Custom data',link:''});$('prompt').value='';notice('');selectStudioSection('preview');$('title').focus()};
 function useCsv(text,source,link=''){update({...readCsv(text),source,link});selectStudioSection('preview');notice('Data applied.')}
 $('apply').onclick=()=>{try{useCsv($('csv').value,'Custom data')}catch(e){notice(e.message)}};
@@ -669,9 +775,14 @@ $('projectPick').onclick=()=>$('projectFile').click();
 $('projectFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const p=JSON.parse(await f.text());if(!Array.isArray(p.headers)||!Array.isArray(p.rows)||!chartTypes.includes(p.type)||!['color','background'].every(k=>/^#[0-9a-f]{6}$/i.test(p[k])))throw Error('Choose a Chartform project JSON.');const data=readCsv([p.headers,...p.rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'));const markers=Array.isArray(p.markers)?p.markers.filter(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<data.rows.length&&typeof m.note==='string').slice(0,500):[];update({...initial,...p,...data,markers,link:typeof p.link==='string'?p.link:''});selectStudioSection('preview');notice('Project opened.')}catch(err){notice(err.message)}finally{e.target.value=''}};
 function normalizeStyle(value){
  if(!value||typeof value!=='object')return {};
- const enums={type:chartTypes,motion:['none','reveal','fade','stagger'],motionDuration:['0.5','1','1.5','2','3','5']};
+ const enums={chartFont:Object.keys(chartFonts),type:chartTypes,motion:['none','reveal','fade','stagger'],motionDuration:['0.5','1','1.5','2','3','5']};
  return Object.fromEntries(styleKeys.flatMap(key=>{
   const item=value[key];
+  if(key==='motionKeyTime'||key==='motionKeyValue'){
+   const number=Number(item);
+   const min=key==='motionKeyTime'?1:0,max=key==='motionKeyTime'?99:100;
+   return item!==undefined&&item!==''&&Number.isInteger(number)&&number>=min&&number<=max?[[key,String(number)]]:[];
+  }
   if(key==='seriesColors'){
    if(!item||typeof item!=='object'||Array.isArray(item))return [];
    return [[key,Object.fromEntries(Object.entries(item).filter(([index,color])=>/^[1-7]$/.test(index)&&colorHex(color)))]];

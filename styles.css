@@ -233,3 +233,16 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .point-compare-hint{margin:0 0 8px;font-size:12px}
 #pointCompare table{min-width:330px}
 @media(max-width:610px){.point-compare-controls select{min-height:44px;font-size:16px}}
+#motionTiming{margin:12px 0 0;padding:8px;border:1px solid var(--border);border-radius:6px;min-width:0}
+#motionTiming legend{color:var(--muted);padding:0 4px}
+.motion-graph{display:block;width:100%;height:72px;margin-bottom:8px;color:var(--blue)}
+.motion-graph-axis{fill:none;stroke:var(--border)}
+#motionCurve{fill:none;stroke:currentColor}
+#motionKeyDot{fill:currentColor}
+.format-options{margin:8px 0 12px}
+.format-options summary{cursor:pointer;color:var(--blue);padding:5px 0}
+.format-options form,.format-options label{margin-top:8px}
+.color-palette{display:grid;grid-template-columns:repeat(auto-fit,minmax(24px,1fr));gap:4px}
+.color-palette button{min-width:0;aspect-ratio:1;padding:0;border:1px solid var(--border)}
+#gridDirections{margin-left:12px}
+@media(max-width:610px){.color-palette{grid-template-columns:repeat(auto-fit,minmax(32px,1fr))}}
