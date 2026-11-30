@@ -1,17 +1,37 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=2e2d6a6aa033">
+<link rel="stylesheet" href="./styles.css?v=cb42d57af172">
 </head><body>
+<div id="homeView">
+<header class="top home-top">
+<div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chartform</div>
+<a class="studio-link" href="#studio">Open Studio <span aria-hidden="true">↗</span></a>
+</header>
+<main class="intro">
+<div class="intro-copy">
+<h1 id="homeHeading" tabindex="-1">Turn data into a chart.</h1>
+<p>Describe what you want to show. Then edit the data, style the chart, and export it for a presentation or report.</p>
+<form id="introForm">
+<label for="introPrompt">What would you like to chart?</label>
+<div class="intro-composer"><textarea id="introPrompt" required rows="2" placeholder="Plot quarterly revenue: Q1 24, Q2 31, Q3 29, Q4 42"></textarea><button class="primary" type="submit">Create chart</button></div>
+</form>
+<div class="chips intro-examples">
+<button type="button" data-intro-example="Revenue: Q1 24, Q2 31, Q3 29, Q4 42">Try sample revenue</button>
+<button type="button" data-intro-example="Compare GDP growth for India and China since 2015">Compare GDP growth</button>
+</div>
+</div>
+<figure class="intro-sample"><div id="introChart"></div><figcaption>Example chart · Quarterly revenue</figcaption></figure>
+</main>
+</div>
+<div id="studioView" hidden>
 <header class="top">
 <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chartform</div>
 <div class="top-title" id="projectName"></div>
-<div class="actions"><button id="undo" aria-label="Undo last chart edit" title="Undo last chart edit">↶</button><button id="new">＋ New chart</button><button class="primary" id="export">↓ Export</button></div>
+<div class="actions"><button id="openSettings" aria-label="Settings" title="Settings">⚙</button><button id="undo" aria-label="Undo last chart edit" title="Undo last chart edit">↶</button><button id="new">＋ New chart</button><button class="primary" id="export">↓ Export</button></div>
 </header>
 <main>
-<div class="workspace-heading"><h1>Chart Studio</h1><label class="appearance">Theme<select id="workspaceTheme">
-<option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option><option value="midnight">Midnight</option>
-</select></label></div>
+<div class="workspace-heading"><h1 id="studioHeading" tabindex="-1">Chart Studio</h1><a class="studio-home" href="#intro">Home</a></div>
 <nav class="mobile-workspace" aria-label="Workspace shortcuts">
 <button type="button" data-workspace="preview" aria-current="location">Chart</button>
 <button type="button" data-workspace="data">Data</button>
@@ -19,11 +39,24 @@
 <button type="button" data-workspace="inspectorHeading">Style</button>
 </nav>
 <div class="layout">
-<aside class="card chat"><div class="section-head"><span class="glyph" aria-hidden="true">✦</span><h2 id="assistantHeading" class="workspace-target" tabindex="-1">Chart Assistant</h2></div><div class="pad">
-<div class="chat-log" id="chatLog" role="log" aria-label="Chart conversation"><p>Describe a supported World Bank chart, paste values, or ask me to edit this chart.</p></div>
+<section class="card monitor" aria-label="Chart monitor">
+<nav class="tabs" aria-label="Studio views"><button data-tab="preview" aria-pressed="true">Chart &amp; data</button><button data-tab="chatPanel" aria-pressed="false">Chat</button><button data-tab="sourcesPanel" aria-pressed="false">Sources</button><button data-tab="trace" aria-pressed="false">Image trace</button><button data-tab="compare" aria-pressed="false">Compare</button><div class="monitor-tools" id="monitorTools"><span class="fit-label">Zoom</span><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div></nav>
+<div id="status" class="status studio-status" role="status"></div>
+<div id="editWorkspace" class="edit-workspace">
+<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart"></div></div><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output></div><details id="chartValues" class="chart-values"><summary>View chart data</summary><div id="chartValuesTable" class="chart-values-table" tabindex="0" role="region" aria-label="Chart data table"></div></details></div>
+<div id="data" class="pane panel">
+<h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><p>Paste from a spreadsheet or edit cells. Valid edits preview on the chart. Apply to save.</p>
+<div class="data-actions"><button id="addRow">＋ Row</button><button id="addColumn">＋ Column</button><button id="deleteRow">Delete row</button><button id="deleteColumn">Delete column</button></div>
+<div class="sheet-scroll"><table class="sheet" id="sheet" aria-label="Chart data spreadsheet"></table></div>
+<div class="data-actions"><button class="primary" id="applySheet">Apply to chart</button><button id="discardSheet" hidden>Discard draft</button></div><p id="sheetStatus" class="sheet-status" role="status"></p>
+<details class="csv-editor"><summary>CSV editor and web import</summary><textarea id="csv" aria-label="CSV data" spellcheck="false"></textarea><div class="data-actions"><button id="apply">Apply CSV</button></div><form class="data-actions" id="urlForm"><input type="url" id="url" placeholder="https://example.com/data.csv" required aria-label="CSV URL"><button>Fetch CSV</button></form></details>
+</div>
+</div>
+<div id="chatPanel" class="pane panel chat-pane" hidden><h2 id="assistantHeading" class="workspace-target" tabindex="-1">Chart Assistant</h2><div class="chat-log" id="chatLog" role="log" aria-label="Chart conversation"><p>Describe a supported World Bank chart, paste values, or ask me to edit this chart.</p></div>
 <form class="prompt chat-form" id="promptForm"><textarea id="prompt" required aria-label="Chart request" placeholder="Make this a bar chart…"></textarea><button class="primary" id="generate">↑ Send</button></form>
 <div class="chips"><button data-example="Compare GDP growth for India and China since 2015">GDP growth</button><button data-example="Summarize this chart">Summarize</button><button data-example="Make this a bar chart">Bar chart</button></div>
-<div id="status" class="status" role="status"></div>
+</div>
+<div id="sourcesPanel" class="pane panel" hidden><h2>Sources</h2>
 <details class="world-bank"><summary>Browse World Bank data</summary>
 <form id="worldBankForm">
 <label>Indicator<select id="wbIndicator"></select></label>
@@ -39,38 +72,40 @@
 <option value="sectors">Unicorns by sector</option>
 <option value="profitability">Startup profitability</option>
 </select></label>
-<h3>Sources</h3><div class="stack source-bin"><button id="csvPick"><span aria-hidden="true">▦</span>Upload CSV</button><button id="webPick"><span aria-hidden="true">↗</span>Fetch CSV from URL</button><button id="imagePick"><span aria-hidden="true">⌖</span>Recreate from image</button><button id="projectPick"><span aria-hidden="true">◫</span>Open chart project</button></div>
+<div class="stack source-bin"><button id="csvPick"><span aria-hidden="true">▦</span>Upload CSV</button><button id="webPick"><span aria-hidden="true">↗</span>Fetch CSV from URL</button><button id="imagePick"><span aria-hidden="true">⌖</span>Recreate from image</button><button id="projectPick"><span aria-hidden="true">◫</span>Open chart project</button></div>
 <input id="csvFile" type="file" accept=".csv,text/csv" hidden><input id="imageFile" type="file" accept="image/*" hidden><input id="projectFile" type="file" accept=".json,application/json" hidden>
-</div></aside>
-<section class="card monitor" aria-label="Chart monitor">
-<nav class="tabs" aria-label="Monitor views"><button data-tab="preview" aria-pressed="true">Canvas</button><button data-tab="data" aria-pressed="false">Data editor</button><button data-tab="trace" aria-pressed="false">Image trace</button><button data-tab="compare" aria-pressed="false">Compare</button><div class="monitor-tools"><span class="fit-label">Zoom</span><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div></nav>
-<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart"></div></div><div class="foot"><span id="source"></span><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output></div><details id="chartValues" class="chart-values"><summary>View chart data</summary><div id="chartValuesTable" class="chart-values-table" tabindex="0" role="region" aria-label="Chart data table"></div></details></div>
-<div id="data" class="pane panel" hidden>
-<h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><p>Use row 1 for headers and column A for categories or X values. Paste a range from Excel or Google Sheets.</p>
-<div class="data-actions"><button id="addRow">＋ Row</button><button id="addColumn">＋ Column</button><button id="deleteRow">Delete row</button><button id="deleteColumn">Delete column</button></div>
-<div class="sheet-scroll"><table class="sheet" id="sheet" aria-label="Chart data spreadsheet"></table></div>
-<div class="data-actions"><button class="primary" id="applySheet">Apply to chart</button><button id="discardSheet" hidden>Discard draft</button></div><p id="sheetStatus" class="sheet-status" role="status"></p>
-<details class="csv-editor"><summary>CSV editor and web import</summary><textarea id="csv" aria-label="CSV data" spellcheck="false"></textarea><div class="data-actions"><button id="apply">Apply CSV</button></div><form class="data-actions" id="urlForm"><input type="url" id="url" placeholder="https://example.com/data.csv" required aria-label="CSV URL"><button>Fetch CSV</button></form></details>
 </div>
 <div id="trace" class="pane panel" hidden><h2>Recreate a chart from an image</h2><p>Upload a chart with a linear Y-axis. Enter its top and bottom values, click their positions on the image, then click each bar top or line point.</p><div class="data-actions"><button id="loadImage">Choose image</button><button id="clearTrace">Clear points</button></div><div class="data-actions"><label>Top value<input id="upper" type="number" value="100"></label><label>Bottom value<input id="lower" type="number" value="0"></label></div><p id="traceHint" role="status">Choose an image to begin.</p><div class="trace" id="imageArea"></div><div class="data-actions"><button class="primary" id="applyTrace">Create editable chart</button></div></div>
 <div id="compare" class="pane panel" hidden><h2>Compare revisions</h2><p>Pin the current chart as a reference, then edit and compare.</p><div class="data-actions"><button id="pin">Pin current chart</button><button id="restore" disabled>Restore pinned chart</button></div><div class="snapshot-grid"><div><h3>Pinned reference</h3><div id="baselineChart"></div></div><div><h3>Current chart</h3><div id="currentChart"></div></div></div></div>
 </section>
 <aside class="card settings"><div class="section-head"><span class="glyph" aria-hidden="true">☷</span><h2 id="inspectorHeading" class="workspace-target" tabindex="-1">Inspector</h2></div><div class="pad">
-<label>Title<input id="title"></label><label>Subtitle<input id="subtitle"></label>
-<label>Chart type<select id="type"><optgroup label="Trends"><option value="line">Line</option><option value="step">Step line</option><option value="area">Area</option><option value="combo">Column + line</option></optgroup><optgroup label="Comparison"><option value="bar">Column</option><option value="horizontal">Horizontal bar</option><option value="stacked">Stacked column</option><option value="lollipop">Lollipop</option><option value="waterfall">Waterfall</option></optgroup><optgroup label="Composition"><option value="pie">Pie</option><option value="donut">Donut</option></optgroup><optgroup label="Distribution and relationships"><option value="scatter">Scatter</option><option value="histogram">Histogram</option><option value="heatmap">Heatmap</option></optgroup></select></label><p id="typeHint" style="font-size:11px;margin-bottom:8px"></p><button id="browseCharts" type="button">Browse chart types</button><div class="axis-fields" id="axisFields"><label>Horizontal axis title<input id="xTitle" maxlength="90"></label><label>Vertical axis title<input id="yTitle" maxlength="48"></label></div>
+<nav class="panel-tabs" aria-label="Inspector sections">
+<button type="button" data-group="inspector" data-panel="chartPanel" aria-controls="chartPanel" aria-pressed="true">Chart</button>
+<button type="button" data-group="inspector" data-panel="formatPanel" aria-controls="formatPanel" aria-pressed="false">Format</button>
+<button type="button" data-group="inspector" data-panel="animationPanel" aria-controls="animationPanel" aria-pressed="false">Motion</button>
+<button type="button" data-group="inspector" data-panel="presetsPanel" aria-controls="presetsPanel" aria-pressed="false">Presets</button>
+</nav>
+<div id="chartPanel"><label>Title<input id="title"></label><label>Subtitle<input id="subtitle"></label>
+<label>Chart type<select id="type"><optgroup label="Trends"><option value="line">Line</option><option value="step">Step line</option><option value="area">Area</option><option value="combo">Column + line</option></optgroup><optgroup label="Comparison"><option value="bar">Column</option><option value="horizontal">Horizontal bar</option><option value="stacked">Stacked column</option><option value="lollipop">Lollipop</option><option value="waterfall">Waterfall</option></optgroup><optgroup label="Composition"><option value="pie">Pie</option><option value="donut">Donut</option></optgroup><optgroup label="Distribution and relationships"><option value="scatter">Scatter</option><option value="histogram">Histogram</option><option value="heatmap">Heatmap</option></optgroup></select></label><p id="typeHint" style="font-size:11px;margin-bottom:8px"></p><button id="browseCharts" type="button">Browse chart types</button></div>
+<div id="formatPanel" hidden><div class="axis-fields" id="axisFields"><label>Horizontal axis title<input id="xTitle" maxlength="90"></label><label>Vertical axis title<input id="yTitle" maxlength="48"></label></div>
 <div class="pair"><label>Primary color<input id="color" type="color"></label><label>Background<input id="background" type="color"></label></div>
 <div><label class="inline"><input id="grid" type="checkbox">Chart gridlines</label><label class="inline"><input id="points" type="checkbox">Data point markers</label><label class="inline"><input id="legend" type="checkbox">Legend</label></div>
-<hr class="divider"><div><h3 style="margin-top:0">Animation</h3>
+</div><div id="animationPanel" hidden>
 <label>Effect<select id="motion"><option value="none">None</option><option value="reveal">Left-to-right reveal</option><option value="fade">Fade in</option><option value="stagger">Point-by-point</option></select></label>
 <label>Duration<select id="motionDuration"><option value="0.5">0.5 seconds</option><option value="1">1 second</option><option value="1.5">1.5 seconds</option><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></label></div>
-<hr class="divider"><div><h3 style="margin-top:0">Style presets</h3><div id="templates"></div><button class="template-save" id="saveTemplate">＋ Save current style</button><div class="template-actions"><button id="importStyle">Import styles</button><button id="exportStyles">Export styles</button></div><input id="styleFile" type="file" accept=".json,application/json" hidden></div>
+<div id="presetsPanel" hidden><div id="templates"></div><button class="template-save" id="saveTemplate">＋ Save current style</button><div class="template-actions"><button id="importStyle">Import styles</button><button id="exportStyles">Export styles</button></div><input id="styleFile" type="file" accept=".json,application/json" hidden></div>
 </div></aside>
 </div>
-<section class="card timeline" aria-label="Chart data timeline">
-<div class="section-head"><div class="timeline-heading"><span class="glyph" aria-hidden="true">≋</span><h2>Data timeline</h2></div><div class="transport"><button id="back" aria-label="Previous data point">◀</button><button id="play" aria-label="Play timeline">▶ Play</button><button id="forward" aria-label="Next data point">▶</button><button id="addMarker">＋ Marker</button><output class="position" id="position"></output></div></div>
+<details id="timelinePanel" class="card timeline"><summary>Data timeline</summary><section aria-label="Chart data timeline">
+<div class="section-head"><div class="transport"><button id="back" aria-label="Previous data point">◀</button><button id="play" aria-label="Play timeline">▶ Play</button><button id="forward" aria-label="Next data point">▶</button><button id="addMarker">＋ Marker</button><output class="position" id="position"></output></div></div>
 <div class="timeline-body"><div class="track-labels" id="trackLabels"></div><div class="tracks" id="tracks"><div class="ruler" id="ruler"></div><div id="clips"></div><div class="playhead" id="playhead"></div><input class="scrub" id="scrub" type="range" min="0" max="0" value="0" aria-label="Scrub through chart data" title="Scrub through chart data"></div></div><div class="marker-list" id="markerList"></div>
-</section>
-</main>
+</section></details>
+</main></div>
+<dialog id="studioSettings" aria-labelledby="settingsTitle"><h2 id="settingsTitle">Settings</h2>
+<label class="appearance">Workspace theme<select id="workspaceTheme">
+<option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option><option value="midnight">Midnight</option>
+</select></label>
+<form method="dialog" class="data-actions"><button>Done</button></form></dialog>
 <dialog id="exports"><h2>Export chart</h2><div class="stack"><button data-export="svg">SVG · vector artwork</button><button data-export="animated.svg" id="exportMotion">Animated SVG · web graphic</button><button id="exportVideo" data-export="video">Animated video</button><button data-export="png">PNG · presentation image</button><button data-export="html">HTML · chart with data table</button><button data-export="csv">CSV · chart data</button><button data-export="json">JSON · editable Chartform project</button></div><form method="dialog" class="data-actions"><button>Close</button></form></dialog>
 <dialog id="chartGallery" aria-labelledby="chartGalleryTitle">
 <h2 id="chartGalleryTitle">Choose a chart</h2>
@@ -80,4 +115,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=bbe4f965dda1" defer></script></body></html>
+<script src="./app.js?v=eb74f4b99981" defer></script></body></html>

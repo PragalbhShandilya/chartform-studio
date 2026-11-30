@@ -41,12 +41,17 @@ function workspaceLocation(target){
  });
 }
 function tabs(open){
- document.querySelectorAll('[data-tab]').forEach(button=>{
-  const active=button.dataset.tab===open;
+ const editing=open==='preview'||open==='data';
+ $('editWorkspace').hidden=!editing;
+ $('studioView').classList.toggle('chat-open',open==='chatPanel');
+ $('monitorTools').hidden=!editing;
+ for(const button of document.querySelectorAll('[data-tab]')){
+  const view=button.dataset.tab;
+  const active=view===(editing?'preview':open);
   button.setAttribute('aria-pressed',active);
-  $(button.dataset.tab).hidden=!active;
- });
- if(open!=='preview')pauseMotion();
+  if(view!=='preview')$(view).hidden=!active;
+ }
+ if(!editing)pauseMotion();
  workspaceLocation(open);
 }
 function csvText(){return [state.headers,...state.rows].map(row=>row.map(v=>v==null?'':'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\n')}
@@ -461,33 +466,81 @@ async function assistant(prompt){
  update({xTitle:'',yTitle:'',...await interpret(prompt)});
  return 'Created “'+state.title+'” using '+state.source+'.';
 }
+const panelButtons=[...document.querySelectorAll('[data-panel]')];
+function openPanel(target){
+ for(const button of panelButtons){
+  if(button.dataset.group!==target.dataset.group)continue;
+  const active=button===target;
+  button.setAttribute('aria-pressed',active);
+  $(button.dataset.panel).hidden=!active;
+ }
+}
+for(const button of panelButtons)button.onclick=()=>openPanel(button);
+$('openSettings').onclick=()=>$('studioSettings').showModal();
+function showRoute(focus=false){
+ const inStudio=location.hash==='#studio';
+ $('studioView').hidden=!inStudio;
+ $('homeView').hidden=inStudio;
+ if(!inStudio){
+  pauseMotion();
+  stopPlayback();
+ }
+ if(focus)$(inStudio?'studioHeading':'homeHeading').focus();
+}
+let introSubmission=false;
+$('introForm').onsubmit=event=>{
+ event.preventDefault();
+ const prompt=$('introPrompt').value.trim();
+ if(!prompt)return;
+ if($('generate').disabled){location.hash='studio';tabs('chatPanel');$('prompt').value=prompt;return;}
+ history.pushState(null,'','#studio');
+ showRoute();
+ tabs('chatPanel');
+ introSubmission=true;
+ $('prompt').value=prompt;
+ $('prompt').focus();
+ $('promptForm').requestSubmit();
+};
+for(const button of document.querySelectorAll('[data-intro-example]'))button.onclick=()=>{
+ $('introPrompt').value=button.dataset.introExample;
+ $('introPrompt').focus();
+};
+$('introPrompt').onkeydown=event=>{
+ if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){
+  event.preventDefault();
+  $('introForm').requestSubmit();
+ }
+};
+window.addEventListener('hashchange',()=>showRoute(true));
 $('promptForm').onsubmit=async e=>{
  e.preventDefault();
  const input=$('prompt'), prompt=input.value.trim();
  if(!prompt)return;
  const button=$('generate');
  if(button.disabled)return;
+ const fromIntro=introSubmission;
+ introSubmission=false;
  chatMessage('user',prompt);
  input.value='';
  button.disabled=true;
- try{chatMessage('assistant',await assistant(prompt));tabs('preview')}
+ try{chatMessage('assistant',await assistant(prompt));if(fromIntro)tabs('preview')}
  catch(err){
   chatMessage('assistant',err instanceof TypeError?'I couldn’t reach the data source. You can upload a CSV.':err.message+' You can also try “Hide gridlines” or “Change title to Quarterly revenue”.');
- }finally{button.disabled=false;input.focus()}
+ }finally{button.disabled=false;if(!$('studioView').hidden){if(!$('chatPanel').hidden)input.focus();else if(fromIntro)$('preview').focus()}}
 };
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('promptForm').requestSubmit()}};
 document.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{$('prompt').value=b.dataset.example;$('prompt').focus()});
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tabs(b.dataset.tab));
 document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=>{
  const target=button.dataset.workspace;
- if(target==='preview'||target==='data')tabs(target);
- else workspaceLocation(target);
- const section=$(target==='data'?'dataHeading':target);
+ if(target==='preview'||target==='data'||target==='chatPanel')tabs(target);
+ else{if($('studioView').classList.contains('chat-open'))tabs('preview');workspaceLocation(target);}
+ const section=$(target==='data'?'dataHeading':target==='chatPanel'?'assistantHeading':target);
  section.focus({preventScroll:true});
  section.scrollIntoView({block:'start'});
 });
 for(const k of [...chartTextFields,...styleKeys])$(k).addEventListener('input',e=>update({[k]:e.target.type==='checkbox'?e.target.checked:e.target.value}));
-$('new').onclick=()=>{update({...initial,title:'Untitled chart',subtitle:'',headers:['Category','Value'],rows:[['A',0]],source:'Custom data',link:''});$('prompt').value='';notice('');tabs('preview');$('prompt').focus()};
+$('new').onclick=()=>{update({...initial,title:'Untitled chart',subtitle:'',headers:['Category','Value'],rows:[['A',0]],source:'Custom data',link:''});$('prompt').value='';notice('');tabs('preview');$('title').focus()};
 function useCsv(text,source,link=''){update({...readCsv(text),source,link});tabs('preview');notice('Data applied.')}
 $('apply').onclick=()=>{try{useCsv($('csv').value,'Custom data')}catch(e){notice(e.message)}};
 $('urlForm').onsubmit=async e=>{e.preventDefault();const url=$('url').value;if(!/^https?:\/\//i.test(url)){notice('Enter an HTTP or HTTPS CSV URL.');return}const button=e.currentTarget.querySelector('button');button.disabled=true;notice('Fetching data…');try{useCsv(await (await fetchData(url)).text(),'Imported CSV',url)}catch(err){notice(err instanceof TypeError?'This URL could not be fetched. Try a CSV host that permits browser requests.':err.message)}finally{button.disabled=false}};
@@ -653,11 +706,12 @@ function chartDataTable(project){
 }
 let tableRows,tableHeaders,tableTitle;
 function renderChartValues(){
- if(tableRows===state.rows&&tableHeaders===state.headers&&tableTitle===state.title)return;
- $('chartValuesTable').innerHTML=chartDataTable(state);
- tableRows=state.rows;
- tableHeaders=state.headers;
- tableTitle=state.title;
+ const project=previewProject();
+ if(tableRows===project.rows&&tableHeaders===project.headers&&tableTitle===project.title)return;
+ $('chartValuesTable').innerHTML=chartDataTable(project);
+ tableRows=project.rows;
+ tableHeaders=project.headers;
+ tableTitle=project.title;
 }
 $('chartValues').ontoggle=()=>{if($('chartValues').open)renderChartValues()};
 function exportHtml(project){
@@ -688,7 +742,9 @@ function drawPlayhead(){
  $('scrub').setAttribute('aria-valuetext',state.rows[playIndex][0]);
  $('playhead').style.left='calc(7px + (100% - 14px) * '+progress+')';
  $('position').value=(playIndex+1)+' / '+state.rows.length;
- $('chart').innerHTML=svg(showPlayhead?playIndex:-1);
+ const display=previewProject();
+ const focus=showPlayhead&&playIndex<display.rows.length?playIndex:-1;
+ $('chart').innerHTML=svg(focus,display);
 }
 function renderTimeline(){
  const labels=$('trackLabels'), clips=$('clips'), ruler=$('ruler');
@@ -760,7 +816,7 @@ function pauseMotion(){
 }
 function showMotionPosition(value){
  setMotionPosition(value);
- $('chart').innerHTML=svg(-1,state,false,value===100?null:value/100);
+ $('chart').innerHTML=svg(-1,previewProject(),false,value===100?null:value/100);
 }
 $('motionScrub').oninput=event=>{
  stopPlayback();
@@ -865,10 +921,13 @@ $('editorialStarter').onchange=e=>{
  tabs('preview');
  notice('Starter loaded. Use Data editor to make it your own.');
 };
+let sheetPreview=null,sheetPreviewRequest=null;
 let sheetRows=null,sheetHeaders=null,sheetDraft=[],activeCell=[1,0],sheetBase='';
 const sheetDraftKey='chartform-sheet-draft';
 const sheetAddress=(row,column)=>String.fromCharCode(65+column)+(row+1);
 function loadSheet(){
+ if(sheetPreviewRequest!==null)cancelAnimationFrame(sheetPreviewRequest);
+ sheetPreviewRequest=null;
  sheetRows=state.rows;
  sheetHeaders=state.headers;
  sheetBase=JSON.stringify([sheetHeaders,...sheetRows]);
@@ -879,8 +938,27 @@ function loadSheet(){
  $('discardSheet').hidden=!restored;
  sheetNotice(restored?'Draft restored. Apply it to update the chart.':'');
  drawSheet();
+ refreshSheetPreview(restored);
+}
+function previewProject(){
+ return sheetPreview?{...state,...sheetPreview,markers:[]}:state;
+}
+function refreshSheetPreview(dirty){
+ sheetPreview=null;
+ if(dirty){
+  try{sheetPreview=sheetData(false)}catch{}
+ }
+ $('draftPreview').hidden=!sheetPreview;
+ if($('chartValues').open)renderChartValues();
 }
 function saveSheetDraft(){
+ if(sheetPreviewRequest===null)sheetPreviewRequest=requestAnimationFrame(()=>{
+  sheetPreviewRequest=null;
+  pauseMotion();
+  setMotionPosition(100);
+  refreshSheetPreview(true);
+  drawPlayhead();
+ });
  $('discardSheet').hidden=false;
  try{
   localStorage.setItem(sheetDraftKey,JSON.stringify({base:sheetBase,cells:sheetDraft}));
@@ -897,6 +975,7 @@ function clearSheetDraft(){
 $('discardSheet').onclick=()=>{
  clearSheetDraft();
  loadSheet();
+ drawPlayhead();
  $('applySheet').focus();
  sheetNotice('Draft discarded.');
 };
@@ -983,7 +1062,7 @@ $('deleteColumn').onclick=()=>{
  sheetDraft.forEach(values=>values.splice(column,1));
  activeCell=[row,Math.min(column,sheetDraft[0].length-1)];drawSheet(true);saveSheetDraft();
 };
-function sheetData(){
+function sheetData(report=true){
  const [header,...cells]=sheetDraft;
  const headers=header.map(value=>value.trim());
  const rows=[];
@@ -996,8 +1075,8 @@ function sheetData(){
    rows.push([category,...series.map((value,i)=>{column=i+1;return parseSeriesValue(value)})]);
   }catch(error){
    const row=index+1;
-   focusCell(row,column);
-   $('sheet').querySelector('input[data-row="'+row+'"][data-column="'+column+'"]')?.setAttribute('aria-invalid','true');
+   if(report)focusCell(row,column);
+   if(report)$('sheet').querySelector('input[data-row="'+row+'"][data-column="'+column+'"]')?.setAttribute('aria-invalid','true');
    throw Error(sheetAddress(row,column)+' · '+error.message);
   }
  }
@@ -1019,3 +1098,5 @@ $('applySheet').onclick=()=>{
  }catch(error){sheetNotice(error.message)}
 };
 render();drawTemplates();
+$('introChart').innerHTML=svg(-1,initial);
+showRoute();
