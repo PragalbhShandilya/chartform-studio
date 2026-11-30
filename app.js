@@ -1873,6 +1873,70 @@ $('deleteColumn').onclick=()=>{
  sheetDraft.forEach(values=>values.splice(column,1));
  activeCell=[row,Math.min(column,sheetDraft[0].length-1)];drawSheet(true);saveSheetDraft();
 };
+let rowEditorIndex=1;
+function showRowFields(index){
+ rowEditorIndex=index;
+ const fields=$('rowEditorFields');
+ fields.replaceChildren();
+ for(const [column,value] of sheetDraft[index].entries()){
+  const label=document.createElement('label');
+  label.textContent=sheetDraft[0][column]||(column?'Series '+column:'Category');
+  const input=document.createElement('input');
+  input.value=value;
+  input.required=column===0;
+  if(column)input.inputMode='decimal';
+  label.append(input);
+  fields.append(label);
+ }
+}
+$('editDataRow').onclick=()=>{
+ const select=$('rowEditorRow');
+ select.replaceChildren();
+ for(let index=1;index<sheetDraft.length;index++){
+  const option=document.createElement('option');
+  option.value=index;
+  option.textContent=sheetDraft[index][0]||'Row '+(index+1);
+  select.append(option);
+ }
+ const index=Math.max(1,activeCell[0]);
+ select.value=index;
+ $('rowEditorStatus').textContent='';
+ showRowFields(index);
+ $('rowEditor').showModal();
+ select.focus();
+};
+$('rowEditorRow').onchange=event=>{
+ const fields=[...$('rowEditorFields').querySelectorAll('input')];
+ if(fields.some((field,column)=>field.value!==sheetDraft[rowEditorIndex][column])){
+  event.target.value=rowEditorIndex;
+  $('rowEditorStatus').textContent='Update this row before switching rows.';
+  return;
+ }
+ $('rowEditorStatus').textContent='';
+ showRowFields(Number(event.target.value));
+};
+$('cancelRowEditor').onclick=()=>$('rowEditor').close();
+$('rowEditorForm').onsubmit=event=>{
+ event.preventDefault();
+ const fields=[...$('rowEditorFields').querySelectorAll('input')];
+ const values=fields.map(field=>field.value.trim());
+ let column=0;
+ try{
+  if(!values[0])throw Error('Enter a category.');
+  for(column=1;column<values.length;column++)parseSeriesValue(values[column]);
+ }catch(error){
+  $('rowEditorStatus').textContent=error.message;
+  fields[column].focus();
+  return;
+ }
+ sheetDraft[rowEditorIndex]=values;
+ activeCell=[rowEditorIndex,0];
+ sheetAnchor=null;
+ drawSheet();
+ saveSheetDraft();
+ $('rowEditor').close();
+ sheetNotice('Row updated. Apply to chart to save.');
+};
 function sheetData(report=true){
  const [header,...cells]=sheetDraft;
  const headers=header.map(value=>value.trim());

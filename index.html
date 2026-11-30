@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=7216f90ade53">
+<link rel="stylesheet" href="./styles.css?v=78b9bf0e5878">
 </head><body>
 <div id="homeView">
 <header class="top home-top">
@@ -76,7 +76,7 @@
 <label class="dock-picker"><span>Data tools</span><select id="dataSection" data-dock><option value="data">Data editor</option><option value="#templates">Templates</option><option value="trace">Image trace</option></select></label>
 <div id="data" class="pane panel">
 <h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><p>Paste from a spreadsheet or edit cells. Valid edits preview on the chart. Apply to save.</p>
-<details id="sheetChartPreview" class="sheet-chart-preview"><summary>Preview chart here</summary><div id="sheetChartGraphic"></div></details>
+<button id="editDataRow" type="button">Edit a row</button><details id="sheetChartPreview" class="sheet-chart-preview"><summary>Preview chart here</summary><div id="sheetChartGraphic"></div></details>
 <div class="data-actions"><button id="addRow">＋ Row</button><button id="addColumn">＋ Column</button><button id="deleteRow">Delete row</button><button id="deleteColumn">Delete column</button></div>
 <div class="data-actions" aria-label="Cell clipboard">
 <button id="copyCells" type="button">Copy cells</button><button id="cutCells" type="button">Cut cells</button><button id="pasteCells" type="button">Paste cells</button>
@@ -143,6 +143,14 @@
 <div class="timeline-body"><div class="track-labels" id="trackLabels"></div><div class="tracks" id="tracks"><div class="ruler" id="ruler"></div><div id="clips"></div><div class="playhead" id="playhead"></div><input class="scrub" id="scrub" type="range" min="0" max="0" value="0" aria-label="Scrub through chart data" title="Scrub through chart data"></div></div><div class="marker-list" id="markerList"></div>
 </section></details>
 </main></div>
+<dialog id="rowEditor" aria-labelledby="rowEditorTitle">
+<h2 id="rowEditorTitle">Edit a data row</h2>
+<form id="rowEditorForm">
+<label>Row<select id="rowEditorRow"></select></label>
+<div id="rowEditorFields"></div>
+<p id="rowEditorStatus" class="status" role="status"></p>
+<div class="data-actions"><button type="submit" class="primary">Update row</button><button id="cancelRowEditor" type="button">Cancel</button></div>
+</form></dialog>
 <dialog id="styleDialog" aria-labelledby="styleDialogTitle">
 <h2 id="styleDialogTitle">Save chart style</h2>
 <form id="styleNameForm"><label>Style name<input id="styleName" required maxlength="80" autocomplete="off"></label>
@@ -170,4 +178,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=3e5bcb013e0c" defer></script></body></html>
+<script src="./app.js?v=15604e633841" defer></script></body></html>

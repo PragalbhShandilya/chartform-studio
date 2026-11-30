@@ -251,3 +251,11 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 #styleSaveStatus:empty{display:none}
 .cell-selection-help{margin-top:7px;font-size:11px}
 .sheet td.selected-cell input{background:var(--active);color:var(--selected-ink)}
+
+#editDataRow{display:none}
+#rowEditor{max-height:calc(100dvh - 24px);overflow:auto}
+#rowEditorStatus:empty{display:none}
+@media(max-width:760px){
+ #editDataRow{display:inline-flex;align-items:center;min-height:44px;margin-top:10px}
+ #rowEditor input,#rowEditor select{min-height:44px;font-size:16px}
+}
