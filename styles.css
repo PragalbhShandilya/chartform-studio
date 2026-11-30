@@ -56,3 +56,11 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
  .panel input,.panel textarea,.settings input:not([type=checkbox]),.settings select,.prompt textarea{font-size:16px}
  .panel{padding:12px}.foot{flex-wrap:wrap}.timeline .section-head{padding-block:6px}
 }
+
+.world-bank{margin-top:10px}
+.world-bank summary{cursor:pointer;color:var(--blue);padding:6px 0}
+.world-bank form{padding-top:8px}
+@media(max-width:610px){
+ .world-bank summary,.world-bank button{min-height:44px}
+ .world-bank input,.world-bank select{font-size:16px}
+}

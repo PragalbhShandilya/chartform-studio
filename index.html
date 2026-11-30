@@ -22,6 +22,15 @@
 <form class="prompt chat-form" id="promptForm"><textarea id="prompt" required aria-label="Chart request" placeholder="Make this a bar chart…"></textarea><button class="primary" id="generate">↑ Send</button></form>
 <div class="chips"><button data-example="Compare GDP growth for India and China since 2015">GDP growth</button><button data-example="Summarize this chart">Summarize</button><button data-example="Make this a bar chart">Bar chart</button></div>
 <div id="status" class="status" role="status"></div>
+<details class="world-bank"><summary>Browse World Bank data</summary>
+<form id="worldBankForm">
+<label>Indicator<select id="wbIndicator"></select></label>
+<label>Country<select id="wbCountry"></select></label>
+<label>Compare with<select id="wbCompare"><option value="">No comparison</option></select></label>
+<div class="pair"><label>From<input id="wbStart" type="number" min="1960" required></label><label>To<input id="wbEnd" type="number" min="1960" required></label></div>
+<button id="wbSubmit" type="submit">Create chart</button>
+<p id="wbStatus" class="status" role="status"></p>
+</form></details>
 <label style="margin-top:14px">Editorial starters<select id="editorialStarter">
 <option value="">Choose a starter chart</option>
 <option value="funding">Weekly startup funding</option>

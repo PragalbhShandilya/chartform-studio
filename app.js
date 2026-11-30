@@ -332,9 +332,13 @@ async function interpret(prompt){
  const indicator=indicators.find(([pattern])=>pattern.test(prompt));
  const places=countries.filter(([pattern])=>pattern.test(prompt));
  if(!indicator||!places.length)throw Error('Try a supported World Bank indicator and country, or enter values such as “Revenue: Q1 24, Q2 31”.');
- const [,code,title,unit]=indicator,current=new Date().getFullYear(),years=prompt.match(/\b(?:19|20)\d{2}\b/g)?.map(Number)||[];
+ const current=new Date().getFullYear(),years=prompt.match(/\b(?:19|20)\d{2}\b/g)?.map(Number)||[];
  const start=years[0]??current-12,end=years[1]??current;
- if(start>end||start>current)throw Error('Enter a valid year range.');
+ return worldBankChart(indicator,places,start,end,type);
+}
+async function worldBankChart(indicator,places,start,end,type='line'){
+ const [,code,title,unit]=indicator;
+ if(!Number.isInteger(start)||!Number.isInteger(end)||start>end||start>new Date().getFullYear())throw Error('Enter a valid year range.');
  const endpoint='https://api.worldbank.org/v2/country/'+places.map(p=>p[1]).join(';')+'/indicator/'+code+'?format=json&date='+start+':'+end+'&per_page=2000';
  const data=await (await fetchData(endpoint)).json(), index=new Map();
  for(const item of data[1]||[]){if(item.value==null)continue;if(!index.has(item.date))index.set(item.date,Array(places.length).fill(null));const j=places.findIndex(p=>p[1]===item.countryiso3code||p[2]===item.country?.value);if(j>=0)index.get(item.date)[j]=item.value}
@@ -342,6 +346,47 @@ async function interpret(prompt){
  if(!rows.length)throw Error('The World Bank returned no observations for that request.');
  return {title,subtitle:places.map(p=>p[2]).join(', ')+' · '+unit,type:type||'line',headers:['Year',...places.map(p=>p[2])],rows,source:'World Bank · '+code,link:'https://data.worldbank.org/indicator/'+code};
 }
+function fillSourceOptions(select,items){
+ for(const [,value,label] of items){
+  const option=document.createElement('option');
+  option.value=value;
+  option.textContent=label;
+  select.append(option);
+ }
+}
+fillSourceOptions($('wbIndicator'),indicators);
+fillSourceOptions($('wbCountry'),countries);
+fillSourceOptions($('wbCompare'),countries);
+const latestSourceYear=new Date().getFullYear();
+$('wbStart').max=$('wbEnd').max=latestSourceYear;
+$('wbStart').value=latestSourceYear-10;
+$('wbEnd').value=latestSourceYear;
+$('worldBankForm').onsubmit=async event=>{
+ event.preventDefault();
+ const button=$('wbSubmit'),status=$('wbStatus');
+ if(button.disabled)return;
+ const codes=[$('wbCountry').value,$('wbCompare').value].filter(Boolean);
+ if(codes.length===2&&codes[0]===codes[1]){
+  status.textContent='Select two different countries to compare.';
+  $('wbCompare').focus();
+  return;
+ }
+ const indicator=indicators.find(item=>item[1]===$('wbIndicator').value);
+ const places=codes.map(code=>countries.find(item=>item[1]===code));
+ const chartAtRequest=state;
+ button.disabled=true;
+ status.textContent='Fetching World Bank data…';
+ try{
+  const chart=await worldBankChart(indicator,places,$('wbStart').valueAsNumber,$('wbEnd').valueAsNumber);
+  if(state!==chartAtRequest)throw Error('The chart changed during the request. Select Create chart to retry.');
+  update(chart);
+  tabs('preview');
+  status.textContent='Chart created from '+chart.rows.length+' years of World Bank data.';
+ }catch(error){
+  status.textContent=error instanceof TypeError?'Could not reach the World Bank. Try again or upload a CSV.':
+   error.name==='TimeoutError'?'The World Bank request timed out. Try again.':error.message;
+ }finally{button.disabled=false}
+};
 function chatMessage(role,message){
  const line=document.createElement('p');
  line.dataset.role=role;
