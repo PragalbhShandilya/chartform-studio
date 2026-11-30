@@ -317,3 +317,23 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .sheet td.cut-cell input:focus-visible{outline:2px dashed var(--blue)}
 
 .data-issue{align-self:flex-start;margin:6px 12px;color:var(--error);text-align:left}
+
+.chat-pane{position:fixed;inset:12px max(12px,calc((100vw - 1760px)/2)) 12px auto;width:min(360px,calc(100vw - 24px));height:auto;max-height:none;display:flex;flex-direction:column;overflow:hidden}
+.chat-tools{display:flex;gap:6px}
+.chat-pane .chat-log{flex:1;min-height:0;height:auto;overflow:auto;overscroll-behavior:contain}
+.chat-pane .chat-form{flex:none}
+.chat-pane .chips{flex:none}
+.dataset-list{padding:0;margin:10px 0;list-style:none;display:grid;gap:8px}
+.dataset-list li{display:grid;justify-items:start;gap:5px;border:1px solid var(--border);border-radius:8px;padding:9px;overflow-wrap:anywhere}
+.dataset-list li span,.dataset-list details{color:var(--muted);font-size:12px}
+.dataset-list summary{cursor:pointer}
+.dataset-list p{margin:3px 0}
+@media(max-width:610px){
+ .chat-pane{inset:8px 8px 8px auto;width:calc(100vw - 16px);padding:10px}
+ .chat-pane .chat-tools button{min-height:44px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #chatPanel:not([hidden]),dialog[open]{animation:chartform-enter 180ms cubic-bezier(.2,.7,.25,1) both}
+ .dock-picker select,.studio-link,.template-card{transition:background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease}
+ .template-card:hover{box-shadow:0 8px 24px var(--shadow)}
+}

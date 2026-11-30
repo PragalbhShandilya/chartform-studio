@@ -5,6 +5,6 @@
   "description": "Browser-based chart editor",
   "scripts": {
     "dev": "node scripts/serve.mjs",
-    "check": "node --check app.js && node --check scripts/serve.mjs"
+    "check": "node --check app.js && node --check datasets-worker.js && node --check scripts/serve.mjs"
   }
 }
