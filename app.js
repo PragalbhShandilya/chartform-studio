@@ -768,7 +768,7 @@ const datasetRequests=new Map();
 let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
 function datasetRequest(action,payload){
  if(!datasetWorker){
-  datasetWorker=new Worker('./datasets-worker.js?v=f8172d1953a8');
+  datasetWorker=new Worker('./datasets-worker.js?v=5d7fbefc7150');
   datasetWorker.onmessage=({data})=>{
    const pending=datasetRequests.get(data.id);
    if(!pending)return;
@@ -823,7 +823,14 @@ function drawDatasetBin(){
    toggle.dataset.path=path;
    toggle.setAttribute('aria-label','Actions for '+path);
    menu.append(toggle);
+   const actions=document.createElement('div');
+   actions.className='floating-actions';
+   menu.append(actions);
    if(entry.tables?.length){
+    const view=document.createElement('button');
+    view.type='button';view.textContent='View dataset';
+    view.onclick=()=>{menu.open=false;openDatasetView(path,entry)};
+    actions.append(view);
     const columns=document.createElement('button');
     columns.type='button';columns.textContent='Show columns';
     columns.onclick=()=>{
@@ -832,7 +839,7 @@ function drawDatasetBin(){
      menu.open=false;
      toggle.focus();
     };
-    menu.append(columns);
+    actions.append(columns);
    }
    const remove=document.createElement('button');
    remove.type='button';remove.textContent='Remove';
@@ -845,7 +852,7 @@ function drawDatasetBin(){
      $('addDatasetFiles').focus();
     }catch(error){$('datasetStatus').textContent=error.message}
    };
-   menu.append(remove);
+   actions.append(remove);
    menu.ontoggle=()=>{
     if(menu.open)for(const other of list.querySelectorAll('.dataset-actions[open]'))if(other!==menu)other.open=false;
    };
@@ -2999,3 +3006,39 @@ render();drawTemplates();
 initHomeShowcase();
 showRoute();
 initHomeReveals();
+
+async function openDatasetView(path,entry){
+ const viewer=$('datasetViewer'),picker=$('datasetSheet');
+ picker.replaceChildren();
+ entry.tables.forEach((table,index)=>{
+  const option=document.createElement('option');
+  option.value=index;option.textContent=table.name;picker.append(option);
+ });
+ let page=0,version=0;
+ async function draw(){
+  const current=++version;
+  try{
+   const data=await datasetRequest('view',{path,request:{table:Number(picker.value),start:page*200}});
+   if(current!==version)return;
+   const table=document.createElement('table'),head=document.createElement('thead'),body=document.createElement('tbody');
+   const header=document.createElement('tr');
+   for(const name of ['#',...data.columns]){const cell=document.createElement('th');cell.textContent=name;header.append(cell)}
+   head.append(header);
+   data.rows.forEach((row,index)=>{
+    const tr=document.createElement('tr');
+    for(const value of [page*200+index+1,...row]){const td=document.createElement('td');td.textContent=String(value??'');tr.append(td)}
+    body.append(tr);
+   });
+   table.append(head,body);$('datasetTable').replaceChildren(table);
+   $('datasetPage').textContent=(data.count?page*200+1:0)+'–'+Math.min(data.count,(page+1)*200)+' of '+data.count+' rows';
+   $('datasetPrevious').disabled=page===0;
+   $('datasetNext').disabled=(page+1)*200>=data.count;
+  }catch(error){$('datasetPage').textContent=error.message}
+ }
+ picker.onchange=()=>{page=0;draw()};
+ $('datasetPrevious').onclick=()=>{page--;draw()};
+ $('datasetNext').onclick=()=>{page++;draw()};
+ $('closeDatasetViewer').onclick=()=>viewer.close();
+ if(!viewer.open)viewer.showModal();
+ await draw();
+}

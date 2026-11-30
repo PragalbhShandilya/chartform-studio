@@ -527,3 +527,15 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .chart-context-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .chart-context-header button{padding:2px 8px}
 #chartContextForm .status:empty{display:none}
+
+.dataset-actions .floating-actions{position:absolute;right:0;top:100%;z-index:30;min-width:155px;padding:6px;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 30px var(--shadow)}
+.dataset-actions .floating-actions button{margin:0;border:0}
+#datasetPanel,.data-dock{overflow:visible}
+#datasetViewer{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;display:flex;flex-direction:column}
+#datasetViewer:not([open]){display:none}
+.dataset-view-header{display:flex;align-items:center;gap:20px;margin-bottom:12px}
+.dataset-view-header label{flex:1;margin:0}
+#datasetTable{flex:1;overflow:auto}
+#datasetTable table{border-collapse:collapse;min-width:100%}
+#datasetTable th,#datasetTable td{border:1px solid var(--border);padding:8px 12px;white-space:nowrap;text-align:left}
+#datasetTable th{position:sticky;top:0;background:var(--raised)}

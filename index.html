@@ -1,9 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=829caba6e482">
+<link rel="stylesheet" href="./styles.css?v=c940d9236d92">
 </head><body>
-<div id="homeView">
+<dialog id="datasetViewer" aria-label="Uploaded dataset">
+<div class="dataset-view-header"><h2>Dataset</h2><label>Worksheet<select id="datasetSheet"></select></label><button id="closeDatasetViewer">Close</button></div>
+<div id="datasetTable" tabindex="0"></div>
+<div class="data-actions"><button id="datasetPrevious">Previous</button><span id="datasetPage" role="status"></span><button id="datasetNext">Next</button></div>
+</dialog><div id="homeView">
 <header class="top home-top">
 <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chartform</div>
 <nav class="studio-nav" aria-label="Main navigation"><a class="studio-home" href="#templates">Templates</a><a class="studio-link" href="#studio">Open Studio</a></nav>
@@ -251,4 +255,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=742b8e1f4e3b" defer></script></body></html>
+<script src="./app.js?v=2fc9f807803f" defer></script></body></html>
