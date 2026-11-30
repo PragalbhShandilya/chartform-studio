@@ -1749,13 +1749,15 @@ function filterTemplateLibrary(){
 $('templateFilter').onchange=filterTemplateLibrary;
 let sheetPreview=null,sheetPreviewRequest=null;
 let sheetRows=null,sheetHeaders=null,sheetDraft=[],activeCell=[1,0],sheetBase='';
-let sheetAnchor=null,highlightedCells=[],extendingSheetSelection=false,sheetDraftVersion=0;
+let sheetAnchor=null,highlightedCells=[],cutCells=[],extendingSheetSelection=false,sheetDraftVersion=0;
+let pendingSheetCut=null,sheetDragStart=null,sheetEdit=null;
 const sheetPageSize=75;
 let sheetPage=0;
 const sheetPageFor=row=>row===0?sheetPage:Math.floor((row-1)/sheetPageSize);
 const sheetDraftKey='chartform-sheet-draft';
 const sheetAddress=(row,column)=>String.fromCharCode(65+column)+(row+1);
 function loadSheet(){
+ pendingSheetCut=null;sheetDragStart=null;sheetEdit=null;
  if(sheetPreviewRequest!==null)cancelAnimationFrame(sheetPreviewRequest);
  sheetPreviewRequest=null;
  sheetRows=state.rows;
@@ -1788,6 +1790,8 @@ function refreshSheetPreview(dirty){
  if($('chartValues').open)renderChartValues();
 }
 function saveSheetDraft(){
+ pendingSheetCut=null;
+ paintCellSelection();
  sheetDraftVersion++;
  if(sheetPreviewRequest===null)sheetPreviewRequest=requestAnimationFrame(()=>{
   sheetPreviewRequest=null;
@@ -1877,21 +1881,30 @@ function selectedCellBounds(){
 }
 function paintCellSelection(){
  for(const cell of highlightedCells)cell.classList.remove('selected-cell');
- highlightedCells=[];
- const [firstRow,firstCol,lastRow,lastCol]=selectedCellBounds();
+ for(const cell of cutCells)cell.classList.remove('cut-cell');
+ highlightedCells=[];cutCells=[];
  const rows=$('sheet').tBodies[0]?.rows;
  if(!rows)return;
  const firstVisible=sheetPage*sheetPageSize+1;
- for(const row of rows){
-  const sheetRow=row.sectionRowIndex===0?0:firstVisible+row.sectionRowIndex-1;
-  if(sheetRow<firstRow||sheetRow>lastRow)continue;
-  for(let column=firstCol;column<=lastCol;column++){
-  const cell=row.cells[column+1];
-  if(!cell)continue;
-  cell.classList.add('selected-cell');
-  highlightedCells.push(cell);
+ function paint([firstRow,firstCol,lastRow,lastCol],className,painted){
+  for(const row of rows){
+   const sheetRow=row.sectionRowIndex===0?0:firstVisible+row.sectionRowIndex-1;
+   if(sheetRow<firstRow||sheetRow>lastRow)continue;
+   for(let column=firstCol;column<=lastCol;column++){
+    const cell=row.cells[column+1];
+    if(!cell)continue;
+    cell.classList.add(className);
+    painted.push(cell);
+   }
   }
  }
+ paint(selectedCellBounds(),'selected-cell',highlightedCells);
+ if(pendingSheetCut)paint(pendingSheetCut.bounds,'cut-cell',cutCells);
+}
+function beginCellEdit(input,replace=false){
+ if(sheetEdit?.input!==input)sheetEdit={input,original:input.value};
+ if(replace)input.select();
+ else input.setSelectionRange(input.value.length,input.value.length);
 }
 $('sheet').onfocusin=event=>{
  const pos=sheetPosition(event.target);
@@ -1903,19 +1916,32 @@ $('sheet').onfocusin=event=>{
 $('sheet').onfocusout=event=>{
  const pos=sheetPosition(event.target);
  if(pos&&!sheetAnchor)activeCell=pos;
+ if(sheetEdit?.input===event.target)sheetEdit=null;
 };
 $('sheet').onpointerdown=event=>{
  const pos=sheetPosition(event.target);
  if(event.button!==0||!pos)return;
- if(event.shiftKey){
-  event.preventDefault();
-  focusCell(...pos,true);
- }else{
-  activeCell=pos;
-  sheetAnchor=null;
-  paintCellSelection();
- }
+ if(event.pointerType==='touch'){beginCellEdit(event.target);return}
+ if(sheetEdit?.input===event.target&&!event.shiftKey)return;
+ event.preventDefault();
+ if(!event.shiftKey)sheetDragStart=pos;
+ focusCell(...pos,event.shiftKey);
 };
+$('sheet').onpointermove=event=>{
+ const pos=sheetPosition(event.target);
+ if(!sheetDragStart||!(event.buttons&1)||!pos)return;
+ if(pos[0]===activeCell[0]&&pos[1]===activeCell[1])return;
+ sheetAnchor=sheetDragStart;
+ focusCell(...pos,true);
+};
+$('sheet').onpointerup=$('sheet').onpointerleave=()=>{sheetDragStart=null};
+$('sheet').ondblclick=event=>{
+ const pos=sheetPosition(event.target);
+ if(!pos)return;
+ focusCell(...pos);
+ beginCellEdit(event.target);
+};
+$('sheet').oncompositionstart=event=>{if(sheetPosition(event.target))beginCellEdit(event.target,true)};
 $('sheet').oninput=e=>{
  const pos=sheetPosition(e.target);
  if(!pos)return;
@@ -1928,24 +1954,50 @@ $('sheet').oninput=e=>{
 };
 $('sheet').onkeydown=event=>{
  const pos=sheetPosition(event.target);
- if(!pos)return;
+ if(!pos||event.isComposing)return;
  const [row,column]=pos;
+ const editing=sheetEdit?.input===event.target;
  if(row!==activeCell[0]||column!==activeCell[1]){
-  activeCell=pos;
-  sheetAnchor=null;
-  paintCellSelection();
+  activeCell=pos;sheetAnchor=null;paintCellSelection();
  }
- if(event.key==='Escape'&&sheetAnchor){sheetAnchor=null;paintCellSelection();return}
+ if(event.key==='Escape'){
+  if(editing&&sheetEdit.original!==event.target.value){
+   sheetDraft[row][column]=event.target.value=sheetEdit.original;
+   saveSheetDraft();
+  }
+  sheetEdit=null;sheetAnchor=null;pendingSheetCut=null;paintCellSelection();
+  return;
+ }
+ if(event.key==='F2'){event.preventDefault();beginCellEdit(event.target);return}
  if(event.key==='Enter'){
   event.preventDefault();
+  sheetEdit=null;
   focusCell(row+(event.shiftKey?-1:1),column);
+  return;
  }
+ if(event.key==='Tab'){
+  const direction=event.shiftKey?-1:1;
+  const width=sheetDraft[0].length;
+  const next=row*width+column+direction;
+  if(next<0||next>=sheetDraft.length*width)return;
+  event.preventDefault();
+  sheetEdit=null;
+  focusCell(Math.floor(next/width),next%width);
+  return;
+ }
+ if(editing&&!event.altKey)return;
  const directions={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
  const direction=directions[event.key];
- const hasText=event.target.selectionStart!==event.target.selectionEnd;
- if(direction&&(event.altKey||event.shiftKey&&(!hasText||sheetAnchor))){
+ if(direction){
   event.preventDefault();
   focusCell(row+direction[0],column+direction[1],event.shiftKey);
+ }else if(event.key==='Backspace'||event.key==='Delete'){
+  event.preventDefault();
+  clearSheetCells(selectedCellBounds());
+  drawSheet(true);
+  saveSheetDraft();
+ }else if(event.key.length===1&&!event.metaKey&&!event.ctrlKey&&!event.altKey){
+  beginCellEdit(event.target,true);
  }
 };
 function changeSheetPage(page,trigger){
@@ -1985,56 +2037,60 @@ function parseTsv(text){
  matrix.at(-1).push(field);
  return matrix;
 }
-function pasteRange(text,row,column){
+function pasteRange(text,row,column,moveFrom=null){
  const matrix=parseTsv(text);
  const width=Math.max(sheetDraft[0].length,column+Math.max(...matrix.map(line=>line.length)));
  if(width>9||row+matrix.length>501)throw Error('The grid supports 9 columns and 500 data rows.');
+ if(moveFrom)clearSheetCells(moveFrom);
  for(let r=0;r<sheetDraft.length;r++)while(sheetDraft[r].length<width)sheetDraft[r].push(r===0?'Series '+sheetDraft[r].length:'');
  while(sheetDraft.length<row+matrix.length)sheetDraft.push(Array(width).fill(''));
  matrix.forEach((line,ri)=>line.forEach((value,ci)=>{sheetDraft[row+ri][column+ci]=value}));
 }
 function pasteSheetCells(text,[row,column]){
  try{
-  pasteRange(text,row,column);
+  const pending=pendingSheetCut;
+  const move=pending&&pending.text===text&&pending.draft===sheetDraft&&pending.version===sheetDraftVersion;
+  pasteRange(text,row,column,move?pending.bounds:null);
   activeCell=[row,column];
   drawSheet(true);
   saveSheetDraft();
-  sheetNotice('Cells pasted. Apply to save.');
+  sheetNotice(move?'Cells moved. Apply to save.':'Cells pasted. Apply to save.');
  }catch(error){sheetNotice(error.message)}
 }
-function cutSheetCells([firstRow,firstCol,lastRow,lastCol]){
+function clearSheetCells([firstRow,firstCol,lastRow,lastCol]){
  for(let row=firstRow;row<=lastRow;row++)for(let column=firstCol;column<=lastCol;column++)sheetDraft[row][column]='';
- activeCell=[firstRow,firstCol];
- drawSheet(true);
- saveSheetDraft();
- sheetNotice('Cells cut. Apply to save.');
+}
+function rememberSheetClipboard(cut,bounds,text){
+ pendingSheetCut=cut?{bounds,text,draft:sheetDraft,version:sheetDraftVersion}:null;
+ paintCellSelection();
+ sheetNotice(cut?'Select a destination and paste to move cells.':'Cells copied.');
 }
 $('sheet').oncopy=$('sheet').oncut=event=>{
  const pos=sheetPosition(event.target);
- if(!pos||!event.clipboardData||(!sheetAnchor&&event.target.selectionStart!==event.target.selectionEnd))return;
+ if(!pos||!event.clipboardData||sheetEdit?.input===event.target)return;
  event.preventDefault();
  if(!sheetAnchor)activeCell=pos;
  const bounds=selectedCellBounds();
- event.clipboardData.setData('text/plain',sheetTsv(bounds));
- if(event.type==='cut')cutSheetCells(bounds);
- else sheetNotice('Cells copied.');
+ const text=sheetTsv(bounds);
+ event.clipboardData.setData('text/plain',text);
+ rememberSheetClipboard(event.type==='cut',bounds,text);
 };
 $('sheet').onpaste=event=>{
  const pos=sheetPosition(event.target);
  if(!pos||!event.clipboardData?.types.includes('text/plain'))return;
  const text=event.clipboardData.getData('text/plain');
- if(!sheetAnchor&&!/[\t\r\n]/.test(text)&&event.target.selectionStart!==event.target.selectionEnd)return;
+ if(sheetEdit?.input===event.target&&!/[\t\r\n]/.test(text))return;
  event.preventDefault();
  if(!sheetAnchor)activeCell=pos;
  const [row,column]=selectedCellBounds();
  pasteSheetCells(text,[row,column]);
 };
 async function writeSheetClipboard(cut){
- const bounds=selectedCellBounds(),version=sheetDraftVersion,draft=sheetDraft;
- try{await navigator.clipboard.writeText(sheetTsv(bounds))}
+ const bounds=selectedCellBounds(),version=sheetDraftVersion,draft=sheetDraft,text=sheetTsv(bounds);
+ try{await navigator.clipboard.writeText(text)}
  catch{sheetNotice('Clipboard access is unavailable. Use your keyboard’s copy or cut shortcut in the grid.');return}
- if(cut&&sheetDraft===draft&&sheetDraftVersion===version)cutSheetCells(bounds);
- else sheetNotice(cut?'Cells copied. The grid changed before the cut finished.':'Cells copied.');
+ if(sheetDraft===draft&&sheetDraftVersion===version)rememberSheetClipboard(cut,bounds,text);
+ else if(cut)sheetNotice('Cells copied. The grid changed before the cut finished.');
 }
 $('copyCells').onclick=()=>writeSheetClipboard(false);
 $('cutCells').onclick=()=>writeSheetClipboard(true);

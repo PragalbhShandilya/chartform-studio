@@ -313,3 +313,5 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
   animation:chartform-enter 145ms ease-out both;
  }
 }
+.sheet td.cut-cell input{outline:1px dashed var(--blue);outline-offset:-2px}
+.sheet td.cut-cell input:focus-visible{outline:2px dashed var(--blue)}
