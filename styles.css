@@ -615,3 +615,15 @@ button{font-weight:550}
  #studioView .track-labels div,#studioView .track,#studioView .ruler{height:32px}
  #studioView .studio-status:empty{display:none}
 }
+
+#studioView .workspace-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#studioView .workspace-heading .top-title{flex:1;min-width:80px}
+#studioView .workspace-heading .actions{margin-left:auto}
+@media(min-width:1101px){
+ #studioView>main{height:100dvh}
+ #studioView .workspace-heading{height:50px;min-height:50px;flex-wrap:nowrap}
+}
+@media(max-width:610px){
+ #studioView .workspace-heading .top-title{display:none}
+ #studioView .workspace-heading .actions button{padding:7px 9px}
+}
