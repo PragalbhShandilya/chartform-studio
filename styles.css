@@ -297,3 +297,19 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 #studioView .stage{background-size:19px 19px}
 #studioView .workspace-heading{margin-bottom:16px}
 @media(max-width:610px){.home-top .studio-nav{gap:7px}.home-top .studio-home{font-size:12px}.home-top .studio-link{padding-inline:7px}}
+
+@keyframes chartform-enter{
+ from{opacity:0;translate:0 6px}
+ to{opacity:1;translate:0 0}
+}
+@media(prefers-reduced-motion:no-preference){
+ #homeView:not([hidden]) .intro-copy,
+ #templatesView:not([hidden]) .template-library,
+ #studioView:not([hidden]):not(.full-data) .monitor,
+ #studioView.full-data .data-dock{
+  animation:chartform-enter 210ms cubic-bezier(.2,.7,.25,1) both;
+ }
+ .data-dock .pane:not([hidden]),.right-dock .pad>div:not([hidden]){
+  animation:chartform-enter 145ms ease-out both;
+ }
+}
