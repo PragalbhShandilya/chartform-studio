@@ -768,7 +768,7 @@ const datasetRequests=new Map();
 let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
 function datasetRequest(action,payload){
  if(!datasetWorker){
-  datasetWorker=new Worker('./datasets-worker.js?v=5d7fbefc7150');
+  datasetWorker=new Worker('./datasets-worker.js?v=21cf8d0b3e8a');
   datasetWorker.onmessage=({data})=>{
    const pending=datasetRequests.get(data.id);
    if(!pending)return;
@@ -3014,11 +3014,12 @@ async function openDatasetView(path,entry){
   const option=document.createElement('option');
   option.value=index;option.textContent=table.name;picker.append(option);
  });
- let page=0,version=0;
+ let page=0,version=0,searchTimer;
+ $('datasetSearch').value='';
  async function draw(){
   const current=++version;
   try{
-   const data=await datasetRequest('view',{path,request:{table:Number(picker.value),start:page*200}});
+   const data=await datasetRequest('view',{path,request:{table:Number(picker.value),start:page*200,search:$('datasetSearch').value}});
    if(current!==version)return;
    const table=document.createElement('table'),head=document.createElement('thead'),body=document.createElement('tbody');
    const header=document.createElement('tr');
@@ -3030,12 +3031,17 @@ async function openDatasetView(path,entry){
     body.append(tr);
    });
    table.append(head,body);$('datasetTable').replaceChildren(table);
-   $('datasetPage').textContent=(data.count?page*200+1:0)+'–'+Math.min(data.count,(page+1)*200)+' of '+data.count+' rows';
+   $('datasetPage').textContent=(data.count?page*200+1:0)+'–'+Math.min(data.count,(page+1)*200)+' of '+data.count+' rows'+(data.count!==data.total?' · '+data.total+' total':'');
    $('datasetPrevious').disabled=page===0;
    $('datasetNext').disabled=(page+1)*200>=data.count;
   }catch(error){$('datasetPage').textContent=error.message}
  }
- picker.onchange=()=>{page=0;draw()};
+ $('datasetSearch').oninput=()=>{
+  clearTimeout(searchTimer);
+  searchTimer=setTimeout(()=>{page=0;draw()},180);
+ };
+ viewer.onclose=()=>{clearTimeout(searchTimer);version++};
+ picker.onchange=()=>{clearTimeout(searchTimer);page=0;draw()};
  $('datasetPrevious').onclick=()=>{page--;draw()};
  $('datasetNext').onclick=()=>{page++;draw()};
  $('closeDatasetViewer').onclick=()=>viewer.close();

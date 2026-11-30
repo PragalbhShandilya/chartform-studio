@@ -173,7 +173,9 @@ self.onmessage = async ({ data }) => {
    const table=files.get(path)?.[request.table || 0];
    if(!table)throw Error('This dataset is unavailable.');
    const start=Math.max(0,request.start || 0);
-   result={columns:table.columns,rows:table.rows.slice(start,start+200),count:table.rows.length};
+   const search=String(request.search??'').trim().toLocaleLowerCase();
+   const rows=search?table.rows.filter(row=>row.some(value=>String(value??'').toLocaleLowerCase().includes(search))):table.rows;
+   result={columns:table.columns,rows:rows.slice(start,start+200),count:rows.length,total:table.rows.length};
   } else if (action === 'query') result = runQuery(request);
   self.postMessage({ id, result });
  } catch (error) {
