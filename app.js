@@ -273,7 +273,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const seriesStart='<g class="series'+(motion?' motion-'+motion:'')+'"'+seriesAttrs+'>';
  const delayAt=(i,length=rows.length)=>{
   const start=.65*i/Math.max(1,length-1);
-  return motion!=='stagger'?'':frame===null?' style="--motion-ease:'+motionEase(key,start,.35)+'"':opacity((frame-start)/.35);
+  return motion!=='stagger'?'':frame===null?' style="--motion-ease:'+motionEase(key,start,.35)+'"':' data-motion-start="'+start.toFixed(6)+'"'+opacity((frame-start)/.35);
  };
  const axisStyle='font-size="12" font-weight="650" text-anchor="middle" fill="'+ink+'"';
  const xAxisCenter=((type==='horizontal'?145:left)+right)/2;
@@ -1413,6 +1413,7 @@ function setMotionPosition(value){
  motionPosition=value;
  $('motionScrub').value=value;
  $('motionPosition').value=value+'%';
+ $('finishMotion').disabled=value===100&&motionRequest===null;
  $('playMotion').textContent=motionRequest!==null?'Ⅱ Pause animation':
   value===100?'▶ Play animation':value===0?'▶ Play animation':'▶ Resume animation';
 }
@@ -1421,11 +1422,38 @@ function pauseMotion(){
  motionRequest=null;
  setMotionPosition(motionPosition);
 }
+let motionSurface=null;
 function showMotionPosition(value){
  setMotionPosition(value);
- clearChartReadout();
- $('chart').innerHTML=svg(-1,previewProject(),false,value===100?null:value/100);
+ const project=previewProject();
+ const root=chartExplorer.firstElementChild;
+ if(!motionSurface||motionSurface.root!==root){
+  clearChartReadout();
+  chartExplorer.innerHTML=svg(-1,project,false,value/100);
+  const mounted=chartExplorer.firstElementChild;
+  motionSurface={
+   root:mounted,
+   series:mounted.querySelector('.series'),
+   wipe:mounted.querySelector('clipPath rect'),
+   marks:Array.from(mounted.querySelectorAll('[data-motion-start]'),node=>[node,Number(node.dataset.motionStart)]),
+   paths:Array.from(mounted.querySelectorAll('.series-path')),
+  };
+ }
+ const frame=motionProgress(value/100,motionKey(project));
+ const {series,wipe,marks,paths}=motionSurface;
+ if(project.motion==='fade')series?.setAttribute('opacity',frame.toFixed(4));
+ if(project.motion==='reveal')wipe?.setAttribute('width',820*frame);
+ if(project.motion==='stagger'){
+  const opacityAt=start=>Math.max(0,Math.min(1,(frame-start)/.35)).toFixed(4);
+  for(const [node,start] of marks)node.setAttribute('opacity',opacityAt(start));
+  const opacity=opacityAt(.65);
+  for(const path of paths)path.setAttribute('opacity',opacity);
+ }
 }
+$('finishMotion').onclick=()=>{
+ pauseMotion();
+ showMotionPosition(100);
+};
 $('motionScrub').oninput=event=>{
  stopPlayback();
  pauseMotion();

@@ -265,3 +265,7 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .sheet-paging form{display:flex;align-items:end;gap:5px}
 .sheet-paging label{margin:0}
 .sheet-paging input{width:7ch}
+
+.motion-frame{flex-wrap:wrap}
+.motion-frame input{flex:1;min-width:7ch;width:auto}
+#finishMotion{font-size:11px}
