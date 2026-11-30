@@ -1590,6 +1590,9 @@ $('templateFilter').onchange=filterTemplateLibrary;
 let sheetPreview=null,sheetPreviewRequest=null;
 let sheetRows=null,sheetHeaders=null,sheetDraft=[],activeCell=[1,0],sheetBase='';
 let sheetAnchor=null,highlightedCells=[],extendingSheetSelection=false,sheetDraftVersion=0;
+const sheetPageSize=75;
+let sheetPage=0;
+const sheetPageFor=row=>row===0?sheetPage:Math.floor((row-1)/sheetPageSize);
 const sheetDraftKey='chartform-sheet-draft';
 const sheetAddress=(row,column)=>String.fromCharCode(65+column)+(row+1);
 function loadSheet(){
@@ -1602,6 +1605,7 @@ function loadSheet(){
  const restored=saved?.base===sheetBase&&Array.isArray(saved.cells);
  sheetDraft=restored?saved.cells:[sheetHeaders,...sheetRows].map(row=>row.map(value=>String(value??'')));
  activeCell=[1,0];
+ sheetPage=0;
  sheetAnchor=null;
  $('discardSheet').hidden=!restored;
  sheetNotice(restored?'Draft restored. Apply it to update the chart.':'');
@@ -1653,6 +1657,8 @@ $('discardSheet').onclick=()=>{
  sheetNotice('Draft discarded.');
 };
 function drawSheet(focus=false){
+ if(focus)sheetPage=sheetPageFor(activeCell[0]);
+ sheetPage=Math.min(sheetPage,Math.max(0,Math.floor((sheetDraft.length-2)/sheetPageSize)));
  const table=$('sheet');
  table.replaceChildren();
  const head=document.createElement('thead'), letters=document.createElement('tr');
@@ -1662,7 +1668,16 @@ function drawSheet(focus=false){
  });
  head.append(letters);
  const body=document.createElement('tbody'), fragment=document.createDocumentFragment();
- sheetDraft.forEach((row,r)=>{
+ const first=sheetPage*sheetPageSize+1;
+ const last=Math.min(sheetDraft.length,first+sheetPageSize);
+ const visibleRows=[0,...Array.from({length:last-first},(_,index)=>first+index)];
+ $('sheetPaging').hidden=sheetDraft.length<=sheetPageSize+1;
+ $('sheetPrevious').disabled=sheetPage===0;
+ $('sheetNext').disabled=last===sheetDraft.length;
+ $('sheetJumpRow').max=sheetDraft.length;
+ $('sheetPageStatus').value='Rows '+(first+1)+'–'+last+' of '+sheetDraft.length;
+ for(const r of visibleRows){
+  const row=sheetDraft[r];
   const tr=document.createElement('tr'),th=document.createElement('th');
   th.scope='row';th.textContent=r+1;tr.append(th);
   row.forEach((value,c)=>{
@@ -1674,7 +1689,7 @@ function drawSheet(focus=false){
    td.append(input);tr.append(td);
   });
   fragment.append(tr);
- });
+ }
  body.append(fragment);
  table.append(head,body);
  if(focus)focusCell(...activeCell);
@@ -1686,6 +1701,8 @@ function focusCell(row,column,extend=false){
  if(extend)sheetAnchor??=activeCell;
  else sheetAnchor=null;
  activeCell=[row,column];
+ const page=sheetPageFor(row);
+ if(page!==sheetPage){sheetPage=page;drawSheet();}
  extendingSheetSelection=extend;
  $('sheet').querySelector('input[data-row="'+row+'"][data-column="'+column+'"]')?.focus();
  extendingSheetSelection=false;
@@ -1702,14 +1719,18 @@ function paintCellSelection(){
  for(const cell of highlightedCells)cell.classList.remove('selected-cell');
  highlightedCells=[];
  const [firstRow,firstCol,lastRow,lastCol]=selectedCellBounds();
- // Row zero in the DOM table is the column-letter header.
  const rows=$('sheet').tBodies[0]?.rows;
  if(!rows)return;
- for(let row=firstRow;row<=lastRow;row++)for(let column=firstCol;column<=lastCol;column++){
-  const cell=rows[row]?.cells[column+1];
+ const firstVisible=sheetPage*sheetPageSize+1;
+ for(const row of rows){
+  const sheetRow=row.sectionRowIndex===0?0:firstVisible+row.sectionRowIndex-1;
+  if(sheetRow<firstRow||sheetRow>lastRow)continue;
+  for(let column=firstCol;column<=lastCol;column++){
+  const cell=row.cells[column+1];
   if(!cell)continue;
   cell.classList.add('selected-cell');
   highlightedCells.push(cell);
+  }
  }
 }
 $('sheet').onfocusin=event=>{
@@ -1766,6 +1787,21 @@ $('sheet').onkeydown=event=>{
   event.preventDefault();
   focusCell(row+direction[0],column+direction[1],event.shiftKey);
  }
+};
+function changeSheetPage(page,trigger){
+ const next=page*sheetPageSize+1;
+ if(next<=0||next>=sheetDraft.length)return;
+ sheetPage=page;
+ sheetAnchor=null;
+ activeCell=[next,activeCell[1]];
+ drawSheet();
+ if(trigger.disabled)focusCell(...activeCell);
+}
+$('sheetPrevious').onclick=event=>changeSheetPage(sheetPage-1,event.target);
+$('sheetNext').onclick=event=>changeSheetPage(sheetPage+1,event.target);
+$('sheetJumpForm').onsubmit=event=>{
+ event.preventDefault();
+ focusCell($('sheetJumpRow').valueAsNumber-1,0);
 };
 function sheetTsv([firstRow,firstCol,lastRow,lastCol]){
  return sheetDraft.slice(firstRow,lastRow+1).map(row=>row.slice(firstCol,lastCol+1).map(cell=>

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=78b9bf0e5878">
+<link rel="stylesheet" href="./styles.css?v=0ae798aded01">
 </head><body>
 <div id="homeView">
 <header class="top home-top">
@@ -82,6 +82,12 @@
 <button id="copyCells" type="button">Copy cells</button><button id="cutCells" type="button">Cut cells</button><button id="pasteCells" type="button">Paste cells</button>
 </div>
 <p id="cellSelectionHelp" class="cell-selection-help">Shift-click or use Shift + arrow to select a range.</p>
+<div id="sheetPaging" class="sheet-paging" hidden>
+<button id="sheetPrevious" type="button" aria-label="Previous spreadsheet page">Previous</button>
+<output id="sheetPageStatus" role="status"></output>
+<button id="sheetNext" type="button" aria-label="Next spreadsheet page">Next</button>
+<form id="sheetJumpForm"><label>Go to row<input id="sheetJumpRow" type="number" min="2" required></label><button type="submit">Go</button></form>
+</div>
 <div class="sheet-scroll"><table class="sheet" id="sheet" aria-label="Chart data spreadsheet" aria-describedby="cellSelectionHelp"></table></div>
 <div class="data-actions"><button class="primary" id="applySheet">Apply to chart</button><button id="discardSheet" hidden>Discard draft</button></div><p id="sheetStatus" class="sheet-status" role="status"></p>
 <details class="csv-editor"><summary>CSV editor and web import</summary><textarea id="csv" aria-label="CSV data" spellcheck="false"></textarea><div class="data-actions"><button id="apply">Apply CSV</button></div><form class="data-actions" id="urlForm"><input type="url" id="url" placeholder="https://example.com/data.csv" required aria-label="CSV URL"><button>Fetch CSV</button></form></details>
@@ -178,4 +184,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=15604e633841" defer></script></body></html>
+<script src="./app.js?v=45f8c5044c8b" defer></script></body></html>
