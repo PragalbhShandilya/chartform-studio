@@ -28,9 +28,9 @@ applyWorkspaceTheme();
 let state={...initial,...stored('chartform-project',initial)}, templates=stored('chartform-templates',[]), points=[], imageUrl;
 let baseline=stored('chartform-baseline',null);
 const undoStack=[];
-const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked', 'lollipop', 'waterfall', 'pie', 'donut', 'scatter', 'histogram', 'heatmap','radar','radarFilled','treemap','funnel','box'];
-const chartAliases={column:'bar','horizontal bar':'horizontal','stacked column':'stacked','stacked bar':'stacked','step line':'step','column + line':'combo','doughnut':'donut','filled radar':'radarFilled','spider':'radar','spider chart':'radar','box and whisker':'box','radarfilled':'radarFilled'};
-const chartTypeNames='horizontal bar|stacked column|stacked bar|step line|column \\+ line|doughnut|filled radar|spider chart|spider|box and whisker|'+chartTypes.join('|')+'|column';
+const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked', 'lollipop', 'waterfall', 'pie', 'donut', 'scatter', 'histogram', 'heatmap','radar','radarFilled','treemap','funnel','box','candlestick','ohlc','bubble'];
+const chartAliases={'stock':'candlestick','stock chart':'candlestick','ohlc bars':'ohlc',column:'bar','horizontal bar':'horizontal','stacked column':'stacked','stacked bar':'stacked','step line':'step','column + line':'combo','doughnut':'donut','filled radar':'radarFilled','spider':'radar','spider chart':'radar','box and whisker':'box','radarfilled':'radarFilled'};
+const chartTypeNames='ohlc bars|stock chart|stock|horizontal bar|stacked column|stacked bar|step line|column \\+ line|doughnut|filled radar|spider chart|spider|box and whisker|'+chartTypes.join('|')+'|column';
 const chartTypeFor=name=>chartAliases[name.toLowerCase()]||name.toLowerCase();
 const axislessTypes=['pie','donut','radar','radarFilled','treemap','funnel','box'];
 const categoricalColors=['pie','donut','treemap','funnel'];
@@ -39,7 +39,7 @@ const lineTypes=['line','step','area','combo'];
 const colorHex=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
 function seriesColor(project,series){
  const custom=project.seriesColors?.[series];
- return series===0?project.color:colorHex(custom)?custom:colors[(series-1)%colors.length];
+ return series===0?project.color:colorHex(custom)?custom:priceChartTypes.includes(project.type)?'#b44b60':colors[(series-1)%colors.length];
 }
 function pointColor(project,row,series){
  const custom=project.pointColors?.[row+':'+series];
@@ -49,8 +49,16 @@ function pointColor(project,row,series){
 }
 const chartFonts={system:'system-ui, sans-serif',arial:'Arial, sans-serif',verdana:'Verdana, sans-serif',trebuchet:'Trebuchet MS, sans-serif',georgia:'Georgia, serif',times:'Times New Roman, serif',courier:'Courier New, monospace'};
 const valueRangeTypes=type=>!axislessTypes.includes(type)&&!['heatmap','histogram','waterfall'].includes(type);
+const priceChartTypes=['candlestick','ohlc'];
+function validPrices(row){
+ const [open,high,low,close]=row.slice(1,5);
+ return [open,high,low,close].every(Number.isFinite)&&low<=Math.min(open,close)&&high>=Math.max(open,close);
+}
+function validBubble(row){
+ return String(row[0]).trim()&&Number.isFinite(Number(row[0]))&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&row[2]>0;
+}
 function hasNumericScatter(project){
- return project.type==='scatter'&&project.rows.every(row=>String(row[0]).trim()&&Number.isFinite(Number(row[0])));
+ return ['scatter','bubble'].includes(project.type)&&project.rows.every(row=>String(row[0]).trim()&&Number.isFinite(Number(row[0])));
 }
 function axisRange(lower,upper){
  if(lower===''||upper===''||lower==null||upper==null)return null;
@@ -128,7 +136,7 @@ function render(){
  }
  if($('chartValues').open)renderChartValues();
  $('projectName').textContent=state.title;
- const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.',radar:'Use 3–24 categories and nonnegative values.',radarFilled:'Use 3–24 categories and nonnegative values.',treemap:'Rectangle area represents the first numeric series.',funnel:'Stages follow the order of rows. Use nonnegative values.',box:'Each numeric series is summarized into quartiles and outliers.'};
+ const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.',radar:'Use 3–24 categories and nonnegative values.',radarFilled:'Use 3–24 categories and nonnegative values.',treemap:'Rectangle area represents the first numeric series.',funnel:'Stages follow the order of rows. Use nonnegative values.',box:'Each numeric series is summarized into quartiles and outliers.',candlestick:'Columns: Date, Open, High, Low, Close.',ohlc:'Columns: Date, Open, High, Low, Close.',bubble:'Columns: Numeric X, Y, and positive Size.'};
  syncColorControls();
  syncMotionTiming();
  clearChartReadout();
@@ -213,15 +221,19 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const series=headers.length-1,width=820,height=480,left=yTitle?100:76,right=780,top=132,bottom=xTitle?413:433;
  const xLabelY=bottom+23;
  const stacked=type==='stacked';
+ const financial=priceChartTypes.includes(type),bubble=type==='bubble';
  const numericX=hasNumericScatter(state);
  const xs=numericX?rows.map(row=>Number(row[0])):[];
  const xRange=numericX?axisRange(state.xMin,state.xMax):null;
  const [xMin,xMax]=xRange??[Math.min(...xs),Math.max(...xs)];
  const totals=row=>row.slice(1).reduce(([negative,positive],v)=>v<0?[negative+v,positive]:[negative,positive+(v||0)],[0,0]);
- const values=stacked?rows.flatMap(totals):rows.flatMap(r=>r.slice(1)).filter(v=>v!==null);
- const minValue=Math.min(0,...values),maxValue=Math.max(0,...values);
+ const validRows=financial?rows.filter(validPrices):bubble?rows.filter(validBubble):[];
+ const values=financial?validRows.flatMap(row=>[row[2],row[3]]):bubble?validRows.map(row=>row[1]):
+  stacked?rows.flatMap(totals):rows.flatMap(row=>row.slice(1)).filter(value=>value!==null);
+ const minValue=financial&&values.length?Math.min(...values):Math.min(0,...values);
+ const maxValue=financial&&values.length?Math.max(...values):Math.max(0,...values);
  // Normalize extreme domains before rounding ticks or subtracting endpoints.
- const magnitude=Math.max(Math.abs(minValue),maxValue);
+ const magnitude=Math.max(Math.abs(minValue),Math.abs(maxValue));
  const scale=magnitude&&(magnitude<1e-290||magnitude>1e290)?magnitude:1;
  const domainMin=minValue/scale,domainMax=maxValue/scale;
  const roughStep=(domainMax-domainMin||1)/5, power=10**Math.floor(Math.log10(roughStep));
@@ -287,7 +299,17 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const clipEnd=clipStart?'</svg>':'';
  const special=renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,xLabelY,x,fraction,tickValue,ticks,gridHorizontal,gridVertical,color,num,short,label,muted,rule,delayAt,focusIndex});
  if(special)return wrap(body+special.axes+clipStart+seriesStart+special.marks+'</g>'+clipEnd);
- if(state.legend){let offset=34;for(let i=0;i<series;i++){const name=short(headers[i+1],12);body+='<circle cx="'+offset+'" cy="103" r="4" fill="'+color(i)+'"/>'+label(offset+9,107,name,'font-size="10" fill="'+muted+'"');offset+=17+String(name).length*6}}
+ if(financial||bubble){
+  if(!validRows.length||bubble&&!numericX){
+   const message=financial?'Enter Date, Open, High, Low, and Close for each session.':'Enter numeric X and Y values with a positive size.';
+   return wrap(body+label(410,250,message,'text-anchor="middle" fill="'+muted+'" font-size="13"'));
+  }
+  if(state.legend){
+   const legend=financial?'Open, high, low, close · rise and fall':'Bubble area represents '+headers[2];
+   body+=label(34,106,legend,'fill="'+muted+'" font-size="12"');
+  }
+  if(validRows.length!==rows.length)body+=label(780,106,(rows.length-validRows.length)+' invalid rows omitted','text-anchor="end" fill="'+muted+'" font-size="11"');
+ }else if(state.legend){let offset=34;for(let i=0;i<series;i++){const name=short(headers[i+1],12);body+='<circle cx="'+offset+'" cy="103" r="4" fill="'+color(i)+'"/>'+label(offset+9,107,name,'font-size="10" fill="'+muted+'"');offset+=17+String(name).length*6}}
  for(let i=0;i<=ticks;i++){const h=bottom-i/ticks*(bottom-top);if(gridHorizontal)body+='<path d="M'+left+' '+h+'H'+right+'" stroke="'+rule+'"/>';body+=label(left-9,h+4,num(tickValue(i)),'text-anchor="end" font-size="11" fill="'+muted+'"')}
  const markerGroups=new Map();
  for(const marker of state.markers||[]){
@@ -322,6 +344,30 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  }
  if(focusIndex>=0)body+='<path d="M'+x(focusIndex)+' '+top+'V'+bottom+'" stroke="'+state.color+'" opacity=".55" stroke-dasharray="4 4"/>';
  body+=clipStart+seriesStart;
+ if(financial||bubble){
+  const largest=bubble?Math.max(...validRows.map(row=>row[2])):0;
+  const half=Math.max(.6,Math.min(14,step*.3));
+  rows.forEach((row,index)=>{
+   if(!(financial?validPrices(row):validBubble(row)))return;
+   const attrs=' class="markpoint" data-chart-row="'+index+'"'+delayAt(index);
+   const px=x(index);
+   if(bubble){
+    const radius=28*Math.sqrt(row[2]/largest);
+    body+='<circle'+attrs+' cx="'+px+'" cy="'+y(row[1])+'" r="'+radius+'" fill="'+pointColor(state,index,0)+'" fill-opacity=".62">'+
+     '<title>'+escape(row[0]+' · '+headers[1]+': '+row[1]+' · '+headers[2]+': '+row[2])+'</title></circle>';
+    return;
+   }
+   const [,open,high,low,close]=row;
+   const custom=state.pointColors?.[index+':0'];
+   const fill=colorHex(custom)?custom:close>=open?seriesColor(state,0):seriesColor(state,1);
+   body+='<g'+attrs+'><title>'+escape(row[0]+' · Open '+open+' · High '+high+' · Low '+low+' · Close '+close)+'</title>'+
+    '<path d="M'+px+' '+y(high)+'V'+y(low)+'" stroke="'+fill+'" stroke-width="2"/>';
+   if(type==='candlestick')body+='<rect x="'+(px-half)+'" y="'+Math.min(y(open),y(close))+'" width="'+(2*half)+'" height="'+Math.max(1,Math.abs(y(open)-y(close)))+'" fill="'+(close>=open?state.background:fill)+'" stroke="'+fill+'" stroke-width="2"/>';
+   else body+='<path d="M'+(px-half)+' '+y(open)+'H'+px+' M'+px+' '+y(close)+'H'+(px+half)+'" stroke="'+fill+'" stroke-width="2"/>';
+   body+='</g>';
+  });
+  return wrap(body+'</g>'+clipEnd);
+ }
  const stacks=rows.map(()=>[0,0]);
  for(let j=0;j<series;j++){
   const c=color(j), column=j+1, segments=[];let segment=[];
@@ -875,7 +921,7 @@ function syncColorControls(){
   const [previousSeries,previousPoint]=selectedColorTarget();
   const singleSeries=['pie','donut','treemap','funnel','waterfall','histogram'].includes(state.type);
   $('colorSeries').replaceChildren();
-  (singleSeries?state.headers.slice(1,2):state.headers.slice(1)).forEach((name,index)=>{
+  (priceChartTypes.includes(state.type)?['Rising sessions','Falling sessions']:state.type==='bubble'?['Bubbles']:singleSeries?state.headers.slice(1,2):state.headers.slice(1)).forEach((name,index)=>{
    const option=document.createElement('option');option.value=index;option.textContent=name||'Series '+(index+1);$('colorSeries').append(option);
   });
   $('colorSeries').value=Math.min(previousSeries,$('colorSeries').options.length-1);
@@ -888,21 +934,24 @@ function syncColorControls(){
   $('colorPointField').hidden=['histogram','box'].includes(state.type);
   colorRows=state.rows;colorHeaders=state.headers;colorType=state.type;
  }
- const [series,point]=selectedColorTarget();
+ let [series,point]=selectedColorTarget();
+ if(point!==''&&priceChartTypes.includes(state.type))series=0;
  const hasPoint=point!=='';
  $('color').value=hasPoint?pointColor(state,Number(point),series):seriesColor(state,series);
  $('resetPointColor').hidden=!hasPoint||!Object.hasOwn(state.pointColors??{},point+':'+series);
 }
 $('colorSeries').onchange=$('colorPoint').onchange=syncColorControls;
 $('color').oninput=event=>{
- const [series,point]=selectedColorTarget();
+ let [series,point]=selectedColorTarget();
+ if(point!==''&&priceChartTypes.includes(state.type))series=0;
  const value=event.target.value;
  if(point!=='')update({pointColors:{...state.pointColors,[point+':'+series]:value}});
  else if(series===0)update({color:value});
  else update({seriesColors:{...state.seriesColors,[series]:value}});
 };
 $('resetPointColor').onclick=()=>{
- const [series,point]=selectedColorTarget();
+ let [series,point]=selectedColorTarget();
+ if(point!==''&&priceChartTypes.includes(state.type))series=0;
  const pointColors={...state.pointColors};
  delete pointColors[point+':'+series];
  update({pointColors});
@@ -1253,6 +1302,8 @@ function formatPointChange(from,to){
  return [changeNumber.format(difference),from>0&&Number.isFinite(relative)?changePercent.format(relative):'–'];
 }
 function chartSeriesCount(project){
+ if(priceChartTypes.includes(project.type))return Math.min(4,project.headers.length-1);
+ if(project.type==='bubble')return Math.min(2,project.headers.length-1);
  return ['pie','donut','treemap','funnel','waterfall','histogram'].includes(project.type)?1:project.headers.length-1;
 }
 let inspectedRow=null,lastInspectedRow=null,compareStart=null,comparisonPointer=null;
@@ -1694,7 +1745,11 @@ const templateGroups={
  distribution:{headers:['Order','Minutes'],rows:[9,12,14,17,18,19,20,23,24,25,28,31,35,41,47].map((n,i)=>[String(i+1),n])},
  relationship:{headers:['Hours studied','Score'],rows:[['1',52],['2',57],['3',55],['4',68],['5',71],['6',70],['8',87],['9',91]]}
 };
+const sampleStock={headers:['Session','Open','High','Low','Close'],rows:[['Mon',101,106,99,104],['Tue',104,109,103,107],['Wed',107,108,102,103],['Thu',103,110,103,109],['Fri',109,111,105,108]],xTitle:'Trading session',yTitle:'Sample price',seriesColors:{1:'#b44b60'}};
 const templateEntries=[
+ ['trend','candlestick','Daily price candles','#218378',sampleStock],
+ ['trend','ohlc','Open-high-low-close','#218378',sampleStock],
+ ['relationship','bubble','Campaign reach and conversion','#496bcc',{headers:['Spend','Conversions','Reach'],rows:[['12',46,180],['18',54,260],['23',68,430],['28',64,380],['38',82,690]],xTitle:'Campaign spend',yTitle:'Conversions'}],
  ['compare','radar','Team capability profile','#4d62bc',{headers:['Capability','Team A','Team B'],rows:[['Quality',84,73],['Speed',68,87],['Coverage',79,70],['Reliability',91,81],['Flexibility',72,88]]}],
  ['compare','radarFilled','Product scorecard','#8353ad',{headers:['Metric','Product'],rows:[['Usability',88],['Performance',71],['Support',77],['Features',82],['Value',70]]}],
  ['compare','funnel','Sales pipeline','#286b9a',{headers:['Stage','Leads'],rows:[['Visitors',1000],['Sign-ups',620],['Qualified',390],['Proposals',210],['Closed',84]]}],
