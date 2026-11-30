@@ -2337,8 +2337,16 @@ function paintCellSelection(){
  paint(selectedCellBounds(),'selected-cell',highlightedCells);
  if(pendingSheetCut||copiedSheetBounds)paint(pendingSheetCut?.bounds??copiedSheetBounds,'cut-cell',cutCells);
 }
+function finishCellEdit(){
+ sheetEdit?.input.classList.remove('editing-cell');
+ sheetEdit=null;
+}
 function beginCellEdit(input,replace=false){
- if(sheetEdit?.input!==input)sheetEdit={input,original:input.value};
+ if(sheetEdit?.input!==input){
+  finishCellEdit();
+  sheetEdit={input,original:input.value};
+  input.classList.add('editing-cell');
+ }
  if(replace)input.select();
  else input.setSelectionRange(input.value.length,input.value.length);
 }
@@ -2352,7 +2360,7 @@ $('sheet').onfocusin=event=>{
 $('sheet').onfocusout=event=>{
  const pos=sheetPosition(event.target);
  if(pos&&!sheetAnchor)activeCell=pos;
- if(sheetEdit?.input===event.target)sheetEdit=null;
+ if(sheetEdit?.input===event.target)finishCellEdit();
 };
 $('sheet').onpointerdown=event=>{
  const pos=sheetPosition(event.target);
@@ -2401,13 +2409,13 @@ $('sheet').onkeydown=event=>{
    sheetDraft[row][column]=event.target.value=sheetEdit.original;
    saveSheetDraft();
   }
-  sheetEdit=null;sheetAnchor=null;pendingSheetCut=null;copiedSheetBounds=null;paintCellSelection();
+  finishCellEdit();sheetAnchor=null;pendingSheetCut=null;copiedSheetBounds=null;paintCellSelection();
   return;
  }
  if(event.key==='F2'){event.preventDefault();beginCellEdit(event.target);return}
  if(event.key==='Enter'){
   event.preventDefault();
-  sheetEdit=null;
+  finishCellEdit();
   focusCell(row+(event.shiftKey?-1:1),column);
   return;
  }
@@ -2417,7 +2425,7 @@ $('sheet').onkeydown=event=>{
   const next=row*width+column+direction;
   if(next<0||next>=sheetDraft.length*width)return;
   event.preventDefault();
-  sheetEdit=null;
+  finishCellEdit();
   focusCell(Math.floor(next/width),next%width);
   return;
  }

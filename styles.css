@@ -518,3 +518,6 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
  from{opacity:0}
  to{opacity:1}
 }
+
+.sheet-scroll table,.sheet-scroll input{cursor:crosshair}
+.sheet-scroll input.editing-cell{cursor:text}
