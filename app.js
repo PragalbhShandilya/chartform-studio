@@ -2170,6 +2170,7 @@ $('homeScrub').oninput=event=>{
  setHomeProgress(Number(event.target.value));
 };
 $('homeOpenExample').onclick=()=>openTemplateProject(homeProject);
+$('homeDatasets').onclick=()=>selectStudioSection('datasetPanel');
 function initHomeShowcase(){
  chooseHomeDemo('line');
  for(const type of ['normalized','radar','candlestick']){

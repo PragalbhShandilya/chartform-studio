@@ -452,3 +452,10 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
  .home-demo{width:100%;margin:0}
  .home-section,.home-footer{grid-column:1/-1}
 }
+
+.home-workflow{counter-reset:home-step;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;margin:0;list-style:none}
+.home-workflow li{counter-increment:home-step;display:flex;flex-direction:column;align-items:start;padding:22px 18px;border:1px solid var(--border);background:var(--surface);border-radius:14px}
+.home-workflow li::before{content:counter(home-step,decimal-leading-zero);font-size:12px;font-variant-numeric:tabular-nums;color:var(--blue);margin-bottom:14px}
+.home-workflow a{margin-top:auto;padding-top:14px;color:var(--blue);font-weight:650;text-decoration:none}
+.home-workflow a:hover{text-decoration:underline}
+@media(max-width:700px){.home-workflow{grid-template-columns:1fr}}
