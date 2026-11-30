@@ -40,19 +40,10 @@ function workspaceLocation(target){
   else button.removeAttribute('aria-current');
  });
 }
-function tabs(open){
- const editing=open==='preview'||open==='data';
- $('editWorkspace').hidden=!editing;
- $('studioView').classList.toggle('chat-open',open==='chatPanel');
- $('monitorTools').hidden=!editing;
- for(const button of document.querySelectorAll('[data-tab]')){
-  const view=button.dataset.tab;
-  const active=view===(editing?'preview':open);
-  button.setAttribute('aria-pressed',active);
-  if(view!=='preview')$(view).hidden=!active;
- }
- if(!editing)pauseMotion();
- workspaceLocation(open);
+function selectStudioSection(target){
+ const panel=panelButtons.find(button=>button.dataset.panel===target);
+ if(panel)openPanel(panel);
+ workspaceLocation(target);
 }
 function csvText(){return [state.headers,...state.rows].map(row=>row.map(v=>v==null?'':'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\n')}
 function readCsv(text){
@@ -423,7 +414,7 @@ $('worldBankForm').onsubmit=async event=>{
   const chart=await worldBankChart(indicator,places,$('wbStart').valueAsNumber,$('wbEnd').valueAsNumber);
   if(state!==chartAtRequest)throw Error('The chart changed during the request. Select Create chart to retry.');
   update({xTitle:'',yTitle:'',...chart});
-  tabs('preview');
+  selectStudioSection('preview');
   status.textContent='Chart created from '+chart.rows.length+' years of World Bank data.';
  }catch(error){
   status.textContent=error instanceof TypeError?'Could not reach the World Bank. Try again or upload a CSV.':
@@ -482,6 +473,7 @@ function showRoute(focus=false){
  $('studioView').hidden=!inStudio;
  $('homeView').hidden=inStudio;
  if(!inStudio){
+  setChatOpen(false);
   pauseMotion();
   stopPlayback();
  }
@@ -492,13 +484,13 @@ $('introForm').onsubmit=event=>{
  event.preventDefault();
  const prompt=$('introPrompt').value.trim();
  if(!prompt)return;
- if($('generate').disabled){location.hash='studio';tabs('chatPanel');$('prompt').value=prompt;return;}
+ if($('generate').disabled){location.hash='studio';setChatOpen(true);$('prompt').value=prompt;return;}
  history.pushState(null,'','#studio');
  showRoute();
- tabs('chatPanel');
+ setChatOpen(true);
  introSubmission=true;
  $('prompt').value=prompt;
- $('prompt').focus();
+ $('prompt').focus({preventScroll:true});
  $('promptForm').requestSubmit();
 };
 for(const button of document.querySelectorAll('[data-intro-example]'))button.onclick=()=>{
@@ -523,31 +515,50 @@ $('promptForm').onsubmit=async e=>{
  chatMessage('user',prompt);
  input.value='';
  button.disabled=true;
- try{chatMessage('assistant',await assistant(prompt));if(fromIntro)tabs('preview')}
+ try{chatMessage('assistant',await assistant(prompt));if(fromIntro)setChatOpen(false)}
  catch(err){
   chatMessage('assistant',err instanceof TypeError?'I couldn’t reach the data source. You can upload a CSV.':err.message+' You can also try “Hide gridlines” or “Change title to Quarterly revenue”.');
  }finally{button.disabled=false;if(!$('studioView').hidden){if(!$('chatPanel').hidden)input.focus();else if(fromIntro)$('preview').focus()}}
 };
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('promptForm').requestSubmit()}};
 document.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{$('prompt').value=b.dataset.example;$('prompt').focus()});
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tabs(b.dataset.tab));
+const chatTriggers=[$('openChat'),$('mobileChat')];
+let lastChatTrigger;
+function setChatOpen(open,restoreFocus=false){
+ $('chatPanel').hidden=!open;
+ for(const button of chatTriggers)button.setAttribute('aria-expanded',open);
+ if(open){
+  $('prompt').focus({preventScroll:true});
+  if(window.matchMedia('(max-width: 1050px)').matches)$('preview').scrollIntoView({block:'start'});
+ }else if(restoreFocus)(lastChatTrigger??$('openChat')).focus({preventScroll:true});
+}
+for(const button of chatTriggers)button.onclick=()=>{
+ lastChatTrigger=button;
+ setChatOpen($('chatPanel').hidden,true);
+};
+$('closeChat').onclick=()=>setChatOpen(false,true);
+$('chatPanel').onkeydown=event=>{
+ if(event.key==='Escape'){
+  event.preventDefault();
+  setChatOpen(false,true);
+ }
+};
 document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=>{
  const target=button.dataset.workspace;
- if(target==='preview'||target==='data'||target==='chatPanel')tabs(target);
- else{if($('studioView').classList.contains('chat-open'))tabs('preview');workspaceLocation(target);}
- const section=$(target==='data'?'dataHeading':target==='chatPanel'?'assistantHeading':target);
+ selectStudioSection(target);
+ const section=$(target==='data'?'dataHeading':target);
  section.focus({preventScroll:true});
  section.scrollIntoView({block:'start'});
 });
 for(const k of [...chartTextFields,...styleKeys])$(k).addEventListener('input',e=>update({[k]:e.target.type==='checkbox'?e.target.checked:e.target.value}));
-$('new').onclick=()=>{update({...initial,title:'Untitled chart',subtitle:'',headers:['Category','Value'],rows:[['A',0]],source:'Custom data',link:''});$('prompt').value='';notice('');tabs('preview');$('title').focus()};
-function useCsv(text,source,link=''){update({...readCsv(text),source,link});tabs('preview');notice('Data applied.')}
+$('new').onclick=()=>{update({...initial,title:'Untitled chart',subtitle:'',headers:['Category','Value'],rows:[['A',0]],source:'Custom data',link:''});$('prompt').value='';notice('');selectStudioSection('preview');$('title').focus()};
+function useCsv(text,source,link=''){update({...readCsv(text),source,link});selectStudioSection('preview');notice('Data applied.')}
 $('apply').onclick=()=>{try{useCsv($('csv').value,'Custom data')}catch(e){notice(e.message)}};
 $('urlForm').onsubmit=async e=>{e.preventDefault();const url=$('url').value;if(!/^https?:\/\//i.test(url)){notice('Enter an HTTP or HTTPS CSV URL.');return}const button=e.currentTarget.querySelector('button');button.disabled=true;notice('Fetching data…');try{useCsv(await (await fetchData(url)).text(),'Imported CSV',url)}catch(err){notice(err instanceof TypeError?'This URL could not be fetched. Try a CSV host that permits browser requests.':err.message)}finally{button.disabled=false}};
 $('csvPick').onclick=()=>$('csvFile').click();
 $('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{useCsv(await f.text(),f.name)}catch(err){notice(err.message)}finally{e.target.value=''}};
 $('projectPick').onclick=()=>$('projectFile').click();
-$('projectFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const p=JSON.parse(await f.text());if(!Array.isArray(p.headers)||!Array.isArray(p.rows)||!chartTypes.includes(p.type)||!['color','background'].every(k=>/^#[0-9a-f]{6}$/i.test(p[k])))throw Error('Choose a Chartform project JSON.');const data=readCsv([p.headers,...p.rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'));const markers=Array.isArray(p.markers)?p.markers.filter(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<data.rows.length&&typeof m.note==='string').slice(0,500):[];update({...initial,...p,...data,markers,link:typeof p.link==='string'?p.link:''});tabs('preview');notice('Project opened.')}catch(err){notice(err.message)}finally{e.target.value=''}};
+$('projectFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const p=JSON.parse(await f.text());if(!Array.isArray(p.headers)||!Array.isArray(p.rows)||!chartTypes.includes(p.type)||!['color','background'].every(k=>/^#[0-9a-f]{6}$/i.test(p[k])))throw Error('Choose a Chartform project JSON.');const data=readCsv([p.headers,...p.rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'));const markers=Array.isArray(p.markers)?p.markers.filter(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<data.rows.length&&typeof m.note==='string').slice(0,500):[];update({...initial,...p,...data,markers,link:typeof p.link==='string'?p.link:''});selectStudioSection('preview');notice('Project opened.')}catch(err){notice(err.message)}finally{e.target.value=''}};
 function normalizeStyle(value){
  if(!value||typeof value!=='object')return {};
  const enums={type:chartTypes,motion:['none','reveal','fade','stagger'],motionDuration:['0.5','1','1.5','2','3','5']};
@@ -597,9 +608,9 @@ $('styleFile').onchange=async e=>{
 };
 $('imagePick').onclick=$('loadImage').onclick=()=>$('imageFile').click();
 function traceHint(){ $('traceHint').textContent=!imageUrl?'Choose an image to begin.':points.length===0?'Click the level of the top value.':points.length===1?'Click the level of the bottom value.':(points.length-2)+' data points selected.'}
-$('imageFile').onchange=e=>{const f=e.target.files[0];if(!f)return;if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=URL.createObjectURL(f);points=[];const img=new Image();img.src=imageUrl;img.alt='Uploaded chart reference';img.onclick=event=>{const b=img.getBoundingClientRect(),x=(event.clientX-b.left)/b.width,y=(event.clientY-b.top)/b.height;if(points.length===1&&y-points[0].y<.01){$('traceHint').textContent='Choose a bottom point below the top point.';return}points.push({x,y});const dot=document.createElement('span');dot.className='dot';dot.style.left=x*100+'%';dot.style.top=y*100+'%';$('imageArea').append(dot);traceHint()};$('imageArea').replaceChildren(img);traceHint();tabs('trace');e.target.value=''};
+$('imageFile').onchange=e=>{const f=e.target.files[0];if(!f)return;if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=URL.createObjectURL(f);points=[];const img=new Image();img.src=imageUrl;img.alt='Uploaded chart reference';img.onclick=event=>{const b=img.getBoundingClientRect(),x=(event.clientX-b.left)/b.width,y=(event.clientY-b.top)/b.height;if(points.length===1&&y-points[0].y<.01){$('traceHint').textContent='Choose a bottom point below the top point.';return}points.push({x,y});const dot=document.createElement('span');dot.className='dot';dot.style.left=x*100+'%';dot.style.top=y*100+'%';$('imageArea').append(dot);traceHint()};$('imageArea').replaceChildren(img);traceHint();selectStudioSection('trace');e.target.value=''};
 $('clearTrace').onclick=()=>{points=[];$('imageArea').querySelectorAll('.dot').forEach(d=>d.remove());traceHint()};
-$('applyTrace').onclick=()=>{const upper=$('upper').valueAsNumber,lower=$('lower').valueAsNumber;if(points.length<3||!Number.isFinite(upper)||!Number.isFinite(lower)||upper<=lower){$('traceHint').textContent='Enter a valid scale and select at least one data point.';return}const [top,bottom,...values]=points;const rows=values.sort((a,b)=>a.x-b.x).slice(0,500).map(({y},i)=>['Point '+(i+1),Number((upper+(lower-upper)*(y-top.y)/(bottom.y-top.y)).toPrecision(5))]);update({xTitle:'',yTitle:'',title:'Recreated chart',subtitle:'Estimated values from image',headers:['Category','Value'],rows,source:'Manually traced image · approximate values',link:''});tabs('preview');notice('Chart recreated. Rename categories in Data.')};
+$('applyTrace').onclick=()=>{const upper=$('upper').valueAsNumber,lower=$('lower').valueAsNumber;if(points.length<3||!Number.isFinite(upper)||!Number.isFinite(lower)||upper<=lower){$('traceHint').textContent='Enter a valid scale and select at least one data point.';return}const [top,bottom,...values]=points;const rows=values.sort((a,b)=>a.x-b.x).slice(0,500).map(({y},i)=>['Point '+(i+1),Number((upper+(lower-upper)*(y-top.y)/(bottom.y-top.y)).toPrecision(5))]);update({xTitle:'',yTitle:'',title:'Recreated chart',subtitle:'Estimated values from image',headers:['Category','Value'],rows,source:'Manually traced image · approximate values',link:''});selectStudioSection('preview');notice('Chart recreated. Rename categories in Data.')};
 function download(content,type,ext,title=state.title){const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=(title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 let videoBusy=false;
 async function exportVideo(){
@@ -685,7 +696,7 @@ function drawChartGallery(){
   button.append(title,graphic,note);
   button.onclick=()=>{
    update({type});
-   tabs('preview');
+   selectStudioSection('preview');
    $('chartGallery').close();
   };
   fragment.append(button);
@@ -827,7 +838,7 @@ $('motionScrub').oninput=event=>{
 $('playMotion').onclick=()=>{
  if(motionRequest!==null){pauseMotion();return}
  stopPlayback();
- tabs('preview');
+ selectStudioSection('preview');
  const startPosition=motionPosition===100?0:motionPosition;
  const duration=Number(state.motionDuration)*1000||1500;
  let startedAt;
@@ -850,7 +861,7 @@ $('playMotion').onclick=()=>{
  showMotionPosition(startPosition);
 };
 $('zoom').onchange=e=>{$('chart').style.width=e.target.value+'%';$('chart').style.maxWidth=e.target.value>100?'none':''};
-$('webPick').onclick=()=>{tabs('data');$('urlForm').closest('details').open=true;$('url').focus()};
+$('webPick').onclick=()=>{selectStudioSection('data');$('urlForm').closest('details').open=true;$('url').focus()};
 function renderComparison(){
  $('baselineChart').innerHTML=baseline?svg(-1,baseline):'';
  $('currentChart').innerHTML=svg();
@@ -874,7 +885,7 @@ function renderMarkers(){
   const visit=document.createElement('button');
   const remove=document.createElement('button');
   visit.textContent=state.rows[marker.index][0]+' · '+marker.note;
-  visit.onclick=()=>{stopPlayback();seek(marker.index);tabs('preview')};
+  visit.onclick=()=>{stopPlayback();seek(marker.index);selectStudioSection('preview')};
   remove.className='remove-marker';
   remove.textContent='×';
   remove.setAttribute('aria-label','Remove marker '+marker.note);
@@ -919,7 +930,7 @@ $('editorialStarter').onchange=e=>{
  if(!starter)return;
  update({...initial,...starter,source:'Inc42 · editorial starter',motion:'reveal'});
  e.target.value='';
- tabs('preview');
+ selectStudioSection('preview');
  notice('Starter loaded. Use Data editor to make it your own.');
 };
 let sheetPreview=null,sheetPreviewRequest=null;
@@ -1097,7 +1108,7 @@ $('applySheet').onclick=()=>{
    const index=data.rows.findIndex(row=>row[0]===category);
    return index<0?[]:[{...marker,index}];
   })});
-  tabs('preview');
+  selectStudioSection('preview');
   $('preview').focus();
   notice('Spreadsheet data applied.');
  }catch(error){sheetNotice(error.message)}

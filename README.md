@@ -4,7 +4,7 @@ Chartform Studio is a browser-based editor for making, annotating, animating, an
 
 [Open the live studio](https://pragalbhshandilya.github.io/chartform-studio/)
 
-Start from the intro page or open the [studio directly](https://pragalbhshandilya.github.io/chartform-studio/#studio). The studio shows the chart and data editor together. Valid spreadsheet edits preview live, and Apply saves them to the project.
+Start from the intro page or open the [studio directly](https://pragalbhshandilya.github.io/chartform-studio/#studio). The studio keeps the chart between the data tools and Inspector on desktop. Chat opens in an overlay. Valid spreadsheet edits preview live, and Apply saves them to the project.
 
 ## What you can do
 
