@@ -8,6 +8,10 @@ Start from the intro page or open the [studio directly](https://pragalbhshandily
 
 ## What you can do
 
+- Browse 14 editable [chart templates](https://pragalbhshandilya.github.io/chartform-studio/#templates).
+- Inspect values with the pointer or arrow keys. Drag across a line chart or hold Shift while moving with the arrow keys to compare points.
+- Set series and individual point colors in the Inspector’s Format section.
+
 - Create a chart from a supported prompt, CSV file or URL, or supported World Bank indicator.
 - Edit chart data and appearance, save reusable styles, and compare a revision with a pinned reference.
 - Trace points from an uploaded image to reconstruct an editable chart.

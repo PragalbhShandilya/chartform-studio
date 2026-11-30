@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=22c93939347d">
+<link rel="stylesheet" href="./styles.css?v=f0486d8af65d">
 </head><body>
 <div id="homeView">
 <header class="top home-top">
 <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chartform</div>
-<a class="studio-link" href="#studio">Open Studio</a>
+<nav class="studio-nav" aria-label="Main navigation"><a class="studio-home" href="#templates">Templates</a><a class="studio-link" href="#studio">Open Studio</a></nav>
 </header>
 <main class="intro">
 <div class="intro-copy">
@@ -24,6 +24,20 @@
 <figure class="intro-sample"><div id="introChart"></div></figure>
 </main>
 </div>
+<div id="templatesView" hidden>
+<header class="top home-top">
+<a class="brand brand-home" href="#intro"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chartform</a>
+<a class="studio-link" href="#studio">Open Studio</a>
+</header>
+<main class="template-library">
+<div class="library-header">
+<div><h1 id="templatesHeading" tabindex="-1">Chart templates</h1><p>Pick a chart and replace the sample data with your own.</p></div>
+<label>Chart purpose<select id="templateFilter">
+<option value="all">All templates</option><option value="compare">Comparison</option><option value="trend">Trends</option><option value="parts">Parts of a whole</option><option value="distribution">Distribution</option><option value="relationship">Relationships</option>
+</select></label>
+</div>
+<div id="templateCards" class="template-grid"></div>
+</main></div>
 <div id="studioView" hidden>
 <header class="top">
 <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chartform</div>
@@ -42,10 +56,10 @@
 <section class="card monitor" aria-label="Chart canvas">
 <div class="section-head"><h2>Canvas</h2><div class="monitor-tools"><label class="fit-label" for="zoom">Zoom</label><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div></div>
 <div id="status" class="status studio-status" role="status"></div>
-<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart"></div></div><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output></div><details id="chartValues" class="chart-values"><summary>View chart data</summary><div id="chartValuesTable" class="chart-values-table" tabindex="0" role="region" aria-label="Chart data table"></div></details></div>
+<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div></div><p id="chartInteractionHelp" class="chart-interaction-help">Hover or use ← → to inspect. Drag or Shift + arrow to compare line points.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output></div><details id="chartValues" class="chart-values"><summary>View chart data</summary><div id="chartValuesTable" class="chart-values-table" tabindex="0" role="region" aria-label="Chart data table"></div></details></div>
 </section>
-<aside class="card data-dock" aria-label="Data and sources">
-<label class="dock-picker"><span>Data tools</span><select id="dataSection" data-dock><option value="data">Data editor</option><option value="sourcesPanel">Sources</option><option value="trace">Image trace</option></select></label>
+<aside class="card data-dock" aria-label="Data tools">
+<label class="dock-picker"><span>Data tools</span><select id="dataSection" data-dock><option value="data">Data editor</option><option value="#templates">Templates</option><option value="trace">Image trace</option></select></label>
 <div id="data" class="pane panel">
 <h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><p>Paste from a spreadsheet or edit cells. Valid edits preview on the chart. Apply to save.</p>
 <details id="sheetChartPreview" class="sheet-chart-preview"><summary>Preview chart here</summary><div id="sheetChartGraphic"></div></details>
@@ -53,8 +67,7 @@
 <div class="sheet-scroll"><table class="sheet" id="sheet" aria-label="Chart data spreadsheet"></table></div>
 <div class="data-actions"><button class="primary" id="applySheet">Apply to chart</button><button id="discardSheet" hidden>Discard draft</button></div><p id="sheetStatus" class="sheet-status" role="status"></p>
 <details class="csv-editor"><summary>CSV editor and web import</summary><textarea id="csv" aria-label="CSV data" spellcheck="false"></textarea><div class="data-actions"><button id="apply">Apply CSV</button></div><form class="data-actions" id="urlForm"><input type="url" id="url" placeholder="https://example.com/data.csv" required aria-label="CSV URL"><button>Fetch CSV</button></form></details>
-</div>
-<div id="sourcesPanel" class="pane panel" hidden><h2>Sources</h2>
+<details class="data-imports"><summary>Import data or project</summary>
 <details class="world-bank"><summary>Browse World Bank data</summary>
 <form id="worldBankForm">
 <label>Indicator<select id="wbIndicator"></select></label>
@@ -64,14 +77,9 @@
 <button id="wbSubmit" type="submit">Create chart</button>
 <p id="wbStatus" class="status" role="status"></p>
 </form></details>
-<label style="margin-top:14px">Editorial starters<select id="editorialStarter">
-<option value="">Choose a starter chart</option>
-<option value="funding">Weekly startup funding</option>
-<option value="sectors">Unicorns by sector</option>
-<option value="profitability">Startup profitability</option>
-</select></label>
 <div class="stack source-bin"><button id="csvPick"><span aria-hidden="true">▦</span>Upload CSV</button><button id="webPick"><span aria-hidden="true">↗</span>Fetch CSV from URL</button><button id="imagePick"><span aria-hidden="true">⌖</span>Recreate from image</button><button id="projectPick"><span aria-hidden="true">◫</span>Open chart project</button></div>
 <input id="csvFile" type="file" accept=".csv,text/csv" hidden><input id="imageFile" type="file" accept="image/*" hidden><input id="projectFile" type="file" accept=".json,application/json" hidden>
+</details>
 </div>
 <div id="trace" class="pane panel" hidden><h2>Recreate a chart from an image</h2><p>Upload a chart with a linear Y-axis. Enter its top and bottom values, click their positions on the image, then click each bar top or line point.</p><div class="data-actions"><button id="loadImage">Choose image</button><button id="clearTrace">Clear points</button></div><div class="data-actions"><label>Top value<input id="upper" type="number" value="100"></label><label>Bottom value<input id="lower" type="number" value="0"></label></div><p id="traceHint" role="status">Choose an image to begin.</p><div class="trace" id="imageArea"></div><div class="data-actions"><button class="primary" id="applyTrace">Create editable chart</button></div></div>
 </aside>
@@ -81,7 +89,9 @@
 <div id="chartPanel"><label>Title<input id="title"></label><label>Subtitle<input id="subtitle"></label>
 <label>Chart type<select id="type"><optgroup label="Trends"><option value="line">Line</option><option value="step">Step line</option><option value="area">Area</option><option value="combo">Column + line</option></optgroup><optgroup label="Comparison"><option value="bar">Column</option><option value="horizontal">Horizontal bar</option><option value="stacked">Stacked column</option><option value="lollipop">Lollipop</option><option value="waterfall">Waterfall</option></optgroup><optgroup label="Composition"><option value="pie">Pie</option><option value="donut">Donut</option></optgroup><optgroup label="Distribution and relationships"><option value="scatter">Scatter</option><option value="histogram">Histogram</option><option value="heatmap">Heatmap</option></optgroup></select></label><p id="typeHint" style="font-size:11px;margin-bottom:8px"></p><button id="browseCharts" type="button">Browse chart types</button></div>
 <div id="formatPanel" hidden><div class="axis-fields" id="axisFields"><label>Horizontal axis title<input id="xTitle" maxlength="90"></label><label>Vertical axis title<input id="yTitle" maxlength="48"></label></div>
-<div class="pair"><label>Primary color<input id="color" type="color"></label><label>Background<input id="background" type="color"></label></div>
+<div class="pair"><label>Series<select id="colorSeries"></select></label><label id="colorPointField">Point<select id="colorPoint"><option value="">Whole series</option></select></label></div>
+<div class="pair"><label>Color<input id="color" type="color"></label><label>Background<input id="background" type="color"></label></div>
+<button id="resetPointColor" type="button" hidden>Reset point color</button>
 <div><label class="inline"><input id="grid" type="checkbox">Chart gridlines</label><label class="inline"><input id="points" type="checkbox">Data point markers</label><label class="inline"><input id="legend" type="checkbox">Legend</label></div>
 </div><div id="animationPanel" hidden>
 <label>Effect<select id="motion"><option value="none">None</option><option value="reveal">Left-to-right reveal</option><option value="fade">Fade in</option><option value="stagger">Point-by-point</option></select></label>
@@ -114,4 +124,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=1524013dd2c8" defer></script></body></html>
+<script src="./app.js?v=1f477249de83" defer></script></body></html>
