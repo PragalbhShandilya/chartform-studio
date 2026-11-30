@@ -220,24 +220,43 @@ $('resetMotionTiming').onclick=()=>{
  $('motionTimingStatus').textContent='Linear timing restored.';
 };
 const overlayKinds=['text','oval','line','arrow'];
-function chartOverlays(project){
+const overlayTextMetrics=document.createElement('canvas').getContext('2d');
+function chartOverlayMarkup(item,editable){
+ const {type,color}=item;
+ const x=overlayLimit(item.x)*8.2,y=overlayLimit(item.y)*4.8;
+ const dx=overlayLimit(item.width,-100)*8.2,dy=overlayLimit(item.height,-100)*4.8;
+ const handle=(cx,cy)=>editable?'<circle class="overlay-handle" cx="'+cx+'" cy="'+cy+'" r="6"/>':'';
+ const rotation=Number.isFinite(item.angle)&&item.angle?' transform="rotate('+item.angle+' '+x+' '+y+')"':'';
+ if(type==='text'){
+  const text=String(item.text??'').slice(0,100);
+  const font=chartFonts[item.font]??chartFonts.system;
+  overlayTextMetrics.font='650 20px '+font;
+  const width=overlayTextMetrics.measureText(text).width;
+  const highlight=colorHex(item.highlight)?'<rect x="'+(x-3)+'" y="'+(y-21)+'" width="'+(width+6)+'" height="27" rx="3" fill="'+item.highlight+'"/>':'';
+  return '<g'+rotation+'>'+highlight+'<text x="'+x+'" y="'+y+'" fill="'+color+'" font-family="'+font+'" font-size="20" font-weight="650">'+escape(text)+'</text></g>';
+ }
+ if(type==='oval')return '<g'+rotation+'><ellipse cx="'+x+'" cy="'+y+'" rx="'+Math.abs(dx/2)+'" ry="'+Math.abs(dy/2)+'" fill="'+color+'" fill-opacity=".35" stroke="'+color+'" stroke-width="2"/>'+handle(x+Math.abs(dx/2),y+Math.abs(dy/2))+'</g>';
+ const path='M'+x+' '+y+'l'+dx+' '+dy;
+ const hit=editable?'<path class="overlay-hit" d="'+path+'" fill="none" stroke="transparent" stroke-width="20"/>':'';
+ const line=hit+'<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linecap="round"/>';
+ const endX=x+dx,endY=y+dy;
+ const angle=Math.atan2(dy,dx);
+ const tip=offset=>[endX-13*Math.cos(angle+offset),endY-13*Math.sin(angle+offset)].join(',');
+ const arrow=type==='arrow'&&(dx||dy)?'<polygon points="'+endX+','+endY+' '+tip(.5)+' '+tip(-.5)+'" fill="'+color+'"/>':'';
+ return line+arrow+handle(endX,endY);
+}
+function chartOverlays(project,editable){
  const list=Array.isArray(project.overlays)?project.overlays:[];
- return list.slice(0,50).map(item=>{
+ return list.slice(0,50).map((item,index)=>{
   if(!item||!overlayKinds.includes(item.type)||!colorHex(item.color)||
    ![item.x,item.y,item.width,item.height].every(Number.isFinite))return '';
-  const {type,color}=item;
-  const x=Math.min(100,Math.max(0,item.x))*8.2,y=Math.min(100,Math.max(0,item.y))*4.8;
-  const dx=Math.min(100,Math.max(-100,item.width))*8.2,dy=Math.min(100,Math.max(-100,item.height))*4.8;
-  if(type==='text')return '<text x="'+x+'" y="'+y+'" fill="'+color+'" font-size="20" font-weight="650">'+escape(String(item.text??'').slice(0,100))+'</text>';
-  if(type==='oval')return '<ellipse cx="'+x+'" cy="'+y+'" rx="'+Math.abs(dx/2)+'" ry="'+Math.abs(dy/2)+'" fill="'+color+'" fill-opacity=".35" stroke="'+color+'" stroke-width="2"/>';
-  const line='<path d="M'+x+' '+y+'l'+dx+' '+dy+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linecap="round"/>';
-  if(type==='line'||(!dx&&!dy))return line;
-  const angle=Math.atan2(dy,dx),endX=x+dx,endY=y+dy;
-  const tip=offset=>[endX-13*Math.cos(angle+offset),endY-13*Math.sin(angle+offset)].join(',');
-  return line+'<polygon points="'+endX+','+endY+' '+tip(.5)+' '+tip(-.5)+'" fill="'+color+'"/>';
+  const markup=chartOverlayMarkup(item,editable);
+  if(!editable)return markup;
+  const label=item.type==='text'?'Text: '+item.text:item.type;
+  return '<g data-overlay="'+index+'" tabindex="0" role="button" aria-label="'+escape(label)+'">'+markup+'</g>';
  }).join('');
 }
-function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
+function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false){
  const state=stateSnapshot;
  const {rows,headers,type}=state;
  const hasAxes=!axislessTypes.includes(type);
@@ -325,7 +344,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  let axisTitles=xTitle?label(xAxisCenter,456,short(xTitle,90),axisStyle):'';
  if(yTitle)axisTitles+=label(24,(top+bottom)/2,short(yTitle,48),axisStyle+' transform="rotate(-90 24 '+((top+bottom)/2)+')"');
  const credit=state.sourceNote?label(34,473,short(state.sourceNote,112),'font-size="9" fill="'+muted+'"'):'';
- const wrap=content=>'<svg data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 480" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+content+axisTitles+credit+'<g aria-label="Chart overlays" pointer-events="none">'+chartOverlays(state)+'</g></svg>';
+ const wrap=content=>'<svg data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 480" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+content+axisTitles+credit+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable)+'</g></svg>';
  const plotLeft=type==='horizontal'?145:left;
  const clipStart=range||xRange?'<svg x="'+plotLeft+'" y="'+top+'" width="'+(right-plotLeft)+'" height="'+(bottom-top)+'" viewBox="'+plotLeft+' '+top+' '+(right-plotLeft)+' '+(bottom-top)+'" style="overflow:hidden">':'';
  const clipEnd=clipStart?'</svg>':'';
@@ -1035,7 +1054,7 @@ for(const dock of docks)dock.onchange=()=>{
  showDockPanel(dock);
  workspaceLocation(dock.value);
 };
-$('openSettings').onclick=()=>$('studioSettings').showModal();
+for(const button of document.querySelectorAll('[data-open-settings]'))button.onclick=()=>$('studioSettings').showModal();
 function showRoute(focus=false){
  const fullData=location.hash==='#data';
  const inStudio=location.hash==='#studio'||fullData;
@@ -1653,6 +1672,9 @@ function showChartReadout(project,index,announce=false){
  }
 }
 chartExplorer.onpointermove=event=>{
+ if(placement){moveOverlayPlacement(event);return}
+ if(overlayDrag){moveChartOverlay(event);return}
+ if(event.target.closest('[data-overlay],.canvas-overlay-text')){clearChartReadout();return}
  if(comparisonPointer===null&&compareStart!==null)return;
  if(comparisonPointer!==null&&event.pointerId!==comparisonPointer)return;
  const project=previewProject();
@@ -1666,6 +1688,10 @@ chartExplorer.onpointermove=event=>{
  if(!chartReadout.hidden)placeChartReadout(event);
 };
 chartExplorer.onpointerdown=event=>{
+ if(placementType){startOverlayPlacement(event);return}
+ const overlay=event.target.closest('[data-overlay]');
+ if(overlay){startChartOverlayDrag(event,overlay);return}
+ selectChartOverlay(-1);
  const project=previewProject();
  if(event.button!==0||!lineTypes.includes(project.type))return;
  const index=rowAtPointer(event,project);
@@ -1677,6 +1703,8 @@ chartExplorer.onpointerdown=event=>{
  placeChartReadout(event);
 };
 chartExplorer.onpointerup=event=>{
+ if(placement){finishOverlayPlacement(event);return}
+ if(overlayDrag){finishChartOverlayDrag(event);return}
  if(event.pointerId!==comparisonPointer)return;
  const project=previewProject();
  const index=rowAtPointer(event,project);
@@ -1684,13 +1712,15 @@ chartExplorer.onpointerup=event=>{
  comparisonPointer=null;
  if(compareStart===index)compareStart=null;
 };
-chartExplorer.onpointercancel=clearChartReadout;
+chartExplorer.onpointercancel=event=>{finishOverlayPlacement(event);finishChartOverlayDrag(event);clearChartReadout()};
 chartExplorer.onpointerleave=()=>{
  if(compareStart===null)clearChartReadout();
 };
 chartExplorer.onblur=clearChartReadout;
 chartExplorer.onkeydown=event=>{
- if(event.key==='Escape'){clearChartReadout();return}
+ const overlay=event.target.closest('[data-overlay]');
+ if(overlay){chartOverlayKey(event,overlay);return}
+ if(event.key==='Escape'){setOverlayPlacement('');clearChartReadout();return}
  if(event.key==='Enter'){
   event.preventDefault();
   openAnnotation(lastInspectedRow??playIndex);
@@ -1787,7 +1817,8 @@ function drawPlayhead(){
  const focus=showPlayhead&&playIndex<display.rows.length?playIndex:-1;
  clearChartReadout();
  chartExplorer.classList.toggle('line-explorer',lineTypes.includes(display.type));
- $('chart').innerHTML=svg(focus,display);
+ $('chart').innerHTML=svg(focus,display,false,null,true);
+ selectChartOverlay(overlayIndex);
  if($('sheetChartPreview').open)drawSheetChartPreview();
  if($('pointCompare').open)renderPointComparison();
 }
@@ -1875,7 +1906,8 @@ function showMotionPosition(value){
  const root=chartExplorer.firstElementChild;
  if(!motionSurface||motionSurface.root!==root){
   clearChartReadout();
-  chartExplorer.innerHTML=svg(-1,project,false,value/100);
+  chartExplorer.innerHTML=svg(-1,project,false,value/100,true);
+  selectChartOverlay(overlayIndex);
   const mounted=chartExplorer.firstElementChild;
   motionSurface={
    root:mounted,
@@ -1969,60 +2001,255 @@ function renderMarkers(){
   list.append(wrapper);
  }
 }
-const overlayInputs={type:'overlayType',text:'overlayText',color:'overlayColor',x:'overlayX',y:'overlayY',width:'overlayWidth',height:'overlayHeight'};
-function selectedOverlayIndex(){
- return $('overlaySelection').value===''?-1:Number($('overlaySelection').value);
-}
-function syncOverlayFields(){
- const text=$('overlayType').value==='text';
- $('overlayTextLabel').hidden=!text;
- $('overlayText').required=text;
- $('overlaySize').hidden=text;
-}
-function loadOverlayForm(index=-1){
- const select=$('overlaySelection');
- select.replaceChildren();
- const options=[['','New overlay'],...(state.overlays??[]).map((item,i)=>[i,(item.type==='text'?item.text:item.type)+' · '+(i+1)])];
- for(const [value,label] of options){
-  const option=document.createElement('option');option.value=value;option.textContent=label;select.append(option);
+const chartOverlayTools=$('chartOverlayTools');
+let overlayIndex=-1,overlayDrag=null,overlayTextEditor=null;
+const overlayLimit=(value,min=0)=>Math.max(min,Math.min(100,value));
+function selectChartOverlay(index){
+ overlayIndex=state.overlays?.[index]?index:-1;
+ const item=state.overlays?.[overlayIndex];
+ $('selectedOverlayTools').hidden=!item;
+ if(item){$('overlayColor').value=item.color;syncOverlayDetails(item)}
+ else overlayDetails.hidden=true;
+ for(const group of chartExplorer.querySelectorAll('[data-overlay]')){
+  const selected=Number(group.dataset.overlay)===overlayIndex;
+  group.classList.toggle('overlay-selected',selected);
+  group.setAttribute('aria-pressed',String(selected));
  }
- select.value=index<0?'':index;
- const item=state.overlays?.[index]??{type:'text',text:'',color:'#496bcc',x:65,y:25,width:15,height:10};
- for(const [key,id] of Object.entries(overlayInputs))$(id).value=item[key]??'';
- $('removeOverlay').hidden=index<0;
- syncOverlayFields();
+}
+function updateChartOverlay(index,changes){
+ const overlays=state.overlays.map((item,i)=>i===index?{...item,...changes}:item);
+ const previous=state.overlays[index];
+ if(previous&&Object.keys(changes).some(key=>previous[key]!==changes[key]))update({overlays});
+}
+function editChartOverlayText(index){
+ const item=state.overlays?.[index];
+ if(item?.type!=='text')return;
+ pauseMotion();
+ selectChartOverlay(index);
+ if(overlayTextEditor){overlayTextEditor.focus();return}
+ const input=document.createElement('input');
+ input.className='canvas-overlay-text';
+ input.type='text';
+ input.maxLength=100;
+ input.value=item.text;
+ input.style.left=Math.min(item.x,65)+'%';
+ input.style.top=item.y+'%';
+ input.setAttribute('aria-label','Floating text');
+ chartExplorer.append(input);
+ overlayTextEditor=input;
+ let cancelled=false;
+ input.onpointerdown=event=>event.stopPropagation();
+ input.onkeydown=event=>{
+  event.stopPropagation();
+  if(event.key==='Escape')cancelled=true;
+  if(event.key!=='Escape'&&event.key!=='Enter')return;
+  event.preventDefault();
+  input.blur();
+  chartExplorer.querySelector('[data-overlay="'+index+'"]')?.focus({preventScroll:true});
+ };
+ input.onblur=()=>{
+  overlayTextEditor=null;
+  input.remove();
+  const text=input.value.trim();
+  if(!cancelled&&text)updateChartOverlay(index,{text});
+ };
+ input.focus({preventScroll:true});
+ input.select();
 }
 $('openOverlays').onclick=()=>{
- loadOverlayForm();
- $('overlayStatus').textContent='';
- $('overlayDialog').showModal();
+ chartOverlayTools.hidden=!chartOverlayTools.hidden;
+ if(chartOverlayTools.hidden)setOverlayPlacement('');
+ $('openOverlays').setAttribute('aria-expanded',String(!chartOverlayTools.hidden));
 };
-$('overlaySelection').onchange=()=>loadOverlayForm(selectedOverlayIndex());
-$('overlayType').onchange=syncOverlayFields;
-$('closeOverlays').onclick=()=>$('overlayDialog').close();
-$('removeOverlay').onclick=()=>{
- const index=selectedOverlayIndex();
- if(index<0)return;
- update({overlays:state.overlays.filter((_,position)=>position!==index)});
- loadOverlayForm();
- $('overlayStatus').textContent='Overlay removed.';
+$('addChartOverlay').onclick=()=>{
+ if((state.overlays?.length??0)>=50){notice('This chart already has 50 overlays.');return}
+ setOverlayPlacement(placementType?'':$('overlayType').value);
+ if(placementType)chartExplorer.focus({preventScroll:true});
 };
-$('overlayForm').onsubmit=event=>{
- event.preventDefault();
- const overlays=[...(state.overlays??[])];
- let index=selectedOverlayIndex();
- if(index<0){
-  if(overlays.length>=50){$('overlayStatus').textContent='This chart already has 50 overlays.';return}
-  index=overlays.length;
+$('overlayType').onchange=()=>{
+ if((state.overlays?.length??0)<50){
+  setOverlayPlacement($('overlayType').value);
+  chartExplorer.focus({preventScroll:true});
  }
- const item=Object.fromEntries(Object.entries(overlayInputs).map(([key,id])=>[
-  key,['x','y','width','height'].includes(key)?$(id).valueAsNumber:$(id).value.trim(),
- ]));
- overlays[index]=item;
- update({overlays});
- loadOverlayForm(index);
- $('overlayStatus').textContent='Overlay saved.';
 };
+$('overlayColor').onchange=event=>updateChartOverlay(overlayIndex,{color:event.target.value});
+$('removeOverlay').onclick=()=>{
+ const index=overlayIndex;
+ if(index<0)return;
+ overlayIndex=-1;
+ update({overlays:state.overlays.filter((_,i)=>i!==index)});
+ $('addChartOverlay').focus({preventScroll:true});
+};
+function startChartOverlayDrag(event,group){
+ const index=Number(group.dataset.overlay);
+ const item=state.overlays?.[index];
+ if(event.button!==0||!item)return;
+ event.preventDefault();
+ stopPlayback();
+ pauseMotion();
+ clearChartReadout();
+ selectChartOverlay(index);
+ group.focus({preventScroll:true});
+ const bounds=group.ownerSVGElement.getBoundingClientRect();
+ overlayDrag={pointer:event.pointerId,index,item,bounds,group,startX:event.clientX,startY:event.clientY,resize:event.target.classList.contains('overlay-handle'),changes:null};
+ group.setPointerCapture(event.pointerId);
+}
+function moveChartOverlay(event){
+ const drag=overlayDrag;
+ if(!drag||event.pointerId!==drag.pointer)return;
+ const dx=(event.clientX-drag.startX)*820/drag.bounds.width;
+ const dy=(event.clientY-drag.startY)*480/drag.bounds.height;
+ const angle=drag.resize?-(drag.item.angle??0)*Math.PI/180:0;
+ const x=(dx*Math.cos(angle)-dy*Math.sin(angle))/8.2;
+ const y=(dx*Math.sin(angle)+dy*Math.cos(angle))/4.8;
+ if(!drag.changes&&Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<3)return;
+ const {item}=drag;
+ if(drag.resize){
+  const oval=item.type==='oval';
+  drag.changes={
+   width:overlayLimit((oval?Math.abs(item.width):item.width)+x*(oval?2:1),oval?2:-100),
+   height:overlayLimit((oval?Math.abs(item.height):item.height)+y*(oval?2:1),oval?2:-100)
+  };
+  drag.group.innerHTML=chartOverlayMarkup({...item,...drag.changes},true);
+ }else{
+  drag.changes={x:overlayLimit(item.x+x),y:overlayLimit(item.y+y)};
+  drag.group.setAttribute('transform','translate('+((drag.changes.x-item.x)*8.2)+' '+((drag.changes.y-item.y)*4.8)+')');
+ }
+}
+function finishChartOverlayDrag(event){
+ const drag=overlayDrag;
+ if(!drag||event.pointerId!==drag.pointer)return;
+ overlayDrag=null;
+ if(drag.changes&&event.type==='pointerup')updateChartOverlay(drag.index,drag.changes);
+ else if(drag.changes){drag.group.removeAttribute('transform');drag.group.innerHTML=chartOverlayMarkup(drag.item,true)}
+}
+chartExplorer.ondblclick=event=>{
+ const group=event.target.closest('[data-overlay]');
+ if(group)editChartOverlayText(Number(group.dataset.overlay));
+};
+chartExplorer.addEventListener('focusin',event=>{
+ const group=event.target.closest('[data-overlay]');
+ if(group)selectChartOverlay(Number(group.dataset.overlay));
+});
+function chartOverlayKey(event,group){
+ const index=Number(group.dataset.overlay),item=state.overlays[index];
+ const offset={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+ if(offset){
+  event.preventDefault();
+  const step=event.shiftKey?5:1;
+  updateChartOverlay(index,{x:overlayLimit(item.x+offset[0]*step),y:overlayLimit(item.y+offset[1]*step)});
+  chartExplorer.querySelector('[data-overlay="'+index+'"]')?.focus({preventScroll:true});
+ }else if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();openOverlayDetails(group);$('overlayAngle').focus()}
+ else if(event.key==='Enter'){event.preventDefault();if(item.type==='text')editChartOverlayText(index);else openOverlayDetails(group)}
+ else if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();$('removeOverlay').click()}
+ else if(event.key==='Escape'){selectChartOverlay(-1);chartExplorer.focus({preventScroll:true})}
+}
+let placementType='',placement=null;
+function setOverlayPlacement(type){
+ placementType=type;
+ chartExplorer.classList.toggle('placing-overlay',Boolean(type));
+ $('addChartOverlay').setAttribute('aria-pressed',String(Boolean(type)));
+ $('overlayPlacementHint').hidden=!type;
+}
+function canvasOverlayPoint(event,bounds){
+ return {x:overlayLimit((event.clientX-bounds.left)*100/bounds.width),y:overlayLimit((event.clientY-bounds.top)*100/bounds.height)};
+}
+function startOverlayPlacement(event){
+ if(event.button!==0||!placementType)return;
+ event.preventDefault();
+ stopPlayback();
+ pauseMotion();
+ selectChartOverlay(-1);
+ clearChartReadout();
+ const root=chartExplorer.querySelector('svg'),bounds=root.getBoundingClientRect();
+ const origin=canvasOverlayPoint(event,bounds);
+ const group=document.createElementNS('http://www.w3.org/2000/svg','g');
+ root.append(group);
+ placement={pointer:event.pointerId,type:placementType,bounds,origin,group,item:null};
+ chartExplorer.setPointerCapture(event.pointerId);
+ moveOverlayPlacement(event);
+}
+function moveOverlayPlacement(event){
+ if(event.pointerId!==placement?.pointer)return;
+ const {type,bounds,origin,group}=placement;
+ const {x,y}=canvasOverlayPoint(event,bounds);
+ const dx=x-origin.x,dy=y-origin.y;
+ const oval=type==='oval';
+ const item={type,text:type==='text'?'Text':'',color:'#496bcc',
+  x:oval?origin.x+dx/2:origin.x,y:oval?origin.y+dy/2:origin.y,
+  width:oval?Math.abs(dx):dx,height:oval?Math.abs(dy):dy};
+ placement.item=item;
+ group.innerHTML=chartOverlayMarkup(item,false);
+}
+function finishOverlayPlacement(event){
+ if(event.pointerId!==placement?.pointer)return;
+ const {item,group}=placement;
+ placement=null;
+ group.remove();
+ setOverlayPlacement('');
+ if(event.type!=='pointerup')return;
+ if(item.type!=='text'&&Math.hypot(item.width*8.2,item.height*4.8)<4)return;
+ if(item.type==='oval'&&(!item.width||!item.height))return;
+ const overlays=state.overlays??[];
+ overlayIndex=overlays.length;
+ update({overlays:[...overlays,item]});
+ if(item.type==='text')editChartOverlayText(overlayIndex);
+ else chartExplorer.querySelector('[data-overlay="'+overlayIndex+'"]')?.focus({preventScroll:true});
+}
+const overlayDetails=$('overlayDetails');
+function overlayGeometry(item){
+ const linear=item.type==='line'||item.type==='arrow';
+ const dx=item.width*8.2,dy=item.height*4.8;
+ return {width:Math.round(linear?Math.hypot(dx,dy):Math.abs(dx)),height:Math.round(Math.abs(dy)),
+  angle:Math.round(linear?Math.atan2(dy,dx)*180/Math.PI:item.angle??0)};
+}
+function syncOverlayDetails(item){
+ if(overlayDetails.hidden||!item)return;
+ const {width,height,angle}=overlayGeometry(item);
+ const text=item.type==='text',oval=item.type==='oval';
+ $('overlayLengthLabel').hidden=text;
+ $('overlayLengthLabel').firstChild.data=oval?'Width':'Length';
+ $('overlayLength').value=width;
+ $('overlayHeightLabel').hidden=!oval;
+ $('overlayHeight').value=height;
+ $('overlayAngle').value=angle;
+ $('overlayHighlightTools').hidden=!text;
+ $('overlayHighlight').value=item.highlight||'#fff083';
+}
+function openOverlayDetails(group){
+ chartOverlayTools.hidden=false;
+ $('openOverlays').setAttribute('aria-expanded','true');
+ overlayDetails.hidden=false;
+ selectChartOverlay(Number(group.dataset.overlay));
+}
+chartExplorer.oncontextmenu=event=>{
+ const group=event.target.closest('[data-overlay]');
+ if(!group)return;
+ event.preventDefault();
+ openOverlayDetails(group);
+ $('overlayAngle').focus({preventScroll:true});
+};
+for(const id of ['overlayLength','overlayHeight','overlayAngle']){
+ $(id).onchange=event=>{
+  const value=event.target.valueAsNumber;
+  const item=state.overlays?.[overlayIndex];
+  if(!item||!Number.isFinite(value))return;
+  const changes={};
+  const linear=item.type==='line'||item.type==='arrow';
+  if(linear){
+   const length=id==='overlayLength'?Math.max(1,value):Math.hypot(item.width*8.2,item.height*4.8);
+   const angle=id==='overlayAngle'?value*Math.PI/180:Math.atan2(item.height*4.8,item.width*8.2);
+   changes.width=overlayLimit(length*Math.cos(angle)/8.2,-100);
+   changes.height=overlayLimit(length*Math.sin(angle)/4.8,-100);
+  }else if(id==='overlayLength')changes.width=overlayLimit(value/8.2,1);
+  else if(id==='overlayHeight')changes.height=overlayLimit(value/4.8,1);
+  else changes.angle=value%360;
+  updateChartOverlay(overlayIndex,changes);
+  syncOverlayDetails(state.overlays[overlayIndex]);
+ };
+}
+$('overlayHighlight').oninput=event=>updateChartOverlay(overlayIndex,{highlight:event.target.value});
+$('clearOverlayHighlight').onclick=()=>updateChartOverlay(overlayIndex,{highlight:''});
 let editingAnnotation=null;
 function openAnnotation(index,editIndex=null){
  stopPlayback();
