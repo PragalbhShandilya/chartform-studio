@@ -738,3 +738,58 @@ button{font-weight:550}
 #chart .overlay-bounds{stroke:#9babc1;stroke-opacity:.5}
 #chart [data-chart-element=legend]:hover .legend-width-handle,#chart [data-chart-element=legend]:focus .legend-width-handle{fill:#9babc1;fill-opacity:.3}
 #selectionMixedColours{font-size:11px;color:var(--muted)}
+
+.selection-picker{width:min(340px,calc(100vw - 24px));max-height:75dvh;overflow:auto;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;box-shadow:0 14px 40px #0008}
+.selection-picker h2{margin:0 0 12px}
+.selection-picker p{font-size:11px;margin-top:10px}
+.position-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.position-grid button{display:flex;flex-direction:column;align-items:center;gap:7px;padding:9px 4px;font-size:11px}
+.position-icon{width:34px;height:25px;display:flex;padding:3px;border:1px solid var(--sub);border-radius:3px;align-items:center;justify-content:center}
+.position-icon i{display:block;width:11px;height:7px;background:var(--text);border-radius:1px}
+.position-icon[class*="top-"]{align-items:flex-start}
+.position-icon[class*="bottom-"]{align-items:flex-end}
+.position-icon[class*="-left"]{justify-content:flex-start}
+.position-icon[class*="-right"]{justify-content:flex-end}
+.alignment-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.alignment-grid [data-distribute-selection]{grid-column:1/-1}
+.canvas-background{display:flex;align-items:center;gap:6px;margin:0;font-size:11px}
+.canvas-background input[type=color]{width:29px;height:26px;padding:2px}
+#studioView .right-dock label,#studioView .right-dock .pad,#studioView .right-dock .pad>div{min-width:0;max-width:100%}
+#studioView .right-dock input,#studioView .right-dock select,#studioView .right-dock textarea{min-width:0;max-width:100%}
+#studioView .right-dock .dock-picker select{flex:1;width:0;max-width:none}
+@media(min-width:1101px){
+ #studioView .stage{padding:18px 18px 72px}
+ #studioView .monitor-tools{gap:10px;min-width:0}
+ #studioView .foot{justify-content:flex-start;gap:10px;flex-wrap:wrap}
+ #studioView .foot #source{margin-right:auto}
+ #studioView .foot #dimensions{margin-left:auto}
+}
+@media(max-width:610px){.canvas-background{font-size:0}.canvas-background input{font-size:12px}}
+
+#chart>svg.grid-hovering [data-chart-edit=grid]:not(.grid-hit){stroke:#9babc1;stroke-opacity:.65}
+
+#chatPanel{z-index:40;inset:62px 12px 12px auto;width:min(380px,calc(100vw - 24px));margin:0}
+#chatPanel .chat-heading{flex:0 0 auto;position:relative;padding-bottom:10px;border-bottom:1px solid var(--border);background:var(--surface)}
+#chatPanel .chat-log{flex:1 1 auto;min-height:0;overflow-y:auto}
+#chatPanel .chat-form textarea{min-height:70px;max-height:25dvh}
+#newProjectDialog{width:min(560px,calc(100vw - 28px));max-height:85dvh;overflow:auto}
+#newProjectDialog h2{font-size:22px;margin-bottom:22px;letter-spacing:-.5px}
+#newProjectDialog label{margin-bottom:18px;font-size:12px}
+#newProjectDialog input[type=file]{padding:12px}
+.project-upload-summary{overflow-wrap:anywhere;font-size:11px;margin:-10px 0 18px}
+#referencePreview{display:block;max-width:100%;height:auto;margin:12px 0;border:1px solid var(--border);border-radius:7px}
+#referenceFileName{font-size:11px;overflow-wrap:anywhere;margin-top:10px}
+#referencePanel h2{font-size:15px;margin-bottom:10px}
+#referencePanel .data-actions{margin-bottom:12px}
+#referenceImageDialog{width:min(1200px,calc(100vw - 30px));max-height:90dvh;overflow:auto}
+#referenceLargePreview{display:block;max-width:100%;height:auto;margin:auto}
+@media(max-width:610px){#chatPanel{inset:58px 8px 8px;width:calc(100vw - 16px)}}
+
+.file-drop{padding:16px 12px;border:1px dashed var(--sub);border-radius:10px;background:var(--control);text-align:center}
+.file-drop>p:first-child{margin:0 0 10px;font-size:12px}
+.file-drop .drop-status{font-size:11px;overflow-wrap:anywhere;margin:10px 0 0}
+.file-drop .drop-status:empty{display:none}
+.file-drag-over{outline:2px solid #9babc1;outline-offset:-3px;background-color:var(--active)!important}
+.project-upload-field{margin:20px 0}
+.project-upload-field h3{font-size:12px;color:var(--muted);margin:0 0 8px}
+#newProjectDialog .project-upload-summary{margin:10px 0 0}

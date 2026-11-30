@@ -4,7 +4,7 @@ const chartNumberFormats=Object.fromEntries(['scientific','compact','standard'].
 ]));
 const colors = ['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
 const initial = {
- projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
+ referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
  dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'11',dataLabelDensity:'auto',showBases:false,baseCaption:'Base (n)',dataBases:[],
  textStyles:{},legendStyles:{},elementPositions:{},legendPosition:'top',legendPositions:{},legendNames:{},hiddenLegends:[],showXAxis:true,showYAxis:true,
  xTitle:'',yTitle:'',valueMin:'',valueMax:'',xMin:'',xMax:'',chartFont:'system',gridHorizontal:true,gridVertical:true,seriesColors:{},pointColors:{},type:'line',color:'#849cff',background:'#000000',grid:true,points:true,legend:true,
@@ -142,9 +142,11 @@ function render(){
  if($('chartValues').open)renderChartValues();
  if(document.activeElement!==$('projectName'))$('projectName').value=state.projectName||'Untitled project';
  $('dimensions').textContent='820 × '+chartHeight(state);
+ $('canvasBackground').value=state.background;
  const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.',radar:'Use 3–24 categories and nonnegative values.',radarFilled:'Use 3–24 categories and nonnegative values.',treemap:'Rectangle area represents the first numeric series.',funnel:'Stages follow the order of rows. Use nonnegative values.',box:'Each numeric series is summarized into quartiles and outliers.',candlestick:'Columns: Date, Open, High, Low, Close.',ohlc:'Columns: Date, Open, High, Low, Close.',bubble:'Columns: Numeric X, Y, and positive Size.',normalized:'Each nonnegative category is scaled to 100%.'};
  syncColorControls();
  syncBaseControls();
+ syncReferenceChart();
  syncMotionTiming();
  clearChartReadout();
  syncAxisControls();
@@ -610,6 +612,10 @@ function refreshMultipleSelection(){
  $('selectionCount').textContent=count===1&&selectedChartObjects.has('grid')?'Gridlines selected':count+' selected';
  const items=selectionItems();
  const movable=items.length>1&&!selectedChartObjects.has('grid');
+ const canPosition=items.length>0&&!selectedChartObjects.has('grid');
+ $('openSelectionPosition').disabled=!canPosition;
+ $('openSelectionAlignment').disabled=!movable;
+ for(const button of document.querySelectorAll('[data-position-selection]'))button.disabled=!canPosition;
  for(const button of document.querySelectorAll('[data-align-selection]'))button.disabled=!movable;
  for(const button of document.querySelectorAll('[data-distribute-selection]'))button.disabled=!movable||items.length<3;
  const textSelected=items.some(item=>!item.key.startsWith('overlay:')&&item.key!=='grid'||state.overlays?.[Number(item.key.slice(8))]?.type==='text');
@@ -784,6 +790,22 @@ function finishMultipleObjects(event){
  if(drag.delta&&event.type==='pointerup'&&state===drag.project)update(movedObjectChanges(drag.items,new Map(drag.items.map(item=>[item.key,drag.delta])),drag.project));
  refreshMultipleSelection();
 }
+function positionChartSelection(position){
+ const items=selectionItems();
+ if(!items.length||selectedChartObjects.has('grid'))return;
+ const left=Math.min(...items.map(item=>item.box.x)),right=Math.max(...items.map(item=>item.box.x+item.box.width));
+ const top=Math.min(...items.map(item=>item.box.y)),bottom=Math.max(...items.map(item=>item.box.y+item.box.height));
+ const width=right-left,height=bottom-top;
+ const [vertical,horizontal]=position.split('-');
+ const x=horizontal==='left'?16:horizontal==='right'?804-width:(820-width)/2;
+ const y=vertical==='top'?16:vertical==='bottom'?464-height:(480-height)/2;
+ const delta={x:x-left,y:y-top};
+ update(movedObjectChanges(items,new Map(items.map(item=>[item.key,delta]))));
+ $('selectionPositionPicker').hidePopover();
+ chartExplorer.focus({preventScroll:true});
+}
+for(const button of document.querySelectorAll('[data-position-selection]'))button.onclick=()=>positionChartSelection(button.dataset.positionSelection);
+
 for(const button of document.querySelectorAll('[data-align-selection]'))button.onclick=()=>alignChartSelection(button.dataset.alignSelection);
 for(const button of document.querySelectorAll('[data-distribute-selection]'))button.onclick=()=>distributeChartSelection(button.dataset.distributeSelection);
 $('selectionColor').oninput=event=>formatChartSelection('color',event.target.value);
@@ -909,9 +931,12 @@ function showChartContextAt(event){
 function highlightChartElement(event){
  const root=chartExplorer.querySelector('svg');
  root?.querySelector('.chart-hover-highlight')?.remove();
+ root?.classList.remove('grid-hovering');
  if(chartElementDrag||overlayDrag||multipleObjectDrag||placement||!root)return;
  const target=event.target.closest('[data-chart-element],[data-chart-edit],.markpoint,[data-overlay]');
  if(!target)return;
+ const grid=target.dataset.chartEdit==='grid';
+ if(grid)root.classList.add('grid-hovering');
  const bounds=target.getBoundingClientRect(),canvas=root.getBoundingClientRect(),height=root.viewBox.baseVal.height;
  const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
  rect.setAttribute('class','chart-hover-highlight');
@@ -919,6 +944,11 @@ function highlightChartElement(event){
  rect.setAttribute('y',String((bounds.top-canvas.top)*height/canvas.height-3));
  rect.setAttribute('width',String(bounds.width*820/canvas.width+6));
  rect.setAttribute('height',String(bounds.height*height/canvas.height+6));
+ if(grid){
+  const [left,top,right,bottom]=root.dataset.plot.split(',').map(Number);
+  rect.setAttribute('x',String(left-3));rect.setAttribute('y',String(top-3));
+  rect.setAttribute('width',String(right-left+6));rect.setAttribute('height',String(bottom-top+6));
+ }
  rect.setAttribute('fill','#82adff');rect.setAttribute('fill-opacity','.025');rect.setAttribute('stroke','#82adff');rect.setAttribute('stroke-opacity','.45');rect.setAttribute('stroke-width','.8');rect.setAttribute('stroke-dasharray','3 3');rect.setAttribute('pointer-events','none');
  root.append(rect);
 }
@@ -1269,12 +1299,8 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
    }else{
     marks+='<path class="markpoint"'+motion+' d="M'+cx+' '+cy+' L'+point(offset)+' A'+r+' '+r+' 0 '+(fraction>.5?1:0)+' 1 '+point(offset+fraction)+' Z" fill="'+fill+'">'+tooltip(name)+'</path>';
    }
-   if(state.legend&&position<13){
-    axes+='<circle cx="510" cy="'+(145+position*17)+'" r="4" fill="'+fill+'"/>'+caption(521,149+position*17,short(row[0],26)+' · '+num(fraction*100)+'%');
-   }
    offset+=fraction;
   }
-  if(state.legend&&slices.length>13)axes+=caption(510,370,'+'+(slices.length-13)+' categories');
   if(type==='donut')axes+=label(cx,275,num(total),'font-size="25" font-weight="700" text-anchor="middle"');
   return {axes,marks};
  }
@@ -1578,7 +1604,6 @@ for(const [trigger,input] of [['addDatasetFiles','datasetFiles'],['addDatasetFol
   event.target.value='';
  };
 }
-$('askDatasetChat').onclick=()=>{lastChatTrigger=$('askDatasetChat');setChatOpen(true)};
 $('chatDatasets').onclick=()=>{
  setChatOpen(false);
  selectStudioSection('datasetPanel');
@@ -1617,7 +1642,7 @@ async function chartFromDatasets(query,signal){
  const verb={sum:'Total',average:'Average',count:'Count',min:'Minimum',max:'Maximum'}[query.operation];
  const title=verb+(query.operation==='count'?'':' '+query.measure)+' by '+query.group;
  const subtitle=[query.join?'Joined on '+query.join:'',result.omitted?'Top '+result.rows.length+' of '+(result.rows.length+result.omitted)+' groups':''].filter(Boolean).join(' · ');
- update({...initial,title,subtitle,type:query.type,headers:result.headers,rows:result.rows,source:'Uploaded datasets',link:'',sourceNote:''});
+ update({...initial,projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName,title,subtitle,type:query.type,headers:result.headers,rows:result.rows,source:'Uploaded datasets',link:'',sourceNote:''});
  return 'Created “'+title+'” from '+result.rows.length+' groups.'+(result.unmatched?' '+result.unmatched+' rows had no join match.':'')+
   (result.omitted?' '+result.omitted+' groups are outside the requested top count.':'')+
   '\nDatasets: '+result.sources.slice(0,8).join(', ')+(result.sources.length>8?' and '+(result.sources.length-8)+' more':'')+'.';
@@ -1956,13 +1981,107 @@ for(const color of paletteColors){
  };
  $('colorPalette').append(swatch);
 }
-$('new').onclick=()=>{selectedChartObjects.clear();update({...initial,title:'Untitled chart',subtitle:'',headers:['Category','Value'],rows:[['A',0]],source:'Custom data',link:''});$('prompt').value='';notice('');selectStudioSection('preview');$('title').focus()};
+let referenceRequest=0,newProjectRequest=0,displayedReference=null;
+async function referenceFromFile(file){
+ const url=URL.createObjectURL(file);
+ try{
+  const image=new Image();image.src=url;
+  await image.decode();
+  if(!image.naturalWidth||!image.naturalHeight)throw Error('Choose a readable chart image.');
+  const scale=Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+  return {referenceImage:canvas.toDataURL('image/webp',.92),referenceName:file.name};
+ }catch{throw Error('This reference image could not be read. Try a PNG, JPEG, WebP, or SVG image.')}
+ finally{URL.revokeObjectURL(url)}
+}
+function syncReferenceChart(){
+ const source=typeof state.referenceImage==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(state.referenceImage)?state.referenceImage:'';
+ $('referenceEmpty').hidden=Boolean(source);
+ $('referenceContent').hidden=!source;
+ $('referenceFileName').textContent=state.referenceName||'Reference chart';
+ if(displayedReference!==source){
+  displayedReference=source;
+  if(source){$('referencePreview').src=source;$('referenceLargePreview').src=source;}
+  else{$('referencePreview').removeAttribute('src');$('referenceLargePreview').removeAttribute('src');}
+ }
+}
+$('new').onclick=()=>{
+ newProjectRequest++;
+ $('createProject').disabled=false;
+ $('newProjectForm').reset();
+ $('newProjectName').value='Untitled project';
+ $('newProjectStatus').textContent='';
+ $('newProjectUploads').textContent='';
+ $('newProjectDialog').querySelectorAll('.drop-status').forEach(node=>node.textContent='');
+ $('newProjectDialog').showModal();
+ $('newProjectName').focus();$('newProjectName').select();
+};
+$('cancelNewProject').onclick=()=>{newProjectRequest++;$('newProjectDialog').close()};
+$('newProjectDialog').oncancel=()=>{newProjectRequest++};
+$('newProjectDatasets').onchange=event=>{
+ const names=[...event.target.files].map(file=>file.name);
+ $('newProjectUploads').textContent=names.length?names.join(', '):'';
+};
+$('newProjectForm').onsubmit=async event=>{
+ event.preventDefault();
+ const button=$('createProject');
+ if(button.disabled)return;
+ const request=++newProjectRequest;
+ const name=$('newProjectName').value.trim()||'Untitled project';
+ const datasets=[...$('newProjectDatasets').files];
+ const reference=$('newProjectReference').files[0];
+ button.disabled=true;$('newProjectStatus').textContent=reference?'Preparing reference image…':'';
+ try{
+  const image=reference?await referenceFromFile(reference):{};
+  if(request!==newProjectRequest||!$('newProjectDialog').open)return;
+  assistantRequest?.abort();
+  referenceRequest++;
+  selectedChartObjects.clear();
+  update({...initial,...image,projectName:name,title:'Untitled chart',subtitle:'',headers:['Category','Value'],rows:[['A',0]],source:'Custom data',link:''});
+  $('prompt').value='';
+  $('newProjectDialog').close();
+  location.hash='studio';
+  showRoute();
+  selectStudioSection(reference?'referencePanel':'data');
+  if(datasets.length)enqueueDatasets(datasets);
+  notice('Project created.');
+  $('floatingPrompt').focus({preventScroll:true});
+ }catch(error){$('newProjectStatus').textContent=error.message}
+ finally{if(request===newProjectRequest)button.disabled=false}
+};
+$('importReference').onclick=()=>selectStudioSection('referencePanel');
+$('replaceReference').onclick=()=>$('referenceFile').click();
+$('referenceFile').onchange=async event=>{
+ const file=event.target.files[0];
+ if(!file)return;
+ const request=++referenceRequest,before=state;
+ notice('Preparing reference image…');
+ try{
+  const reference=await referenceFromFile(file);
+  if(request!==referenceRequest)return;
+  if(state!==before)throw Error('The project changed while the image was loading. Import the reference again.');
+  update(reference);
+  selectStudioSection('referencePanel');
+  notice('Reference image added.');
+ }catch(error){notice(error.message)}
+ finally{event.target.value=''}
+};
+$('viewReference').onclick=()=>$('referenceImageDialog').showModal();
+$('closeReference').onclick=()=>$('referenceImageDialog').close();
+$('removeReference').onclick=()=>{referenceRequest++;update({referenceImage:'',referenceName:''})};
+$('traceReference').onclick=()=>{
+ if(displayedReference)loadTraceSource(displayedReference);
+};
+
 function useCsv(text,source,link=''){update({...readCsv(text),source,link});selectStudioSection('preview');notice('Data applied.')}
 $('apply').onclick=()=>{try{useCsv($('csv').value,'Custom data')}catch(e){notice(e.message)}};
 $('urlForm').onsubmit=async e=>{e.preventDefault();const url=$('url').value;if(!/^https?:\/\//i.test(url)){notice('Enter an HTTP or HTTPS CSV URL.');return}const button=e.currentTarget.querySelector('button');button.disabled=true;notice('Fetching data…');try{const before=state;const csv=await (await fetchData(url)).text();if(state!==before)throw Error('The chart changed while the CSV was loading. Fetch it again to apply it.');useCsv(csv,'Imported CSV',url)}catch(err){notice(err instanceof TypeError?'This URL could not be fetched. Try a CSV host that permits browser requests.':err.message)}finally{button.disabled=false}};
 $('csvPick').onclick=()=>$('csvFile').click();
 $('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{useCsv(await f.text(),f.name)}catch(err){notice(err.message)}finally{e.target.value=''}};
-$('projectPick').onclick=()=>$('projectFile').click();
+$('projectPick').onclick=()=>{$('newProjectDialog').close();$('projectFile').click()};
 $('projectFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const p=JSON.parse(await f.text());if(!Array.isArray(p.headers)||!Array.isArray(p.rows)||!chartTypes.includes(p.type)||!['color','background'].every(k=>/^#[0-9a-f]{6}$/i.test(p[k])))throw Error('Choose a Chartform project JSON.');const data=readCsv([p.headers,...p.rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'));const markers=Array.isArray(p.markers)?p.markers.filter(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<data.rows.length&&typeof m.note==='string').slice(0,500):[];update({...initial,...p,...data,markers,overlays:Array.isArray(p.overlays)?p.overlays.filter(item=>item&&overlayKinds.includes(item.type)&&colorHex(item.color)&&[item.x,item.y,item.width,item.height].every(Number.isFinite)).slice(0,50):[],link:typeof p.link==='string'?p.link:''});selectStudioSection('preview');notice('Project opened.')}catch(err){notice(err.message)}finally{e.target.value=''}};
 function normalizeStyle(value){
  if(!value||typeof value!=='object')return {};
@@ -2063,7 +2182,26 @@ $('templateImageUpload').onclick=()=>{
 };
 $('closeTrace').onclick=()=>selectStudioSection('data');
 function traceHint(){ $('traceHint').textContent=!imageUrl?'Choose an image to begin.':points.length===0?'Click the level of the top value.':points.length===1?'Click the level of the bottom value.':(points.length-2)+' data points selected.'}
-$('imageFile').onchange=e=>{const f=e.target.files[0];if(!f)return;if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=URL.createObjectURL(f);points=[];location.hash='studio';const img=new Image();img.src=imageUrl;img.alt='Uploaded chart reference';img.onclick=event=>{const b=img.getBoundingClientRect(),x=(event.clientX-b.left)/b.width,y=(event.clientY-b.top)/b.height;if(points.length===1&&y-points[0].y<.01){$('traceHint').textContent='Choose a bottom point below the top point.';return}points.push({x,y});const dot=document.createElement('span');dot.className='dot';dot.style.left=x*100+'%';dot.style.top=y*100+'%';$('imageArea').append(dot);traceHint()};$('imageArea').replaceChildren(img);traceHint();selectStudioSection('trace');e.target.value=''};
+function loadTraceSource(source){
+ if(imageUrl?.startsWith('blob:'))URL.revokeObjectURL(imageUrl);
+ imageUrl=source;points=[];
+ location.hash='studio';
+ const image=new Image();image.src=imageUrl;image.alt='Uploaded chart reference';
+ image.onclick=event=>{
+  const bounds=image.getBoundingClientRect(),x=(event.clientX-bounds.left)/bounds.width,y=(event.clientY-bounds.top)/bounds.height;
+  if(points.length===1&&y-points[0].y<.01){$('traceHint').textContent='Choose a bottom point below the top point.';return}
+  points.push({x,y});
+  const dot=document.createElement('span');dot.className='dot';dot.style.left=x*100+'%';dot.style.top=y*100+'%';
+  $('imageArea').append(dot);traceHint();
+ };
+ $('imageArea').replaceChildren(image);traceHint();selectStudioSection('trace');
+}
+$('imageFile').onchange=event=>{
+ const file=event.target.files[0];
+ if(file)loadTraceSource(URL.createObjectURL(file));
+ event.target.value='';
+};
+
 $('clearTrace').onclick=()=>{points=[];$('imageArea').querySelectorAll('.dot').forEach(d=>d.remove());traceHint()};
 $('applyTrace').onclick=()=>{const upper=$('upper').valueAsNumber,lower=$('lower').valueAsNumber;if(points.length<3||!Number.isFinite(upper)||!Number.isFinite(lower)||upper<=lower){$('traceHint').textContent='Enter a valid scale and select at least one data point.';return}const [top,bottom,...values]=points;const rows=values.sort((a,b)=>a.x-b.x).slice(0,500).map(({y},i)=>['Point '+(i+1),Number((upper+(lower-upper)*(y-top.y)/(bottom.y-top.y)).toPrecision(5))]);update({type:'line',xTitle:'',yTitle:'',title:'Recreated chart',subtitle:'Estimated values from image',headers:['Category','Value'],rows,source:'Manually traced image · approximate values',link:''});selectStudioSection('data');notice('Chart recreated. Rename categories in the Data Editor.')};
 function download(content,type,ext,title=state.title){const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=(title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -2239,7 +2377,7 @@ document.querySelectorAll('[data-export]').forEach(button=>button.onclick=async(
  $('exports').close();
  if(format==='video')void exportVideo();
  if(format==='csv')download(csvText(),'text/csv','csv');
- if(format==='json')download(JSON.stringify(project,null,2),'application/json','json');
+ if(format==='json')download(JSON.stringify(project,null,2),'application/json','json',project.projectName||project.title);
  if(format==='svg')download(svg(-1,project),'image/svg+xml','svg');
  if(format==='animated.svg')download(svg(-1,project,true),'image/svg+xml','animated.svg');
  if(format==='html')download(exportHtml(project),'text/html','html');
@@ -2421,6 +2559,7 @@ chartExplorer.onpointerup=event=>{
 };
 chartExplorer.onpointercancel=event=>{finishMultipleObjects(event);finishChartElementDrag(event);finishOverlayPlacement(event);finishChartOverlayDrag(event);clearChartReadout()};
 chartExplorer.onpointerleave=()=>{
+ chartExplorer.querySelector(':scope>svg')?.classList.remove('grid-hovering');
  chartExplorer.querySelector('.chart-hover-highlight')?.remove();
  if(compareStart===null)clearChartReadout();
 };
@@ -2706,19 +2845,37 @@ $('playMotion').onclick=()=>{
  motionRequest=requestAnimationFrame(animate);
  showMotionPosition(startPosition);
 };
+let fittingChartCanvas=false;
 function fitChartCanvas(){
- const root=chartExplorer.querySelector(':scope > svg'),stage=$('stage');
+ if(fittingChartCanvas)return;
+ const root=chartExplorer.querySelector(':scope>svg'),stage=$('stage'),layout=$('studioView').querySelector('.layout');
  if(!root||!stage.clientWidth||!stage.clientHeight)return;
- const style=getComputedStyle(stage);
- const width=stage.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
- const height=stage.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);
- const ratio=root.viewBox.baseVal.width/root.viewBox.baseVal.height;
- const fit=Math.max(100,Math.min(width,height*ratio));
- chartExplorer.style.width=fit*Number($('zoom').value)/100+'px';
- chartExplorer.style.maxWidth='none';
- refreshMultipleSelection();
+ fittingChartCanvas=true;
+ try{
+  const style=getComputedStyle(stage);
+  const paddingX=parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
+  const paddingY=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
+  const ratio=root.viewBox.baseVal.width/root.viewBox.baseVal.height;
+  const desktop=window.matchMedia('(min-width:1101px)').matches&&!$('studioView').classList.contains('full-data');
+  if(desktop){
+   const monitor=stage.closest('.monitor');
+   const chromeHeight=monitor.clientHeight-stage.clientHeight;
+   const availableWidth=Math.max(100,stage.clientWidth-paddingX);
+   // Give the viewer the height its chart needs, including the message box and tools.
+   const workspaceHeight=Math.max(450,Math.ceil(availableWidth/ratio+paddingY+chromeHeight));
+   layout.style.height=workspaceHeight+'px';
+  }else layout.style.removeProperty('height');
+  const width=Math.max(100,stage.clientWidth-paddingX);
+  const height=Math.max(100,stage.clientHeight-paddingY);
+  const fit=desktop?Math.min(width,height*ratio):width;
+  chartExplorer.style.width=fit*Number($('zoom').value)/100+'px';
+  chartExplorer.style.maxWidth='none';
+  refreshMultipleSelection();
+ }finally{fittingChartCanvas=false}
 }
+
 $('zoom').onchange=fitChartCanvas;
+$('canvasBackground').oninput=event=>update({background:event.target.value});
 const chartSizeObserver=new ResizeObserver(fitChartCanvas);
 chartSizeObserver.observe($('stage'));
 
@@ -3282,7 +3439,7 @@ function projectFromTemplate([purpose,type,title,color,overrides]){
  return {...initial,...templateGroups[purpose],...overrides,title,type,color,subtitle:'',source:'Illustrative dataset',link:'',sourceNote:''};
 }
 function openTemplateProject(project){
- update(project);
+ update({...project,projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName});
  selectStudioSection('data');
  location.hash='studio';
 }
@@ -3883,6 +4040,57 @@ function syncBaseControls(){
  table.append(head,body);$('baseTableEditor').replaceChildren(table);
 }
 $('baseOptions').ontoggle=syncBaseControls;
+
+function acceptedDropFile(input,file){
+ const accept=input.accept.split(',').map(value=>value.trim().toLowerCase()).filter(Boolean);
+ if(!accept.length)return true;
+ const name=file.name.toLowerCase(),type=file.type.toLowerCase();
+ return accept.some(value=>value.startsWith('.')?name.endsWith(value):value.endsWith('/*')?
+  type.startsWith(value.slice(0,-1))||value==='image/*'&&/\.(png|jpe?g|gif|webp|avif|svg|heic)$/i.test(name):type===value);
+}
+for(const button of document.querySelectorAll('[data-select-file]'))button.onclick=()=>$(button.dataset.selectFile).click();
+for(const zone of document.querySelectorAll('[data-file-drop]')){
+ const input=$(zone.dataset.fileDrop);
+ const status=zone.querySelector('.drop-status');
+ const filesIn=event=>Array.from(event.dataTransfer?.types??[]).includes('Files');
+ zone.addEventListener('dragover',event=>{
+  if(!filesIn(event))return;
+  event.preventDefault();event.stopPropagation();
+  event.dataTransfer.dropEffect='copy';
+  zone.classList.add('file-drag-over');
+ });
+ zone.addEventListener('dragleave',event=>{
+  if(!zone.contains(event.relatedTarget))zone.classList.remove('file-drag-over');
+ });
+ zone.addEventListener('drop',event=>{
+  if(!filesIn(event))return;
+  event.preventDefault();event.stopPropagation();zone.classList.remove('file-drag-over');
+  const files=[...event.dataTransfer.files].filter(file=>acceptedDropFile(input,file));
+  if(!files.length){
+   const message=input.accept.includes('image')?'Drop a readable chart image.':'Drop CSV or Excel files.';
+   if(status)status.textContent=message;else notice(message);
+   return;
+  }
+  try{
+   const transfer=new DataTransfer();
+   for(const file of input.multiple?files:files.slice(0,1))transfer.items.add(file);
+   input.files=transfer.files;
+   input.dispatchEvent(new Event('change',{bubbles:true}));
+  }catch{
+   const message='Use Select files to add these files in this browser.';
+   if(status)status.textContent=message;else notice(message);
+  }
+ });
+ if(zone.dataset.showFiles==='true')input.addEventListener('change',()=>{
+  if(status)status.textContent=[...input.files].map(file=>file.name).join(', ');
+ });
+}
+document.addEventListener('dragover',event=>{
+ if(Array.from(event.dataTransfer?.types??[]).includes('Files'))event.preventDefault();
+});
+document.addEventListener('drop',event=>{
+ if(Array.from(event.dataTransfer?.types??[]).includes('Files'))event.preventDefault();
+});
 
 for(const dock of docks)showDockPanel(dock);
 render();drawTemplates();
