@@ -249,3 +249,5 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 #motionTimingStatus:empty{display:none}
 
 #styleSaveStatus:empty{display:none}
+.cell-selection-help{margin-top:7px;font-size:11px}
+.sheet td.selected-cell input{background:var(--active);color:var(--selected-ink)}
