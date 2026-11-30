@@ -2540,24 +2540,6 @@ $('sheet').onpaste=event=>{
  if(!sheetAnchor)activeCell=pos;
  pasteSheetCells(text,selectedCellBounds());
 };
-async function writeSheetClipboard(cut){
- const bounds=selectedCellBounds(),version=sheetDraftVersion,draft=sheetDraft,text=sheetTsv(bounds);
- try{await navigator.clipboard.writeText(text)}
- catch{sheetNotice('Clipboard access is unavailable. Use your keyboard’s copy or cut shortcut in the grid.');return}
- if(sheetDraft===draft&&sheetDraftVersion===version)rememberSheetClipboard(cut,bounds,text);
- else if(cut)sheetNotice('Cells copied. The grid changed before the cut finished.');
-}
-$('copyCells').onclick=()=>writeSheetClipboard(false);
-$('cutCells').onclick=()=>writeSheetClipboard(true);
-$('pasteCells').onclick=async()=>{
- const target=selectedCellBounds(),version=sheetDraftVersion,draft=sheetDraft;
- try{
-  const text=await navigator.clipboard.readText();
-  if(sheetDraft!==draft||sheetDraftVersion!==version){sheetNotice('The grid changed. Paste again to use the current selection.');return}
-  if(text===''){sheetNotice('The clipboard is empty.');return}
-  pasteSheetCells(text,target);
- }catch{sheetNotice('Clipboard access is unavailable. Use your keyboard’s paste shortcut in the grid.')}
-};
 $('addRow').onclick=()=>{
  if(sheetDraft.length>=501){sheetNotice('Maximum of 500 data rows.');return}
  sheetDraft.push(Array(sheetDraft[0].length).fill(''));
