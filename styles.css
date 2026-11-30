@@ -218,7 +218,7 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 
 .chart-readout{position:absolute;z-index:2;right:12px;top:12px;width:max-content;max-width:calc(100% - 24px);max-height:calc(100% - 24px);overflow:auto;pointer-events:none;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:0 4px 12px var(--shadow);font-variant-numeric:tabular-nums}
 .chart-readout dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;margin:5px 0 0}
-.chart-readout dt{color:var(--muted)}
+.chart-readout dt{color:var(--muted);overflow-wrap:anywhere}
 .chart-readout dd{margin:0;text-align:right}
 .chart-interaction-help{padding:6px 12px;font-size:11px;border-top:1px solid var(--border)}
 .chart-selection{pointer-events:none}

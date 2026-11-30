@@ -1097,9 +1097,27 @@ function chartSeriesCount(project){
  return ['pie','donut','waterfall','histogram'].includes(project.type)?1:project.headers.length-1;
 }
 let inspectedRow=null,lastInspectedRow=null,compareStart=null,comparisonPointer=null;
+function placeChartReadout(event){
+ const stage=$('stage'),bounds=stage.getBoundingClientRect();
+ const inset=8,gap=14;
+ const left=Math.max(bounds.left,0)+inset,right=Math.min(bounds.right,window.innerWidth)-inset;
+ const top=Math.max(bounds.top,0)+inset,bottom=Math.min(bounds.bottom,window.innerHeight)-inset;
+ const width=chartReadout.offsetWidth,height=chartReadout.offsetHeight;
+ const x=event.clientX+gap+width<=right?event.clientX+gap:event.clientX-gap-width;
+ const y=event.clientY-height-gap>=top?event.clientY-height-gap:event.clientY+gap;
+ chartReadout.style.right='auto';
+ chartReadout.style.left=(Math.max(left,Math.min(right-width,x))-bounds.left+stage.scrollLeft)+'px';
+ chartReadout.style.top=(Math.max(top,Math.min(bottom-height,y))-bounds.top+stage.scrollTop)+'px';
+}
+function resetReadoutPosition(){
+ chartReadout.style.left='';
+ chartReadout.style.right='';
+ chartReadout.style.top='';
+}
 function clearChartReadout(){
  inspectedRow=null;compareStart=null;comparisonPointer=null;
  chartReadout.hidden=true;
+ resetReadoutPosition();
  $('chartKeyboardStatus').textContent='';
  chartExplorer.querySelector('.chart-selection')?.remove();
 }
@@ -1171,7 +1189,10 @@ function showChartReadout(project,index,announce=false){
  }
  chartReadout.hidden=false;
  drawChartSelection(project,index);
- if(announce)$('chartKeyboardStatus').textContent=heading.textContent+'. '+Array.from(readout.children).map(node=>node.textContent).join(' ')+(notes.length?' Notes: '+notes.map(marker=>marker.note).join('. '):'');
+ if(announce){
+  resetReadoutPosition();
+  $('chartKeyboardStatus').textContent=heading.textContent+'. '+Array.from(readout.children).map(node=>node.textContent).join(' ')+(notes.length?' Notes: '+notes.map(marker=>marker.note).join('. '):'');
+ }
 }
 chartExplorer.onpointermove=event=>{
  if(comparisonPointer===null&&compareStart!==null)return;
@@ -1184,6 +1205,7 @@ chartExplorer.onpointermove=event=>{
   chartReadout.textContent=event.target.closest('.markpoint').querySelector('title').textContent;
   chartReadout.hidden=false;
  }else if(compareStart===null)clearChartReadout();
+ if(!chartReadout.hidden)placeChartReadout(event);
 };
 chartExplorer.onpointerdown=event=>{
  const project=previewProject();
@@ -1194,12 +1216,13 @@ chartExplorer.onpointerdown=event=>{
  comparisonPointer=event.pointerId;
  chartExplorer.setPointerCapture(event.pointerId);
  showChartReadout(project,index);
+ placeChartReadout(event);
 };
 chartExplorer.onpointerup=event=>{
  if(event.pointerId!==comparisonPointer)return;
  const project=previewProject();
  const index=rowAtPointer(event,project);
- if(index!==null)showChartReadout(project,index);
+ if(index!==null){showChartReadout(project,index);placeChartReadout(event);}
  comparisonPointer=null;
  if(compareStart===index)compareStart=null;
 };
