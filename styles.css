@@ -482,19 +482,19 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 
 #homeView{
  color-scheme:light;
- --base:#f5f5f7;--surface:#fff;--raised:#edf0f5;--border:#d9dde5;--text:#181a20;
- --muted:#535a67;--blue:#1743a7;--active:#e2eafa;--selected-ink:#132e69;
- --accent-fill:#2259c7;--accent-ink:#fff;--accent-hover:#1649b2;--stage:#f0f2f7;
+ --base:#f5f6fa;--surface:#fff;--raised:#e9edf6;--border:#d5dcea;--text:#172137;
+ --muted:#4e5b72;--blue:#204bb7;--active:#e0e9fd;--selected-ink:#183477;
+ --accent-fill:#2455c6;--accent-ink:#fff;--accent-hover:#193f9e;--stage:#f0f3fa;
  --control:#fff;--shadow:#1e30511a;--input:#fff;--hover:#eef1f6;
  background:var(--surface);
 }
 #homeView .home-top{background:var(--surface);position:sticky;top:0;z-index:8}
 #homeView .intro h1{letter-spacing:-.065em}
 #homeView .home-demo{border-radius:24px}
-#homeView .home-demo-stage{background:linear-gradient(145deg,#edf1f8,#f8f9fc)}
+#homeView .home-demo-stage{background:linear-gradient(145deg,#e5edff,#f7f9fe)}
 #homeView .home-section{margin-top:clamp(68px,10vw,134px)}
 #homeView .home-story{padding:clamp(22px,4vw,58px);background:var(--base);border:0;border-radius:28px}
-#homeView .home-story-reverse{background:#eef3fb}
+#homeView .home-story-reverse{background:#f2edfa}
 #homeView .home-story-figure{border:0;box-shadow:0 10px 36px var(--shadow)}
 #homeView .home-action{color:var(--blue);border:0;background:transparent;padding-inline:0;font-weight:650;text-align:left}
 #homeView .home-action:hover{text-decoration:underline}
