@@ -567,21 +567,54 @@ function summarize(){
   return name+': '+format.format(first[j+1])+' in '+first[0]+', '+format.format(last[j+1])+' in '+last[0]+'. Peak: '+format.format(peak[j+1])+' in '+peak[0]+'.';
  }).join('\n');
 }
+function parseChartEdit(command){
+ const named=command.match(/^(?:set|change|rename) (?:the )?(title|subtitle|x-axis title|y-axis title)(?: to|:)?\s+(.+)$/i);
+ if(named){
+  const field=named[1].toLowerCase();
+  const key=field==='x-axis title'?'xTitle':field==='y-axis title'?'yTitle':field;
+  return {changes:{[key]:named[2].replace(/^["“]|["”]$/g,'')},message:'Updated the '+field+'.'};
+ }
+ const flag=command.match(/^(show|hide|enable|disable) (?:the )?(grid(?:lines)?|legend|(?:data )?point(?: markers|s)?)[.!]?$/i);
+ if(flag){
+  const key=flag[2].toLowerCase().startsWith('grid')?'grid':flag[2].toLowerCase().endsWith('legend')?'legend':'points';
+  const enabled=/show|enable/i.test(flag[1]);
+  const control={grid:'gridlines',legend:'the legend',points:'point markers'}[key];
+  return {changes:{[key]:enabled},message:(enabled?'Showed ':'Hid ')+control+'.'};
+ }
+ const type=command.match(new RegExp('^(?:make|turn|change|switch|convert) (?:this|it|the chart)(?: (?:to|into))? (?:a |an )?('+chartTypeNames+')(?: chart)?[.!]?$','i'));
+ if(type)return {changes:{type:chartTypeFor(type[1])},message:'Switched to a '+type[1].toLowerCase()+' chart.'};
+ const color=command.match(/^(?:set|change) (?:the )?(?:primary )?colou?r(?: to|:)?\s+(#[0-9a-f]{6})$/i);
+ if(color)return {changes:{color:color[1]},message:'Updated the primary color.'};
+ return null;
+}
+function splitChartEdits(prompt){
+ const commands=[];
+ let start=0,quote='';
+ for(let i=0;i<prompt.length;i++){
+  const char=prompt[i];
+  if(quote&&char===quote)quote='';
+  else if(!quote&&(char==='"'||char==='“'))quote=char==='“'?'”':'"';
+  else if(!quote&&(char===';'||char==='\n')){
+   commands.push(prompt.slice(start,i).trim());
+   start=i+1;
+  }
+ }
+ commands.push(prompt.slice(start).trim());
+ return commands.filter(Boolean);
+}
 async function assistant(prompt,signal){
  if(/^(?:summari[sz]e|describe|explain) (?:this|the|my) chart[.!]?$/i.test(prompt))return summarize();
  if(/^undo(?: last (?:edit|change))?[.!]?$/i.test(prompt))return undo()?'Undid the last edit.':'There are no edits to undo.';
  if(/^(?:pin|save) (?:this|the|current) (?:chart|version)[.!]?$/i.test(prompt)){pinReference();return 'Pinned this revision for comparison.'}
- const named=prompt.match(/^(?:set|change|rename) (?:the )?(title|subtitle)(?: to|:)?\s+(.+)$/i);
- if(named){const key=named[1].toLowerCase();update({[key]:named[2].replace(/^["“]|["”]$/g,'')});return 'Updated the '+key+'.'}
- const flag=prompt.match(/^(show|hide|enable|disable) (?:the )?(grid(?:lines)?|legend|(?:data )?point(?: markers|s)?)[.!]?$/i);
- if(flag){
-  const key=flag[2].toLowerCase().startsWith('grid')?'grid':flag[2].toLowerCase().endsWith('legend')?'legend':'points';
-  update({[key]:/show|enable/i.test(flag[1])});return 'Updated the chart display.';
+ const commands=splitChartEdits(prompt);
+ const first=parseChartEdit(commands[0]??'');
+ if(first){
+  const edits=[first,...commands.slice(1).map(parseChartEdit)];
+  const unsupported=edits.indexOf(null);
+  if(unsupported>=0)throw Error('Could not apply edit '+(unsupported+1)+': “'+commands[unsupported].slice(0,120)+'”. No edits applied.');
+  update(Object.assign({},...edits.map(edit=>edit.changes)));
+  return edits.map(edit=>edit.message).join(' ');
  }
- const changeType=prompt.match(new RegExp('^(?:make|turn|change|switch|convert) (?:this|it|the chart)(?: (?:to|into))? (?:a |an )?('+chartTypeNames+')(?: chart)?[.!]?$','i'));
- if(changeType){update({type:chartTypeFor(changeType[1])});return 'Switched to a '+changeType[1].toLowerCase()+' chart.'}
- const changeColor=prompt.match(/^(?:set|change) (?:the )?(?:primary )?colou?r(?: to|:)?\s+(#[0-9a-f]{6})$/i);
- if(changeColor){update({color:changeColor[1]});return 'Updated the primary color.'}
  const before=state;
  const chart=await interpret(prompt,signal);
  signal?.throwIfAborted();
