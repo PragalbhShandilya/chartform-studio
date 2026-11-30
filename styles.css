@@ -539,3 +539,63 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 #datasetTable table{border-collapse:collapse;min-width:100%}
 #datasetTable th,#datasetTable td{border:1px solid var(--border);padding:8px 12px;white-space:nowrap;text-align:left}
 #datasetTable th{position:sticky;top:0;background:var(--raised)}
+
+/* Public pages share the studio's quiet monochrome chrome. */
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{border-radius:7px}
+button{font-weight:550}
+.top{background:#0a0a0a}
+.home-top{height:68px;border-color:#242424}
+.home-top .brand{font-size:20px;letter-spacing:-.7px}
+.studio-link{border-radius:999px;padding:9px 19px;background:#fff;color:#000;border-color:#fff}
+#homeView .intro h1{font-weight:650;letter-spacing:-.075em}
+#homeView .intro-copy>p{font-size:clamp(17px,1.5vw,21px);line-height:1.5;color:#b5b5b5}
+#homeView .intro-composer{background:#141414;border-color:#3b3b3b;border-radius:18px;padding:12px}
+#homeView .home-demo{border-radius:18px;border-color:#333;box-shadow:0 25px 80px #0008}
+#homeView .home-story{background:#111;border:1px solid #252525}
+#homeView .home-story-reverse{background:#161616}
+#homeView .home-story-copy p{color:#bbb;line-height:1.65}
+#homeView .home-formats div{background:#111;border:1px solid #252525;border-radius:16px;padding:24px}
+.home-workflow li{background:#111;border-color:#292929;padding:26px;border-radius:16px}
+.home-workflow li::before{display:none}
+.template-library{max-width:1480px;padding-top:60px}
+.library-header h1{font-size:clamp(38px,5vw,64px);font-weight:650;letter-spacing:-.06em}
+.template-card{border:1px solid #292929;border-radius:14px;padding:12px;background:#111;transition:transform .2s,border-color .2s,background .2s}
+.template-card:hover{transform:translateY(-3px);background:#191919;border-color:#666}
+.template-card strong{font-size:14px;font-weight:600;letter-spacing:-.2px}
+.template-graphic{border-radius:8px;overflow:hidden}
+@media(min-width:1101px){
+ body:has(#studioView:not([hidden])){overflow:hidden}
+ #studioView>.top{height:50px;padding:0 16px}
+ #studioView>.top .brand{font-size:17px}
+ #studioView>.top .logo{width:24px;height:24px}
+ #studioView>main{height:calc(100dvh - 50px);display:flex;flex-direction:column;padding:0;max-width:none}
+ #studioView .workspace-heading{height:42px;min-height:42px;padding:0 14px;margin:0;background:#121212;border-bottom:1px solid #333}
+ #studioView .workspace-heading h1{font-size:12px;font-weight:600;color:#bbb}
+ #studioView .layout{flex:1;min-height:0;gap:1px;background:#333;grid-template-columns:280px minmax(0,1fr) 280px}
+ #studioView .layout>.card,#studioView .right-dock>.card{border:0;border-radius:0}
+ #studioView .data-dock{grid-column:1;grid-row:1;min-height:0;overflow:auto;background:#111}
+ #studioView .monitor{grid-column:2;grid-row:1;min-height:0;background:#050505;overflow:auto}
+ #studioView .right-dock{grid-column:3;grid-row:1;min-height:0;overflow:auto;background:#111}
+ #studioView .settings{background:#111}
+ #studioView .section-head,#studioView .dock-picker{background:#171717}
+ #studioView .stage{min-height:220px;padding:24px;background-image:none}
+ #studioView .canvas{max-width:1050px}
+ #studioView .canvas svg{box-shadow:0 12px 45px #0009}
+ #studioView .foot{background:#101010}
+ #studioView .chart-interaction-help{font-size:10px;color:#999}
+ #studioView #timelinePanel{flex-shrink:0;max-height:220px;overflow:auto;margin:0;border-radius:0;border:0;border-top:1px solid #333;background:#101010}
+ #studioView #timelinePanel>summary{padding:9px 16px;background:#191919}
+ #studioView .timeline{margin-top:0}
+ #studioView .track{height:32px}
+ #studioView .clip{border-radius:4px}
+ #studioView .sheet-wrap{max-height:calc(100dvh - 390px)}
+ #studioView.full-data>main{overflow:auto}
+ #studioView.full-data .layout{display:block}
+ #studioView.full-data .data-dock{overflow:visible}
+}
+@media(prefers-reduced-motion:no-preference){
+ .home-top a,.home-action,.studio-nav a{transition:opacity .18s,background .18s}
+ dialog[open],#chartContext:popover-open{animation:workspace-panel-in .18s ease-out}
+ @keyframes workspace-panel-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+}
