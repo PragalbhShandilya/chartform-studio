@@ -246,3 +246,4 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .color-palette button{min-width:0;aspect-ratio:1;padding:0;border:1px solid var(--border)}
 #gridDirections{margin-left:12px}
 @media(max-width:610px){.color-palette{grid-template-columns:repeat(auto-fit,minmax(32px,1fr))}}
+#motionTimingStatus:empty{display:none}

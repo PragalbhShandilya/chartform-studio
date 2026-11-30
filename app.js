@@ -164,15 +164,45 @@ function motionEase(key,start=0,length=1){
   Math.max(0,Math.min(1,(motionProgress(time,key)-start)/length)).toFixed(5)+' '+(time*100).toFixed(5)+'%'
  ).join(',')+')';
 }
-function syncMotionTiming(){
- const [time,value]=motionKey(state);
+function drawMotionCurve([time,value]){
  const x=2+96*time,y=42-40*value;
  $('motionCurve').setAttribute('points','2,42 '+x+','+y+' 98,2');
  $('motionKeyDot').setAttribute('cx',x);
  $('motionKeyDot').setAttribute('cy',y);
+}
+function syncMotionTiming(){
+ drawMotionCurve(motionKey(state));
  $('motionTiming').disabled=state.motion==='none';
 }
-$('resetMotionTiming').onclick=()=>update({motionKeyTime:'50',motionKeyValue:'50'});
+function motionTimingInputs(){
+ const time=$('motionKeyTime'),value=$('motionKeyValue');
+ if(!time.value||!value.value||!time.validity.valid||!value.validity.valid)return null;
+ return {motionKeyTime:time.value,motionKeyValue:value.value};
+}
+$('motionKeyTime').oninput=$('motionKeyValue').oninput=()=>{
+ const values=motionTimingInputs();
+ if(values)drawMotionCurve(motionKey(values));
+ $('motionTimingStatus').textContent='';
+};
+$('applyMotionTiming').onclick=()=>{
+ const values=motionTimingInputs();
+ if(!values){
+  $('motionTimingStatus').textContent='Enter a time from 1 to 99 and an effect value from 0 to 100.';
+  return;
+ }
+ stopPlayback();
+ pauseMotion();
+ update(values);
+ showMotionPosition(Number(values.motionKeyTime));
+ $('motionTimingStatus').textContent='Previewing '+values.motionKeyValue+'% effect at '+values.motionKeyTime+'% of the animation.';
+};
+$('resetMotionTiming').onclick=()=>{
+ update({motionKeyTime:'50',motionKeyValue:'50'});
+ $('motionKeyTime').value='50';
+ $('motionKeyValue').value='50';
+ syncMotionTiming();
+ $('motionTimingStatus').textContent='Linear timing restored.';
+};
 function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const state=stateSnapshot;
  const {rows,headers,type}=state;
@@ -676,7 +706,7 @@ document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=
  section.focus({preventScroll:true});
  section.scrollIntoView({block:'start'});
 });
-for(const k of [...chartTextFields,...styleKeys.filter(key=>!['color','seriesColors'].includes(key))])$(k).addEventListener(k.startsWith('motionKey')?'change':'input',e=>{if(k.startsWith('motionKey')&&(!e.target.validity.valid||e.target.value==='')){e.target.value=state[k];return}update({[k]:e.target.type==='checkbox'?e.target.checked:e.target.value})});
+for(const k of [...chartTextFields,...styleKeys.filter(key=>!['color','seriesColors','motionKeyTime','motionKeyValue'].includes(key))])$(k).addEventListener('input',e=>update({[k]:e.target.type==='checkbox'?e.target.checked:e.target.value}));
 let colorRows,colorHeaders,colorType;
 function selectedColorTarget(){
  return [Number($('colorSeries').value),$('colorPoint').value];
