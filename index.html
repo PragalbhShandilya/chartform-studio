@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=c4b5f266b20f">
+<link rel="stylesheet" href="./styles.css?v=898744c2e8c5">
 </head><body>
 <div id="homeView">
 <header class="top home-top">
@@ -21,7 +21,7 @@
 <button type="button" data-intro-example="Compare GDP growth for India and China since 2015">Compare GDP growth</button>
 </div>
 </div>
-<figure class="intro-sample"><div id="introChart"></div></figure>
+<figure class="intro-sample"><div id="introChart"></div></figure><p class="intro-footer"><a class="studio-home" href="#templates">Browse chart templates</a></p>
 </main>
 </div>
 <div id="templatesView" hidden>
@@ -45,7 +45,7 @@
 <div class="actions"><button id="openSettings" aria-label="Settings" title="Settings">⚙</button><button id="undo" aria-label="Undo last chart edit" title="Undo last chart edit">↶</button><button id="new">New chart</button><button class="primary" id="export">Export</button></div>
 </header>
 <main>
-<div class="workspace-heading"><h1 id="studioHeading" tabindex="-1">Chart Studio</h1><div class="studio-nav"><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false">Chat</button><a class="studio-home" href="#intro">Home</a></div></div>
+<div class="workspace-heading"><h1 id="studioHeading" tabindex="-1">Chart Studio</h1><div class="studio-nav"><a class="studio-home data-view-exit" href="#studio">Back to Studio</a><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false">Chat</button><a class="studio-home" href="#intro">Home</a></div></div>
 <nav class="mobile-workspace" aria-label="Workspace shortcuts">
 <button type="button" data-workspace="preview" aria-current="location">Chart</button>
 <button type="button" data-workspace="data">Data</button>
@@ -75,7 +75,7 @@
 <aside class="card data-dock" aria-label="Data tools">
 <label class="dock-picker"><span>Data tools</span><select id="dataSection" data-dock><option value="data">Data editor</option><option value="#templates">Templates</option><option value="trace">Image trace</option></select></label>
 <div id="data" class="pane panel">
-<h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><p>Paste from a spreadsheet or edit cells. Valid edits preview on the chart. Apply to save.</p>
+<div class="data-heading"><h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><a class="studio-home data-view-link" href="#data">Full editor</a></div><p>Paste from a spreadsheet or edit cells. Valid edits preview on the chart. Apply to save.</p>
 <button id="editDataRow" type="button">Edit a row</button><details id="sheetChartPreview" class="sheet-chart-preview"><summary>Preview chart here</summary><div id="sheetChartGraphic"></div></details>
 <div class="data-actions"><button id="addRow">＋ Row</button><button id="addColumn">＋ Column</button><button id="deleteRow">Delete row</button><button id="deleteColumn">Delete column</button></div>
 <div class="data-actions" aria-label="Cell clipboard">
@@ -111,7 +111,7 @@
 <aside class="card settings"><div class="section-head"><h2 id="inspectorHeading" class="workspace-target" tabindex="-1">Inspector</h2></div><div class="pad">
 <label class="dock-picker"><span>Section</span><select id="inspectorSection" data-dock><option value="chartPanel">Chart</option><option value="formatPanel">Format</option><option value="animationPanel">Motion</option><option value="presetsPanel">Presets</option><option value="compare">Compare revisions</option></select></label>
 <div id="chartPanel"><label>Title<input id="title"></label><label>Subtitle<input id="subtitle"></label>
-<label>Chart type<select id="type"><optgroup label="Trends"><option value="line">Line</option><option value="step">Step line</option><option value="area">Area</option><option value="combo">Column + line</option></optgroup><optgroup label="Comparison"><option value="bar">Column</option><option value="horizontal">Horizontal bar</option><option value="stacked">Stacked column</option><option value="lollipop">Lollipop</option><option value="waterfall">Waterfall</option></optgroup><optgroup label="Composition"><option value="pie">Pie</option><option value="donut">Donut</option></optgroup><optgroup label="Distribution and relationships"><option value="scatter">Scatter</option><option value="histogram">Histogram</option><option value="heatmap">Heatmap</option></optgroup></select></label><p id="typeHint" style="font-size:11px;margin-bottom:8px"></p><button id="browseCharts" type="button">Browse chart types</button></div>
+<label>Chart type<select id="type"><optgroup label="Trends"><option value="line">Line</option><option value="step">Step line</option><option value="area">Area</option><option value="combo">Column + line</option></optgroup><optgroup label="Comparison"><option value="bar">Column</option><option value="horizontal">Horizontal bar</option><option value="stacked">Stacked column</option><option value="lollipop">Lollipop</option><option value="radar">Radar (spider)</option><option value="radarFilled">Filled radar</option><option value="waterfall">Waterfall</option></optgroup><optgroup label="Composition"><option value="pie">Pie</option><option value="donut">Donut</option><option value="treemap">Treemap</option><option value="funnel">Funnel</option></optgroup><optgroup label="Distribution and relationships"><option value="scatter">Scatter</option><option value="histogram">Histogram</option><option value="box">Box and whisker</option><option value="heatmap">Heatmap</option></optgroup></select></label><p id="typeHint" style="font-size:11px;margin-bottom:8px"></p><button id="browseCharts" type="button">Browse chart types</button></div>
 <div id="formatPanel" hidden><div class="axis-fields" id="axisFields"><label>Horizontal axis title<input id="xTitle" maxlength="90"></label><label>Vertical axis title<input id="yTitle" maxlength="48"></label></div>
 <details class="format-options"><summary>Axis ranges</summary>
 <form id="axisRangeForm">
@@ -184,4 +184,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=9e489108cb77" defer></script></body></html>
+<script src="./app.js?v=fa20e03108e7" defer></script></body></html>

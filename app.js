@@ -28,11 +28,12 @@ applyWorkspaceTheme();
 let state={...initial,...stored('chartform-project',initial)}, templates=stored('chartform-templates',[]), points=[], imageUrl;
 let baseline=stored('chartform-baseline',null);
 const undoStack=[];
-const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked', 'lollipop', 'waterfall', 'pie', 'donut', 'scatter', 'histogram', 'heatmap'];
-const chartAliases={column:'bar','horizontal bar':'horizontal','stacked column':'stacked','stacked bar':'stacked','step line':'step','column + line':'combo','doughnut':'donut'};
-const chartTypeNames='horizontal bar|stacked column|stacked bar|step line|column \\+ line|doughnut|'+chartTypes.join('|')+'|column';
+const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked', 'lollipop', 'waterfall', 'pie', 'donut', 'scatter', 'histogram', 'heatmap','radar','radarFilled','treemap','funnel','box'];
+const chartAliases={column:'bar','horizontal bar':'horizontal','stacked column':'stacked','stacked bar':'stacked','step line':'step','column + line':'combo','doughnut':'donut','filled radar':'radarFilled','spider':'radar','spider chart':'radar','box and whisker':'box','radarfilled':'radarFilled'};
+const chartTypeNames='horizontal bar|stacked column|stacked bar|step line|column \\+ line|doughnut|filled radar|spider chart|spider|box and whisker|'+chartTypes.join('|')+'|column';
 const chartTypeFor=name=>chartAliases[name.toLowerCase()]||name.toLowerCase();
-const axislessTypes=['pie','donut'];
+const axislessTypes=['pie','donut','radar','radarFilled','treemap','funnel','box'];
+const categoricalColors=['pie','donut','treemap','funnel'];
 const sliceColors=['#208a9e','#d56937','#9956bc','#519153','#deaa32','#c34b67','#4262ad','#58877b','#856549'];
 const lineTypes=['line','step','area','combo'];
 const colorHex=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
@@ -43,11 +44,11 @@ function seriesColor(project,series){
 function pointColor(project,row,series){
  const custom=project.pointColors?.[row+':'+series];
  if(colorHex(custom))return custom;
- if(axislessTypes.includes(project.type)&&row>0)return sliceColors[(row-1)%sliceColors.length];
+ if(categoricalColors.includes(project.type)&&row>0)return sliceColors[(row-1)%sliceColors.length];
  return seriesColor(project,series);
 }
 const chartFonts={system:'system-ui, sans-serif',arial:'Arial, sans-serif',verdana:'Verdana, sans-serif',trebuchet:'Trebuchet MS, sans-serif',georgia:'Georgia, serif',times:'Times New Roman, serif',courier:'Courier New, monospace'};
-const valueRangeTypes=type=>!['pie','donut','heatmap','histogram','waterfall'].includes(type);
+const valueRangeTypes=type=>!axislessTypes.includes(type)&&!['heatmap','histogram','waterfall'].includes(type);
 function hasNumericScatter(project){
  return project.type==='scatter'&&project.rows.every(row=>String(row[0]).trim()&&Number.isFinite(Number(row[0])));
 }
@@ -127,7 +128,7 @@ function render(){
  }
  if($('chartValues').open)renderChartValues();
  $('projectName').textContent=state.title;
- const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.'};
+ const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.',radar:'Use 3–24 categories and nonnegative values.',radarFilled:'Use 3–24 categories and nonnegative values.',treemap:'Rectangle area represents the first numeric series.',funnel:'Stages follow the order of rows. Use nonnegative values.',box:'Each numeric series is summarized into quartiles and outliers.'};
  syncColorControls();
  syncMotionTiming();
  clearChartReadout();
@@ -352,7 +353,129 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  body+='</g>'+clipEnd;
  return wrap(body);
 }
+function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bottom,color,num,short,label,muted,rule,delayAt,gridHorizontal}){
+ let axes='',marks='';
+ const caption=(x,y,text,anchor='middle')=>label(x,y,text,'font-size="12" fill="'+muted+'" text-anchor="'+anchor+'"');
+ const hint=text=>({axes:caption(410,250,text),marks:''});
+ const title=text=>'<title>'+escape(text)+'</title>';
+ const attr=index=>' class="markpoint" data-chart-row="'+index+'"'+delayAt(index);
+ if(type==='radar'||type==='radarFilled'){
+  const values=rows.flatMap(row=>row.slice(1)).filter(Number.isFinite);
+  const max=Math.max(0,...values);
+  if(rows.length<3||rows.length>24||max<=0||values.some(value=>value<0))return hint('Use 3–24 categories with nonnegative values and at least one positive value.');
+  const cx=410,cy=276,r=132;
+  function point(index,radius){
+   const angle=index*2*Math.PI/rows.length-Math.PI/2;
+   return [cx+radius*Math.cos(angle),cy+radius*Math.sin(angle)];
+  }
+  const vertices=radius=>rows.map((_,index)=>point(index,radius).join(',')).join(' ');
+  for(let i=1;i<=4;i++){
+   if(gridHorizontal)axes+='<polygon points="'+vertices(r*i/4)+'" fill="none" stroke="'+rule+'"/>';
+   axes+=caption(cx+7,cy-r*i/4+4,num(max*(i/4)),'start');
+  }
+  rows.forEach(([name],index)=>{
+   const [x,y]=point(index,r),[lx,ly]=point(index,r+17);
+   if(state.grid&&state.gridVertical!==false)axes+='<path d="M'+cx+','+cy+'L'+x+','+y+'" stroke="'+rule+'"/>';
+   axes+=caption(lx,ly+4,short(name,16),Math.abs(lx-cx)<10?'middle':lx>cx?'start':'end');
+  });
+  for(let j=0;j<series;j++){
+   const fill=color(j);
+   const coords=rows.map((row,index)=>row[j+1]==null?null:point(index,r*(row[j+1]/max)));
+   if(coords.every(Boolean)&&type==='radarFilled')marks+='<polygon class="series-path" points="'+coords.map(p=>p.join(',')).join(' ')+'" fill="'+fill+'" fill-opacity=".19"/>';
+   for(const [i,p] of coords.entries()){
+    if(!p)continue;
+    const next=coords[(i+1)%coords.length];
+    if(next)marks+='<path class="series-path" d="M'+p.join(',')+'L'+next.join(',')+'" fill="none" stroke="'+fill+'" stroke-width="2.5"/>';
+    marks+='<circle'+attr(i)+' cx="'+p[0]+'" cy="'+p[1]+'" r="'+(state.points?'4':'5')+'" fill="'+(state.points?pointColor(state,i,j):'transparent')+'">'+title(rows[i][0]+' · '+headers[j+1]+': '+rows[i][j+1])+'</circle>';
+   }
+   if(state.legend){
+    const x=35+j*95;
+    axes+='<circle cx="'+x+'" cy="101" r="4" fill="'+fill+'"/>'+caption(x+8,105,short(headers[j+1],12),'start');
+   }
+  }
+  return {axes,marks};
+ }
+ if(type==='funnel'||type==='treemap'){
+  const positives=rows.map((row,index)=>({row,index,value:row[1]})).filter(item=>item.value>0);
+  const peak=Math.max(0,...positives.map(item=>item.value));
+  if(!peak||rows.some(row=>row[1]<0))return hint('Use nonnegative values with at least one positive value.');
+  function tile(item,x,y,width,height,text){
+   const fill=pointColor(state,item.index,0);
+   marks+='<rect'+attr(item.index)+' x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" fill="'+fill+'">'+title(item.row[0]+' · '+item.value)+'</rect>';
+   if(text)marks+=label(x+width/2,y+height/2+4,text,'font-size="12" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="2" paint-order="stroke" pointer-events="none"');
+  }
+  if(type==='funnel'){
+   const step=(bottom-top)/rows.length;
+   rows.forEach((row,index)=>{
+    const y=top+index*step,w=480*((row[1]||0)/peak);
+    if(index%Math.ceil(rows.length/12)===0){
+     axes+=caption(38,y+step/2+4,short(row[0],21),'start');
+     axes+=caption(770,y+step/2+4,row[1]==null?'–':num(row[1]),'end');
+    }
+    if(w>0)tile({row,index,value:row[1]},410-w/2,y,w,Math.max(.5,step-2),'');
+   });
+  }else{
+   for(const item of positives)item.weight=item.value/peak;
+   positives.sort((a,b)=>b.weight-a.weight);
+   function partition(items,x,y,w,h){
+    if(!items.length||w<=0||h<=0)return;
+    if(items.length===1){
+     const item=items[0],size=Math.max(2,Math.floor(w/8));
+     tile(item,x,y,Math.max(0,w-1),Math.max(0,h-1),w>=54&&h>=22?short(item.row[0],size):'');
+     return;
+    }
+    const total=items.reduce((sum,item)=>sum+item.weight,0);
+    let cut=1,weight=items[0].weight;
+    while(cut<items.length-1&&weight+items[cut].weight/2<total/2)weight+=items[cut++].weight;
+    const ratio=weight/total;
+    if(w>=h){
+     partition(items.slice(0,cut),x,y,w*ratio,h);
+     partition(items.slice(cut),x+w*ratio,y,w*(1-ratio),h);
+    }else{
+     partition(items.slice(0,cut),x,y,w,h*ratio);
+     partition(items.slice(cut),x,y+h*ratio,w,h*(1-ratio));
+    }
+   }
+   partition(positives,35,112,750,330);
+  }
+  return {axes,marks};
+ }
+ const all=rows.flatMap(row=>row.slice(1)).filter(Number.isFinite);
+ if(!all.length)return hint('Add numeric observations to show their distribution.');
+ const min=Math.min(...all),max=Math.max(...all),scale=Math.max(1,Math.abs(min),Math.abs(max));
+ const low=min/scale,high=max/scale;
+ const y=value=>high===low?(top+bottom)/2:bottom-(value/scale-low)/(high-low)*(bottom-top);
+ for(let i=0;i<=(min===max?0:5);i++){
+  const t=i/5,value=min*(1-t)+max*t,py=y(value);
+  if(gridHorizontal)axes+='<path d="M'+left+' '+py+'H'+right+'" stroke="'+rule+'"/>';
+  axes+=caption(left-8,py+4,num(value),'end');
+ }
+ const step=(right-left)/series;
+ for(let j=0;j<series;j++){
+  const values=rows.map((row,index)=>({value:row[j+1],index})).filter(item=>Number.isFinite(item.value)).sort((a,b)=>a.value-b.value);
+  const cx=left+step*(j+.5),w=Math.min(54,step*.55),fill=color(j);
+  axes+=caption(cx,456,short(headers[j+1],13));
+  if(!values.length)continue;
+  function quantile(p){
+   const i=(values.length-1)*p,a=Math.floor(i),t=i-a;
+   return values[a].value*(1-t)+values[Math.ceil(i)].value*t;
+  }
+  const q1=quantile(.25),median=quantile(.5),q3=quantile(.75),iqr=q3-q1;
+  const inliers=values.filter(item=>item.value>=q1-1.5*iqr&&item.value<=q3+1.5*iqr);
+  const bottomY=y(inliers[0].value),topY=y(inliers.at(-1).value);
+  const summary=headers[j+1]+' · Q1 '+num(q1)+' · Median '+num(median)+' · Q3 '+num(q3);
+  marks+='<g class="markpoint" data-chart-description="'+escape(summary)+'"'+delayAt(j,series)+'>'+title(summary)+
+   '<path d="M'+cx+' '+topY+'V'+bottomY+' M'+(cx-w/3)+' '+topY+'H'+(cx+w/3)+' M'+(cx-w/3)+' '+bottomY+'H'+(cx+w/3)+'" stroke="'+fill+'" stroke-width="2"/>'+
+   '<rect x="'+(cx-w/2)+'" y="'+y(q3)+'" width="'+w+'" height="'+Math.max(1,y(q1)-y(q3))+'" fill="'+fill+'" fill-opacity=".35" stroke="'+fill+'"/>'+
+   '<path d="M'+(cx-w/2)+' '+y(median)+'H'+(cx+w/2)+'" stroke="'+fill+'" stroke-width="3"/></g>';
+  for(const item of values)if(item.value<inliers[0].value||item.value>inliers.at(-1).value){
+   marks+='<circle'+attr(item.index)+' cx="'+cx+'" cy="'+y(item.value)+'" r="3.5" fill="'+fill+'">'+title(rows[item.index][0]+' · '+item.value)+'</circle>';
+  }
+ }
+ return {axes,marks};
+}
 function renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,xLabelY,x,fraction,tickValue,ticks,gridHorizontal,gridVertical,color,num,short,label,muted,rule,delayAt,focusIndex}){
+ if(['radar','radarFilled','treemap','funnel','box'].includes(type))return renderAdditionalChart({state,rows,headers,type,series,left,right,top,bottom,color,num,short,label,muted,rule,delayAt,gridHorizontal});
  if(!['pie','donut','horizontal','histogram','heatmap','waterfall'].includes(type))return null;
  let axes='',marks='';
  const caption=(px,py,text,anchor='start')=>label(px,py,text,'font-size="11" fill="'+muted+'" text-anchor="'+anchor+'"');
@@ -641,7 +764,10 @@ for(const dock of docks)dock.onchange=()=>{
 };
 $('openSettings').onclick=()=>$('studioSettings').showModal();
 function showRoute(focus=false){
- const inStudio=location.hash==='#studio';
+ const fullData=location.hash==='#data';
+ const inStudio=location.hash==='#studio'||fullData;
+ $('studioView').classList.toggle('full-data',fullData);
+ if(fullData){setChatOpen(false);selectStudioSection('data');}
  const inTemplates=location.hash==='#templates';
  $('studioView').hidden=!inStudio;
  $('templatesView').hidden=!inTemplates;
@@ -652,7 +778,7 @@ function showRoute(focus=false){
   pauseMotion();
   stopPlayback();
  }
- if(focus)$(inStudio?'studioHeading':inTemplates?'templatesHeading':'homeHeading').focus();
+ if(focus)$(fullData?'dataHeading':inStudio?'studioHeading':inTemplates?'templatesHeading':'homeHeading').focus();
 }
 let introSubmission=false,assistantRequest=null;
 $('cancelRequest').onclick=()=>assistantRequest?.abort();
@@ -747,7 +873,7 @@ function selectedColorTarget(){
 function syncColorControls(){
  if(colorRows!==state.rows||colorHeaders!==state.headers||colorType!==state.type){
   const [previousSeries,previousPoint]=selectedColorTarget();
-  const singleSeries=['pie','donut','waterfall','histogram'].includes(state.type);
+  const singleSeries=['pie','donut','treemap','funnel','waterfall','histogram'].includes(state.type);
   $('colorSeries').replaceChildren();
   (singleSeries?state.headers.slice(1,2):state.headers.slice(1)).forEach((name,index)=>{
    const option=document.createElement('option');option.value=index;option.textContent=name||'Series '+(index+1);$('colorSeries').append(option);
@@ -755,11 +881,11 @@ function syncColorControls(){
   $('colorSeries').value=Math.min(previousSeries,$('colorSeries').options.length-1);
   $('colorPoint').replaceChildren();
   const all=document.createElement('option');all.value='';all.textContent='Whole series';$('colorPoint').append(all);
-  if(state.type!=='histogram')state.rows.forEach(([category],index)=>{
+  if(!['histogram','box'].includes(state.type))state.rows.forEach(([category],index)=>{
    const option=document.createElement('option');option.value=index;option.textContent=category;$('colorPoint').append(option);
   });
-  $('colorPoint').value=previousPoint!==''&&Number(previousPoint)<state.rows.length&&state.type!=='histogram'?previousPoint:'';
-  $('colorPointField').hidden=state.type==='histogram';
+  $('colorPoint').value=previousPoint!==''&&Number(previousPoint)<state.rows.length&&!['histogram','box'].includes(state.type)?previousPoint:'';
+  $('colorPointField').hidden=['histogram','box'].includes(state.type);
   colorRows=state.rows;colorHeaders=state.headers;colorType=state.type;
  }
  const [series,point]=selectedColorTarget();
@@ -991,10 +1117,10 @@ async function exportVideo(){
  }
 }
 const galleryTypes={
- compare:[['bar','Column','Compare values across categories.'],['horizontal','Horizontal bar','Leave room for longer category names.'],['lollipop','Lollipop','Show a light comparison with a single baseline.']],
+ compare:[['bar','Column','Compare values across categories.'],['horizontal','Horizontal bar','Leave room for longer category names.'],['lollipop','Lollipop','Compare values against a single baseline.'],['radar','Radar','Compare several measures on a shared scale.'],['funnel','Funnel','Show how volume changes through a sequence.']],
  trend:[['line','Line','Follow changes across ordered categories.'],['step','Step line','Show changes that take effect at specific points.'],['area','Area','Emphasize how values build and fall over time.']],
- parts:[['donut','Donut','Compare shares and show the total.'],['pie','Pie','Show each category as a share of the total.']],
- distribution:[['histogram','Histogram','Group first-series values into intervals.']],
+ parts:[['donut','Donut','Compare shares and show the total.'],['pie','Pie','Show each category as a share of the total.'],['treemap','Treemap','Compare shares using rectangle area.']],
+ distribution:[['histogram','Histogram','Group first-series values into intervals.'],['box','Box and whisker','Compare quartiles and outliers across series.']],
  relationship:[['scatter','Scatter','Compare numeric values against the first column.'],['heatmap','Heatmap','Find patterns across several numeric series.']],
 };
 function drawChartGallery(){
@@ -1127,7 +1253,7 @@ function formatPointChange(from,to){
  return [changeNumber.format(difference),from>0&&Number.isFinite(relative)?changePercent.format(relative):'–'];
 }
 function chartSeriesCount(project){
- return ['pie','donut','waterfall','histogram'].includes(project.type)?1:project.headers.length-1;
+ return ['pie','donut','treemap','funnel','waterfall','histogram'].includes(project.type)?1:project.headers.length-1;
 }
 let inspectedRow=null,lastInspectedRow=null,compareStart=null,comparisonPointer=null;
 function placeChartReadout(event){
@@ -1234,7 +1360,7 @@ chartExplorer.onpointermove=event=>{
  const index=rowAtPointer(event,project);
  if(index!==null){
   if(inspectedRow!==index)showChartReadout(project,index);
- }else if(event.target.closest('.markpoint')?.querySelector('title')&&project.type==='histogram'){
+ }else if(event.target.closest('.markpoint')?.querySelector('title')&&['histogram','box'].includes(project.type)){
   chartReadout.textContent=event.target.closest('.markpoint').querySelector('title').textContent;
   chartReadout.hidden=false;
  }else if(compareStart===null)clearChartReadout();
@@ -1569,6 +1695,12 @@ const templateGroups={
  relationship:{headers:['Hours studied','Score'],rows:[['1',52],['2',57],['3',55],['4',68],['5',71],['6',70],['8',87],['9',91]]}
 };
 const templateEntries=[
+ ['compare','radar','Team capability profile','#4d62bc',{headers:['Capability','Team A','Team B'],rows:[['Quality',84,73],['Speed',68,87],['Coverage',79,70],['Reliability',91,81],['Flexibility',72,88]]}],
+ ['compare','radarFilled','Product scorecard','#8353ad',{headers:['Metric','Product'],rows:[['Usability',88],['Performance',71],['Support',77],['Features',82],['Value',70]]}],
+ ['compare','funnel','Sales pipeline','#286b9a',{headers:['Stage','Leads'],rows:[['Visitors',1000],['Sign-ups',620],['Qualified',390],['Proposals',210],['Closed',84]]}],
+ ['parts','treemap','Revenue by category','#3e62ba',{headers:['Category','Revenue'],rows:[['Core services',42],['Subscriptions',23],['Consulting',18],['Support',9],['Other',8]]}],
+ ['distribution','box','Delivery time by team','#227780',{headers:['Order','Team A','Team B'],rows:[[1,12,14],[2,16,21],[3,19,20],[4,20,24],[5,21,25],[6,23,26],[7,26,29],[8,49,31]].map(([n,a,b])=>[String(n),a,b])}],
+
  ['compare','bar','Regional sales','#4262be'],
  ['compare','horizontal','Sales by region','#227372'],
  ['compare','stacked','Quarterly sales mix','#714c9c',{headers:['Quarter','Online','Stores'],rows:[['Q1',22,16],['Q2',32,18],['Q3',35,22],['Q4',47,25]]}],
@@ -2036,7 +2168,7 @@ $('applySheet').onclick=()=>{
    return index<0?[]:[{...marker,index}];
   })});
   selectStudioSection('preview');
-  $('preview').focus();
+  $(location.hash==='#data'?'dataHeading':'preview').focus();
   notice('Spreadsheet data applied.');
  }catch(error){sheetNotice(error.message)}
 };
