@@ -2143,6 +2143,18 @@ for(const button of homeDemos)button.onclick=()=>chooseHomeDemo(button.dataset.h
 for(const button of document.querySelectorAll('[data-open-story]'))button.onclick=()=>openTemplateProject(homeExampleProject(button.dataset.openStory));
 $('homeOpenExample').onclick=()=>openTemplateProject(homeProject);
 $('homeDatasets').onclick=()=>selectStudioSection('datasetPanel');
+function initHomeReveals(){
+ if(typeof IntersectionObserver!=='function'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const targets=document.querySelectorAll('#homeView .home-section-heading, #homeExampleCards .template-card, #homeView .home-workflow li, #homeView .home-story-copy, #homeView .home-story-figure, #homeView .home-formats, #homeView .home-questions');
+ const observer=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   if(!entry.isIntersecting)continue;
+   entry.target.classList.add('home-revealed');
+   observer.unobserve(entry.target);
+  }
+ },{rootMargin:'0px 0px -7% 0px'});
+ for(const target of targets)observer.observe(target);
+}
 function initHomeShowcase(){
  chooseHomeDemo('line');
  $('homeTrendChart').innerHTML=svg(-1,homeExampleProject('line'));
@@ -2650,3 +2662,4 @@ for(const dock of docks)showDockPanel(dock);
 render();drawTemplates();
 initHomeShowcase();
 showRoute();
+initHomeReveals();
