@@ -1,4 +1,7 @@
 const $ = id => document.getElementById(id);
+const chartNumberFormats=Object.fromEntries(['scientific','compact','standard'].map(notation=>[
+ notation,new Intl.NumberFormat(undefined,{notation,maximumSignificantDigits:4})
+]));
 const colors = ['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
 const initial = {
  title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
@@ -94,8 +97,10 @@ function undo(){
 }
 function render(){
  for(const k of [...chartTextFields,...styleKeys]){if(typeof state[k]==='boolean')$(k).checked=state[k];else if($(k).value!==String(state[k]??''))$(k).value=state[k]??''}
- $('csv').value=csvText();
- if(sheetRows!==state.rows||sheetHeaders!==state.headers)loadSheet();
+ if(sheetRows!==state.rows||sheetHeaders!==state.headers){
+  $('csv').value=csvText();
+  loadSheet();
+ }
  if($('chartValues').open)renderChartValues();
  $('projectName').textContent=state.title;
  const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.'};
@@ -142,7 +147,11 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const xScale=Number.isFinite(xMax-xMin)?1:Math.max(Math.abs(xMin),Math.abs(xMax));
  const step=(right-left)/rows.length,x=i=>numericX?left+(right-left)*(xMax===xMin?.5:(xs[i]/xScale-xMin/xScale)/(xMax/xScale-xMin/xScale)):left+step*(i+.5);
  const color=i=>i===0?state.color:colors[(i-1)%colors.length];
- const num=v=>new Intl.NumberFormat(undefined,{notation:Math.abs(v)>0&&(Math.abs(v)<.001||Math.abs(v)>=1e15)?'scientific':Math.abs(v)>=1000?'compact':'standard',maximumSignificantDigits:4}).format(v);
+ const num=value=>{
+  const magnitude=Math.abs(value);
+  const notation=magnitude>0&&(magnitude<.001||magnitude>=1e15)?'scientific':magnitude>=1000?'compact':'standard';
+  return chartNumberFormats[notation].format(value);
+ };
  const short=(str,n)=>String(str).length>n?String(str).slice(0,n-1)+'…':str;
  const label=(x,y,t,attrs='')=>'<text x="'+x+'" y="'+y+'" '+attrs+'>'+escape(t)+'</text>';
  const dark=parseInt(state.background.slice(1,3),16)*.299+parseInt(state.background.slice(3,5),16)*.587+parseInt(state.background.slice(5,7),16)*.114<128;
@@ -351,8 +360,14 @@ const indicators=[
  [/life expectancy/i,'SP.DYN.LE00.IN','Life expectancy','Years']
 ];
 const countries=[[/\bindia\b/i,'IND','India'],[/\bchina\b/i,'CHN','China'],[/\b(us|usa|united states)\b/i,'USA','United States'],[/\b(uk|united kingdom)\b/i,'GBR','United Kingdom'],[/\bjapan\b/i,'JPN','Japan'],[/\bgermany\b/i,'DEU','Germany'],[/\bfrance\b/i,'FRA','France'],[/\bbrazil\b/i,'BRA','Brazil'],[/\bcanada\b/i,'CAN','Canada'],[/\baustralia\b/i,'AUS','Australia'],[/\bindonesia\b/i,'IDN','Indonesia'],[/\bworld\b/i,'WLD','World']];
-async function fetchData(url){const response=await fetch(url,{signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('The data source returned HTTP '+response.status+'.');return response}
-async function interpret(prompt){
+async function fetchData(url,request){
+ const timeout=AbortSignal.timeout(15000);
+ const signal=request?AbortSignal.any([request,timeout]):timeout;
+ const response=await fetch(url,{signal});
+ if(!response.ok)throw Error('The data source returned HTTP '+response.status+'.');
+ return response;
+}
+async function interpret(prompt,signal){
  const match=prompt.match(new RegExp('\\b('+chartTypeNames+')\\b','i'));
  const type=match?chartTypeFor(match[1]):undefined;
  const given=prompt.match(/^(.+?):\s*(.+)$/s);
@@ -368,13 +383,13 @@ async function interpret(prompt){
  if(!indicator||!places.length)throw Error('Try a supported World Bank indicator and country, or enter values such as “Revenue: Q1 24, Q2 31”.');
  const current=new Date().getFullYear(),years=prompt.match(/\b(?:19|20)\d{2}\b/g)?.map(Number)||[];
  const start=years[0]??current-12,end=years[1]??current;
- return worldBankChart(indicator,places,start,end,type);
+ return worldBankChart(indicator,places,start,end,type,signal);
 }
-async function worldBankChart(indicator,places,start,end,type='line'){
+async function worldBankChart(indicator,places,start,end,type='line',signal){
  const [,code,title,unit]=indicator;
  if(!Number.isInteger(start)||!Number.isInteger(end)||start>end||start>new Date().getFullYear())throw Error('Enter a valid year range.');
  const endpoint='https://api.worldbank.org/v2/country/'+places.map(p=>p[1]).join(';')+'/indicator/'+code+'?format=json&date='+start+':'+end+'&per_page=2000';
- const data=await (await fetchData(endpoint)).json(), index=new Map();
+ const data=await (await fetchData(endpoint,signal)).json(), index=new Map();
  for(const item of data[1]||[]){if(item.value==null)continue;if(!index.has(item.date))index.set(item.date,Array(places.length).fill(null));const j=places.findIndex(p=>p[1]===item.countryiso3code||p[2]===item.country?.value);if(j>=0)index.get(item.date)[j]=item.value}
  const rows=[...index].sort(([a],[b])=>a.localeCompare(b)).filter(([,v])=>v.some(n=>n!==null)).map(([year,v])=>[year,...v]);
  if(!rows.length)throw Error('The World Bank returned no observations for that request.');
@@ -439,7 +454,7 @@ function summarize(){
   return name+': '+format.format(first[j+1])+' in '+first[0]+', '+format.format(last[j+1])+' in '+last[0]+'. Peak: '+format.format(peak[j+1])+' in '+peak[0]+'.';
  }).join('\n');
 }
-async function assistant(prompt){
+async function assistant(prompt,signal){
  if(/^(?:summari[sz]e|describe|explain) (?:this|the|my) chart[.!]?$/i.test(prompt))return summarize();
  if(/^undo(?: last (?:edit|change))?[.!]?$/i.test(prompt))return undo()?'Undid the last edit.':'There are no edits to undo.';
  if(/^(?:pin|save) (?:this|the|current) (?:chart|version)[.!]?$/i.test(prompt)){pinReference();return 'Pinned this revision for comparison.'}
@@ -454,12 +469,17 @@ async function assistant(prompt){
  if(changeType){update({type:chartTypeFor(changeType[1])});return 'Switched to a '+changeType[1].toLowerCase()+' chart.'}
  const changeColor=prompt.match(/^(?:set|change) (?:the )?(?:primary )?colou?r(?: to|:)?\s+(#[0-9a-f]{6})$/i);
  if(changeColor){update({color:changeColor[1]});return 'Updated the primary color.'}
- update({xTitle:'',yTitle:'',...await interpret(prompt)});
+ const before=state;
+ const chart=await interpret(prompt,signal);
+ signal?.throwIfAborted();
+ if(state!==before)throw Error('The chart changed while the request was running. Send the request again to apply it.');
+ update({xTitle:'',yTitle:'',...chart});
  return 'Created “'+state.title+'” using '+state.source+'.';
 }
 const docks=[...document.querySelectorAll('[data-dock]')];
 function showDockPanel(select){
  for(const option of select.options)$(option.value).hidden=option.value!==select.value;
+ if(select.value==='compare')renderComparison();
 }
 for(const dock of docks)dock.onchange=()=>{
  showDockPanel(dock);
@@ -477,7 +497,8 @@ function showRoute(focus=false){
  }
  if(focus)$(inStudio?'studioHeading':'homeHeading').focus();
 }
-let introSubmission=false;
+let introSubmission=false,assistantRequest=null;
+$('cancelRequest').onclick=()=>assistantRequest?.abort();
 $('introForm').onsubmit=event=>{
  event.preventDefault();
  const prompt=$('introPrompt').value.trim();
@@ -512,11 +533,24 @@ $('promptForm').onsubmit=async e=>{
  introSubmission=false;
  chatMessage('user',prompt);
  input.value='';
+ const request=new AbortController();
+ assistantRequest=request;
+ $('cancelRequest').hidden=false;
  button.disabled=true;
- try{chatMessage('assistant',await assistant(prompt));if(fromIntro)setChatOpen(false)}
+ try{chatMessage('assistant',await assistant(prompt,request.signal));if(fromIntro)setChatOpen(false)}
  catch(err){
-  chatMessage('assistant',err instanceof TypeError?'I couldn’t reach the data source. You can upload a CSV.':err.message+' You can also try “Hide gridlines” or “Change title to Quarterly revenue”.');
- }finally{button.disabled=false;if(!$('studioView').hidden){if(!$('chatPanel').hidden)input.focus();else if(fromIntro)$('preview').focus()}}
+  if(request.signal.aborted)chatMessage('assistant','Request stopped.');
+  else if(err.name==='TimeoutError')chatMessage('assistant','The data request timed out. Try again or upload a CSV.');
+  else chatMessage('assistant',err instanceof TypeError?'I couldn’t reach the data source. You can upload a CSV.':err.message+' You can also try “Hide gridlines” or “Change title to Quarterly revenue”.');
+  }finally{
+  assistantRequest=null;
+  $('cancelRequest').hidden=true;
+  button.disabled=false;
+  if(!$('studioView').hidden){
+   if(!$('chatPanel').hidden)input.focus();
+   else if(fromIntro)$('preview').focus();
+  }
+ }
 };
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('promptForm').requestSubmit()}};
 document.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{$('prompt').value=b.dataset.example;$('prompt').focus()});
@@ -552,7 +586,7 @@ for(const k of [...chartTextFields,...styleKeys])$(k).addEventListener('input',e
 $('new').onclick=()=>{update({...initial,title:'Untitled chart',subtitle:'',headers:['Category','Value'],rows:[['A',0]],source:'Custom data',link:''});$('prompt').value='';notice('');selectStudioSection('preview');$('title').focus()};
 function useCsv(text,source,link=''){update({...readCsv(text),source,link});selectStudioSection('preview');notice('Data applied.')}
 $('apply').onclick=()=>{try{useCsv($('csv').value,'Custom data')}catch(e){notice(e.message)}};
-$('urlForm').onsubmit=async e=>{e.preventDefault();const url=$('url').value;if(!/^https?:\/\//i.test(url)){notice('Enter an HTTP or HTTPS CSV URL.');return}const button=e.currentTarget.querySelector('button');button.disabled=true;notice('Fetching data…');try{useCsv(await (await fetchData(url)).text(),'Imported CSV',url)}catch(err){notice(err instanceof TypeError?'This URL could not be fetched. Try a CSV host that permits browser requests.':err.message)}finally{button.disabled=false}};
+$('urlForm').onsubmit=async e=>{e.preventDefault();const url=$('url').value;if(!/^https?:\/\//i.test(url)){notice('Enter an HTTP or HTTPS CSV URL.');return}const button=e.currentTarget.querySelector('button');button.disabled=true;notice('Fetching data…');try{const before=state;const csv=await (await fetchData(url)).text();if(state!==before)throw Error('The chart changed while the CSV was loading. Fetch it again to apply it.');useCsv(csv,'Imported CSV',url)}catch(err){notice(err instanceof TypeError?'This URL could not be fetched. Try a CSV host that permits browser requests.':err.message)}finally{button.disabled=false}};
 $('csvPick').onclick=()=>$('csvFile').click();
 $('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{useCsv(await f.text(),f.name)}catch(err){notice(err.message)}finally{e.target.value=''}};
 $('projectPick').onclick=()=>$('projectFile').click();
@@ -803,7 +837,15 @@ function drawPlayhead(){
  $('chart').innerHTML=svg(focus,display);
  if($('sheetChartPreview').open)drawSheetChartPreview();
 }
+let timelineRows,timelineHeaders,timelineMarkers;
 function renderTimeline(){
+ if(timelineRows===state.rows&&timelineHeaders===state.headers&&timelineMarkers===state.markers){
+  drawPlayhead();
+  return;
+ }
+ timelineRows=state.rows;
+ timelineHeaders=state.headers;
+ timelineMarkers=state.markers;
  const labels=$('trackLabels'), clips=$('clips'), ruler=$('ruler');
  labels.replaceChildren();
  clips.replaceChildren();
@@ -908,6 +950,7 @@ $('playMotion').onclick=()=>{
 $('zoom').onchange=e=>{$('chart').style.width=e.target.value+'%';$('chart').style.maxWidth=e.target.value>100?'none':''};
 $('webPick').onclick=()=>{selectStudioSection('data');$('urlForm').closest('details').open=true;$('url').focus()};
 function renderComparison(){
+ if($('compare').hidden)return;
  $('baselineChart').innerHTML=baseline?svg(-1,baseline):'';
  $('currentChart').innerHTML=svg();
  $('restore').disabled=!baseline;

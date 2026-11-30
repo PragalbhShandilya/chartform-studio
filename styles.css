@@ -198,3 +198,5 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .data-dock>.dock-picker{padding:9px 12px;margin:0;border-bottom:1px solid var(--border)}
 #exportStatus:empty{display:none}
 @media(max-width:610px){.dock-picker select{min-height:44px;font-size:16px}}
+
+#cancelRequest{min-height:40px}
