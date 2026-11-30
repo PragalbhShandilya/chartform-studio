@@ -83,6 +83,7 @@ function render(){
  for(const k of ['title','subtitle',...styleKeys]){if(typeof state[k]==='boolean')$(k).checked=state[k];else if($(k).value!==state[k])$(k).value=state[k]}
  $('csv').value=csvText();
  if(sheetRows!==state.rows||sheetHeaders!==state.headers)loadSheet();
+ if($('chartValues').open)renderChartValues();
  $('projectName').textContent=state.title;
  const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.'};
  $('typeHint').textContent=hints[state.type]||'';
@@ -565,18 +566,30 @@ async function exportVideo(){
   $('exportVideo').disabled=state.motion==='none';
  }
 }
-function exportHtml(project){
+function chartDataTable(project){
  const headings=project.headers.map(value=>'<th scope="col">'+escape(value)+'</th>').join('');
  const rows=project.rows.map(([category,...values])=>'<tr><th scope="row">'+escape(category)+'</th>'+
   values.map(value=>'<td>'+escape(value??'')+'</td>').join('')+'</tr>').join('');
+ return '<table><caption>'+escape(project.title||'Chart data')+'</caption><thead><tr>'+headings+
+  '</tr></thead><tbody>'+rows+'</tbody></table>';
+}
+let tableRows,tableHeaders,tableTitle;
+function renderChartValues(){
+ if(tableRows===state.rows&&tableHeaders===state.headers&&tableTitle===state.title)return;
+ $('chartValuesTable').innerHTML=chartDataTable(state);
+ tableRows=state.rows;
+ tableHeaders=state.headers;
+ tableTitle=state.title;
+}
+$('chartValues').ontoggle=()=>{if($('chartValues').open)renderChartValues()};
+function exportHtml(project){
  const source=escape(project.source||'Custom data');
  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'+
   '<title>'+escape(project.title)+'</title><style>body{font:16px/1.5 system-ui;margin:24px auto;max-width:850px;padding:0 12px}'+
   'svg{max-width:100%;height:auto}summary{cursor:pointer;padding:8px 0}.table-wrap{overflow:auto}'+
   'table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #bbb}'+
   'td{text-align:right}</style><main>'+svg(-1,project,true)+'<p>'+source+'</p>'+
-  '<details><summary>View chart data</summary><div class="table-wrap"><table><caption>'+escape(project.title)+
-  '</caption><thead><tr>'+headings+'</tr></thead><tbody>'+rows+'</tbody></table></div></details></main></html>';
+  '<details><summary>View chart data</summary><div class="table-wrap">'+chartDataTable(project)+'</div></details></main></html>';
 }
 $('export').onclick=()=>$('exports').showModal();
 document.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>{
@@ -886,7 +899,9 @@ $('applySheet').onclick=()=>{
    const index=data.rows.findIndex(row=>row[0]===category);
    return index<0?[]:[{...marker,index}];
   })});
-  tabs('preview');notice('Spreadsheet data applied.');
+  tabs('preview');
+  $('preview').focus();
+  notice('Spreadsheet data applied.');
  }catch(error){sheetNotice(error.message)}
 };
 render();drawTemplates();

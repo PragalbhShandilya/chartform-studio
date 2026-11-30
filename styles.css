@@ -64,3 +64,13 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
  .world-bank summary,.world-bank button{min-height:44px}
  .world-bank input,.world-bank select{font-size:16px}
 }
+
+.chart-values{padding:0 12px;border-top:1px solid var(--border)}
+.chart-values summary{cursor:pointer;padding:10px 0;color:var(--blue)}
+.chart-values-table{max-height:280px;overflow:auto;margin-bottom:12px}
+.chart-values table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.chart-values caption{text-align:left;padding:6px 8px;font-weight:700}
+.chart-values th,.chart-values td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left}
+.chart-values td{text-align:right}
+.chart-values thead th{position:sticky;top:0;background:var(--raised)}
+@media(max-width:610px){.chart-values summary{min-height:44px}}
