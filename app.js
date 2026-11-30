@@ -1045,7 +1045,6 @@ function showRoute(focus=false){
  $('studioView').hidden=!inStudio;
  $('templatesView').hidden=!inTemplates;
  $('homeView').hidden=inStudio||inTemplates;
- if(inStudio||inTemplates)stopHomeDemo();
  if(inTemplates&&!$('templateCards').childElementCount)renderTemplateLibrary();
  if(!inStudio){
   setChatOpen(false);
@@ -2130,49 +2129,24 @@ function renderTemplateLibrary(){
  filterTemplateLibrary();
 }
 const homeDemos=[...document.querySelectorAll('[data-home-demo]')];
-let homeProject,homeFrame=null,homeProgress=100;
-function setHomeProgress(value){
- homeProgress=value;
- $('homeScrub').value=value;
- $('homePosition').value=value+'%';
- $('introChart').innerHTML=svg(-1,homeProject,false,value===100?null:value/100);
-}
-function stopHomeDemo(){
- if(homeFrame!==null)cancelAnimationFrame(homeFrame);
- homeFrame=null;
- $('homePlay').textContent='Play animation';
+let homeProject;
+function homeExampleProject(type){
+ const entry=templateEntries.find(item=>item[1]===type);
+ return projectFromTemplate(entry);
 }
 function chooseHomeDemo(type){
- stopHomeDemo();
- const entry=templateEntries.find(item=>item[1]===type);
- homeProject={...projectFromTemplate(entry),motion:type==='line'?'reveal':type==='candlestick'?'stagger':'fade',motionDuration:'2'};
+ homeProject=homeExampleProject(type);
  for(const button of homeDemos)button.setAttribute('aria-pressed',button.dataset.homeDemo===type);
- setHomeProgress(100);
+ $('introChart').innerHTML=svg(-1,homeProject);
 }
 for(const button of homeDemos)button.onclick=()=>chooseHomeDemo(button.dataset.homeDemo);
-$('homePlay').onclick=()=>{
- if(homeFrame!==null){stopHomeDemo();return}
- if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){setHomeProgress(100);return}
- const initialProgress=homeProgress===100?0:homeProgress;
- let firstTime,lastProgress=-1;
- function step(now){
-  firstTime??=now;
-  const position=Math.min(100,initialProgress+Math.floor((now-firstTime)/25));
-  if(position!==lastProgress){setHomeProgress(position);lastProgress=position}
-  if(position<100)homeFrame=requestAnimationFrame(step);
-  else stopHomeDemo();
- }
- $('homePlay').textContent='Pause animation';
- homeFrame=requestAnimationFrame(step);
-};
-$('homeScrub').oninput=event=>{
- stopHomeDemo();
- setHomeProgress(Number(event.target.value));
-};
+for(const button of document.querySelectorAll('[data-open-story]'))button.onclick=()=>openTemplateProject(homeExampleProject(button.dataset.openStory));
 $('homeOpenExample').onclick=()=>openTemplateProject(homeProject);
 $('homeDatasets').onclick=()=>selectStudioSection('datasetPanel');
 function initHomeShowcase(){
  chooseHomeDemo('line');
+ $('homeTrendChart').innerHTML=svg(-1,homeExampleProject('line'));
+ $('homeMixChart').innerHTML=svg(-1,homeExampleProject('normalized'));
  for(const type of ['normalized','radar','candlestick']){
   $('homeExampleCards').append(makeTemplateCard(templateEntries.find(entry=>entry[1]===type)));
  }

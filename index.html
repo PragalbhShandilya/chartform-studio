@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=8e62bbe0226e">
+<link rel="stylesheet" href="./styles.css?v=2a2e95c2d8f0">
 </head><body>
 <div id="homeView">
 <header class="top home-top">
@@ -30,7 +30,7 @@
 <button type="button" data-home-demo="radar" aria-pressed="false">Scorecard</button>
 </div></div>
 <div class="home-demo-stage"><div id="introChart"></div></div>
-<div class="home-transport"><button id="homePlay" type="button">Play animation</button><label class="visually-hidden" for="homeScrub">Animation position</label><input id="homeScrub" type="range" min="0" max="100" value="100"><output id="homePosition">100%</output><button id="homeOpenExample" type="button">Edit in Studio</button></div>
+<div class="home-preview-footer"><span>Illustrative data</span><button id="homeOpenExample" type="button">Edit in Studio</button></div>
 </section>
 <section class="home-section" aria-labelledby="examplesHeading">
 <div class="home-section-heading"><div><h2 id="examplesHeading">Start with an example.</h2><p>Open a chart and replace the sample values with your own.</p></div><a class="studio-home" href="#templates">Browse all templates</a></div>
@@ -43,6 +43,29 @@
 <li><h3>Build the chart</h3><p>Ask Chat to group or join your data, or choose a template and replace its sample values.</p><a href="#templates">Choose a template</a></li>
 <li><h3>Refine and share</h3><p>Edit the data, adjust the animation, then export a PNG, SVG, or video.</p><a href="#studio">Open Studio</a></li>
 </ol>
+</section>
+<section class="home-section home-story" aria-labelledby="compareStoryHeading">
+<div class="home-story-copy"><h2 id="compareStoryHeading">Compare what changed.</h2><p>Bring monthly figures together in one chart. In Studio, inspect exact values or compare two points to see the absolute and percentage change.</p><button type="button" class="home-action" data-open-story="line">Open the revenue example</button></div>
+<figure class="home-story-figure"><div id="homeTrendChart"></div><figcaption>Monthly revenue · actual versus plan</figcaption></figure>
+</section>
+<section class="home-section home-story home-story-reverse" aria-labelledby="mixStoryHeading">
+<div class="home-story-copy"><h2 id="mixStoryHeading">Show what makes up the total.</h2><p>Use 100% stacked columns to compare proportions across groups. Apply your own colors and add a note to call out the difference that matters.</p><button type="button" class="home-action" data-open-story="normalized">Open the revenue mix example</button></div>
+<figure class="home-story-figure"><div id="homeMixChart"></div><figcaption>Regional revenue mix · share by category</figcaption></figure>
+</section>
+<section class="home-section home-output" aria-labelledby="outputHeading">
+<div class="home-section-heading"><div><h2 id="outputHeading">Take the chart with you.</h2><p>Choose the format that fits where your chart is going.</p></div></div>
+<dl class="home-formats">
+<div><dt>PNG</dt><dd>Copy or download an image for slides, reports, and documents.</dd></div>
+<div><dt>SVG</dt><dd>Keep lines and text sharp when you resize the chart.</dd></div>
+<div><dt>Video</dt><dd>Export an animated preview in a format your browser supports.</dd></div>
+<div><dt>Project</dt><dd>Save editable data, styles, and notes as a Chartform project.</dd></div>
+</dl>
+</section>
+<section class="home-section home-questions" aria-labelledby="questionsHeading">
+<h2 id="questionsHeading">Before you start.</h2>
+<details><summary>Where do my uploaded files go?</summary><p>CSV and Excel files in Datasets are processed in your browser tab. Save a project file to keep the resulting chart and its data.</p></details>
+<details><summary>Can I bring data from a spreadsheet?</summary><p>Paste cells into the Data editor, or add CSV and Excel files from Datasets.</p></details>
+<details><summary>Can I change a template after opening it?</summary><p>Yes. The example opens in Studio with editable data and formatting.</p></details>
 </section>
 <footer class="home-footer"><span>Chartform</span><nav aria-label="Footer navigation"><a href="#templates">Templates</a><a href="#studio">Open Studio</a></nav></footer>
 </main>
@@ -233,4 +256,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=b8cb47c99031" defer></script></body></html>
+<script src="./app.js?v=d759469c6b1d" defer></script></body></html>
