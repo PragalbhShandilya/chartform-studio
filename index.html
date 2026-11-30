@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=97ba7bcaef23">
+<link rel="stylesheet" href="./styles.css?v=671604392287">
 </head><body>
 <div id="homeView">
 <header class="top home-top">
@@ -10,8 +10,8 @@
 </header>
 <main class="intro">
 <div class="intro-copy">
-<h1 id="homeHeading" tabindex="-1">Make your data clear.</h1>
-<p>Describe a chart, then refine the data and design in Studio.</p>
+<h1 id="homeHeading" tabindex="-1">Make the numbers<br class="intro-break"> tell the story.</h1>
+<p>Start with a question. Build a chart you can edit, animate, and share.</p>
 <form id="introForm">
 <label for="introPrompt">What would you like to chart?</label>
 <div class="intro-composer"><textarea id="introPrompt" required rows="2" placeholder="Plot quarterly revenue: Q1 24, Q2 31, Q3 29, Q4 42"></textarea><button class="primary" type="submit">Create chart</button></div>
@@ -21,7 +21,7 @@
 <button type="button" data-intro-example="Compare GDP growth for India and China since 2015">Compare GDP growth</button>
 </div>
 </div>
-<figure class="intro-sample"><div id="introChart"></div></figure><p class="intro-footer"><a class="studio-home" href="#templates">Browse chart templates</a></p>
+<figure class="intro-sample"><div id="introChart"></div><figcaption><span>Sample chart</span><a class="studio-home" href="#templates">Explore templates</a></figcaption></figure>
 </main>
 </div>
 <div id="templatesView" hidden>
@@ -31,11 +31,13 @@
 </header>
 <main class="template-library">
 <div class="library-header">
-<div><h1 id="templatesHeading" tabindex="-1">Chart templates</h1><p>Pick a chart and replace the sample data with your own.</p></div>
+<div><h1 id="templatesHeading" tabindex="-1">Chart templates.</h1><p>Find a chart for your data, then make it your own.</p></div>
+<div class="library-controls"><label>Search templates<input id="templateSearch" type="search" placeholder="Search by name or chart type"></label>
 <label>Chart purpose<select id="templateFilter">
 <option value="all">All templates</option><option value="compare">Comparison</option><option value="trend">Trends</option><option value="parts">Parts of a whole</option><option value="distribution">Distribution</option><option value="relationship">Relationships</option>
-</select></label>
+</select></label></div>
 </div>
+<p id="templateCount" class="template-count" role="status"></p>
 <div id="templateCards" class="template-grid"></div>
 </main></div>
 <div id="studioView" hidden>
@@ -208,4 +210,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=cf1396448c2a" defer></script></body></html>
+<script src="./app.js?v=c1630fc9de43" defer></script></body></html>

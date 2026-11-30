@@ -2061,6 +2061,7 @@ function renderTemplateLibrary(){
   name.textContent=title;
   const detail=document.createElement('span');
   detail.textContent=Array.from($('type').options).find(option=>option.value===type).textContent;
+  card.dataset.search=(title+' '+detail.textContent+' '+purpose).toLowerCase();
   card.append(graphic,name,detail);
   card.onclick=()=>{
    update(project);
@@ -2073,9 +2074,18 @@ function renderTemplateLibrary(){
 }
 function filterTemplateLibrary(){
  const filter=$('templateFilter').value;
- for(const card of $('templateCards').children)card.hidden=filter!=='all'&&card.dataset.purpose!==filter;
+ const terms=$('templateSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ let count=0;
+ for(const card of $('templateCards').children){
+  const matchesPurpose=filter==='all'||card.dataset.purpose===filter;
+  const matchesSearch=terms.every(term=>card.dataset.search.includes(term));
+  card.hidden=!matchesPurpose||!matchesSearch;
+  if(!card.hidden)count++;
+ }
+ $('templateCount').textContent=count?count+' '+(count===1?'template':'templates'):'No matching templates.';
 }
 $('templateFilter').onchange=filterTemplateLibrary;
+$('templateSearch').oninput=filterTemplateLibrary;
 let sheetPreview=null,sheetPreviewRequest=null;
 let sheetRows=null,sheetHeaders=null,sheetDraft=[],activeCell=[1,0],sheetBase='';
 let sheetAnchor=null,highlightedCells=[],cutCells=[],extendingSheetSelection=false,sheetDraftVersion=0;
