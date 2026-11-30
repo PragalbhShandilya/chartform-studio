@@ -539,7 +539,7 @@ function wrapLegendText(value,width,font='system',fontSize=11){
 function chartLegendLayer(project,editable){
  if(!project.legend)return '';
  const entries=legendEntries(project),position=project.legendPosition||'top';
- let x=position==='right'?640:34,y=position==='bottom'?448:position==='left'||position==='right'?142:97;
+ let x=position==='right'?640:34,y=position==='bottom'?448:position==='left'||position==='right'?142:project.type==='heatmap'?83:97;
  let rowHeight=20;
  return '<g class="chart-legend" aria-label="Chart legend">'+entries.map(entry=>{
   const box=project.legendPositions?.[entry.id]??{};
@@ -1328,7 +1328,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   const cw=(right-left)/rows.length,rh=(bottom-top)/series;
   const values=rows.flatMap(row=>row.slice(1)).filter(v=>v!==null);
   const lo=Math.min(...values),hi=Math.max(...values);
-  axes+=caption(left,106,'Intensity: '+num(lo)+' to '+num(hi)+' · blanks are unfilled');
+  axes+=caption(left,top-8,'Intensity: '+num(lo)+' to '+num(hi)+' · blanks are unfilled');
   for(const [i,row] of rows.entries()){
    if(i%Math.ceil(rows.length/10)===0)axes+=caption(left+cw*(i+.5),xLabelY,short(row[0],12),'middle');
    row.slice(1).forEach((v,j)=>{
@@ -1768,7 +1768,10 @@ function showRoute(focus=false){
   pauseMotion();
   stopPlayback();
  }
- if(focus)$(fullData?'dataHeading':inStudio?'studioHeading':inTemplates?'templatesHeading':'homeHeading').focus();
+ if(focus){
+  $(fullData?'dataHeading':inStudio?'studioHeading':inTemplates?'templatesHeading':'homeHeading').focus({preventScroll:true});
+  window.scrollTo({top:0,left:0,behavior:'instant'});
+ }
 }
 $('projectName').onchange=event=>update({projectName:event.target.value.trim()||'Untitled project'});
 $('floatingPromptForm').onsubmit=event=>{
@@ -2862,7 +2865,8 @@ function fitChartCanvas(){
    const chromeHeight=monitor.clientHeight-stage.clientHeight;
    const availableWidth=Math.max(100,stage.clientWidth-paddingX);
    // Give the viewer the height its chart needs, including the message box and tools.
-   const workspaceHeight=Math.max(450,Math.ceil(availableWidth/ratio+paddingY+chromeHeight));
+   const focused=$('studioView').classList.contains('viewer-focused');
+   const workspaceHeight=focused?Math.max(450,window.innerHeight-80):Math.max(450,Math.ceil(availableWidth/ratio+paddingY+chromeHeight));
    layout.style.height=workspaceHeight+'px';
   }else layout.style.removeProperty('height');
   const width=Math.max(100,stage.clientWidth-paddingX);
@@ -2874,6 +2878,17 @@ function fitChartCanvas(){
  }finally{fittingChartCanvas=false}
 }
 
+function setViewerFocus(focused){
+ $('studioView').classList.toggle('viewer-focused',focused);
+ $('focusViewer').setAttribute('aria-pressed',String(focused));
+ $('focusViewer').textContent=focused?'Restore panels':'Focus chart';
+ fitChartCanvas();
+}
+$('focusViewer').onclick=()=>setViewerFocus(!$('studioView').classList.contains('viewer-focused'));
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'||event.defaultPrevented||!$('studioView').classList.contains('viewer-focused')||document.querySelector('dialog[open],:popover-open'))return;
+ setViewerFocus(false);$('focusViewer').focus({preventScroll:true});
+});
 $('zoom').onchange=fitChartCanvas;
 $('canvasBackground').oninput=event=>update({background:event.target.value});
 const chartSizeObserver=new ResizeObserver(fitChartCanvas);

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=87958b8fefef">
+<link rel="stylesheet" href="./styles.css?v=0659ac646c10">
 </head><body>
 <dialog id="datasetViewer" aria-label="Uploaded dataset">
 <div class="dataset-view-header"><h2>Dataset</h2><label>Worksheet<select id="datasetSheet"></select></label><button id="closeDatasetViewer">Close</button></div>
@@ -117,7 +117,7 @@
 </nav>
 <div class="layout">
 <section class="card monitor" aria-label="Chart canvas">
-<div class="section-head canvas-heading"><input id="projectName" aria-label="Project name" maxlength="100" value="Untitled project"><div class="monitor-tools"><label class="canvas-background">Background<input id="canvasBackground" type="color" aria-label="Chart background" title="Chart background colour"></label><label class="fit-label" for="zoom">Zoom</label><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div></div>
+<div class="section-head canvas-heading"><input id="projectName" aria-label="Project name" maxlength="100" value="Untitled project"><div class="monitor-tools"><button id="focusViewer" type="button" aria-pressed="false" title="Hide side panels to focus on the chart. Escape restores them.">Focus chart</button><label class="canvas-background">Background<input id="canvasBackground" type="color" aria-label="Chart background" title="Chart background colour"></label><label class="fit-label" for="zoom">Zoom</label><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div></div>
 <div id="selectionTools" class="selection-tools" role="toolbar" aria-label="Selected objects" hidden>
 <span id="selectionCount" role="status"></span>
 <label>Colour<input id="selectionColor" type="color" value="#849cff"></label><span id="selectionMixedColours" hidden>Mixed colours</span>
@@ -287,4 +287,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=8983a57c02f3" defer></script></body></html>
+<script src="./app.js?v=f9facf9d66f6" defer></script></body></html>

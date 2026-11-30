@@ -793,3 +793,12 @@ button{font-weight:550}
 .project-upload-field{margin:20px 0}
 .project-upload-field h3{font-size:12px;color:var(--muted);margin:0 0 8px}
 #newProjectDialog .project-upload-summary{margin:10px 0 0}
+
+/* Keep the chart available as a larger viewer without leaving the project. */
+@media(min-width:1101px){
+ #studioView.viewer-focused:not(.full-data) .layout{grid-template-columns:minmax(0,1fr)}
+ #studioView.viewer-focused .layout>.data-dock,#studioView.viewer-focused .layout>.right-dock{display:none}
+ #studioView.viewer-focused .layout>.monitor{grid-column:1}
+ #focusViewer[aria-pressed=true]{background:var(--active);color:var(--text)}
+}
+@media(max-width:1100px){#focusViewer{display:none}}
