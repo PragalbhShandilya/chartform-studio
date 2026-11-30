@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const colors = ['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
 const initial = {
  title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
- type:'line',color:'#506de1',background:'#ffffff',grid:true,points:true,legend:true,
+ xTitle:'',yTitle:'',type:'line',color:'#506de1',background:'#ffffff',grid:true,points:true,legend:true,
  headers:['Quarter','Actual','Plan'],
  rows:[['Q1 ’24',24,27],['Q2 ’24',31,31],['Q3 ’24',29,34],['Q4 ’24',42,38],['Q1 ’25',39,41],['Q2 ’25',46,44],['Q3 ’25',53,47],['Q4 ’25',58,51]],
  motion:'none', motionDuration:'1.5', markers:[], source:'Illustrative dataset'
@@ -29,6 +29,8 @@ const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked
 const chartAliases={column:'bar','horizontal bar':'horizontal','stacked column':'stacked','stacked bar':'stacked','step line':'step','column + line':'combo','doughnut':'donut'};
 const chartTypeNames='horizontal bar|stacked column|stacked bar|step line|column \\+ line|doughnut|'+chartTypes.join('|')+'|column';
 const chartTypeFor=name=>chartAliases[name.toLowerCase()]||name.toLowerCase();
+const axislessTypes=['pie','donut'];
+const chartTextFields=['title','subtitle','xTitle','yTitle'];
 const styleKeys=['type','color','background','grid','points','legend','motion','motionDuration'];
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function notice(message){$('status').textContent=message}
@@ -95,12 +97,13 @@ function undo(){
  return true;
 }
 function render(){
- for(const k of ['title','subtitle',...styleKeys]){if(typeof state[k]==='boolean')$(k).checked=state[k];else if($(k).value!==state[k])$(k).value=state[k]}
+ for(const k of [...chartTextFields,...styleKeys]){if(typeof state[k]==='boolean')$(k).checked=state[k];else if($(k).value!==String(state[k]??''))$(k).value=state[k]??''}
  $('csv').value=csvText();
  if(sheetRows!==state.rows||sheetHeaders!==state.headers)loadSheet();
  if($('chartValues').open)renderChartValues();
  $('projectName').textContent=state.title;
  const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.'};
+ $('axisFields').hidden=axislessTypes.includes(state.type);
  $('typeHint').textContent=hints[state.type]||'';
  renderTimeline();
  renderComparison();
@@ -116,7 +119,12 @@ function render(){
 }
 function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const state=stateSnapshot;
- const {rows,headers,type}=state, series=headers.length-1, width=820,height=480,left=76,right=780,top=132,bottom=433;
+ const {rows,headers,type}=state;
+ const hasAxes=!axislessTypes.includes(type);
+ const xTitle=hasAxes?String(state.xTitle??'').trim():'';
+ const yTitle=hasAxes?String(state.yTitle??'').trim():'';
+ const series=headers.length-1,width=820,height=480,left=yTitle?100:76,right=780,top=132,bottom=xTitle?413:433;
+ const xLabelY=bottom+23;
  const stacked=type==='stacked';
  const numericX=type==='scatter'&&rows.every(row=>String(row[0]).trim()&&Number.isFinite(Number(row[0])));
  const xs=numericX?rows.map(row=>Number(row[0])):[];
@@ -161,9 +169,13 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
   const start=.65*i/Math.max(1,length-1);
   return motion!=='stagger'?'':frame===null?' style="--delay:'+(duration*start).toFixed(4)+'s"':opacity((frame-start)/.35);
  };
+ const axisStyle='font-size="12" font-weight="650" text-anchor="middle" fill="'+ink+'"';
+ const xAxisCenter=((type==='horizontal'?145:left)+right)/2;
+ let axisTitles=xTitle?label(xAxisCenter,456,short(xTitle,90),axisStyle):'';
+ if(yTitle)axisTitles+=label(24,(top+bottom)/2,short(yTitle,48),axisStyle+' transform="rotate(-90 24 '+((top+bottom)/2)+')"');
  const credit=state.sourceNote?label(34,473,short(state.sourceNote,112),'font-size="9" fill="'+muted+'"'):'';
- const wrap=content=>'<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 480" role="img" aria-label="'+escape(state.title)+'" font-family="system-ui, sans-serif" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+content+credit+'</svg>';
- const special=renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,x,fraction,tickValue,min,unit,ticks,color,num,short,label,muted,rule,delayAt,focusIndex});
+ const wrap=content=>'<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 480" role="img" aria-label="'+escape(state.title)+'" font-family="system-ui, sans-serif" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+content+axisTitles+credit+'</svg>';
+ const special=renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,xLabelY,x,fraction,tickValue,min,unit,ticks,color,num,short,label,muted,rule,delayAt,focusIndex});
  if(special)return wrap(body+special.axes+seriesStart+special.marks+'</g>');
  if(state.legend){let offset=34;for(let i=0;i<series;i++){const name=short(headers[i+1],12);body+='<circle cx="'+offset+'" cy="103" r="4" fill="'+color(i)+'"/>'+label(offset+9,107,name,'font-size="10" fill="'+muted+'"');offset+=17+String(name).length*6}}
  for(let i=0;i<=ticks;i++){const v=min+(unit*i),h=bottom-i/ticks*(bottom-top);if(state.grid)body+='<path d="M'+left+' '+h+'H'+right+'" stroke="'+rule+'"/>';body+=label(left-9,h+4,num(tickValue(v)),'text-anchor="end" font-size="11" fill="'+muted+'"')}
@@ -176,11 +188,21 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  }
  body+='<path d="M'+left+' '+y(0)+'H'+right+'" stroke="'+rule+'"/>';
  const stride=Math.ceil(rows.length/10);
- rows.forEach((r,i)=>{
-  if(i%stride!==0)return;
-  if(state.grid)body+='<path d="M'+x(i)+' '+top+'V'+bottom+'" stroke="'+rule+'" stroke-dasharray="2 3"/>';
-  body+=label(x(i),456,short(r[0],Math.max(5,Math.min(15,Math.floor(step*stride/7)))),'text-anchor="middle" font-size="11" fill="'+muted+'"');
- });
+ function xTick(px,text){
+  if(state.grid)body+='<path d="M'+px+' '+top+'V'+bottom+'" stroke="'+rule+'" stroke-dasharray="2 3"/>';
+  body+=label(px,xLabelY,text,'text-anchor="middle" font-size="11" fill="'+muted+'"');
+ }
+ if(numericX){
+  const intervals=xMin===xMax?0:5;
+  for(let i=0;i<=intervals;i++){
+   const fraction=intervals?i/intervals:.5;
+   xTick(left+(right-left)*fraction,num(xMin*(1-fraction)+xMax*fraction));
+  }
+ }else{
+  rows.forEach((row,i)=>{
+   if(i%stride===0)xTick(x(i),short(row[0],Math.max(5,Math.min(15,Math.floor(step*stride/7)))));
+  });
+ }
  if(focusIndex>=0)body+='<path d="M'+x(focusIndex)+' '+top+'V'+bottom+'" stroke="'+state.color+'" opacity=".55" stroke-dasharray="4 4"/>';
  body+=seriesStart;
  const stacks=rows.map(()=>[0,0]);
@@ -212,7 +234,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  body+='</g>';
  return wrap(body);
 }
-function renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,x,fraction,tickValue,min,unit,ticks,color,num,short,label,muted,rule,delayAt,focusIndex}){
+function renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,xLabelY,x,fraction,tickValue,min,unit,ticks,color,num,short,label,muted,rule,delayAt,focusIndex}){
  if(!['pie','donut','horizontal','histogram','heatmap','waterfall'].includes(type))return null;
  let axes='',marks='';
  const caption=(px,py,text,anchor='start')=>label(px,py,text,'font-size="11" fill="'+muted+'" text-anchor="'+anchor+'"');
@@ -250,7 +272,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   for(let i=0;i<=ticks;i++){
    const v=min+i*unit, px=start+i/ticks*(right-start);
    if(state.grid||Math.abs(v)<unit/100)axes+='<path d="M'+px+' '+top+'V'+bottom+'" stroke="'+rule+'"/>';
-   axes+=caption(px,453,num(tickValue(v)),'middle');
+   axes+=caption(px,xLabelY,num(tickValue(v)),'middle');
   }
   for(const [i,row] of rows.entries()){
    const cy=top+step*(i+.5);
@@ -271,7 +293,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   const lo=Math.min(...values),hi=Math.max(...values);
   axes+=caption(left,106,'Intensity: '+num(lo)+' to '+num(hi)+' · blanks are unfilled');
   for(const [i,row] of rows.entries()){
-   if(i%Math.ceil(rows.length/10)===0)axes+=caption(left+cw*(i+.5),453,short(row[0],12),'middle');
+   if(i%Math.ceil(rows.length/10)===0)axes+=caption(left+cw*(i+.5),xLabelY,short(row[0],12),'middle');
    row.slice(1).forEach((v,j)=>{
     if(v===null)return;
     const intensity=hi===lo?1:.15+.85*(v-lo)/(hi-lo);
@@ -317,7 +339,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
  axes+='<path d="M'+left+' '+scale(0)+'H'+right+'" stroke="'+rule+'"/>';
  for(const [i,{from,to,name,fill,missing}] of entries.entries()){
   const width=type==='histogram'?step*.98:Math.min(60,step*.7),cx=left+step*(i+.5);
-  if(i%Math.ceil(entries.length/9)===0)axes+=caption(cx,453,short(name,16),'middle');
+  if(i%Math.ceil(entries.length/9)===0)axes+=caption(cx,xLabelY,short(name,16),'middle');
   if(type==='waterfall'&&i===focusIndex)axes+='<path d="M'+cx+' '+top+'V'+bottom+'" stroke="'+state.color+'" stroke-dasharray="4 4"/>';
   if(!missing)marks+=rect(cx-width/2,Math.min(scale(from),scale(to)),width,Math.abs(scale(from)-scale(to)),fill,delayAt(i,entries.length),name+' · '+num(to-from));
  }
@@ -395,7 +417,7 @@ $('worldBankForm').onsubmit=async event=>{
  try{
   const chart=await worldBankChart(indicator,places,$('wbStart').valueAsNumber,$('wbEnd').valueAsNumber);
   if(state!==chartAtRequest)throw Error('The chart changed during the request. Select Create chart to retry.');
-  update(chart);
+  update({xTitle:'',yTitle:'',...chart});
   tabs('preview');
   status.textContent='Chart created from '+chart.rows.length+' years of World Bank data.';
  }catch(error){
@@ -436,7 +458,7 @@ async function assistant(prompt){
  if(changeType){update({type:chartTypeFor(changeType[1])});return 'Switched to a '+changeType[1].toLowerCase()+' chart.'}
  const changeColor=prompt.match(/^(?:set|change) (?:the )?(?:primary )?colou?r(?: to|:)?\s+(#[0-9a-f]{6})$/i);
  if(changeColor){update({color:changeColor[1]});return 'Updated the primary color.'}
- update(await interpret(prompt));
+ update({xTitle:'',yTitle:'',...await interpret(prompt)});
  return 'Created “'+state.title+'” using '+state.source+'.';
 }
 $('promptForm').onsubmit=async e=>{
@@ -464,7 +486,7 @@ document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=
  section.focus({preventScroll:true});
  section.scrollIntoView({block:'start'});
 });
-for(const k of ['title','subtitle',...styleKeys])$(k).addEventListener('input',e=>update({[k]:e.target.type==='checkbox'?e.target.checked:e.target.value}));
+for(const k of [...chartTextFields,...styleKeys])$(k).addEventListener('input',e=>update({[k]:e.target.type==='checkbox'?e.target.checked:e.target.value}));
 $('new').onclick=()=>{update({...initial,title:'Untitled chart',subtitle:'',headers:['Category','Value'],rows:[['A',0]],source:'Custom data',link:''});$('prompt').value='';notice('');tabs('preview');$('prompt').focus()};
 function useCsv(text,source,link=''){update({...readCsv(text),source,link});tabs('preview');notice('Data applied.')}
 $('apply').onclick=()=>{try{useCsv($('csv').value,'Custom data')}catch(e){notice(e.message)}};
@@ -524,7 +546,7 @@ $('imagePick').onclick=$('loadImage').onclick=()=>$('imageFile').click();
 function traceHint(){ $('traceHint').textContent=!imageUrl?'Choose an image to begin.':points.length===0?'Click the level of the top value.':points.length===1?'Click the level of the bottom value.':(points.length-2)+' data points selected.'}
 $('imageFile').onchange=e=>{const f=e.target.files[0];if(!f)return;if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=URL.createObjectURL(f);points=[];const img=new Image();img.src=imageUrl;img.alt='Uploaded chart reference';img.onclick=event=>{const b=img.getBoundingClientRect(),x=(event.clientX-b.left)/b.width,y=(event.clientY-b.top)/b.height;if(points.length===1&&y-points[0].y<.01){$('traceHint').textContent='Choose a bottom point below the top point.';return}points.push({x,y});const dot=document.createElement('span');dot.className='dot';dot.style.left=x*100+'%';dot.style.top=y*100+'%';$('imageArea').append(dot);traceHint()};$('imageArea').replaceChildren(img);traceHint();tabs('trace');e.target.value=''};
 $('clearTrace').onclick=()=>{points=[];$('imageArea').querySelectorAll('.dot').forEach(d=>d.remove());traceHint()};
-$('applyTrace').onclick=()=>{const upper=$('upper').valueAsNumber,lower=$('lower').valueAsNumber;if(points.length<3||!Number.isFinite(upper)||!Number.isFinite(lower)||upper<=lower){$('traceHint').textContent='Enter a valid scale and select at least one data point.';return}const [top,bottom,...values]=points;const rows=values.sort((a,b)=>a.x-b.x).slice(0,500).map(({y},i)=>['Point '+(i+1),Number((upper+(lower-upper)*(y-top.y)/(bottom.y-top.y)).toPrecision(5))]);update({title:'Recreated chart',subtitle:'Estimated values from image',headers:['Category','Value'],rows,source:'Manually traced image · approximate values',link:''});tabs('preview');notice('Chart recreated. Rename categories in Data.')};
+$('applyTrace').onclick=()=>{const upper=$('upper').valueAsNumber,lower=$('lower').valueAsNumber;if(points.length<3||!Number.isFinite(upper)||!Number.isFinite(lower)||upper<=lower){$('traceHint').textContent='Enter a valid scale and select at least one data point.';return}const [top,bottom,...values]=points;const rows=values.sort((a,b)=>a.x-b.x).slice(0,500).map(({y},i)=>['Point '+(i+1),Number((upper+(lower-upper)*(y-top.y)/(bottom.y-top.y)).toPrecision(5))]);update({xTitle:'',yTitle:'',title:'Recreated chart',subtitle:'Estimated values from image',headers:['Category','Value'],rows,source:'Manually traced image · approximate values',link:''});tabs('preview');notice('Chart recreated. Rename categories in Data.')};
 function download(content,type,ext,title=state.title){const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=(title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 let videoBusy=false;
 async function exportVideo(){
