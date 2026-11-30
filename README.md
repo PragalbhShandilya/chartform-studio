@@ -10,22 +10,23 @@ Chartform Studio is a browser-based editor for making, annotating, animating, an
 - Edit chart data and appearance, save reusable styles, and compare a revision with a pinned reference.
 - Trace points from an uploaded image to reconstruct an editable chart.
 - Scrub the data timeline, add annotations, and preview reveal, fade, or point-by-point animations.
-- Export PNG, SVG, animated SVG, interactive HTML, CSV, or an editable Chartform project.
+- Export PNG, SVG, animated SVG, HTML with a data table, CSV, or an editable Chartform project.
 
-The chart assistant uses rule-based commands. Project state and saved styles use browser storage. Export a project file to keep a portable copy. Data requests require a network connection. CSV URLs must allow browser access from the studio.
+The chart assistant uses rule-based commands. Project state, spreadsheet drafts, and saved styles use browser storage. Export a project file to keep a portable copy. Data requests require a network connection. CSV URLs must allow browser access from the studio.
 
 ## Run locally
 
-The app lives in `index.html` and requires no build step. From the repository root, serve it with Python:
+The app uses `index.html` for markup, `styles.css` for layout, and `app.js` for browser logic. Node.js runs the local development server. The project has no package dependencies.
 
 ```sh
-python3 -m http.server 8000
+npm run dev
+npm run check
 ```
 
-Open [localhost:8000](http://localhost:8000).
+Open [localhost:4173](http://localhost:4173).
 
 ## Deploy updates
 
-GitHub Pages serves the root of the `main` branch. Update `index.html` on `main` and let Pages finish deploying. The live URL stays the same.
+GitHub Pages serves the root of the `main` branch. Update the site files on `main` and let Pages finish deploying. The live URL stays the same.
 
 [GitHub Pages settings](https://github.com/PragalbhShandilya/chartform-studio/settings/pages)

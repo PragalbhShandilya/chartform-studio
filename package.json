@@ -1,0 +1,10 @@
+{
+  "name": "chartform-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser-based chart editor",
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "check": "node --check app.js && node --check scripts/serve.mjs"
+  }
+}
