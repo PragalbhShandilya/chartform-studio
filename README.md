@@ -18,7 +18,11 @@ Start from the intro page or open the [studio directly](https://pragalbhshandily
 - Scrub the data timeline, add annotations, and preview reveal, fade, or point-by-point animations.
 - Export PNG, SVG, animated SVG, HTML with a data table, CSV, or an editable Chartform project.
 
-The chart assistant uses rule-based commands. Project state, spreadsheet drafts, and saved styles use browser storage. Export a project file to keep a portable copy. Data requests require a network connection. CSV URLs must allow browser access from the studio.
+## Work with larger datasets
+
+In Studio, choose **Datasets** in the left dock, then add CSV, XLSX, or XLS files or a folder. Chartform reads files in the browser and keeps the data in that tab. The 25 MB file, 250,000 row per table, and 4 million total cell limits apply to this workflow. Export the resulting chart project to retain its data after closing the tab.
+
+Chat supports commands such as `sum Sales by Region`, `compare sum Sales by Region`, and `sum Revenue by Region joining on Customer ID`. Ask `dataset columns` to see the loaded fields. The chart assistant uses rule-based commands and Chat keeps the latest 150 messages in browser storage. Project state, spreadsheet drafts, and saved styles use browser storage. Export a project file to keep a portable copy. Data requests require a network connection. CSV URLs must allow browser access from the studio.
 
 ## Run locally
 

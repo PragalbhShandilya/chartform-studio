@@ -43,9 +43,9 @@ function makeTable(source, name, records) {
  return { source, name, columns, rows };
 }
 
-async function readTables(file) {
+async function readTables(file, path) {
  if (/\.csv$/i.test(file.name)) {
-  return [makeTable(file.name, file.name, csvRows(await file.text()))];
+  return [makeTable(path, path, csvRows(await file.text()))];
  }
  if (!/\.xlsx?$/i.test(file.name)) throw Error('Choose CSV, XLSX, or XLS files.');
  if (typeof XLSX === 'undefined') {
@@ -65,7 +65,7 @@ async function readTables(file) {
   }
   const records = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: false });
   if (records.length < 2) continue;
-  try { tables.push(makeTable(file.name, file.name + ' · ' + sheetName, records)); }
+  try { tables.push(makeTable(path, path + ' · ' + sheetName, records)); }
   catch (error) { skipped.push(sheetName + ': ' + error.message); }
  }
  if (!tables.length) throw Error(skipped.join('; ') || 'No worksheets with headers and data were found.');
@@ -101,7 +101,7 @@ function runQuery({ operation, measure, group, join, compare, limit }) {
  const tables = Array.from(files.values()).flat();
  const suitable = table => findColumn(table, group) >= 0 &&
   (operation === 'count' || findColumn(table, measure) >= 0);
- let results = [], unmatched = 0;
+ let results = [], sources = [], unmatched = 0;
  if (join) {
   if (operation === 'count') throw Error('For a join, name a numeric measure to sum, average, minimize, or maximize.');
   const facts = tables.filter(table => findColumn(table, measure) >= 0 && findColumn(table, join) >= 0);
@@ -124,11 +124,13 @@ function runQuery({ operation, measure, group, join, compare, limit }) {
    if (!categories.has(key)) { unmatched++; continue; }
    accumulate(grouped, categories.get(key), numericValue(row[measureIndex]));
   }
-  results = [{ name: left.name + ' + ' + right.name, values: summarizeGroups(grouped, operation) }];
+  sources = [left.name, right.name];
+  results = [{ name: measure, values: summarizeGroups(grouped, operation) }];
  } else {
   const eligible = tables.filter(suitable);
   if (!eligible.length) throw Error('No loaded table has those column names. Ask “dataset columns” to see available fields.');
   if (compare && (eligible.length < 2 || eligible.length > 8)) throw Error('Side-by-side comparison requires 2–8 matching tables.');
+  sources = eligible.map(table => table.name);
   const combined = new Map();
   for (const table of eligible) {
    const categoryIndex = findColumn(table, group), valueIndex = findColumn(table, measure);
@@ -150,7 +152,7 @@ function runQuery({ operation, measure, group, join, compare, limit }) {
  if (rows.some(row => row.slice(1).some(value => value !== null && (!Number.isFinite(value) || Math.abs(value) > 1e100)))) {
   throw Error('The result contains values outside Chartform’s supported range.');
  }
- return { headers: [group, ...results.map(result => result.name)], rows, unmatched, omitted: categories.length - rows.length };
+ return { headers: [group, ...results.map(result => result.name)], rows, sources, unmatched, omitted: categories.length - rows.length };
 }
 
 self.onmessage = async ({ data }) => {
@@ -159,7 +161,7 @@ self.onmessage = async ({ data }) => {
   let result;
   if (action === 'load') {
    if (file.size > 25 * 1024 * 1024) throw Error('This file is larger than 25 MB.');
-   const tables = await readTables(file);
+   const tables = await readTables(file,path);
    const next = [...files.entries()].filter(([key]) => key !== path).flatMap(([, value]) => value).concat(tables);
    const cells = next.reduce((sum, table) => sum + table.rows.length * table.columns.length, 0);
    if (cells > maxCells) throw Error('The dataset bin is full (4 million loaded cells). Remove a file first.');

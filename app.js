@@ -763,7 +763,7 @@ const datasetRequests=new Map();
 let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
 function datasetRequest(action,payload){
  if(!datasetWorker){
-  datasetWorker=new Worker('./datasets-worker.js?v=b5879b4e970e');
+  datasetWorker=new Worker('./datasets-worker.js?v=f8172d1953a8');
   datasetWorker.onmessage=({data})=>{
    const pending=datasetRequests.get(data.id);
    if(!pending)return;
@@ -897,7 +897,8 @@ async function chartFromDatasets(query,signal){
  const subtitle=[query.join?'Joined on '+query.join:'',result.omitted?'Top '+result.rows.length+' of '+(result.rows.length+result.omitted)+' groups':''].filter(Boolean).join(' · ');
  update({...initial,title,subtitle,type:query.type,headers:result.headers,rows:result.rows,source:'Uploaded datasets',link:'',sourceNote:''});
  return 'Created “'+title+'” from '+result.rows.length+' groups.'+(result.unmatched?' '+result.unmatched+' rows had no join match.':'')+
-  (result.omitted?' '+result.omitted+' groups are outside the requested top count.':'');
+  (result.omitted?' '+result.omitted+' groups are outside the requested top count.':'')+
+  '\nDatasets: '+result.sources.slice(0,8).join(', ')+(result.sources.length>8?' and '+(result.sources.length-8)+' more':'')+'.';
 }
 const historyKey='chartform-chat-history';
 const initialChat=stored(historyKey,[]);
