@@ -247,3 +247,5 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 #gridDirections{margin-left:12px}
 @media(max-width:610px){.color-palette{grid-template-columns:repeat(auto-fit,minmax(32px,1fr))}}
 #motionTimingStatus:empty{display:none}
+
+#styleSaveStatus:empty{display:none}

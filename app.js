@@ -830,13 +830,50 @@ function drawTemplates(){
  $('templates').replaceChildren();
  $('exportStyles').disabled=!templates.length;
  const presets=[{name:'Editorial violet',style:{color:'#674ee5',background:'#ffffff',grid:true,legend:true}},{name:'Midnight teal',style:{color:'#55e0cc',background:'#151f35',grid:true,legend:true}},{name:'Print monochrome',style:{color:'#333645',background:'#ffffff',grid:false,legend:true}}];
- for(const t of [...presets,...templates]){const b=document.createElement('button');b.className='template';b.textContent=t.name;b.onclick=()=>{update(normalizeStyle(t.style));notice('Style applied.')};$('templates').append(b)}
+ for(const preset of [...presets,...templates]){
+  const button=document.createElement('button');
+  button.className='template';
+  button.textContent=preset.name;
+  button.onclick=()=>{
+   const style=normalizeStyle(preset.style);
+   if($('presetScope').value==='appearance'){
+    for(const key of Object.keys(style)){
+     if(key==='type'||key.startsWith('motion'))delete style[key];
+    }
+   }
+   update(style);
+   notice('Applied '+preset.name+'.');
+  };
+  $('templates').append(button);
+ }
 }
 $('saveTemplate').onclick=()=>{
- const name=window.prompt('Name this style template')?.trim().slice(0,80);
- if(!name)return;
- try{saveStyles([...templates.filter(t=>t.name!==name),{name,style:normalizeStyle(state)}]);notice('Style saved.')}
- catch(error){notice('Could not save styles in this browser.')}
+ $('styleName').value='';
+ $('styleSaveStatus').textContent='';
+ $('styleDialog').showModal();
+ $('styleName').focus();
+};
+$('cancelStyle').onclick=()=>$('styleDialog').close();
+$('styleNameForm').onsubmit=event=>{
+ event.preventDefault();
+ const name=$('styleName').value.trim();
+ if(!name){
+  $('styleSaveStatus').textContent='Enter a style name.';
+  $('styleName').focus();
+  return;
+ }
+ const index=templates.findIndex(template=>template.name===name);
+ const next=[...templates];
+ const saved={name,style:normalizeStyle(state)};
+ if(index<0)next.push(saved);
+ else next[index]=saved;
+ try{
+  saveStyles(next);
+  $('styleDialog').close();
+  notice(index<0?'Style saved.':'Style updated.');
+ }catch{
+  $('styleSaveStatus').textContent='Could not save styles in this browser.';
+ }
 };
 $('importStyle').onclick=()=>$('styleFile').click();
 $('exportStyles').onclick=()=>download(JSON.stringify({format:'chartform-styles',version:1,templates},null,2),'application/json','json','chartform-styles');
