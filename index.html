@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=70a1de0184fa">
+<link rel="stylesheet" href="./styles.css?v=85c4efef8f10">
 </head><body>
 <div id="homeView">
 <header class="top home-top">
@@ -45,11 +45,7 @@
 <div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart"></div></div><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output></div><details id="chartValues" class="chart-values"><summary>View chart data</summary><div id="chartValuesTable" class="chart-values-table" tabindex="0" role="region" aria-label="Chart data table"></div></details></div>
 </section>
 <aside class="card data-dock" aria-label="Data and sources">
-<nav class="panel-tabs" aria-label="Data sections">
-<button type="button" data-group="data" data-panel="data" aria-controls="data" aria-pressed="true">Data</button>
-<button type="button" data-group="data" data-panel="sourcesPanel" aria-controls="sourcesPanel" aria-pressed="false">Sources</button>
-<button type="button" data-group="data" data-panel="trace" aria-controls="trace" aria-pressed="false">Trace</button>
-</nav>
+<label class="dock-picker"><span>Data tools</span><select id="dataSection" data-dock><option value="data">Data editor</option><option value="sourcesPanel">Sources</option><option value="trace">Image trace</option></select></label>
 <div id="data" class="pane panel">
 <h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><p>Paste from a spreadsheet or edit cells. Valid edits preview on the chart. Apply to save.</p>
 <details id="sheetChartPreview" class="sheet-chart-preview"><summary>Preview chart here</summary><div id="sheetChartGraphic"></div></details>
@@ -81,13 +77,7 @@
 </aside>
 <div class="right-dock">
 <aside class="card settings"><div class="section-head"><h2 id="inspectorHeading" class="workspace-target" tabindex="-1">Inspector</h2></div><div class="pad">
-<nav class="panel-tabs" aria-label="Inspector sections">
-<button type="button" data-group="inspector" data-panel="chartPanel" aria-controls="chartPanel" aria-pressed="true">Chart</button>
-<button type="button" data-group="inspector" data-panel="formatPanel" aria-controls="formatPanel" aria-pressed="false">Format</button>
-<button type="button" data-group="inspector" data-panel="animationPanel" aria-controls="animationPanel" aria-pressed="false">Motion</button>
-<button type="button" data-group="inspector" data-panel="presetsPanel" aria-controls="presetsPanel" aria-pressed="false">Presets</button>
-<button type="button" data-group="inspector" data-panel="compare" aria-controls="compare" aria-pressed="false">Compare</button>
-</nav>
+<label class="dock-picker"><span>Section</span><select id="inspectorSection" data-dock><option value="chartPanel">Chart</option><option value="formatPanel">Format</option><option value="animationPanel">Motion</option><option value="presetsPanel">Presets</option><option value="compare">Compare revisions</option></select></label>
 <div id="chartPanel"><label>Title<input id="title"></label><label>Subtitle<input id="subtitle"></label>
 <label>Chart type<select id="type"><optgroup label="Trends"><option value="line">Line</option><option value="step">Step line</option><option value="area">Area</option><option value="combo">Column + line</option></optgroup><optgroup label="Comparison"><option value="bar">Column</option><option value="horizontal">Horizontal bar</option><option value="stacked">Stacked column</option><option value="lollipop">Lollipop</option><option value="waterfall">Waterfall</option></optgroup><optgroup label="Composition"><option value="pie">Pie</option><option value="donut">Donut</option></optgroup><optgroup label="Distribution and relationships"><option value="scatter">Scatter</option><option value="histogram">Histogram</option><option value="heatmap">Heatmap</option></optgroup></select></label><p id="typeHint" style="font-size:11px;margin-bottom:8px"></p><button id="browseCharts" type="button">Browse chart types</button></div>
 <div id="formatPanel" hidden><div class="axis-fields" id="axisFields"><label>Horizontal axis title<input id="xTitle" maxlength="90"></label><label>Vertical axis title<input id="yTitle" maxlength="48"></label></div>
@@ -115,7 +105,7 @@
 <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option><option value="midnight">Midnight</option>
 </select></label>
 <form method="dialog" class="data-actions"><button>Done</button></form></dialog>
-<dialog id="exports"><h2>Export chart</h2><div class="stack"><button data-export="svg">SVG · vector artwork</button><button data-export="animated.svg" id="exportMotion">Animated SVG · web graphic</button><button id="exportVideo" data-export="video">Animated video</button><button data-export="png">PNG · presentation image</button><button data-export="html">HTML · chart with data table</button><button data-export="csv">CSV · chart data</button><button data-export="json">JSON · editable Chartform project</button></div><form method="dialog" class="data-actions"><button>Close</button></form></dialog>
+<dialog id="exports" aria-labelledby="exportHeading"><h2 id="exportHeading">Export chart</h2><div class="stack"><button id="copyChartImage" class="primary" type="button">Copy chart as PNG</button><button data-export="svg">SVG · vector artwork</button><button data-export="animated.svg" id="exportMotion">Animated SVG · web graphic</button><button id="exportVideo" data-export="video">Animated video</button><button data-export="png">PNG · presentation image</button><button data-export="html">HTML · chart with data table</button><button data-export="csv">CSV · chart data</button><button data-export="json">JSON · editable Chartform project</button></div><p id="exportStatus" class="status" role="status"></p><form method="dialog" class="data-actions"><button>Close</button></form></dialog>
 <dialog id="chartGallery" aria-labelledby="chartGalleryTitle">
 <h2 id="chartGalleryTitle">Choose a chart</h2>
 <label>What do you want to show?<select id="chartPurpose">
@@ -124,4 +114,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=73b0c675cd54" defer></script></body></html>
+<script src="./app.js?v=1147fc8c6d0b" defer></script></body></html>

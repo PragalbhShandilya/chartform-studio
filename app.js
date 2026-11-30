@@ -41,8 +41,8 @@ function workspaceLocation(target){
  });
 }
 function selectStudioSection(target){
- const panel=panelButtons.find(button=>button.dataset.panel===target);
- if(panel)openPanel(panel);
+ const dock=docks.find(select=>Array.from(select.options).some(option=>option.value===target));
+ if(dock){dock.value=target;showDockPanel(dock);}
  workspaceLocation(target);
 }
 function csvText(){return [state.headers,...state.rows].map(row=>row.map(v=>v==null?'':'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\n')}
@@ -457,16 +457,14 @@ async function assistant(prompt){
  update({xTitle:'',yTitle:'',...await interpret(prompt)});
  return 'Created “'+state.title+'” using '+state.source+'.';
 }
-const panelButtons=[...document.querySelectorAll('[data-panel]')];
-function openPanel(target){
- for(const button of panelButtons){
-  if(button.dataset.group!==target.dataset.group)continue;
-  const active=button===target;
-  button.setAttribute('aria-pressed',active);
-  $(button.dataset.panel).hidden=!active;
- }
+const docks=[...document.querySelectorAll('[data-dock]')];
+function showDockPanel(select){
+ for(const option of select.options)$(option.value).hidden=option.value!==select.value;
 }
-for(const button of panelButtons)button.onclick=()=>openPanel(button);
+for(const dock of docks)dock.onchange=()=>{
+ showDockPanel(dock);
+ workspaceLocation(dock.value);
+};
 $('openSettings').onclick=()=>$('studioSettings').showModal();
 function showRoute(focus=false){
  const inStudio=location.hash==='#studio';
@@ -734,16 +732,63 @@ function exportHtml(project){
   'td{text-align:right}</style><main>'+svg(-1,project,true)+'<p>'+source+'</p>'+
   '<details><summary>View chart data</summary><div class="table-wrap">'+chartDataTable(project)+'</div></details></main></html>';
 }
-$('export').onclick=()=>$('exports').showModal();
-document.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>{
- const format=b.dataset.export, graphic=svg();$('exports').close();
+function chartPng(project){
+ return new Promise((resolve,reject)=>{
+  const image=new Image();
+  const source=URL.createObjectURL(new Blob([svg(-1,project)],{type:'image/svg+xml'}));
+  image.onerror=()=>{
+   URL.revokeObjectURL(source);
+   reject(Error('Could not render the chart.'));
+  };
+  image.onload=()=>{
+   try{
+    const canvas=document.createElement('canvas');
+    canvas.width=image.naturalWidth*2;
+    canvas.height=image.naturalHeight*2;
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Could not create a PNG.')),'image/png');
+   }catch(error){reject(error)}
+   finally{URL.revokeObjectURL(source)}
+  };
+  image.src=source;
+ });
+}
+$('export').onclick=()=>{
+ $('exportStatus').textContent='';
+ $('exports').showModal();
+};
+$('copyChartImage').onclick=async()=>{
+ const button=$('copyChartImage'),status=$('exportStatus');
+ if(!navigator.clipboard?.write||typeof ClipboardItem!=='function'){
+  status.textContent='Image copying is unavailable here. Download the PNG instead.';
+  return;
+ }
+ button.disabled=true;
+ status.textContent='Preparing image…';
+ let png;
+ try{
+  png=chartPng(state);
+  await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+  status.textContent='Chart copied. Paste it into your presentation or document.';
+ }catch{
+  // Some browsers reject the clipboard operation before consuming the image promise.
+  if(png)void png.catch(()=>{});
+  status.textContent='Could not copy the chart. Download the PNG instead.';
+ }finally{button.disabled=false}
+};
+document.querySelectorAll('[data-export]').forEach(button=>button.onclick=async()=>{
+ const format=button.dataset.export, project=state;
+ $('exports').close();
  if(format==='video')void exportVideo();
  if(format==='csv')download(csvText(),'text/csv','csv');
- if(format==='json')download(JSON.stringify(state,null,2),'application/json','json');
- if(format==='svg')download(graphic,'image/svg+xml','svg');
- if(format==='animated.svg')download(svg(-1,state,true),'image/svg+xml','animated.svg');
- if(format==='html')download(exportHtml(state),'text/html','html');
- if(format==='png'){const img=new Image(),url=URL.createObjectURL(new Blob([graphic],{type:'image/svg+xml'}));img.onload=()=>{const canvas=document.createElement('canvas');canvas.width=1640;canvas.height=960;canvas.getContext('2d').drawImage(img,0,0,1640,960);canvas.toBlob(blob=>{if(blob)download(blob,'image/png','png');else notice('PNG export failed.')} );URL.revokeObjectURL(url)};img.onerror=()=>{URL.revokeObjectURL(url);notice('PNG export failed.')};img.src=url}
+ if(format==='json')download(JSON.stringify(project,null,2),'application/json','json');
+ if(format==='svg')download(svg(-1,project),'image/svg+xml','svg');
+ if(format==='animated.svg')download(svg(-1,project,true),'image/svg+xml','animated.svg');
+ if(format==='html')download(exportHtml(project),'text/html','html');
+ if(format==='png'){
+  try{download(await chartPng(project),'image/png','png',project.title)}
+  catch{notice('PNG export failed. Try exporting as SVG.')}
+ }
 });
 let playIndex=0, showPlayhead=false, timer=null;
 function drawPlayhead(){
@@ -1113,6 +1158,7 @@ $('applySheet').onclick=()=>{
   notice('Spreadsheet data applied.');
  }catch(error){sheetNotice(error.message)}
 };
+for(const dock of docks)showDockPanel(dock);
 render();drawTemplates();
 $('introChart').innerHTML=svg(-1,initial);
 showRoute();
