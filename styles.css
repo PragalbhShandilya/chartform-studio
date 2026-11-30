@@ -482,8 +482,9 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 
 #homeView{
  color-scheme:light;
+ color:var(--text);
  --base:#f5f6fa;--surface:#fff;--raised:#e9edf6;--border:#d5dcea;--text:#172137;
- --muted:#4e5b72;--blue:#204bb7;--active:#e0e9fd;--selected-ink:#183477;
+ --muted:#4e5b72;--sub:#5c687c;--blue:#204bb7;--active:#e0e9fd;--selected-ink:#183477;
  --accent-fill:#2455c6;--accent-ink:#fff;--accent-hover:#193f9e;--stage:#f0f3fa;
  --control:#fff;--shadow:#1e30511a;--input:#fff;--hover:#eef1f6;
  background:var(--surface);
