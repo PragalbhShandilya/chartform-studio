@@ -36,6 +36,9 @@ dialog{background:var(--surface);color:var(--text);border:1px solid var(--border
 .snapshot-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 0}.snapshot-grid svg{width:100%;height:auto;display:block;margin-top:6px;border-radius:4px}.snapshot-grid > div{min-width:0}
 button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px}.marker-list:empty{display:none}.marker-list button{padding:4px 7px;font-size:11px}.marker-list .remove-marker{padding-inline:5px}
 @media(max-width:650px){.snapshot-grid{grid-template-columns:1fr}.transport{flex-wrap:wrap}.actions button{padding-inline:7px}}
+
+.motion-frame{margin:0 12px 8px;display:flex;gap:8px;align-items:center}.motion-frame[hidden]{display:none}.motion-frame label{margin:0;white-space:nowrap}.motion-frame input{padding:0;accent-color:var(--blue)}
+.template-actions{display:flex;gap:5px;margin-top:5px}.template-actions button{flex:1;font-size:11px;padding-inline:5px}
 </style></head><body>
 <header class="top">
 <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chartform</div>
@@ -55,7 +58,7 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 </div></aside>
 <section class="card monitor" aria-label="Chart monitor">
 <nav class="tabs" aria-label="Monitor views"><button data-tab="preview" aria-pressed="true">Canvas</button><button data-tab="data" aria-pressed="false">Data editor</button><button data-tab="trace" aria-pressed="false">Image trace</button><button data-tab="compare" aria-pressed="false">Compare</button><div class="monitor-tools"><span class="fit-label">Zoom</span><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div></nav>
-<div id="preview" class="pane"><div class="stage" id="stage"><div class="canvas" id="chart"></div></div><div class="foot"><span id="source"></span><button id="playMotion" type="button">▶ Preview animation</button><span id="dimensions">820 × 480</span></div></div>
+<div id="preview" class="pane"><div class="stage" id="stage"><div class="canvas" id="chart"></div></div><div class="foot"><span id="source"></span><button id="playMotion" type="button">▶ Preview animation</button><span id="dimensions">820 × 480</span></div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output></div></div>
 <div id="data" class="pane panel" hidden><h2>Edit chart data</h2><p>Use the first row for headers and the first column for categories.</p><textarea id="csv" aria-label="CSV data" spellcheck="false"></textarea><div class="data-actions"><button id="apply" class="primary">Apply data</button></div><h3>Import from a CSV URL</h3><form class="data-actions" id="urlForm"><input type="url" id="url" placeholder="https://example.com/data.csv" required aria-label="CSV URL"><button>Fetch CSV</button></form></div>
 <div id="trace" class="pane panel" hidden><h2>Recreate a chart from an image</h2><p>Upload a chart with a linear Y-axis. Enter its top and bottom values, click their positions on the image, then click each bar top or line point.</p><div class="data-actions"><button id="loadImage">Choose image</button><button id="clearTrace">Clear points</button></div><div class="data-actions"><label>Top value<input id="upper" type="number" value="100"></label><label>Bottom value<input id="lower" type="number" value="0"></label></div><p id="traceHint" role="status">Choose an image to begin.</p><div class="trace" id="imageArea"></div><div class="data-actions"><button class="primary" id="applyTrace">Create editable chart</button></div></div>
 <div id="compare" class="pane panel" hidden><h2>Compare revisions</h2><p>Pin the current chart as a reference, then edit and compare.</p><div class="data-actions"><button id="pin">Pin current chart</button><button id="restore" disabled>Restore pinned chart</button></div><div class="snapshot-grid"><div><h3>Pinned reference</h3><div id="baselineChart"></div></div><div><h3>Current chart</h3><div id="currentChart"></div></div></div></div>
@@ -68,7 +71,7 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 <hr class="divider"><div><h3 style="margin-top:0">Animation</h3>
 <label>Effect<select id="motion"><option value="none">None</option><option value="reveal">Left-to-right reveal</option><option value="fade">Fade in</option><option value="stagger">Point-by-point</option></select></label>
 <label>Duration<select id="motionDuration"><option value="0.5">0.5 seconds</option><option value="1">1 second</option><option value="1.5">1.5 seconds</option><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></label></div>
-<hr class="divider"><div><h3 style="margin-top:0">Style presets</h3><div id="templates"></div><button class="template-save" id="saveTemplate">＋ Save current style</button></div>
+<hr class="divider"><div><h3 style="margin-top:0">Style presets</h3><div id="templates"></div><button class="template-save" id="saveTemplate">＋ Save current style</button><div class="template-actions"><button id="importStyle">Import styles</button><button id="exportStyles">Export styles</button></div><input id="styleFile" type="file" accept=".json,application/json" hidden></div>
 </div></aside>
 </div>
 <section class="card timeline" aria-label="Chart data timeline">
@@ -76,7 +79,7 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 <div class="timeline-body"><div class="track-labels" id="trackLabels"></div><div class="tracks" id="tracks"><div class="ruler" id="ruler"></div><div id="clips"></div><div class="playhead" id="playhead"></div><input class="scrub" id="scrub" type="range" min="0" max="0" value="0" aria-label="Scrub through chart data" title="Scrub through chart data"></div></div><div class="marker-list" id="markerList"></div>
 </section>
 </main>
-<dialog id="exports"><h2>Export chart</h2><div class="stack"><button data-export="svg">SVG · vector artwork</button><button data-export="animated.svg" id="exportMotion">Animated SVG · web graphic</button><button data-export="png">PNG · presentation image</button><button data-export="html">HTML · interactive chart</button><button data-export="csv">CSV · chart data</button><button data-export="json">JSON · editable Chartform project</button></div><form method="dialog" class="data-actions"><button>Close</button></form></dialog>
+<dialog id="exports"><h2>Export chart</h2><div class="stack"><button data-export="svg">SVG · vector artwork</button><button data-export="animated.svg" id="exportMotion">Animated SVG · web graphic</button><button id="exportVideo" data-export="video">Animated video</button><button data-export="png">PNG · presentation image</button><button data-export="html">HTML · interactive chart</button><button data-export="csv">CSV · chart data</button><button data-export="json">JSON · editable Chartform project</button></div><form method="dialog" class="data-actions"><button>Close</button></form></dialog>
 <script>
 const $ = id => document.getElementById(id);
 const colors = ['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
@@ -144,10 +147,14 @@ function render(){
  $('undo').disabled=!undoStack.length;
  $('playMotion').disabled=state.motion==='none';
  $('exportMotion').disabled=state.motion==='none';
+ $('exportVideo').disabled=state.motion==='none'||videoBusy;
+ $('motionFrame').hidden=state.motion==='none';
+ $('motionScrub').value=100;
+ $('motionPosition').value='100%';
  $('source').textContent=state.source||'Custom data';
  if(state.link&&/^https?:\/\//i.test(state.link)){const a=document.createElement('a');a.href=state.link;a.textContent=' · View source';a.target='_blank';a.rel='noopener noreferrer';$('source').append(a)}
 }
-function svg(focusIndex=-1,stateSnapshot=state,animated=false){
+function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const state=stateSnapshot;
  const {rows,headers,type}=state, series=headers.length-1, width=820,height=480,left=76,right=780,top=132,bottom=433;
  const values=rows.flatMap(r=>r.slice(1)).filter(v=>v!==null);
@@ -182,17 +189,27 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false){
   body+=label(x(i),456,short(r[0],Math.max(5,Math.min(15,Math.floor(step*stride/7)))),'text-anchor="middle" font-size="11" fill="'+muted+'"');
  });
  if(focusIndex>=0)body+='<path d="M'+x(focusIndex)+' '+top+'V'+bottom+'" stroke="'+state.color+'" opacity=".55" stroke-dasharray="4 4"/>';
- const motion=animated&&['reveal','fade','stagger'].includes(state.motion)?state.motion:'';
+ const motion=(animated||progress!==null)&&['reveal','fade','stagger'].includes(state.motion)?state.motion:'';
  const duration=Math.max(.5,Math.min(5,Number(state.motionDuration)||1.5));
- const motionCss=motion?'.motion-reveal{animation:cf-reveal '+duration+'s cubic-bezier(.2,.6,.3,1) both}.motion-fade{animation:cf-fade '+duration+'s ease both}.motion-stagger .markpoint{animation:cf-fade '+(duration*.35)+'s ease both;animation-delay:var(--delay)}.motion-stagger .series-path{animation:cf-fade '+(duration*.35)+'s ease '+(duration*.65)+'s both}@keyframes cf-reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}@keyframes cf-fade{from{opacity:0}to{opacity:1}}@media(prefers-reduced-motion:reduce){.motion-reveal,.motion-fade,.motion-stagger .markpoint,.motion-stagger .series-path{animation:none}}':'';
- body+='<g class="series'+(motion?' motion-'+motion:'')+'">';
+ const motionCss=motion&&progress===null?'.motion-reveal{animation:cf-reveal '+duration+'s cubic-bezier(.2,.6,.3,1) both}.motion-fade{animation:cf-fade '+duration+'s ease both}.motion-stagger .markpoint{animation:cf-fade '+(duration*.35)+'s ease both;animation-delay:var(--delay)}.motion-stagger .series-path{animation:cf-fade '+(duration*.35)+'s ease '+(duration*.65)+'s both}@keyframes cf-reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}@keyframes cf-fade{from{opacity:0}to{opacity:1}}@media(prefers-reduced-motion:reduce){.motion-reveal,.motion-fade,.motion-stagger .markpoint,.motion-stagger .series-path{animation:none}}':'';
+ const frame=progress===null?null:Math.max(0,Math.min(1,progress));
+ const opacity=value=>' opacity="'+Math.max(0,Math.min(1,value)).toFixed(4)+'"';
+ let seriesAttrs='';
+ if(frame!==null&&motion==='fade')seriesAttrs=opacity(frame);
+ if(frame!==null&&motion==='reveal'){
+  body+='<defs><clipPath id="motionClip"><rect width="'+(left+step*rows.length*frame)+'" height="480"/></clipPath></defs>';
+  seriesAttrs=' clip-path="url(#motionClip)"';
+ }
+ const pathOpacity=frame!==null&&motion==='stagger'?opacity((frame-.65)/.35):'';
+ body+='<g class="series'+(motion?' motion-'+motion:'')+'"'+seriesAttrs+'>';
  for(let j=0;j<series;j++){
   const c=color(j), column=j+1, segments=[];let segment=[];
   rows.forEach((r,i)=>{if(r[column]===null){if(segment.length)segments.push(segment);segment=[]}else segment.push([x(i),y(r[column]),i,r[column]])});if(segment.length)segments.push(segment);
-  if(type==='line'||type==='area')for(const s of segments){const path=s.map(p=>p[0]+','+p[1]).join(' L');if(type==='area')body+='<path class="series-path" d="M'+s[0][0]+','+y(0)+' L'+path+' L'+s.at(-1)[0]+','+y(0)+'Z" fill="'+c+'" fill-opacity=".18"/>';body+='<path class="series-path" d="M'+path+'" fill="none" stroke="'+c+'" stroke-width="2.5"/>'}
+  if(type==='line'||type==='area')for(const s of segments){const path=s.map(p=>p[0]+','+p[1]).join(' L');if(type==='area')body+='<path class="series-path"'+pathOpacity+' d="M'+s[0][0]+','+y(0)+' L'+path+' L'+s.at(-1)[0]+','+y(0)+'Z" fill="'+c+'" fill-opacity=".18"/>';body+='<path class="series-path"'+pathOpacity+' d="M'+path+'" fill="none" stroke="'+c+'" stroke-width="2.5"/>'}
   for(const [px,py,i,v] of segments.flat()){
    const title='<title>'+escape(rows[i][0]+' · '+headers[column]+': '+v)+'</title>';
-   const delay=motion==='stagger'?' style="--delay:'+(duration*.65*i/Math.max(1,rows.length-1)).toFixed(4)+'s"':'';
+   const start=.65*i/Math.max(1,rows.length-1);
+   const delay=motion!=='stagger'?'':frame===null?' style="--delay:'+(duration*start).toFixed(4)+'s"':opacity((frame-start)/.35);
    if(type==='bar'){const w=Math.min(54,step*.74/series),bx=px+(j-series/2)*w;body+='<rect class="markpoint"'+delay+' x="'+bx+'" y="'+Math.min(py,y(0))+'" width="'+Math.max(.5,w-1)+'" height="'+Math.max(1,Math.abs(py-y(0)))+'" rx="2" fill="'+c+'">'+title+'</rect>'}
    else {
     const visible=state.points||type==='scatter'||i===focusIndex;
@@ -301,21 +318,118 @@ $('csvPick').onclick=()=>$('csvFile').click();
 $('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{useCsv(await f.text(),f.name)}catch(err){notice(err.message)}finally{e.target.value=''}};
 $('projectPick').onclick=()=>$('projectFile').click();
 $('projectFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const p=JSON.parse(await f.text());if(!Array.isArray(p.headers)||!Array.isArray(p.rows)||!['line','bar','area','scatter'].includes(p.type)||!['color','background'].every(k=>/^#[0-9a-f]{6}$/i.test(p[k])))throw Error('Choose a Chartform project JSON.');const data=readCsv([p.headers,...p.rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'));const markers=Array.isArray(p.markers)?p.markers.filter(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<data.rows.length&&typeof m.note==='string').slice(0,500):[];update({...initial,...p,...data,markers,link:typeof p.link==='string'?p.link:''});tabs('preview');notice('Project opened.')}catch(err){notice(err.message)}finally{e.target.value=''}};
+function normalizeStyle(value){
+ if(!value||typeof value!=='object')return {};
+ const enums={type:['line','bar','area','scatter'],motion:['none','reveal','fade','stagger'],motionDuration:['0.5','1','1.5','2','3','5']};
+ return Object.fromEntries(styleKeys.flatMap(key=>{
+  const item=value[key];
+  const valid=key in enums?enums[key].includes(item):['color','background'].includes(key)?typeof item==='string'&&/^#[0-9a-f]{6}$/i.test(item):typeof item==='boolean';
+  return valid?[[key,item]]:[];
+ }));
+}
+function saveStyles(next){
+ localStorage.setItem('chartform-templates',JSON.stringify(next));
+ templates=next;
+ drawTemplates();
+}
 function drawTemplates(){
  $('templates').replaceChildren();
+ $('exportStyles').disabled=!templates.length;
  const presets=[{name:'Editorial violet',style:{color:'#674ee5',background:'#ffffff',grid:true,legend:true}},{name:'Midnight teal',style:{color:'#55e0cc',background:'#151f35',grid:true,legend:true}},{name:'Print monochrome',style:{color:'#333645',background:'#ffffff',grid:false,legend:true}}];
- for(const t of [...presets,...templates]){const b=document.createElement('button');b.className='template';b.textContent=t.name;b.onclick=()=>{update(t.style);notice('Style applied.')};$('templates').append(b)}
+ for(const t of [...presets,...templates]){const b=document.createElement('button');b.className='template';b.textContent=t.name;b.onclick=()=>{update(normalizeStyle(t.style));notice('Style applied.')};$('templates').append(b)}
 }
-$('saveTemplate').onclick=()=>{const name=window.prompt('Name this style template')?.trim();if(!name)return;templates.push({name,style:Object.fromEntries(styleKeys.map(k=>[k,state[k]]))});localStorage.setItem('chartform-templates',JSON.stringify(templates));drawTemplates();notice('Style saved.')};
+$('saveTemplate').onclick=()=>{
+ const name=window.prompt('Name this style template')?.trim().slice(0,80);
+ if(!name)return;
+ try{saveStyles([...templates.filter(t=>t.name!==name),{name,style:normalizeStyle(state)}]);notice('Style saved.')}
+ catch(error){notice('Could not save styles in this browser.')}
+};
+$('importStyle').onclick=()=>$('styleFile').click();
+$('exportStyles').onclick=()=>download(JSON.stringify({format:'chartform-styles',version:1,templates},null,2),'application/json','json','chartform-styles');
+$('styleFile').onchange=async e=>{
+ const file=e.target.files[0];
+ if(!file)return;
+ try{
+  if(file.size>250000)throw Error('Choose a style pack smaller than 250 KB.');
+  const pack=JSON.parse(await file.text());
+  if(pack.format!=='chartform-styles'||pack.version!==1||!Array.isArray(pack.templates)||!pack.templates.length||pack.templates.length>100)throw Error('Choose a valid Chartform style pack.');
+  const imported=pack.templates.map(t=>{
+   const name=typeof t?.name==='string'?t.name.trim().slice(0,80):'';
+   const style=normalizeStyle(t?.style);
+   if(!name||!Object.keys(style).length)throw Error('The style pack contains an invalid template.');
+   return {name,style};
+  });
+  const merged=new Map([...templates,...imported].map(t=>[t.name,t]));
+  if(merged.size>100)throw Error('This browser can store up to 100 imported styles.');
+  saveStyles([...merged.values()]);
+  notice('Imported '+imported.length+' styles.');
+ }catch(error){notice(error.message)}finally{e.target.value=''}
+};
 $('imagePick').onclick=$('loadImage').onclick=()=>$('imageFile').click();
 function traceHint(){ $('traceHint').textContent=!imageUrl?'Choose an image to begin.':points.length===0?'Click the level of the top value.':points.length===1?'Click the level of the bottom value.':(points.length-2)+' data points selected.'}
 $('imageFile').onchange=e=>{const f=e.target.files[0];if(!f)return;if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=URL.createObjectURL(f);points=[];const img=new Image();img.src=imageUrl;img.alt='Uploaded chart reference';img.onclick=event=>{const b=img.getBoundingClientRect(),x=(event.clientX-b.left)/b.width,y=(event.clientY-b.top)/b.height;if(points.length===1&&y-points[0].y<.01){$('traceHint').textContent='Choose a bottom point below the top point.';return}points.push({x,y});const dot=document.createElement('span');dot.className='dot';dot.style.left=x*100+'%';dot.style.top=y*100+'%';$('imageArea').append(dot);traceHint()};$('imageArea').replaceChildren(img);traceHint();tabs('trace');e.target.value=''};
 $('clearTrace').onclick=()=>{points=[];$('imageArea').querySelectorAll('.dot').forEach(d=>d.remove());traceHint()};
 $('applyTrace').onclick=()=>{const upper=$('upper').valueAsNumber,lower=$('lower').valueAsNumber;if(points.length<3||!Number.isFinite(upper)||!Number.isFinite(lower)||upper<=lower){$('traceHint').textContent='Enter a valid scale and select at least one data point.';return}const [top,bottom,...values]=points;const rows=values.sort((a,b)=>a.x-b.x).slice(0,500).map(({y},i)=>['Point '+(i+1),Number((upper+(lower-upper)*(y-top.y)/(bottom.y-top.y)).toPrecision(5))]);update({title:'Recreated chart',subtitle:'Estimated values from image',headers:['Category','Value'],rows,source:'Manually traced image · approximate values',link:''});tabs('preview');notice('Chart recreated. Rename categories in Data.')};
-function download(content,type,ext){const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=(state.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+function download(content,type,ext,title=state.title){const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=(title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+let videoBusy=false;
+async function exportVideo(){
+ if(videoBusy)return;
+ if(typeof MediaRecorder!=='function'||typeof HTMLCanvasElement.prototype.captureStream!=='function'){
+  notice('Video recording is unavailable in this browser. Try Animated SVG.');return;
+ }
+ const snapshot=state;
+ const seconds=Math.max(.5,Math.min(5,Number(snapshot.motionDuration)||1.5));
+ const canvas=document.createElement('canvas');
+ canvas.width=820;canvas.height=480;
+ const context=canvas.getContext('2d');
+ const fps=24;
+ let stream,recorder;
+ videoBusy=true;
+ $('exportVideo').disabled=true;
+ notice('Rendering animation video. Keep this tab open.');
+ try{
+  async function draw(progress){
+   const url=URL.createObjectURL(new Blob([svg(-1,snapshot,false,progress)],{type:'image/svg+xml'}));
+   try{
+    const image=new Image();
+    image.src=url;
+    await image.decode();
+    context.drawImage(image,0,0,820,480);
+   }finally{URL.revokeObjectURL(url)}
+  }
+  await draw(0);
+  stream=canvas.captureStream(fps);
+  const mimeType=['video/mp4','video/webm;codecs=vp9','video/webm'].find(type=>MediaRecorder.isTypeSupported(type));
+  recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);
+  const chunks=[];
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  const finished=new Promise(resolve=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType}));recorder.onerror=()=>resolve(null)});
+  recorder.start();
+  const start=performance.now();
+  let progress=0;
+  while(progress<1){
+   await new Promise(resolve=>setTimeout(resolve,1000/fps));
+   progress=Math.min(1,(performance.now()-start)/(seconds*1000));
+   await draw(progress);
+  }
+  await new Promise(resolve=>setTimeout(resolve,300));
+  if(recorder.state!=='inactive')recorder.stop();
+  const blob=await finished;
+  if(!blob?.size)throw Error('No video was recorded.');
+  download(blob,blob.type,blob.type.startsWith('video/mp4')?'mp4':'webm',snapshot.title);
+  notice('Animation video downloaded.');
+ }catch(error){notice('Video export failed. Try Animated SVG.')}
+ finally{
+  if(recorder&&recorder.state!=='inactive')recorder.stop();
+  stream?.getTracks().forEach(track=>track.stop());
+  videoBusy=false;
+  $('exportVideo').disabled=state.motion==='none';
+ }
+}
 $('export').onclick=()=>$('exports').showModal();
 document.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>{
  const format=b.dataset.export, graphic=svg();$('exports').close();
+ if(format==='video')void exportVideo();
  if(format==='csv')download(csvText(),'text/csv','csv');
  if(format==='json')download(JSON.stringify(state,null,2),'application/json','json');
  if(format==='svg')download(graphic,'image/svg+xml','svg');
@@ -386,9 +500,17 @@ $('play').onclick=()=>{
  $('play').setAttribute('aria-label','Pause timeline');
  timer=setInterval(()=>{seek(playIndex+1);if(playIndex===state.rows.length-1)stopPlayback()},650);
 };
+$('motionScrub').oninput=e=>{
+ stopPlayback();
+ const value=Number(e.target.value);
+ $('motionPosition').value=value+'%';
+ $('chart').innerHTML=svg(-1,state,false,value/100);
+};
 $('playMotion').onclick=()=>{
  stopPlayback();
  tabs('preview');
+ $('motionScrub').value=100;
+ $('motionPosition').value='100%';
  $('chart').innerHTML=svg(-1,state,true);
 };
 $('zoom').onchange=e=>{$('chart').style.width=e.target.value+'%';$('chart').style.maxWidth=e.target.value>100?'none':''};
