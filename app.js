@@ -28,9 +28,9 @@ applyWorkspaceTheme();
 let state={...initial,...stored('chartform-project',initial)}, templates=stored('chartform-templates',[]), points=[], imageUrl;
 let baseline=stored('chartform-baseline',null);
 const undoStack=[];
-const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked', 'lollipop', 'waterfall', 'pie', 'donut', 'scatter', 'histogram', 'heatmap','radar','radarFilled','treemap','funnel','box','candlestick','ohlc','bubble'];
-const chartAliases={'stock':'candlestick','stock chart':'candlestick','ohlc bars':'ohlc',column:'bar','horizontal bar':'horizontal','stacked column':'stacked','stacked bar':'stacked','step line':'step','column + line':'combo','doughnut':'donut','filled radar':'radarFilled','spider':'radar','spider chart':'radar','box and whisker':'box','radarfilled':'radarFilled'};
-const chartTypeNames='ohlc bars|stock chart|stock|horizontal bar|stacked column|stacked bar|step line|column \\+ line|doughnut|filled radar|spider chart|spider|box and whisker|'+chartTypes.join('|')+'|column';
+const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked', 'lollipop', 'waterfall', 'pie', 'donut', 'scatter', 'histogram', 'heatmap','radar','radarFilled','treemap','funnel','box','candlestick','ohlc','bubble','normalized'];
+const chartAliases={'100% stacked column':'normalized','stock':'candlestick','stock chart':'candlestick','ohlc bars':'ohlc',column:'bar','horizontal bar':'horizontal','stacked column':'stacked','stacked bar':'stacked','step line':'step','column + line':'combo','doughnut':'donut','filled radar':'radarFilled','spider':'radar','spider chart':'radar','box and whisker':'box','radarfilled':'radarFilled'};
+const chartTypeNames='100% stacked column|ohlc bars|stock chart|stock|horizontal bar|stacked column|stacked bar|step line|column \\+ line|doughnut|filled radar|spider chart|spider|box and whisker|'+chartTypes.join('|')+'|column';
 const chartTypeFor=name=>chartAliases[name.toLowerCase()]||name.toLowerCase();
 const axislessTypes=['pie','donut','radar','radarFilled','treemap','funnel','box'];
 const categoricalColors=['pie','donut','treemap','funnel'];
@@ -48,11 +48,18 @@ function pointColor(project,row,series){
  return seriesColor(project,series);
 }
 const chartFonts={system:'system-ui, sans-serif',arial:'Arial, sans-serif',verdana:'Verdana, sans-serif',trebuchet:'Trebuchet MS, sans-serif',georgia:'Georgia, serif',times:'Times New Roman, serif',courier:'Courier New, monospace'};
-const valueRangeTypes=type=>!axislessTypes.includes(type)&&!['heatmap','histogram','waterfall'].includes(type);
+const valueRangeTypes=type=>!axislessTypes.includes(type)&&!['heatmap','histogram','waterfall','normalized'].includes(type);
 const priceChartTypes=['candlestick','ohlc'];
-function validPrices(row){
+function priceIssue(row){
  const [open,high,low,close]=row.slice(1,5);
- return [open,high,low,close].every(Number.isFinite)&&low<=Math.min(open,close)&&high>=Math.max(open,close);
+ const missing=[open,high,low,close].findIndex(value=>!Number.isFinite(value));
+ if(missing>=0)return [missing+1,'Enter all four prices'];
+ if(low>Math.min(open,close))return [3,'Low exceeds open or close'];
+ if(high<Math.max(open,close))return [2,'High is below open or close'];
+ return null;
+}
+function validPrices(row){
+ return priceIssue(row)===null;
 }
 function validBubble(row){
  return String(row[0]).trim()&&Number.isFinite(Number(row[0]))&&Number.isFinite(row[1])&&Number.isFinite(row[2])&&row[2]>0;
@@ -136,7 +143,7 @@ function render(){
  }
  if($('chartValues').open)renderChartValues();
  $('projectName').textContent=state.title;
- const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.',radar:'Use 3–24 categories and nonnegative values.',radarFilled:'Use 3–24 categories and nonnegative values.',treemap:'Rectangle area represents the first numeric series.',funnel:'Stages follow the order of rows. Use nonnegative values.',box:'Each numeric series is summarized into quartiles and outliers.',candlestick:'Columns: Date, Open, High, Low, Close.',ohlc:'Columns: Date, Open, High, Low, Close.',bubble:'Columns: Numeric X, Y, and positive Size.'};
+ const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.',radar:'Use 3–24 categories and nonnegative values.',radarFilled:'Use 3–24 categories and nonnegative values.',treemap:'Rectangle area represents the first numeric series.',funnel:'Stages follow the order of rows. Use nonnegative values.',box:'Each numeric series is summarized into quartiles and outliers.',candlestick:'Columns: Date, Open, High, Low, Close.',ohlc:'Columns: Date, Open, High, Low, Close.',bubble:'Columns: Numeric X, Y, and positive Size.',normalized:'Each nonnegative category is scaled to 100%.'};
  syncColorControls();
  syncMotionTiming();
  clearChartReadout();
@@ -220,7 +227,14 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const yTitle=hasAxes?String(state.yTitle??'').trim():'';
  const series=headers.length-1,width=820,height=480,left=yTitle?100:76,right=780,top=132,bottom=xTitle?413:433;
  const xLabelY=bottom+23;
- const stacked=type==='stacked';
+ const normalized=type==='normalized',stacked=type==='stacked'||normalized;
+ const shares=normalized?rows.map(row=>{
+  const values=row.slice(1);
+  const peak=Math.max(0,...values);
+  if(!peak||values.some(value=>value<0))return values.map(()=>null);
+  const total=values.reduce((sum,value)=>sum+(value??0)/peak,0);
+  return values.map(value=>value===null?null:value/peak/total*100);
+ }):null;
  const financial=priceChartTypes.includes(type),bubble=type==='bubble';
  const numericX=hasNumericScatter(state);
  const xs=numericX?rows.map(row=>Number(row[0])):[];
@@ -228,7 +242,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const [xMin,xMax]=xRange??[Math.min(...xs),Math.max(...xs)];
  const totals=row=>row.slice(1).reduce(([negative,positive],v)=>v<0?[negative+v,positive]:[negative,positive+(v||0)],[0,0]);
  const validRows=financial?rows.filter(validPrices):bubble?rows.filter(validBubble):[];
- const values=financial?validRows.flatMap(row=>[row[2],row[3]]):bubble?validRows.map(row=>row[1]):
+ const values=normalized?[100]:financial?validRows.flatMap(row=>[row[2],row[3]]):bubble?validRows.map(row=>row[1]):
   stacked?rows.flatMap(totals):rows.flatMap(row=>row.slice(1)).filter(value=>value!==null);
  const minValue=financial&&values.length?Math.min(...values):Math.min(0,...values);
  const maxValue=financial&&values.length?Math.max(...values):Math.max(0,...values);
@@ -310,7 +324,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
   }
   if(validRows.length!==rows.length)body+=label(780,106,(rows.length-validRows.length)+' invalid rows omitted','text-anchor="end" fill="'+muted+'" font-size="11"');
  }else if(state.legend){let offset=34;for(let i=0;i<series;i++){const name=short(headers[i+1],12);body+='<circle cx="'+offset+'" cy="103" r="4" fill="'+color(i)+'"/>'+label(offset+9,107,name,'font-size="10" fill="'+muted+'"');offset+=17+String(name).length*6}}
- for(let i=0;i<=ticks;i++){const h=bottom-i/ticks*(bottom-top);if(gridHorizontal)body+='<path d="M'+left+' '+h+'H'+right+'" stroke="'+rule+'"/>';body+=label(left-9,h+4,num(tickValue(i)),'text-anchor="end" font-size="11" fill="'+muted+'"')}
+ for(let i=0;i<=ticks;i++){const h=bottom-i/ticks*(bottom-top);if(gridHorizontal)body+='<path d="M'+left+' '+h+'H'+right+'" stroke="'+rule+'"/>';body+=label(left-9,h+4,(num(tickValue(i))+(normalized?'%':'')),'text-anchor="end" font-size="11" fill="'+muted+'"')}
  const markerGroups=new Map();
  for(const marker of state.markers||[]){
   if(!Number.isInteger(marker.index)||marker.index<0||marker.index>=rows.length)continue;
@@ -343,6 +357,10 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
   });
  }
  if(focusIndex>=0)body+='<path d="M'+x(focusIndex)+' '+top+'V'+bottom+'" stroke="'+state.color+'" opacity=".55" stroke-dasharray="4 4"/>';
+ if(normalized){
+  const omitted=shares.filter(row=>row.every(value=>value===null)).length;
+  if(omitted)body+=label(780,122,omitted+' empty or negative categories omitted','fill="'+muted+'" text-anchor="end" font-size="11"');
+ }
  body+=clipStart+seriesStart;
  if(financial||bubble){
   const largest=bubble?Math.max(...validRows.map(row=>row[2])):0;
@@ -371,10 +389,14 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  const stacks=rows.map(()=>[0,0]);
  for(let j=0;j<series;j++){
   const c=color(j), column=j+1, segments=[];let segment=[];
-  rows.forEach((r,i)=>{if(r[column]===null){if(segment.length)segments.push(segment);segment=[]}else segment.push([x(i),y(r[column]),i,r[column]])});if(segment.length)segments.push(segment);
+  rows.forEach((r,i)=>{
+   const value=normalized?shares[i][j]:r[column];
+   if(value===null){if(segment.length)segments.push(segment);segment=[]}
+   else segment.push([x(i),y(value),i,value]);
+  });if(segment.length)segments.push(segment);
   if(['line','step','area'].includes(type)||(type==='combo'&&j>0))for(const s of segments){const path=type==='step'?s.slice(1).reduce((d,p)=>d+' H'+p[0]+' V'+p[1],s[0][0]+','+s[0][1]):s.map(p=>p[0]+','+p[1]).join(' L');if(type==='area')body+='<path class="series-path"'+pathOpacity+' d="M'+s[0][0]+','+y(0)+' L'+path+' L'+s.at(-1)[0]+','+y(0)+'Z" fill="'+c+'" fill-opacity=".18"/>';body+='<path class="series-path"'+pathOpacity+' d="M'+path+'" fill="none" stroke="'+c+'" stroke-width="2.5"/>'}
   for(const [px,py,i,v] of segments.flat()){
-   const title='<title>'+escape(rows[i][0]+' · '+headers[column]+': '+v)+'</title>';
+   const title='<title>'+escape(rows[i][0]+' · '+headers[column]+': '+(normalized?rows[i][column]+' ('+num(v)+'%)':v))+'</title>';
    const delay=delayAt(i);
    const markColor=pointColor(state,i,j);
    const rowAttr=' data-chart-row="'+i+'"';
@@ -1507,6 +1529,26 @@ $('pointCompare').ontoggle=()=>{
 };
 $('compareFrom').onchange=$('compareTo').onchange=()=>renderPointComparison(true);
 let playIndex=0, showPlayhead=false, timer=null;
+function showChartDataIssue(project){
+ const button=$('jumpToDataIssue');
+ button.hidden=true;
+ if(!priceChartTypes.includes(project.type))return;
+ for(const [index,row] of project.rows.entries()){
+  const issue=priceIssue(row);
+  if(!issue)continue;
+  const [column,message]=issue;
+  const displayedIndex=project.rows===state.rows?index+1:sheetDraft.findIndex((draft,i)=>i>0&&draft[0]===row[0]);
+  if(displayedIndex<1||column>=sheetDraft[0].length)continue;
+  button.textContent=sheetAddress(displayedIndex,column)+' · '+message;
+  button.hidden=false;
+  button.onclick=()=>{
+   selectStudioSection('data');
+   focusCell(displayedIndex,column);
+   document.activeElement?.setAttribute('aria-invalid','true');
+  };
+  break;
+ }
+}
 function drawPlayhead(){
  const last=state.rows.length-1;
  const progress=last>0?playIndex/last:0;
@@ -1515,6 +1557,7 @@ function drawPlayhead(){
  $('playhead').style.left='calc(7px + (100% - 14px) * '+progress+')';
  $('position').value=(playIndex+1)+' / '+state.rows.length;
  const display=previewProject();
+ showChartDataIssue(display);
  const focus=showPlayhead&&playIndex<display.rows.length?playIndex:-1;
  clearChartReadout();
  chartExplorer.classList.toggle('line-explorer',lineTypes.includes(display.type));
@@ -1747,6 +1790,7 @@ const templateGroups={
 };
 const sampleStock={headers:['Session','Open','High','Low','Close'],rows:[['Mon',101,106,99,104],['Tue',104,109,103,107],['Wed',107,108,102,103],['Thu',103,110,103,109],['Fri',109,111,105,108]],xTitle:'Trading session',yTitle:'Sample price',seriesColors:{1:'#b44b60'}};
 const templateEntries=[
+ ['parts','normalized','Regional revenue mix','#4166c1',{headers:['Region','Products','Services','Subscriptions'],rows:[['North',50,30,20],['South',34,22,44],['East',61,23,16],['West',20,32,48]]}],
  ['trend','candlestick','Daily price candles','#218378',sampleStock],
  ['trend','ohlc','Open-high-low-close','#218378',sampleStock],
  ['relationship','bubble','Campaign reach and conversion','#496bcc',{headers:['Spend','Conversions','Reach'],rows:[['12',46,180],['18',54,260],['23',68,430],['28',64,380],['38',82,690]],xTitle:'Campaign spend',yTitle:'Conversions'}],
