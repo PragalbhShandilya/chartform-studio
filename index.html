@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=671604392287">
+<link rel="stylesheet" href="./styles.css?v=d4dd8f17adc2">
 </head><body>
 <div id="homeView">
 <header class="top home-top">
@@ -10,8 +10,8 @@
 </header>
 <main class="intro">
 <div class="intro-copy">
-<h1 id="homeHeading" tabindex="-1">Make the numbers<br class="intro-break"> tell the story.</h1>
-<p>Start with a question. Build a chart you can edit, animate, and share.</p>
+<h1 id="homeHeading" tabindex="-1">Make data move.</h1>
+<p>Turn spreadsheets into charts you can edit, animate, and present.</p>
 <form id="introForm">
 <label for="introPrompt">What would you like to chart?</label>
 <div class="intro-composer"><textarea id="introPrompt" required rows="2" placeholder="Plot quarterly revenue: Q1 24, Q2 31, Q3 29, Q4 42"></textarea><button class="primary" type="submit">Create chart</button></div>
@@ -21,7 +21,30 @@
 <button type="button" data-intro-example="Compare GDP growth for India and China since 2015">Compare GDP growth</button>
 </div>
 </div>
-<figure class="intro-sample"><div id="introChart"></div><figcaption><span>Sample chart</span><a class="studio-home" href="#templates">Explore templates</a></figcaption></figure>
+<section class="home-demo" aria-labelledby="homeDemoHeading">
+<div class="home-demo-top">
+<h2 id="homeDemoHeading">Chart preview</h2>
+<div class="home-demo-tabs" aria-label="Preview examples">
+<button type="button" data-home-demo="line" aria-pressed="true">Revenue</button>
+<button type="button" data-home-demo="candlestick" aria-pressed="false">Markets</button>
+<button type="button" data-home-demo="radar" aria-pressed="false">Scorecard</button>
+</div></div>
+<div class="home-demo-stage"><div id="introChart"></div></div>
+<div class="home-transport"><button id="homePlay" type="button">Play animation</button><label class="visually-hidden" for="homeScrub">Animation position</label><input id="homeScrub" type="range" min="0" max="100" value="100"><output id="homePosition">100%</output><button id="homeOpenExample" type="button">Edit in Studio</button></div>
+</section>
+<section class="home-section" aria-labelledby="examplesHeading">
+<div class="home-section-heading"><div><h2 id="examplesHeading">Start with an example.</h2><p>Open a chart and replace the sample values with your own.</p></div><a class="studio-home" href="#templates">Browse all templates</a></div>
+<div id="homeExampleCards" class="template-grid"></div>
+</section>
+<section class="home-section home-feature-section" aria-labelledby="featuresHeading">
+<div class="home-section-heading"><h2 id="featuresHeading">From data to delivery.</h2></div>
+<div class="home-features">
+<article><h3>Bring your data</h3><p>Open CSVs, Excel workbooks, or folders. Ask Chat to summarize values or join tables on a shared column.</p></article>
+<article><h3>Make it yours</h3><p>Edit cells alongside the chart or open the full editor. Set colors, axis ranges, typography, and overlays.</p></article>
+<article><h3>Control the motion</h3><p>Scrub the timeline, add notes at data points, and shape the timing with a keyframe.</p></article>
+<article><h3>Send it out</h3><p>Copy a PNG for slides, export an SVG or video, or save an editable chart project.</p></article>
+</div></section>
+<footer class="home-footer"><span>Chartform</span><nav aria-label="Footer navigation"><a href="#templates">Templates</a><a href="#studio">Open Studio</a></nav></footer>
 </main>
 </div>
 <div id="templatesView" hidden>
@@ -31,7 +54,7 @@
 </header>
 <main class="template-library">
 <div class="library-header">
-<div><h1 id="templatesHeading" tabindex="-1">Chart templates.</h1><p>Find a chart for your data, then make it your own.</p></div>
+<div><h1 id="templatesHeading" tabindex="-1">Find your chart.</h1><p>Explore editable examples by chart type or purpose.</p></div>
 <div class="library-controls"><label>Search templates<input id="templateSearch" type="search" placeholder="Search by name or chart type"></label>
 <label>Chart purpose<select id="templateFilter">
 <option value="all">All templates</option><option value="compare">Comparison</option><option value="trend">Trends</option><option value="parts">Parts of a whole</option><option value="distribution">Distribution</option><option value="relationship">Relationships</option>
@@ -210,4 +233,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=0aabc1106f17" defer></script></body></html>
+<script src="./app.js?v=0c0565fadb80" defer></script></body></html>

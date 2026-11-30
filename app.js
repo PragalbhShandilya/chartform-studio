@@ -793,24 +793,45 @@ function drawDatasetBin(){
  list.replaceChildren();
  for(const [path,entry] of datasetFiles){
   const item=document.createElement('li'),title=document.createElement('strong'),status=document.createElement('span');
-  title.textContent=path;
+  const name=path.split('/').at(-1);
+  const description=document.createElement('div');
+  description.className='dataset-file-label';
+  title.textContent=name;
+  title.title=path;
   status.textContent=entry.status;
-  item.append(title,status);
+  description.append(title,status);
+  item.append(description);
+  const info=document.createElement('div');
+  info.className='dataset-columns';
+  info.hidden=true;
   if(entry.tables?.length){
-   const info=document.createElement('details'),summary=document.createElement('summary');
-   summary.textContent='Columns and worksheets';
-   info.append(summary);
    for(const table of entry.tables){
     const line=document.createElement('p');
     line.textContent=table.name+' · '+table.columns.join(', ');
     info.append(line);
    }
-   item.append(info);
   }
   if(!entry.pending){
+   const menu=document.createElement('details'),toggle=document.createElement('summary');
+   menu.className='dataset-actions';
+   toggle.textContent='···';
+   toggle.dataset.path=path;
+   toggle.setAttribute('aria-label','Actions for '+path);
+   menu.append(toggle);
+   if(entry.tables?.length){
+    const columns=document.createElement('button');
+    columns.type='button';columns.textContent='Show columns';
+    columns.onclick=()=>{
+     info.hidden=!info.hidden;
+     columns.textContent=info.hidden?'Show columns':'Hide columns';
+     menu.open=false;
+     toggle.focus();
+    };
+    menu.append(columns);
+   }
    const remove=document.createElement('button');
    remove.type='button';remove.textContent='Remove';
-   remove.dataset.path=path;remove.setAttribute('aria-label','Remove '+path);
+   remove.setAttribute('aria-label','Remove '+path);
    remove.onclick=async()=>{
     try{
      if(entry.tables)await datasetRequest('remove',{path});
@@ -819,11 +840,19 @@ function drawDatasetBin(){
      $('addDatasetFiles').focus();
     }catch(error){$('datasetStatus').textContent=error.message}
    };
-   item.append(remove);
+   menu.append(remove);
+   menu.ontoggle=()=>{
+    if(menu.open)for(const other of list.querySelectorAll('.dataset-actions[open]'))if(other!==menu)other.open=false;
+   };
+   menu.onkeydown=event=>{
+    if(event.key==='Escape'){menu.open=false;toggle.focus()}
+   };
+   item.append(menu);
   }
+  if(entry.tables?.length)item.append(info);
   list.append(item);
  }
- if(focusPath)Array.from(list.querySelectorAll('button')).find(button=>button.dataset.path===focusPath)?.focus();
+ if(focusPath)Array.from(list.querySelectorAll('summary')).find(toggle=>toggle.dataset.path===focusPath)?.focus();
 }
 function enqueueDatasets(selection){
  const files=Array.from(selection).filter(file=>/\.(csv|xlsx?)$/i.test(file.name)&&!file.name.startsWith('~$'));
@@ -856,7 +885,7 @@ for(const [trigger,input] of [['addDatasetFiles','datasetFiles'],['addDatasetFol
   event.target.value='';
  };
 }
-$('askDatasetChat').onclick=()=>setChatOpen(true);
+$('askDatasetChat').onclick=()=>{lastChatTrigger=$('askDatasetChat');setChatOpen(true)};
 $('chatDatasets').onclick=()=>{
  setChatOpen(false);
  selectStudioSection('datasetPanel');
@@ -1016,6 +1045,7 @@ function showRoute(focus=false){
  $('studioView').hidden=!inStudio;
  $('templatesView').hidden=!inTemplates;
  $('homeView').hidden=inStudio||inTemplates;
+ if(inStudio||inTemplates)stopHomeDemo();
  if(inTemplates&&!$('templateCards').childElementCount)renderTemplateLibrary();
  if(!inStudio){
   setChatOpen(false);
@@ -1074,7 +1104,7 @@ $('promptForm').onsubmit=async e=>{
   $('cancelRequest').hidden=true;
   button.disabled=false;
   if(!$('studioView').hidden){
-   if(!$('chatPanel').hidden)input.focus();
+   if(chatOpen)input.focus({preventScroll:true});
    else if(fromIntro)$('preview').focus();
   }
  }
@@ -1082,19 +1112,39 @@ $('promptForm').onsubmit=async e=>{
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('promptForm').requestSubmit()}};
 document.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{$('prompt').value=b.dataset.example;$('prompt').focus()});
 const chatTriggers=[$('openChat'),$('mobileChat')];
-let lastChatTrigger;
+let lastChatTrigger,chatOpen=false,chatAnimation=null;
 function setChatOpen(open,restoreFocus=false){
- $('chatPanel').hidden=!open;
+ if(chatOpen===open)return;
+ const panel=$('chatPanel');
+ const interrupted=chatAnimation?getComputedStyle(panel):null;
+ const starting=interrupted?{opacity:interrupted.opacity,transform:interrupted.transform}:null;
+ if(chatAnimation){chatAnimation.cancel();chatAnimation=null}
+ chatOpen=open;
  for(const button of chatTriggers)button.setAttribute('aria-expanded',open);
+ panel.inert=!open;
+ const closed={opacity:0,transform:'translateX(18px)'},visible={opacity:1,transform:'translateX(0)'};
+ const animate=typeof panel.animate==='function'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  if(open){
-  $('prompt').focus({preventScroll:true});
+  panel.hidden=false;
+  const focusTarget=window.matchMedia('(max-width: 610px)').matches?'closeChat':'prompt';
+  $(focusTarget).focus({preventScroll:true});
   $('chatLog').scrollTop=$('chatLog').scrollHeight;
-  if(window.matchMedia('(max-width: 1050px)').matches)$('preview').scrollIntoView({block:'start'});
  }else if(restoreFocus)(lastChatTrigger??$('openChat')).focus({preventScroll:true});
+ if(!animate){panel.hidden=!open;return}
+ const animation=panel.animate([starting??(open?closed:visible),open?visible:closed],{
+  duration:open?240:190,easing:open?'cubic-bezier(.2,.72,.26,1)':'ease-in',fill:'both',
+ });
+ chatAnimation=animation;
+ animation.onfinish=()=>{
+  if(chatAnimation!==animation)return;
+  chatAnimation=null;
+  panel.hidden=!chatOpen;
+  animation.cancel();
+ };
 }
 for(const button of chatTriggers)button.onclick=()=>{
  lastChatTrigger=button;
- setChatOpen($('chatPanel').hidden,true);
+ setChatOpen(!chatOpen,true);
 };
 $('closeChat').onclick=()=>setChatOpen(false,true);
 $('chatPanel').onkeydown=event=>{
@@ -2046,32 +2096,85 @@ const templateEntries=[
  ['relationship','scatter','Study time and scores','#6b54a0',{xTitle:'Hours studied',yTitle:'Score'}],
  ['relationship','heatmap','Weekly workload','#2c6eaa',{headers:['Day','Support','Operations','Sales'],rows:[['Mon',14,21,13],['Tue',17,29,21],['Wed',29,19,17],['Thu',24,25,13],['Fri',20,12,26]]}],
 ];
+function projectFromTemplate([purpose,type,title,color,overrides]){
+ return {...initial,...templateGroups[purpose],...overrides,title,type,color,subtitle:'',source:'Illustrative dataset',link:'',sourceNote:''};
+}
+function openTemplateProject(project){
+ update(project);
+ selectStudioSection('data');
+ location.hash='studio';
+}
+function makeTemplateCard(entry){
+ const [purpose,type,title]=entry;
+ const project=projectFromTemplate(entry);
+ const card=document.createElement('button');
+ card.type='button';
+ card.className='template-card';
+ card.dataset.purpose=purpose;
+ const graphic=document.createElement('span');
+ graphic.className='template-graphic';
+ graphic.setAttribute('aria-hidden','true');
+ graphic.innerHTML=svg(-1,project);
+ const name=document.createElement('strong');
+ name.textContent=title;
+ const detail=document.createElement('span');
+ detail.textContent=Array.from($('type').options).find(option=>option.value===type).textContent;
+ card.dataset.search=(title+' '+detail.textContent+' '+purpose).toLowerCase();
+ card.append(graphic,name,detail);
+ card.onclick=()=>openTemplateProject(project);
+ return card;
+}
 function renderTemplateLibrary(){
  const cards=$('templateCards');
- for(const [purpose,type,title,color,overrides] of templateEntries){
-  const project={...initial,...templateGroups[purpose],...overrides,title,type,color,subtitle:'',source:'Illustrative dataset',link:'',sourceNote:''};
-  const card=document.createElement('button');
-  card.type='button';
-  card.className='template-card';
-  card.dataset.purpose=purpose;
-  const graphic=document.createElement('span');
-  graphic.className='template-graphic';
-  graphic.setAttribute('aria-hidden','true');
-  graphic.innerHTML=svg(-1,project);
-  const name=document.createElement('strong');
-  name.textContent=title;
-  const detail=document.createElement('span');
-  detail.textContent=Array.from($('type').options).find(option=>option.value===type).textContent;
-  card.dataset.search=(title+' '+detail.textContent+' '+purpose).toLowerCase();
-  card.append(graphic,name,detail);
-  card.onclick=()=>{
-   update(project);
-   selectStudioSection('data');
-   location.hash='studio';
-  };
-  cards.append(card);
- }
+ for(const entry of templateEntries)cards.append(makeTemplateCard(entry));
  filterTemplateLibrary();
+}
+const homeDemos=[...document.querySelectorAll('[data-home-demo]')];
+let homeProject,homeFrame=null,homeProgress=100;
+function setHomeProgress(value){
+ homeProgress=value;
+ $('homeScrub').value=value;
+ $('homePosition').value=value+'%';
+ $('introChart').innerHTML=svg(-1,homeProject,false,value===100?null:value/100);
+}
+function stopHomeDemo(){
+ if(homeFrame!==null)cancelAnimationFrame(homeFrame);
+ homeFrame=null;
+ $('homePlay').textContent='Play animation';
+}
+function chooseHomeDemo(type){
+ stopHomeDemo();
+ const entry=templateEntries.find(item=>item[1]===type);
+ homeProject={...projectFromTemplate(entry),motion:type==='line'?'reveal':type==='candlestick'?'stagger':'fade',motionDuration:'2'};
+ for(const button of homeDemos)button.setAttribute('aria-pressed',button.dataset.homeDemo===type);
+ setHomeProgress(100);
+}
+for(const button of homeDemos)button.onclick=()=>chooseHomeDemo(button.dataset.homeDemo);
+$('homePlay').onclick=()=>{
+ if(homeFrame!==null){stopHomeDemo();return}
+ if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){setHomeProgress(100);return}
+ const initialProgress=homeProgress===100?0:homeProgress;
+ let firstTime,lastProgress=-1;
+ function step(now){
+  firstTime??=now;
+  const position=Math.min(100,initialProgress+Math.floor((now-firstTime)/25));
+  if(position!==lastProgress){setHomeProgress(position);lastProgress=position}
+  if(position<100)homeFrame=requestAnimationFrame(step);
+  else stopHomeDemo();
+ }
+ $('homePlay').textContent='Pause animation';
+ homeFrame=requestAnimationFrame(step);
+};
+$('homeScrub').oninput=event=>{
+ stopHomeDemo();
+ setHomeProgress(Number(event.target.value));
+};
+$('homeOpenExample').onclick=()=>openTemplateProject(homeProject);
+function initHomeShowcase(){
+ chooseHomeDemo('line');
+ for(const type of ['normalized','radar','candlestick']){
+  $('homeExampleCards').append(makeTemplateCard(templateEntries.find(entry=>entry[1]===type)));
+ }
 }
 function filterTemplateLibrary(){
  const filter=$('templateFilter').value;
@@ -2570,5 +2673,5 @@ $('applySheet').onclick=()=>{
 };
 for(const dock of docks)showDockPanel(dock);
 render();drawTemplates();
-$('introChart').innerHTML=svg(-1,initial);
+initHomeShowcase();
 showRoute();
