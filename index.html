@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=88ac6954f02f">
+<link rel="stylesheet" href="./styles.css?v=2fcb7db05ab1">
 </head><body>
 <dialog id="datasetViewer" aria-label="Uploaded dataset">
 <div class="dataset-view-header"><h2>Dataset</h2><label>Worksheet<select id="datasetSheet"></select></label><button id="closeDatasetViewer">Close</button></div>
@@ -104,8 +104,17 @@
 <div class="layout">
 <section class="card monitor" aria-label="Chart canvas">
 <div class="section-head canvas-heading"><input id="projectName" aria-label="Project name" maxlength="100" value="Untitled project"><div class="monitor-tools"><label class="fit-label" for="zoom">Zoom</label><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div></div>
+<div id="selectionTools" class="selection-tools" role="toolbar" aria-label="Selected objects" hidden>
+<span id="selectionCount" role="status"></span>
+<label>Colour<input id="selectionColor" type="color" value="#849cff"></label><span id="selectionMixedColours" hidden>Mixed colours</span>
+<label>Font<select id="selectionFont"></select></label><label>Size<input id="selectionSize" placeholder="Mixed" type="number" min="8" max="72" value="20" aria-label="Selected text size"></label>
+<label class="visually-hidden">Alignment</label><div class="selection-actions">
+<button type="button" data-align-selection="left" title="Align left">Left</button><button type="button" data-align-selection="center" title="Align horizontal centres">Centre</button><button type="button" data-align-selection="right" title="Align right">Right</button>
+<button type="button" data-align-selection="top" title="Align top">Top</button><button type="button" data-align-selection="middle" title="Align vertical centres">Middle</button><button type="button" data-align-selection="bottom" title="Align bottom">Bottom</button>
+<button type="button" data-distribute-selection="horizontal">Distribute horizontally</button><button type="button" data-distribute-selection="vertical">Distribute vertically</button></div>
+<button id="clearObjectSelection" type="button">Clear selection</button></div>
 <div id="status" class="status studio-status" role="status"></div><button id="jumpToDataIssue" class="data-issue" type="button" hidden></button>
-<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div><form id="floatingPromptForm" class="floating-composer"><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false" aria-label="Open conversation" title="Conversation history">☰</button><label class="visually-hidden" for="floatingPrompt">Message chart assistant</label><input id="floatingPrompt" autocomplete="off" required placeholder="Ask to create or edit your chart…"><button id="floatingSend" type="submit" aria-label="Send chart request">↑</button></form></div><p id="chartInteractionHelp" class="chart-interaction-help">Hover or use ← → to inspect. Drag or Shift + arrow to compare line points. Enter adds a note. Right-click to format chart elements.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><button id="openOverlays" type="button" aria-controls="chartOverlayTools" aria-expanded="false">Overlays</button><button id="annotateChart" type="button">Add note</button><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div id="chartOverlayTools" class="chart-overlay-tools" hidden>
+<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div><form id="floatingPromptForm" class="floating-composer"><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false" aria-label="Open conversation" title="Conversation history">☰</button><label class="visually-hidden" for="floatingPrompt">Message chart assistant</label><input id="floatingPrompt" autocomplete="off" required placeholder="Ask to create or edit your chart…"><button id="floatingSend" type="submit" aria-label="Send chart request">↑</button></form></div><p id="chartInteractionHelp" class="chart-interaction-help">Hover or use ← → to inspect. Drag or Shift + arrow to compare line points. Shift-click to select objects together. Enter adds a note. Right-click to format.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><button id="openOverlays" type="button" aria-controls="chartOverlayTools" aria-expanded="false">Overlays</button><button id="annotateChart" type="button">Add note</button><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div id="chartOverlayTools" class="chart-overlay-tools" hidden>
 <select id="overlayType" hidden aria-label="Overlay type"></select><button type="button" popovertarget="shapePicker" id="openShapePicker"><span id="shapePickerLabel">Shapes</span> ▾</button>
 <button id="addChartOverlay" type="button" aria-pressed="false">Draw on chart</button>
 <div id="selectedOverlayTools" class="chart-overlay-tools" hidden><label>Color<input id="overlayColor" type="color"></label><button id="removeOverlay" type="button">Remove</button></div>
@@ -179,7 +188,7 @@
 <svg class="motion-graph" viewBox="0 0 100 44" aria-hidden="true"><path d="M2 2V42H98" class="motion-graph-axis"/><polyline id="motionCurve"/><circle id="motionKeyDot" r="2.4"/></svg>
 <div class="data-actions"><button id="applyMotionTiming" type="button">Apply keyframe</button><button id="resetMotionTiming" type="button">Reset</button></div><p id="motionTimingStatus" class="status" role="status"></p></fieldset></div>
 <div id="presetsPanel" hidden><label>Apply preset<select id="presetScope"><option value="appearance">Appearance only</option><option value="full">Appearance, chart type, and motion</option></select></label><div id="templates"></div><button class="template-save" id="saveTemplate">Save current style</button><div class="template-actions"><button id="importStyle">Import styles</button><button id="exportStyles">Export styles</button></div><input id="styleFile" type="file" accept=".json,application/json" hidden></div>
-<div id="compare" class="pane panel" hidden><h2>Compare revisions</h2><p>Pin the current chart as a reference, then edit and compare.</p><div class="data-actions"><button id="pin">Pin current chart</button><button id="restore" disabled>Restore pinned chart</button></div><div class="snapshot-grid"><div><h3>Pinned reference</h3><div id="baselineChart"></div></div><div><h3>Current chart</h3><div id="currentChart"></div></div></div></div>
+<div id="compare" class="pane panel" hidden><h2>Compare revisions</h2><p>Pin the current chart as a reference, then edit and compare.</p><div class="data-actions"><button id="pin">Pin current chart</button><button id="restore" disabled>Restore pinned chart</button><button id="openComparison" type="button" disabled>Open comparison</button></div><div class="snapshot-grid"><div><h3>Pinned reference</h3><div id="baselineChart"></div></div><div><h3>Current chart</h3><div id="currentChart"></div></div></div></div>
 </div></aside>
 <section id="chatPanel" class="card panel chat-pane" aria-labelledby="assistantHeading" hidden><div class="chat-heading"><h2 id="assistantHeading">Chart Assistant</h2><div class="chat-tools"><button id="chatDatasets" type="button">Datasets</button><button id="closeChat" type="button">Close</button></div></div><div class="chat-log" id="chatLog" role="log" aria-label="Chart conversation"><p>Describe a supported World Bank chart, paste values, or ask me to edit this chart.</p></div>
 <form class="prompt chat-form" id="promptForm"><textarea id="prompt" required aria-label="Chart request" placeholder="Make this a bar chart…"></textarea><button class="primary" id="generate">Send</button><button id="cancelRequest" type="button" hidden>Stop request</button></form>
@@ -200,7 +209,7 @@
 <thead><tr><th scope="col">Series</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Change</th><th scope="col">% change</th></tr></thead>
 <tbody id="pointCompareRows"></tbody>
 </table></div>
-<p id="pointCompareStatus" class="visually-hidden" role="status"></p>
+<button id="downloadPointComparison" type="button">Download comparison CSV</button><p id="pointCompareStatus" class="visually-hidden" role="status"></p>
 </details>
 <section class="card bottom-editor" aria-label="Chart data editor"><select id="dataSection" data-dock hidden aria-label="Bottom editor"><option value="data">Data editor</option><option value="trace">Image trace</option></select><div id="data" class="pane panel">
 <div class="data-heading"><h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><a class="studio-home data-view-link" href="#data">Full editor</a></div><p>Paste from a spreadsheet or edit cells. Valid edits preview on the chart. Apply to save.</p>
@@ -236,6 +245,7 @@
 <div class="timeline-body"><div class="track-labels" id="trackLabels"></div><div class="tracks" id="tracks"><div class="ruler" id="ruler"></div><div id="clips"></div><div class="playhead" id="playhead"></div><input class="scrub" id="scrub" type="range" min="0" max="0" value="0" aria-label="Scrub through chart data" title="Scrub through chart data"></div></div><div class="marker-list" id="markerList"></div>
 </section></details>
 </main></div>
+<dialog id="comparisonDialog" aria-labelledby="comparisonTitle"><div class="comparison-header"><h2 id="comparisonTitle">Revision comparison</h2><button id="closeComparison" type="button">Close</button></div><div id="comparisonPreview"></div><div class="data-actions"><button id="downloadComparisonSvg" type="button">Download SVG</button><button id="downloadComparisonPng" type="button">Download PNG</button></div><p id="comparisonStatus" class="status" role="status"></p></dialog>
 <dialog id="rowEditor" aria-labelledby="rowEditorTitle">
 <h2 id="rowEditorTitle">Edit a data row</h2>
 <form id="rowEditorForm">
@@ -271,4 +281,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=f143765b9945" defer></script></body></html>
+<script src="./app.js?v=1694c9060a42" defer></script></body></html>

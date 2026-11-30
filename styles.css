@@ -710,3 +710,31 @@ button{font-weight:550}
 }
 #studioView .bottom-editor:has(#trace:not([hidden])){max-height:none!important}
 #chartValues[hidden]{display:none!important}
+
+.selection-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--border);background:var(--surface)}
+.selection-tools[hidden]{display:none}
+.selection-tools label{display:flex;align-items:center;gap:5px;margin:0}
+.selection-tools input[type=color]{width:32px}
+.selection-tools select{width:125px}
+.selection-tools input[type=number]{width:56px}
+.selection-tools button{font-size:11px;padding:5px 8px}
+.selection-actions{display:flex;gap:4px;flex-wrap:wrap}
+.multi-selection-frame{stroke:#9babc1;stroke-opacity:.7;stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
+#chart [data-overlay].overlay-selected:not(:focus-visible){filter:none}
+#chart [data-chart-element=legend]:hover .legend-hit,#chart [data-chart-element=legend]:focus .legend-hit{stroke:#9babc1;stroke-opacity:.5}
+#chart .multi-selected{outline:none}
+
+#compare .snapshot-grid{gap:14px}
+#compare .snapshot-grid>div{border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--base)}
+#compare .snapshot-grid h3{padding:9px 12px;margin:0;background:var(--raised);font-size:12px;color:var(--text)}
+#baselineChart,#currentChart{padding:8px;aspect-ratio:820/552;display:flex;align-items:center;justify-content:center}
+#compare .snapshot-grid svg{margin:0;max-height:100%;width:100%;height:auto}
+#comparisonDialog{width:min(1500px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}
+.comparison-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
+#comparisonPreview{overflow:auto}
+#comparisonPreview>svg{display:block;width:100%;height:auto;min-width:600px}
+#downloadPointComparison{margin-bottom:12px}
+
+#chart .overlay-bounds{stroke:#9babc1;stroke-opacity:.5}
+#chart [data-chart-element=legend]:hover .legend-width-handle,#chart [data-chart-element=legend]:focus .legend-width-handle{fill:#9babc1;fill-opacity:.3}
+#selectionMixedColours{font-size:11px;color:var(--muted)}
