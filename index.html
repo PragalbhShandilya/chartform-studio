@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=77c75f2bff25">
+<link rel="stylesheet" href="./styles.css?v=88ac6954f02f">
 </head><body>
 <dialog id="datasetViewer" aria-label="Uploaded dataset">
 <div class="dataset-view-header"><h2>Dataset</h2><label>Worksheet<select id="datasetSheet"></select></label><button id="closeDatasetViewer">Close</button></div>
@@ -94,7 +94,7 @@
 <div id="studioView" hidden>
 
 <main>
-<div class="workspace-heading"><h1 id="studioHeading" tabindex="-1">Chart Studio</h1><div class="top-title" id="projectName"></div><div class="actions"><button id="undo" aria-label="Undo last chart edit" title="Undo last chart edit">↶</button><button id="new">New chart</button><button class="primary" id="export">Export</button></div><div class="studio-nav"><a class="studio-home data-view-exit" href="#studio">Back to Studio</a><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false">Chat</button><a class="studio-home" href="#intro">Home</a></div></div>
+<div class="workspace-heading"><h1 id="studioHeading" tabindex="-1"><a href="#intro" aria-label="Chart Studio home">Chart Studio</a></h1><div class="actions"><button id="undo" aria-label="Undo last chart edit" title="Undo last chart edit">↶</button><button id="new">New chart</button><button class="primary" id="export">Export</button></div><div class="studio-nav"><a class="studio-home data-view-exit" href="#studio">Back to Studio</a></div></div>
 <nav class="mobile-workspace" aria-label="Workspace shortcuts">
 <button type="button" data-workspace="preview" aria-current="location">Chart</button>
 <button type="button" data-workspace="data">Data</button>
@@ -103,10 +103,10 @@
 </nav>
 <div class="layout">
 <section class="card monitor" aria-label="Chart canvas">
-<div class="section-head"><h2>Canvas</h2><div class="monitor-tools"><label class="fit-label" for="zoom">Zoom</label><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div></div>
+<div class="section-head canvas-heading"><input id="projectName" aria-label="Project name" maxlength="100" value="Untitled project"><div class="monitor-tools"><label class="fit-label" for="zoom">Zoom</label><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div></div>
 <div id="status" class="status studio-status" role="status"></div><button id="jumpToDataIssue" class="data-issue" type="button" hidden></button>
-<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div></div><p id="chartInteractionHelp" class="chart-interaction-help">Hover or use ← → to inspect. Drag or Shift + arrow to compare line points. Enter adds a note. Right-click to format chart elements.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><button id="openOverlays" type="button" aria-controls="chartOverlayTools" aria-expanded="false">Overlays</button><button id="annotateChart" type="button">Add note</button><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div id="chartOverlayTools" class="chart-overlay-tools" hidden>
-<label>Overlay type<select id="overlayType"><option value="text">Text</option><option value="oval">Oval</option><option value="line">Line</option><option value="arrow">Arrow</option></select></label>
+<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div><form id="floatingPromptForm" class="floating-composer"><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false" aria-label="Open conversation" title="Conversation history">☰</button><label class="visually-hidden" for="floatingPrompt">Message chart assistant</label><input id="floatingPrompt" autocomplete="off" required placeholder="Ask to create or edit your chart…"><button id="floatingSend" type="submit" aria-label="Send chart request">↑</button></form></div><p id="chartInteractionHelp" class="chart-interaction-help">Hover or use ← → to inspect. Drag or Shift + arrow to compare line points. Enter adds a note. Right-click to format chart elements.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><button id="openOverlays" type="button" aria-controls="chartOverlayTools" aria-expanded="false">Overlays</button><button id="annotateChart" type="button">Add note</button><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div id="chartOverlayTools" class="chart-overlay-tools" hidden>
+<select id="overlayType" hidden aria-label="Overlay type"></select><button type="button" popovertarget="shapePicker" id="openShapePicker"><span id="shapePickerLabel">Shapes</span> ▾</button>
 <button id="addChartOverlay" type="button" aria-pressed="false">Draw on chart</button>
 <div id="selectedOverlayTools" class="chart-overlay-tools" hidden><label>Color<input id="overlayColor" type="color"></label><button id="removeOverlay" type="button">Remove</button></div>
 <p id="overlayPlacementHint" role="status" hidden>Drag on the chart to draw the shape, or click to place text. Press Esc to cancel.</p>
@@ -117,26 +117,12 @@
 <div id="overlayHighlightTools" class="chart-overlay-tools" hidden><label>Highlight<input id="overlayHighlight" type="color" value="#fff083"></label><button id="clearOverlayHighlight" type="button">Clear highlight</button></div>
 </div>
 <p>Drag to move or resize. Double-click to edit text. Right-click for more options.</p>
-</div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output><button id="finishMotion" type="button" disabled>Show full chart</button></div><details id="pointCompare" class="chart-values">
-<summary>Compare two points</summary>
-<div class="point-compare-controls">
-<label>From<select id="compareFrom"></select></label>
-<label>To<select id="compareTo"></select></label>
-</div>
-<p id="pointCompareHint" class="point-compare-hint">Percent change uses the starting value and is shown when it is positive.</p>
-<div class="chart-values-table" tabindex="0" role="region" aria-label="Point comparison" aria-describedby="pointCompareHint">
-<table>
-<caption id="pointCompareCaption"></caption>
-<thead><tr><th scope="col">Series</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Change</th><th scope="col">% change</th></tr></thead>
-<tbody id="pointCompareRows"></tbody>
-</table></div>
-<p id="pointCompareStatus" class="visually-hidden" role="status"></p>
-</details><details id="chartValues" class="chart-values"><summary>View chart data</summary><div id="chartValuesTable" class="chart-values-table" tabindex="0" role="region" aria-label="Chart data table"></div></details></div>
+</div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output><button id="finishMotion" type="button" disabled>Show full chart</button></div><details hidden id="chartValues" class="chart-values"><summary>View chart data</summary><div id="chartValuesTable" class="chart-values-table" tabindex="0" role="region" aria-label="Chart data table"></div></details></div>
 </section>
 <aside class="card data-dock" aria-label="Data tools">
 <div class="section-head"><h2>Datasets</h2></div>
 <div id="datasetPanel" class="panel">
-<h2>Datasets</h2><p>Add CSV or Excel files for Chat to analyze. Files stay in this tab.</p>
+<p>Add CSV or Excel files for Chat to analyze. Files stay in this tab.</p>
 <div class="data-actions">
 <button id="addDatasetFiles" type="button">Add files</button><button id="addDatasetFolder" type="button">Add folder</button>
 <button id="askDatasetChat" type="button">Ask Chat</button>
@@ -161,6 +147,19 @@
 <button type="submit">Apply ranges</button> <button type="button" id="resetAxisRange">Reset</button>
 <p id="axisRangeStatus" class="status" role="status"></p>
 </form></details>
+<details class="format-options" id="dataLabelOptions"><summary>Data labels</summary>
+<label class="inline"><input id="dataLabels" type="checkbox">Show data labels</label>
+<label>Position<select id="dataLabelPosition"><option value="auto">Automatic</option><option value="above">Above</option><option value="below">Below</option><option value="left">Left</option><option value="right">Right</option><option value="center">Centre</option><option value="insideEnd">Inside end</option><option value="outsideEnd">Outside end</option></select></label>
+<label>Content<select id="dataLabelContent"><option value="value">Value</option><option value="category">Category</option><option value="categoryValue">Category and value</option><option value="seriesValue">Series and value</option></select></label>
+<div class="pair"><label>Size<select id="dataLabelSize"><option value="9">9</option><option value="11">11</option><option value="13">13</option><option value="16">16</option><option value="20">20</option></select></label><label>Density<select id="dataLabelDensity"><option value="auto">Avoid overlaps</option><option value="all">Show all</option></select></label></div>
+</details>
+<details class="format-options" id="baseOptions"><summary>Category bases</summary>
+<label class="inline"><input id="showBases" type="checkbox">Show base table below chart</label>
+<label>Row label<input id="baseCaption" maxlength="60" placeholder="Base (n)"></label>
+<p>Enter the count behind each category, such as the respondents behind a percentage. Bases are display values and do not recalculate the chart.</p>
+<div id="baseTableEditor" class="base-table-editor"></div>
+<p id="baseStatus" class="status" role="status"></p>
+</details>
 <label>Chart font<select id="chartFont"><option value="system">System</option><option value="arial">Arial</option><option value="verdana">Verdana</option><option value="trebuchet">Trebuchet MS</option><option value="georgia">Georgia</option><option value="times">Times New Roman</option><option value="courier">Courier New</option></select></label>
 <div class="pair"><label>Series<select id="colorSeries"></select></label><label id="colorPointField">Point<select id="colorPoint"><option value="">Whole series</option></select></label></div>
 <div class="pair"><label>Color<input id="color" type="color"></label><label>Background<input id="background" type="color"></label></div>
@@ -168,7 +167,10 @@
 <details class="format-options"><summary>Color palette</summary>
 <label>Apply to<select id="paletteTarget"><option value="color">Selected series or point</option><option value="background">Chart background</option></select></label>
 <div id="colorPalette" class="color-palette"></div></details>
-<div><label class="inline"><input id="grid" type="checkbox">Chart gridlines</label><div id="gridDirections"><label class="inline"><input id="gridHorizontal" type="checkbox">Horizontal lines</label><label class="inline"><input id="gridVertical" type="checkbox">Vertical lines</label></div><label class="inline"><input id="points" type="checkbox">Data point markers</label><label class="inline"><input id="legend" type="checkbox">Legend</label></div>
+<div><label class="inline"><input id="grid" type="checkbox">Chart gridlines</label><div id="gridDirections"><label class="inline"><input id="gridHorizontal" type="checkbox">Horizontal lines</label><label class="inline"><input id="gridVertical" type="checkbox">Vertical lines</label></div><label class="inline"><input id="points" type="checkbox">Data point markers</label><label class="inline"><input id="legend" type="checkbox">Legend</label>
+<label>Legend position<select id="legendPosition"><option value="top">Top</option><option value="bottom">Bottom</option><option value="left">Left</option><option value="right">Right</option></select></label>
+<button id="restoreLegendEntries" type="button">Restore legend entries</button>
+<label class="inline"><input id="showXAxis" type="checkbox">Horizontal axis labels</label><label class="inline"><input id="showYAxis" type="checkbox">Vertical axis labels</label></div>
 </div><div id="animationPanel" hidden>
 <label>Effect<select id="motion"><option value="none">None</option><option value="reveal">Left-to-right reveal</option><option value="fade">Fade in</option><option value="stagger">Point-by-point</option></select></label>
 <label>Duration<select id="motionDuration"><option value="0.5">0.5 seconds</option><option value="1">1 second</option><option value="1.5">1.5 seconds</option><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></label>
@@ -185,6 +187,21 @@
 </section>
 </div>
 </div>
+<details id="pointCompare" class="chart-values">
+<summary>Compare two points</summary>
+<div class="point-compare-controls">
+<label>From<select id="compareFrom"></select></label>
+<label>To<select id="compareTo"></select></label>
+</div>
+<p id="pointCompareHint" class="point-compare-hint">Percent change uses the starting value and is shown when it is positive.</p>
+<div class="chart-values-table" tabindex="0" role="region" aria-label="Point comparison" aria-describedby="pointCompareHint">
+<table>
+<caption id="pointCompareCaption"></caption>
+<thead><tr><th scope="col">Series</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Change</th><th scope="col">% change</th></tr></thead>
+<tbody id="pointCompareRows"></tbody>
+</table></div>
+<p id="pointCompareStatus" class="visually-hidden" role="status"></p>
+</details>
 <section class="card bottom-editor" aria-label="Chart data editor"><select id="dataSection" data-dock hidden aria-label="Bottom editor"><option value="data">Data editor</option><option value="trace">Image trace</option></select><div id="data" class="pane panel">
 <div class="data-heading"><h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><a class="studio-home data-view-link" href="#data">Full editor</a></div><p>Paste from a spreadsheet or edit cells. Valid edits preview on the chart. Apply to save.</p>
 <button id="editDataRow" type="button">Edit a row</button><details id="sheetChartPreview" class="sheet-chart-preview"><summary>Preview chart here</summary><div id="sheetChartGraphic"></div></details>
@@ -233,6 +250,7 @@
 <p id="styleSaveStatus" class="status" role="status"></p>
 <div class="data-actions"><button type="submit" class="primary">Save style</button><button type="button" id="cancelStyle">Cancel</button></div>
 </form></dialog>
+<section id="shapePicker" popover aria-label="Shape gallery"><div class="chart-context-header"><h2>Shapes</h2><button type="button" popovertarget="shapePicker" popovertargetaction="hide" aria-label="Close shape gallery">×</button></div><div id="shapeGallery"></div></section>
 <section id="chartContext" popover role="dialog" aria-labelledby="chartContextTitle">
 <div class="chart-context-header"><h2 id="chartContextTitle"></h2><button id="closeChartContext" type="button" aria-label="Close chart options">×</button></div>
 <form id="chartContextForm"></form>
@@ -253,4 +271,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=5fd5528ea4bd" defer></script></body></html>
+<script src="./app.js?v=f143765b9945" defer></script></body></html>

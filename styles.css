@@ -650,3 +650,63 @@ button{font-weight:550}
 
 #datasetTable th button{border:0;padding:0;background:transparent;text-align:left;font-weight:650;white-space:nowrap}
 #datasetTable th button:hover{text-decoration:underline}
+
+#shapePicker{width:min(410px,calc(100vw - 24px));max-height:75dvh;overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:14px;box-shadow:0 16px 50px #000b}
+.shape-gallery-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.shape-gallery-grid button{display:grid;place-items:center;padding:5px;aspect-ratio:1;border-color:transparent}
+#shapeGallery h3{margin:16px 0 8px;color:var(--text);font-size:12px}
+.overlay-bounds{display:none;fill:none;stroke:#90b4ff;stroke-width:1;stroke-dasharray:4 3;pointer-events:none}
+.overlay-selected .overlay-bounds{display:inline}
+.overlay-rotate{cursor:grab}
+#chart [data-overlay] svg{box-shadow:none;outline:none;border-radius:0}
+
+#studioHeading a{color:var(--text);text-decoration:none}
+#studioHeading a:hover{color:var(--muted)}
+.canvas-heading #projectName{width:min(280px,65%);padding:4px 6px;background:transparent;border-color:transparent;font-size:12px;font-weight:600}
+.canvas-heading #projectName:hover,.canvas-heading #projectName:focus{border-color:var(--border)}
+.floating-composer{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:5;width:min(540px,calc(100% - 28px));display:flex;align-items:center;gap:8px;padding:7px;background:#1b1b1bf5;border:1px solid #555;border-radius:16px;box-shadow:0 8px 24px #0009}
+.floating-composer input{min-width:0;flex:1;border:0;background:transparent;padding:7px 2px}
+.floating-composer button{border:0;flex-shrink:0;background:#303030}
+.floating-composer #floatingSend{background:#fff;color:#000;border-radius:50%;width:30px;height:30px;padding:3px}
+#studioView .stage{padding-bottom:72px}
+.full-data .floating-composer{display:none}
+
+.chart-values th,.chart-values td,.chart-values caption,#datasetTable th,#datasetTable td,#datasetTable th button{text-align:center;vertical-align:middle}
+.base-table-editor{max-height:230px;overflow:auto;margin-top:8px}
+.base-table-editor table{width:100%;border-collapse:collapse}
+.base-table-editor th,.base-table-editor td{text-align:center;padding:5px;border-bottom:1px solid var(--border)}
+.base-table-editor input{min-width:85px}
+#baseOptions p{font-size:11px;margin:8px 0}
+#chart .data-labels{pointer-events:none}
+
+#chart [data-chart-element]{cursor:grab;touch-action:none;outline:none}
+#chart [data-chart-element]:active{cursor:grabbing}
+#chart [data-chart-element]:focus-visible{outline:2px solid #8ab4ff}
+#chart [data-chart-edit],#chart .data-labels text{pointer-events:auto;cursor:context-menu}
+#chart [data-chart-element] text{user-select:none}
+.legend-width-handle{fill:transparent;cursor:ew-resize;pointer-events:all}
+#chart [data-chart-element=legend]:hover .legend-hit,#chart [data-chart-element=legend]:focus .legend-hit{stroke:#8ab4ff;stroke-dasharray:4 3}
+#chart [data-chart-element=legend]:hover .legend-width-handle,#chart [data-chart-element=legend]:focus .legend-width-handle{fill:#8ab4ff;fill-opacity:.6}
+#chart .data-labels{pointer-events:auto}
+#chartContextForm button+button{margin-top:8px}
+
+.bottom-editor:has(#trace:not([hidden])){flex-basis:55vh!important;max-height:65vh!important}
+#trace .trace img{max-height:240px}
+#chart .chart-hover-highlight{vector-effect:non-scaling-stroke}
+
+/* The chart workspace stays compact while the editor extends the document. */
+@media(min-width:1101px){
+ body:has(#studioView:not([hidden])){overflow:auto}
+ #studioView>main{height:auto;min-height:100dvh;display:block}
+ #studioView .workspace-heading{position:sticky;top:0;z-index:12}
+ #studioView:not(.full-data) .layout{height:65dvh;min-height:450px}
+ #studioView:not(.full-data) .bottom-editor{height:auto;min-height:0;max-height:none;overflow:visible}
+ #studioView .right-dock{height:100%;overflow-y:auto;scrollbar-gutter:stable}
+ #studioView .right-dock>.settings{flex:0 0 auto;min-height:100%;overflow:visible}
+ #studioView:not(.full-data) .canvas{max-width:none}
+ #studioView:not(.full-data) #pointCompare{margin:0;border-radius:0;background:var(--surface);padding:0 16px}
+ #studioView .bottom-editor .sheet-scroll{max-height:none;height:auto;overflow-x:auto}
+ #studioView.full-data .bottom-editor .sheet-scroll{max-height:none}
+}
+#studioView .bottom-editor:has(#trace:not([hidden])){max-height:none!important}
+#chartValues[hidden]{display:none!important}
