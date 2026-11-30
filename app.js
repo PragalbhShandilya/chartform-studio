@@ -69,6 +69,12 @@ function workspaceLocation(target){
  });
 }
 function selectStudioSection(target){
+ if(target==='datasetPanel'){
+  $('datasetPanel').hidden=false;
+  workspaceLocation(target);
+  return;
+ }
+
  const dock=docks.find(select=>Array.from(select.options).some(option=>option.value===target));
  if(dock){dock.value=target;showDockPanel(dock);}
  workspaceLocation(target);
@@ -768,7 +774,7 @@ const datasetRequests=new Map();
 let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
 function datasetRequest(action,payload){
  if(!datasetWorker){
-  datasetWorker=new Worker('./datasets-worker.js?v=21cf8d0b3e8a');
+  datasetWorker=new Worker('./datasets-worker.js?v=ea0bda6dad54');
   datasetWorker.onmessage=({data})=>{
    const pending=datasetRequests.get(data.id);
    if(!pending)return;
@@ -1364,8 +1370,12 @@ $('styleFile').onchange=async e=>{
  }catch(error){notice(error.message)}finally{e.target.value=''}
 };
 $('imagePick').onclick=$('loadImage').onclick=()=>$('imageFile').click();
+$('templateImageUpload').onclick=()=>{
+ $('imageFile').click();
+};
+$('closeTrace').onclick=()=>selectStudioSection('data');
 function traceHint(){ $('traceHint').textContent=!imageUrl?'Choose an image to begin.':points.length===0?'Click the level of the top value.':points.length===1?'Click the level of the bottom value.':(points.length-2)+' data points selected.'}
-$('imageFile').onchange=e=>{const f=e.target.files[0];if(!f)return;if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=URL.createObjectURL(f);points=[];const img=new Image();img.src=imageUrl;img.alt='Uploaded chart reference';img.onclick=event=>{const b=img.getBoundingClientRect(),x=(event.clientX-b.left)/b.width,y=(event.clientY-b.top)/b.height;if(points.length===1&&y-points[0].y<.01){$('traceHint').textContent='Choose a bottom point below the top point.';return}points.push({x,y});const dot=document.createElement('span');dot.className='dot';dot.style.left=x*100+'%';dot.style.top=y*100+'%';$('imageArea').append(dot);traceHint()};$('imageArea').replaceChildren(img);traceHint();selectStudioSection('trace');e.target.value=''};
+$('imageFile').onchange=e=>{const f=e.target.files[0];if(!f)return;if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=URL.createObjectURL(f);points=[];location.hash='studio';const img=new Image();img.src=imageUrl;img.alt='Uploaded chart reference';img.onclick=event=>{const b=img.getBoundingClientRect(),x=(event.clientX-b.left)/b.width,y=(event.clientY-b.top)/b.height;if(points.length===1&&y-points[0].y<.01){$('traceHint').textContent='Choose a bottom point below the top point.';return}points.push({x,y});const dot=document.createElement('span');dot.className='dot';dot.style.left=x*100+'%';dot.style.top=y*100+'%';$('imageArea').append(dot);traceHint()};$('imageArea').replaceChildren(img);traceHint();selectStudioSection('trace');e.target.value=''};
 $('clearTrace').onclick=()=>{points=[];$('imageArea').querySelectorAll('.dot').forEach(d=>d.remove());traceHint()};
 $('applyTrace').onclick=()=>{const upper=$('upper').valueAsNumber,lower=$('lower').valueAsNumber;if(points.length<3||!Number.isFinite(upper)||!Number.isFinite(lower)||upper<=lower){$('traceHint').textContent='Enter a valid scale and select at least one data point.';return}const [top,bottom,...values]=points;const rows=values.sort((a,b)=>a.x-b.x).slice(0,500).map(({y},i)=>['Point '+(i+1),Number((upper+(lower-upper)*(y-top.y)/(bottom.y-top.y)).toPrecision(5))]);update({xTitle:'',yTitle:'',title:'Recreated chart',subtitle:'Estimated values from image',headers:['Category','Value'],rows,source:'Manually traced image · approximate values',link:''});selectStudioSection('preview');notice('Chart recreated. Rename categories in Data.')};
 function download(content,type,ext,title=state.title){const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=(title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -3014,34 +3024,60 @@ async function openDatasetView(path,entry){
   const option=document.createElement('option');
   option.value=index;option.textContent=table.name;picker.append(option);
  });
- let page=0,version=0,searchTimer;
+ let page=0,version=0,searchTimer,sortColumn=null,sortDescending=false;
  $('datasetSearch').value='';
  async function draw(){
   const current=++version;
+  $('datasetTable').setAttribute('aria-busy','true');
+  $('datasetPrevious').disabled=$('datasetNext').disabled=true;
   try{
-   const data=await datasetRequest('view',{path,request:{table:Number(picker.value),start:page*200,search:$('datasetSearch').value}});
+   const data=await datasetRequest('view',{path,request:{table:Number(picker.value),start:page*200,search:$('datasetSearch').value,sortColumn,sortDescending}});
    if(current!==version)return;
    const table=document.createElement('table'),head=document.createElement('thead'),body=document.createElement('tbody');
    const header=document.createElement('tr');
-   for(const name of ['#',...data.columns]){const cell=document.createElement('th');cell.textContent=name;header.append(cell)}
+   for(const [index,name] of ['Row',...data.columns].entries()){
+    const cell=document.createElement('th');
+    cell.scope='col';
+    if(index===0)cell.textContent=name;
+    else{
+     const column=index-1,sorted=sortColumn===column;
+     cell.setAttribute('aria-sort',sorted?(sortDescending?'descending':'ascending'):'none');
+     const button=document.createElement('button');
+     button.type='button';
+     button.textContent=name+(sorted?(sortDescending?' ↓':' ↑'):' ↕');
+     button.setAttribute('aria-label','Sort by '+name);
+     button.onclick=()=>{
+      if(sortColumn!==column){sortColumn=column;sortDescending=false}
+      else if(!sortDescending)sortDescending=true;
+      else sortColumn=null;
+      page=0;
+      draw().then(()=>$('datasetTable').querySelectorAll('thead button')[column]?.focus({preventScroll:true}));
+     };
+     cell.append(button);
+    }
+    header.append(cell);
+   }
    head.append(header);
    data.rows.forEach((row,index)=>{
     const tr=document.createElement('tr');
-    for(const value of [page*200+index+1,...row]){const td=document.createElement('td');td.textContent=String(value??'');tr.append(td)}
+    for(const value of [data.rowNumbers[index],...row]){const td=document.createElement('td');td.textContent=String(value??'');tr.append(td)}
     body.append(tr);
    });
    table.append(head,body);$('datasetTable').replaceChildren(table);
    $('datasetPage').textContent=(data.count?page*200+1:0)+'–'+Math.min(data.count,(page+1)*200)+' of '+data.count+' rows'+(data.count!==data.total?' · '+data.total+' total':'');
    $('datasetPrevious').disabled=page===0;
    $('datasetNext').disabled=(page+1)*200>=data.count;
-  }catch(error){$('datasetPage').textContent=error.message}
+  }catch(error){if(current===version)$('datasetPage').textContent=error.message}
+  finally{if(current===version)$('datasetTable').removeAttribute('aria-busy')}
  }
  $('datasetSearch').oninput=()=>{
   clearTimeout(searchTimer);
+  version++;
+  $('datasetPrevious').disabled=$('datasetNext').disabled=true;
   searchTimer=setTimeout(()=>{page=0;draw()},180);
  };
  viewer.onclose=()=>{clearTimeout(searchTimer);version++};
- picker.onchange=()=>{clearTimeout(searchTimer);page=0;draw()};
+ picker.onchange=()=>{clearTimeout(searchTimer);page=0;sortColumn=null;sortDescending=false;draw()};
  $('datasetPrevious').onclick=()=>{page--;draw()};
  $('datasetNext').onclick=()=>{page++;draw()};
  $('closeDatasetViewer').onclick=()=>viewer.close();

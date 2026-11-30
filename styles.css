@@ -627,3 +627,26 @@ button{font-weight:550}
  #studioView .workspace-heading .top-title{display:none}
  #studioView .workspace-heading .actions button{padding:7px 9px}
 }
+
+#timelinePanel[hidden]{display:none!important}
+.bottom-editor{margin:0;border-radius:0;border-width:1px 0 0;min-width:0;overflow:auto;background:#111}
+.bottom-editor #data,.bottom-editor #trace{padding:12px 16px}
+.bottom-editor .sheet-scroll{max-height:190px}
+.bottom-editor .data-heading{margin-bottom:6px}
+.bottom-editor #data>p:first-of-type,.bottom-editor .cell-selection-help{font-size:11px}
+.recreate-template{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-bottom:32px}
+.recreate-template h2{font-size:19px;margin-bottom:6px}
+@media(min-width:1101px){
+ #studioView:not(.full-data)>.top{display:none}
+ #studioView:not(.full-data) .bottom-editor{flex:0 0 30vh;min-height:230px;max-height:45vh}
+ #studioView:not(.full-data) .layout{flex:1;min-height:0}
+ #studioView:not(.full-data) .stage{min-height:0}
+ #studioView:not(.full-data) .canvas{width:min(100%,calc((70vh - 215px)*1.7083))}
+ #studioView.full-data .layout{display:none}
+ #studioView.full-data .bottom-editor{flex:1;min-height:0;overflow:auto}
+ #studioView.full-data .bottom-editor .sheet-scroll{max-height:calc(100dvh - 300px)}
+}
+@media(max-width:610px){.recreate-template{align-items:stretch;flex-direction:column}}
+
+#datasetTable th button{border:0;padding:0;background:transparent;text-align:left;font-weight:650;white-space:nowrap}
+#datasetTable th button:hover{text-decoration:underline}

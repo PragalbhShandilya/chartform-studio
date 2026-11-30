@@ -174,8 +174,21 @@ self.onmessage = async ({ data }) => {
    if(!table)throw Error('This dataset is unavailable.');
    const start=Math.max(0,request.start || 0);
    const search=String(request.search??'').trim().toLocaleLowerCase();
-   const rows=search?table.rows.filter(row=>row.some(value=>String(value??'').toLocaleLowerCase().includes(search))):table.rows;
-   result={columns:table.columns,rows:rows.slice(start,start+200),count:rows.length,total:table.rows.length};
+   const records=table.rows.map((row,index)=>({row,index}));
+   const matches=search?records.filter(({row})=>row.some(value=>String(value??'').toLocaleLowerCase().includes(search))):records;
+   const column=request.sortColumn;
+   if(Number.isInteger(column)&&column>=0&&column<table.columns.length){
+    const direction=request.sortDescending?-1:1;
+    matches.sort((a,b)=>{
+     const left=asText(a.row[column]),right=asText(b.row[column]);
+     if(!left||!right)return left? -1:right?1:a.index-b.index;
+     const numeric=Number.isFinite(Number(left))&&Number.isFinite(Number(right));
+     const order=numeric?Number(left)-Number(right):rowOrder.compare(left,right);
+     return order*direction||a.index-b.index;
+    });
+   }
+   const page=matches.slice(start,start+200);
+   result={columns:table.columns,rows:page.map(item=>item.row),rowNumbers:page.map(item=>item.index+1),count:matches.length,total:table.rows.length};
   } else if (action === 'query') result = runQuery(request);
   self.postMessage({ id, result });
  } catch (error) {
