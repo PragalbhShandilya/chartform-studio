@@ -439,3 +439,16 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
  .home-features{gap:8px}
  .home-features article{padding:14px 10px}
 }
+
+@media(min-width:980px){
+ #homeView .intro{display:grid;grid-template-columns:minmax(320px,.84fr) minmax(0,1.16fr);align-items:center;column-gap:clamp(24px,4vw,62px);row-gap:0;padding-top:clamp(56px,7vw,106px)}
+ #homeView .intro-copy{text-align:left}
+ #homeView .intro h1{font-size:clamp(66px,7.7vw,108px);line-height:.96;letter-spacing:-.071em}
+ #homeView .intro-copy>p{margin-left:0;max-width:31ch}
+ #homeView .intro form{margin-left:0}
+ #homeView .intro-examples{justify-content:flex-start}
+ #homeView .intro-composer{align-items:stretch;flex-direction:column}
+ #homeView .intro-composer button{align-self:flex-end}
+ .home-demo{width:100%;margin:0}
+ .home-section,.home-footer{grid-column:1/-1}
+}
