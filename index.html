@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=6bb51905b554">
+<link rel="stylesheet" href="./styles.css?v=2e2d6a6aa033">
 </head><body>
 <header class="top">
 <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chartform</div>
@@ -9,7 +9,9 @@
 <div class="actions"><button id="undo" aria-label="Undo last chart edit" title="Undo last chart edit">↶</button><button id="new">＋ New chart</button><button class="primary" id="export">↓ Export</button></div>
 </header>
 <main>
-<div class="workspace-heading"><h1>Chart Studio</h1></div>
+<div class="workspace-heading"><h1>Chart Studio</h1><label class="appearance">Theme<select id="workspaceTheme">
+<option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option><option value="midnight">Midnight</option>
+</select></label></div>
 <nav class="mobile-workspace" aria-label="Workspace shortcuts">
 <button type="button" data-workspace="preview" aria-current="location">Chart</button>
 <button type="button" data-workspace="data">Data</button>
@@ -55,7 +57,7 @@
 </section>
 <aside class="card settings"><div class="section-head"><span class="glyph" aria-hidden="true">☷</span><h2 id="inspectorHeading" class="workspace-target" tabindex="-1">Inspector</h2></div><div class="pad">
 <label>Title<input id="title"></label><label>Subtitle<input id="subtitle"></label>
-<label>Chart type<select id="type"><optgroup label="Trends"><option value="line">Line</option><option value="step">Step line</option><option value="area">Area</option><option value="combo">Column + line</option></optgroup><optgroup label="Comparison"><option value="bar">Column</option><option value="horizontal">Horizontal bar</option><option value="stacked">Stacked column</option><option value="lollipop">Lollipop</option><option value="waterfall">Waterfall</option></optgroup><optgroup label="Composition"><option value="pie">Pie</option><option value="donut">Donut</option></optgroup><optgroup label="Distribution and relationships"><option value="scatter">Scatter</option><option value="histogram">Histogram</option><option value="heatmap">Heatmap</option></optgroup></select></label><p id="typeHint" style="font-size:11px;margin-bottom:8px"></p>
+<label>Chart type<select id="type"><optgroup label="Trends"><option value="line">Line</option><option value="step">Step line</option><option value="area">Area</option><option value="combo">Column + line</option></optgroup><optgroup label="Comparison"><option value="bar">Column</option><option value="horizontal">Horizontal bar</option><option value="stacked">Stacked column</option><option value="lollipop">Lollipop</option><option value="waterfall">Waterfall</option></optgroup><optgroup label="Composition"><option value="pie">Pie</option><option value="donut">Donut</option></optgroup><optgroup label="Distribution and relationships"><option value="scatter">Scatter</option><option value="histogram">Histogram</option><option value="heatmap">Heatmap</option></optgroup></select></label><p id="typeHint" style="font-size:11px;margin-bottom:8px"></p><button id="browseCharts" type="button">Browse chart types</button>
 <div class="pair"><label>Primary color<input id="color" type="color"></label><label>Background<input id="background" type="color"></label></div>
 <div><label class="inline"><input id="grid" type="checkbox">Chart gridlines</label><label class="inline"><input id="points" type="checkbox">Data point markers</label><label class="inline"><input id="legend" type="checkbox">Legend</label></div>
 <hr class="divider"><div><h3 style="margin-top:0">Animation</h3>
@@ -70,4 +72,12 @@
 </section>
 </main>
 <dialog id="exports"><h2>Export chart</h2><div class="stack"><button data-export="svg">SVG · vector artwork</button><button data-export="animated.svg" id="exportMotion">Animated SVG · web graphic</button><button id="exportVideo" data-export="video">Animated video</button><button data-export="png">PNG · presentation image</button><button data-export="html">HTML · chart with data table</button><button data-export="csv">CSV · chart data</button><button data-export="json">JSON · editable Chartform project</button></div><form method="dialog" class="data-actions"><button>Close</button></form></dialog>
-<script src="./app.js?v=397634287936" defer></script></body></html>
+<dialog id="chartGallery" aria-labelledby="chartGalleryTitle">
+<h2 id="chartGalleryTitle">Choose a chart</h2>
+<label>What do you want to show?<select id="chartPurpose">
+<option value="compare">Compare categories</option><option value="trend">Show a trend</option><option value="parts">Show parts of a whole</option><option value="distribution">Show a distribution</option><option value="relationship">Show a relationship</option>
+</select></label>
+<p id="galleryHint"></p><div id="galleryCards"></div>
+<form method="dialog" class="data-actions"><button>Close</button></form>
+</dialog>
+<script src="./app.js?v=c9ef4a3c56f4" defer></script></body></html>

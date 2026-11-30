@@ -8,6 +8,20 @@ const initial = {
  motion:'none', motionDuration:'1.5', markers:[], source:'Illustrative dataset'
 };
 function stored(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
+const themePicker=$('workspaceTheme');
+const systemTheme=window.matchMedia('(prefers-color-scheme: dark)');
+const themes=['system','light','dark','midnight'];
+const savedTheme=stored('chartform-theme','system');
+themePicker.value=themes.includes(savedTheme)?savedTheme:'system';
+function applyWorkspaceTheme(){
+ document.documentElement.dataset.theme=themePicker.value==='system'?(systemTheme.matches?'dark':'light'):themePicker.value;
+}
+themePicker.onchange=()=>{
+ applyWorkspaceTheme();
+ try{localStorage.setItem('chartform-theme',JSON.stringify(themePicker.value))}catch{}
+};
+systemTheme.addEventListener('change',applyWorkspaceTheme);
+applyWorkspaceTheme();
 let state={...initial,...stored('chartform-project',initial)}, templates=stored('chartform-templates',[]), points=[], imageUrl;
 let baseline=stored('chartform-baseline',null);
 const undoStack=[];
@@ -567,6 +581,47 @@ async function exportVideo(){
   $('exportVideo').disabled=state.motion==='none';
  }
 }
+const galleryTypes={
+ compare:[['bar','Column','Compare values across categories.'],['horizontal','Horizontal bar','Leave room for longer category names.'],['lollipop','Lollipop','Show a light comparison with a single baseline.']],
+ trend:[['line','Line','Follow changes across ordered categories.'],['step','Step line','Show changes that take effect at specific points.'],['area','Area','Emphasize how values build and fall over time.']],
+ parts:[['donut','Donut','Compare shares and show the total.'],['pie','Pie','Show each category as a share of the total.']],
+ distribution:[['histogram','Histogram','Group first-series values into intervals.']],
+ relationship:[['scatter','Scatter','Compare numeric values against the first column.'],['heatmap','Heatmap','Find patterns across several numeric series.']],
+};
+function drawChartGallery(){
+ const purpose=$('chartPurpose').value;
+ const values=state.rows.map(row=>row[1]).filter(Number.isFinite);
+ const warning=purpose==='parts'&&(!values.some(value=>value>0)||values.some(value=>value<0))?
+  'Pie and donut need nonnegative first-series values and a positive total.':'';
+ $('galleryHint').textContent=warning||(purpose==='relationship'?'Scatter uses equal spacing when the first column contains category labels.':'');
+ const fragment=document.createDocumentFragment();
+ for(const [type,name,description] of galleryTypes[purpose]){
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='gallery-chart';
+  button.disabled=Boolean(warning);
+  const title=document.createElement('strong');
+  title.textContent=name;
+  const note=document.createElement('span');
+  note.textContent=description;
+  const graphic=document.createElement('span');
+  graphic.setAttribute('aria-hidden','true');
+  graphic.innerHTML=svg(-1,{...state,type});
+  button.append(title,graphic,note);
+  button.onclick=()=>{
+   update({type});
+   tabs('preview');
+   $('chartGallery').close();
+  };
+  fragment.append(button);
+ }
+ $('galleryCards').replaceChildren(fragment);
+}
+$('browseCharts').onclick=()=>{
+ drawChartGallery();
+ $('chartGallery').showModal();
+};
+$('chartPurpose').onchange=drawChartGallery;
 function chartDataTable(project){
  const headings=project.headers.map(value=>'<th scope="col">'+escape(value)+'</th>').join('');
  const rows=project.rows.map(([category,...values])=>'<tr><th scope="row">'+escape(category)+'</th>'+
