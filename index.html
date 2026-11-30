@@ -62,6 +62,12 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 <form class="prompt chat-form" id="promptForm"><textarea id="prompt" required aria-label="Chart request" placeholder="Make this a bar chart…"></textarea><button class="primary" id="generate">↑ Send</button></form>
 <div class="chips"><button data-example="Compare GDP growth for India and China since 2015">GDP growth</button><button data-example="Summarize this chart">Summarize</button><button data-example="Make this a bar chart">Bar chart</button></div>
 <div id="status" class="status" role="status"></div>
+<label style="margin-top:14px">Editorial starters<select id="editorialStarter">
+<option value="">Choose a starter chart</option>
+<option value="funding">Weekly startup funding</option>
+<option value="sectors">Unicorns by sector</option>
+<option value="profitability">Startup profitability</option>
+</select></label>
 <h3>Sources</h3><div class="stack source-bin"><button id="csvPick"><span aria-hidden="true">▦</span>Upload CSV</button><button id="webPick"><span aria-hidden="true">↗</span>Fetch CSV from URL</button><button id="imagePick"><span aria-hidden="true">⌖</span>Recreate from image</button><button id="projectPick"><span aria-hidden="true">◫</span>Open chart project</button></div>
 <input id="csvFile" type="file" accept=".csv,text/csv" hidden><input id="imageFile" type="file" accept="image/*" hidden><input id="projectFile" type="file" accept=".json,application/json" hidden>
 </div></aside>
@@ -145,6 +151,7 @@ function applyState(next){
 }
 function update(changes){
  const next={...state,...changes};
+ if(changes.rows&&changes.rows!==state.rows&&!Object.hasOwn(changes,'sourceNote'))next.sourceNote='';
  if(changes.rows && changes.rows!==state.rows && !Object.hasOwn(changes,'markers'))next.markers=[];
  if(Object.keys(next).every(key=>next[key]===state[key]))return;
  undoStack.push(state);
@@ -216,7 +223,8 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
   const start=.65*i/Math.max(1,length-1);
   return motion!=='stagger'?'':frame===null?' style="--delay:'+(duration*start).toFixed(4)+'s"':opacity((frame-start)/.35);
  };
- const wrap=content=>'<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 480" role="img" aria-label="'+escape(state.title)+'" font-family="system-ui, sans-serif" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+content+'</svg>';
+ const credit=state.sourceNote?label(34,473,short(state.sourceNote,112),'font-size="9" fill="'+muted+'"'):'';
+ const wrap=content=>'<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 480" role="img" aria-label="'+escape(state.title)+'" font-family="system-ui, sans-serif" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+content+credit+'</svg>';
  const special=renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,x,y,min,max,unit,ticks,color,num,short,label,muted,rule,delayAt,focusIndex});
  if(special)return wrap(body+special.axes+seriesStart+special.marks+'</g>');
  if(state.legend){let offset=34;for(let i=0;i<series;i++){const name=short(headers[i+1],12);body+='<circle cx="'+offset+'" cy="103" r="4" fill="'+color(i)+'"/>'+label(offset+9,107,name,'font-size="10" fill="'+muted+'"');offset+=17+String(name).length*6}}
@@ -707,6 +715,40 @@ $('addMarker').onclick=()=>{
  const note=window.prompt('Annotation for '+state.rows[playIndex][0])?.trim();
  if(!note)return;
  update({markers:[...(state.markers||[]),{index:playIndex,note:note.slice(0,120)}]});
+};
+const editorialStarters={
+ funding:{
+  title:'Startup funding fell 16% week over week',
+  subtitle:'Indian startup funding · US$ million · week ending 4 Sep 2026',
+  type:'bar',color:'#3d65db',headers:['Week','Funding (US$ million)'],
+  rows:[['Previous week',210.3],['31 Aug–4 Sep',176.5]],
+  sourceNote:'Source: Inc42 Media weekly startup funding roundup · 4 Sep 2026',
+  link:'https://www.linkedin.com/posts/inc42_inc42-trending-funding-activity-7501965022219231232-_YR9'
+ },
+ sectors:{
+  title:'Ecommerce and fintech lead unicorn counts',
+  subtitle:'Indian unicorns by sector · 133 tracked · August 2026',
+  type:'donut',color:'#3d65db',headers:['Sector','Unicorns'],
+  rows:[['Ecommerce',29],['Fintech',26],['Other sectors',78]],
+  sourceNote:'Source: Inc42 Indian Unicorn Tracker · 15 Aug 2026',
+  link:'https://inc42.com/features/indian-unicorn-tracker-funding-investors-revenue-and-more/'
+ },
+ profitability:{
+  title:'Nearly 60% of tracked startups reported a profit',
+  subtitle:'FY26 financial results · 114 Indian startups in the tracker',
+  type:'horizontal',color:'#277d78',headers:['FY26 result','Startups'],
+  rows:[['Reported profit',68],['Reported loss',46]],
+  sourceNote:'Source: Inc42 FY26 Financial Tracker · 28 Nov 2026',
+  link:'https://inc42.com/features/fy26-financial-tracker-tracking-the-financial-performance-of-indian-startups/'
+ }
+};
+$('editorialStarter').onchange=e=>{
+ const starter=editorialStarters[e.target.value];
+ if(!starter)return;
+ update({...initial,...starter,source:'Inc42 · editorial starter',motion:'reveal'});
+ e.target.value='';
+ tabs('preview');
+ notice('Starter loaded. Use Data editor to make it your own.');
 };
 let sheetRows=null,sheetHeaders=null,sheetDraft=[],activeCell=[1,0];
 const sheetAddress=(row,column)=>String.fromCharCode(65+column)+(row+1);
