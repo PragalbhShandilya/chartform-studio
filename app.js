@@ -908,6 +908,16 @@ const chartExplorer=$('chart');
 const chartReadout=$('chartReadout');
 const changeNumber=new Intl.NumberFormat(undefined,{maximumSignificantDigits:8,signDisplay:'exceptZero'});
 const changePercent=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
+function formatPointChange(from,to){
+ if(from==null||to==null)return ['–','–'];
+ const difference=to-from;
+ if(!Number.isFinite(difference))return ['–','–'];
+ const relative=difference/from;
+ return [changeNumber.format(difference),from>0&&Number.isFinite(relative)?changePercent.format(relative):'–'];
+}
+function chartSeriesCount(project){
+ return ['pie','donut','waterfall','histogram'].includes(project.type)?1:project.headers.length-1;
+}
 let inspectedRow=null,lastInspectedRow=null,compareStart=null,comparisonPointer=null;
 function clearChartReadout(){
  inspectedRow=null;compareStart=null;comparisonPointer=null;
@@ -959,14 +969,13 @@ function showChartReadout(project,index,announce=false){
  const heading=document.createElement('strong');
  heading.textContent=from&&compareStart!==index?from[0]+' → '+row[0]:row[0];
  const readout=document.createElement('dl');
- const singleSeries=['pie','donut','waterfall'].includes(project.type);
- row.slice(1,singleSeries?2:undefined).forEach((value,i)=>{
+ row.slice(1,1+chartSeriesCount(project)).forEach((value,i)=>{
   const name=document.createElement('dt'),result=document.createElement('dd');
   name.textContent=project.headers[i+1];
   const base=from?.[i+1];
   if(from&&compareStart!==index){
-   const difference=value===null||base==null?NaN:value-base;
-   result.textContent=Number.isFinite(difference)?changeNumber.format(difference)+(base>0&&Number.isFinite(difference/base)?' ('+changePercent.format(difference/base)+')':''):'–';
+   const [difference,percent]=formatPointChange(base,value);
+   result.textContent=difference+(percent==='–'?'':' ('+percent+')');
   }else result.textContent=value===null?'–':String(value);
   readout.append(name,result);
  });
@@ -1038,6 +1047,54 @@ chartExplorer.onkeydown=event=>{
  compareStart=event.shiftKey&&lineTypes.includes(project.type)?compareStart??start:null;
  showChartReadout(project,index,true);
 };
+let comparedProjectRows,comparedProjectHeaders,comparedProjectType;
+function renderPointComparison(announce=false){
+ const project=previewProject();
+ const from=$('compareFrom'),to=$('compareTo');
+ if(!announce&&comparedProjectRows===project.rows&&comparedProjectHeaders===project.headers&&comparedProjectType===project.type)return;
+ if(comparedProjectRows!==project.rows){
+  for(const [select,fallback] of [[from,0],[to,project.rows.length-1]]){
+   const previous=select.value===''?fallback:Number(select.value);
+   select.replaceChildren();
+   project.rows.forEach(([category],index)=>{
+    const option=document.createElement('option');
+    option.value=index;
+    option.textContent=category;
+    select.append(option);
+   });
+   select.value=Math.min(previous,project.rows.length-1);
+  }
+ }
+ comparedProjectRows=project.rows;
+ comparedProjectHeaders=project.headers;
+ comparedProjectType=project.type;
+ const start=project.rows[Number(from.value)],end=project.rows[Number(to.value)];
+ const caption=start[0]+' to '+end[0];
+ $('pointCompareCaption').textContent=caption;
+ const rows=document.createDocumentFragment();
+ const summary=[];
+ for(let i=1;i<=chartSeriesCount(project);i++){
+  const tr=document.createElement('tr');
+  const th=document.createElement('th');
+  th.scope='row';
+  th.textContent=project.headers[i];
+  tr.append(th);
+  const [change,percent]=formatPointChange(start[i],end[i]);
+  for(const value of [start[i],end[i],change,percent]){
+   const td=document.createElement('td');
+   td.textContent=value??'–';
+   tr.append(td);
+  }
+  rows.append(tr);
+  if(announce)summary.push(project.headers[i]+': '+(change==='–'?'change unavailable':change));
+ }
+ $('pointCompareRows').replaceChildren(rows);
+ if(announce)$('pointCompareStatus').textContent=caption+'. '+summary.join('. ');
+}
+$('pointCompare').ontoggle=()=>{
+ if($('pointCompare').open)renderPointComparison();
+};
+$('compareFrom').onchange=$('compareTo').onchange=()=>renderPointComparison(true);
 let playIndex=0, showPlayhead=false, timer=null;
 function drawPlayhead(){
  const last=state.rows.length-1;
@@ -1052,6 +1109,7 @@ function drawPlayhead(){
  chartExplorer.classList.toggle('line-explorer',lineTypes.includes(display.type));
  $('chart').innerHTML=svg(focus,display);
  if($('sheetChartPreview').open)drawSheetChartPreview();
+ if($('pointCompare').open)renderPointComparison();
 }
 let timelineRows,timelineHeaders,timelineMarkers;
 function renderTimeline(){

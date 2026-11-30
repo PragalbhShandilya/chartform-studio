@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=78949e5d3045">
+<link rel="stylesheet" href="./styles.css?v=54fab0871218">
 </head><body>
 <div id="homeView">
 <header class="top home-top">
@@ -56,7 +56,21 @@
 <section class="card monitor" aria-label="Chart canvas">
 <div class="section-head"><h2>Canvas</h2><div class="monitor-tools"><label class="fit-label" for="zoom">Zoom</label><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div></div>
 <div id="status" class="status studio-status" role="status"></div>
-<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div></div><p id="chartInteractionHelp" class="chart-interaction-help">Hover or use ← → to inspect. Drag or Shift + arrow to compare line points. Enter adds a note.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><button id="annotateChart" type="button">Add note</button><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output></div><details id="chartValues" class="chart-values"><summary>View chart data</summary><div id="chartValuesTable" class="chart-values-table" tabindex="0" role="region" aria-label="Chart data table"></div></details></div>
+<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div></div><p id="chartInteractionHelp" class="chart-interaction-help">Hover or use ← → to inspect. Drag or Shift + arrow to compare line points. Enter adds a note.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><button id="annotateChart" type="button">Add note</button><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output></div><details id="pointCompare" class="chart-values">
+<summary>Compare two points</summary>
+<div class="point-compare-controls">
+<label>From<select id="compareFrom"></select></label>
+<label>To<select id="compareTo"></select></label>
+</div>
+<p id="pointCompareHint" class="point-compare-hint">Percent change uses the starting value and is shown when it is positive.</p>
+<div class="chart-values-table" tabindex="0" role="region" aria-label="Point comparison" aria-describedby="pointCompareHint">
+<table>
+<caption id="pointCompareCaption"></caption>
+<thead><tr><th scope="col">Series</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Change</th><th scope="col">% change</th></tr></thead>
+<tbody id="pointCompareRows"></tbody>
+</table></div>
+<p id="pointCompareStatus" class="visually-hidden" role="status"></p>
+</details><details id="chartValues" class="chart-values"><summary>View chart data</summary><div id="chartValuesTable" class="chart-values-table" tabindex="0" role="region" aria-label="Chart data table"></div></details></div>
 </section>
 <aside class="card data-dock" aria-label="Data tools">
 <label class="dock-picker"><span>Data tools</span><select id="dataSection" data-dock><option value="data">Data editor</option><option value="#templates">Templates</option><option value="trace">Image trace</option></select></label>
@@ -131,4 +145,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./app.js?v=2a7c3cee9fe7" defer></script></body></html>
+<script src="./app.js?v=4d394ce29086" defer></script></body></html>
