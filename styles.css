@@ -225,3 +225,6 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .line-explorer{cursor:crosshair;touch-action:pan-y;user-select:none}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #resetPointColor{margin-bottom:10px}
+
+.chart-note-readout{margin:7px 0 0;padding:6px 0 0 14px;border-top:1px solid var(--border);max-width:32ch;overflow-wrap:anywhere}
+#annotationText{resize:vertical}

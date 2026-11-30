@@ -88,7 +88,7 @@ function parseSeriesValue(value){
  return number;
 }
 function applyState(next){
- if(next.rows!==state.rows){stopPlayback();playIndex=0;showPlayhead=false}
+ if(next.rows!==state.rows){stopPlayback();playIndex=0;showPlayhead=false;lastInspectedRow=null}
  state=next;
  render();
  try{localStorage.setItem('chartform-project',JSON.stringify(state))}catch{}
@@ -199,12 +199,19 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null){
  if(special)return wrap(body+special.axes+seriesStart+special.marks+'</g>');
  if(state.legend){let offset=34;for(let i=0;i<series;i++){const name=short(headers[i+1],12);body+='<circle cx="'+offset+'" cy="103" r="4" fill="'+color(i)+'"/>'+label(offset+9,107,name,'font-size="10" fill="'+muted+'"');offset+=17+String(name).length*6}}
  for(let i=0;i<=ticks;i++){const v=min+(unit*i),h=bottom-i/ticks*(bottom-top);if(state.grid)body+='<path d="M'+left+' '+h+'H'+right+'" stroke="'+rule+'"/>';body+=label(left-9,h+4,num(tickValue(v)),'text-anchor="end" font-size="11" fill="'+muted+'"')}
+ const markerGroups=new Map();
  for(const marker of state.markers||[]){
   if(!Number.isInteger(marker.index)||marker.index<0||marker.index>=rows.length)continue;
-  const mx=x(marker.index);
+  const notes=markerGroups.get(marker.index)??[];
+  notes.push(marker.note);
+  markerGroups.set(marker.index,notes);
+ }
+ for(const [index,notes] of markerGroups){
+  const mx=x(index);
   const anchor=mx>right-105?'end':'start';
+  const markerLabel=short(notes[0],notes.length>1?18:24)+(notes.length>1?' +'+(notes.length-1):'');
   body+='<path d="M'+mx+' '+(top+12)+'V'+bottom+'" stroke="'+state.color+'" opacity=".7" stroke-dasharray="3 3"/>';
-  body+=label(mx+(anchor==='end'?-5:5),top+8,short(marker.note,24),'fill="'+ink+'" font-size="10" text-anchor="'+anchor+'"');
+  body+=label(mx+(anchor==='end'?-5:5),top+8,markerLabel,'fill="'+ink+'" font-size="10" text-anchor="'+anchor+'"');
  }
  body+='<path d="M'+left+' '+y(0)+'H'+right+'" stroke="'+rule+'"/>';
  const stride=Math.ceil(rows.length/10);
@@ -901,7 +908,7 @@ const chartExplorer=$('chart');
 const chartReadout=$('chartReadout');
 const changeNumber=new Intl.NumberFormat(undefined,{maximumSignificantDigits:8,signDisplay:'exceptZero'});
 const changePercent=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
-let inspectedRow=null,compareStart=null,comparisonPointer=null;
+let inspectedRow=null,lastInspectedRow=null,compareStart=null,comparisonPointer=null;
 function clearChartReadout(){
  inspectedRow=null;compareStart=null;comparisonPointer=null;
  chartReadout.hidden=true;
@@ -947,6 +954,8 @@ function showChartReadout(project,index,announce=false){
  const from=compareStart===null?null:project.rows[compareStart];
  if(!row)return;
  inspectedRow=index;
+ const savedRow=project.rows===state.rows?index:state.rows.findIndex(candidate=>candidate[0]===row[0]);
+ lastInspectedRow=savedRow<0?null:savedRow;
  const heading=document.createElement('strong');
  heading.textContent=from&&compareStart!==index?from[0]+' → '+row[0]:row[0];
  const readout=document.createElement('dl');
@@ -962,9 +971,20 @@ function showChartReadout(project,index,announce=false){
   readout.append(name,result);
  });
  chartReadout.replaceChildren(heading,readout);
+ const notes=(project.markers??[]).filter(marker=>marker.index===index||marker.index===compareStart);
+ if(notes.length){
+  const list=document.createElement('ul');
+  list.className='chart-note-readout';
+  for(const marker of notes){
+   const item=document.createElement('li');
+   item.textContent=(from&&compareStart!==index?project.rows[marker.index][0]+': ':'')+marker.note;
+   list.append(item);
+  }
+  chartReadout.append(list);
+ }
  chartReadout.hidden=false;
  drawChartSelection(project,index);
- if(announce)$('chartKeyboardStatus').textContent=heading.textContent+'. '+Array.from(readout.children).map(node=>node.textContent).join(' ');
+ if(announce)$('chartKeyboardStatus').textContent=heading.textContent+'. '+Array.from(readout.children).map(node=>node.textContent).join(' ')+(notes.length?' Notes: '+notes.map(marker=>marker.note).join('. '):'');
 }
 chartExplorer.onpointermove=event=>{
  if(comparisonPointer===null&&compareStart!==null)return;
@@ -1003,6 +1023,11 @@ chartExplorer.onpointerleave=()=>{
 chartExplorer.onblur=clearChartReadout;
 chartExplorer.onkeydown=event=>{
  if(event.key==='Escape'){clearChartReadout();return}
+ if(event.key==='Enter'){
+  event.preventDefault();
+  openAnnotation(lastInspectedRow??playIndex);
+  return;
+ }
  if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
  event.preventDefault();
  const project=previewProject();
@@ -1166,19 +1191,56 @@ function renderMarkers(){
   const remove=document.createElement('button');
   visit.textContent=state.rows[marker.index][0]+' · '+marker.note;
   visit.onclick=()=>{stopPlayback();seek(marker.index);selectStudioSection('preview')};
+  const edit=document.createElement('button');
+  edit.textContent='Edit';
+  edit.setAttribute('aria-label','Edit note for '+state.rows[marker.index][0]);
+  edit.onclick=()=>openAnnotation(marker.index,i);
   remove.className='remove-marker';
   remove.textContent='×';
   remove.setAttribute('aria-label','Remove marker '+marker.note);
   remove.onclick=()=>update({markers:state.markers.filter((_,j)=>j!==i)});
-  wrapper.append(visit,remove);
+  wrapper.append(visit,edit,remove);
   list.append(wrapper);
  }
 }
-$('addMarker').onclick=()=>{
- const note=window.prompt('Annotation for '+state.rows[playIndex][0])?.trim();
- if(!note)return;
- update({markers:[...(state.markers||[]),{index:playIndex,note:note.slice(0,120)}]});
+let editingAnnotation=null;
+function openAnnotation(index,editIndex=null){
+ stopPlayback();
+ pauseMotion();
+ editingAnnotation=editIndex===null?null:state.markers[editIndex];
+ $('annotationHeading').textContent=editingAnnotation?'Edit chart note':'Add chart note';
+ const point=$('annotationPoint'),text=$('annotationText');
+ point.replaceChildren();
+ state.rows.forEach(([category],i)=>{
+  const option=document.createElement('option');
+  option.value=i;option.textContent=category;
+  point.append(option);
+ });
+ point.value=Math.min(index,state.rows.length-1);
+ text.value=editingAnnotation?.note??'';
+ text.setCustomValidity('');
+ $('annotationDialog').showModal();
+ text.focus();
+}
+$('annotateChart').onclick=()=>openAnnotation(lastInspectedRow??playIndex);
+$('addMarker').onclick=()=>openAnnotation(playIndex);
+$('cancelAnnotation').onclick=()=>$('annotationDialog').close();
+$('annotationText').oninput=event=>event.target.setCustomValidity('');
+$('annotationForm').onsubmit=event=>{
+ event.preventDefault();
+ const text=$('annotationText'),note=text.value.trim();
+ if(!note){
+  text.setCustomValidity('Enter a note.');
+  text.reportValidity();
+  return;
+ }
+ const marker={index:Number($('annotationPoint').value),note};
+ const markers=state.markers??[];
+ update({markers:editingAnnotation?markers.map(existing=>existing===editingAnnotation?marker:existing):[...markers,marker]});
+ $('annotationDialog').close();
+ notice('Note saved.');
 };
+$('timelinePanel').ontoggle=()=>{if(!$('timelinePanel').open)stopPlayback()};
 const templateGroups={
  compare:{headers:['Category','Current','Previous'],rows:[['North',42,35],['South',33,29],['East',54,48],['West',39,43]]},
  trend:{headers:['Month','Actual','Plan'],rows:[['Jan',24,26],['Feb',29,28],['Mar',31,31],['Apr',27,34],['May',43,37],['Jun',50,40]]},
