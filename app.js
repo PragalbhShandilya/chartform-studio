@@ -539,7 +539,7 @@ function wrapLegendText(value,width,font='system',fontSize=11){
 function chartLegendLayer(project,editable){
  if(!project.legend)return '';
  const entries=legendEntries(project),position=project.legendPosition||'top';
- let x=position==='right'?640:34,y=position==='bottom'?448:position==='left'||position==='right'?142:project.type==='heatmap'?83:97;
+ let x=position==='right'?640:34,y=position==='bottom'?448:position==='left'||position==='right'?142:['heatmap','histogram','waterfall'].includes(project.type)?83:97;
  let rowHeight=20;
  return '<g class="chart-legend" aria-label="Chart legend">'+entries.map(entry=>{
   const box=project.legendPositions?.[entry.id]??{};
@@ -1353,7 +1353,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   for(const v of observations)counts[size?Math.min(bins-1,Math.floor((v-lo)/size)):0]++;
   entries=counts.map((count,i)=>({from:0,to:count,name:size?num(lo+i*size)+'–'+num(lo+(i+1)*size):num(lo),fill:state.color}));
   high=Math.max(...counts);
-  axes+=caption(left,106,'Frequency · '+headers[1]);
+  axes+=caption(left,top-8,'Frequency · '+headers[1]);
  }else{
   let level=0;
   entries=rows.map((row,i)=>{
@@ -1363,7 +1363,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
    high=Math.max(high,level);
    return {from,to:level,name:row[0],fill:colorHex(state.pointColors?.[i+':0'])?pointColor(state,i,0):row[1]<0?'#bd5164':state.color,missing:row[1]===null};
   });
-  axes+=caption(left,106,'Running total · '+headers[1]);
+  axes+=caption(left,top-8,'Running total · '+headers[1]);
  }
  const histogramTickStep=type==='histogram'?Math.max(1,Math.ceil(high/5)):null;
  if(histogramTickStep)high=Math.ceil(high/histogramTickStep)*histogramTickStep;
