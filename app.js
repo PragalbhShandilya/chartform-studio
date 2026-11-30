@@ -1663,13 +1663,18 @@ $('sheet').onfocusin=event=>{
  if(!extendingSheetSelection)sheetAnchor=null;
  paintCellSelection();
 };
+$('sheet').onfocusout=event=>{
+ const pos=sheetPosition(event.target);
+ if(pos&&!sheetAnchor)activeCell=pos;
+};
 $('sheet').onpointerdown=event=>{
  const pos=sheetPosition(event.target);
  if(event.button!==0||!pos)return;
  if(event.shiftKey){
   event.preventDefault();
   focusCell(...pos,true);
- }else if(sheetAnchor){
+ }else{
+  activeCell=pos;
   sheetAnchor=null;
   paintCellSelection();
  }
@@ -1688,6 +1693,11 @@ $('sheet').onkeydown=event=>{
  const pos=sheetPosition(event.target);
  if(!pos)return;
  const [row,column]=pos;
+ if(row!==activeCell[0]||column!==activeCell[1]){
+  activeCell=pos;
+  sheetAnchor=null;
+  paintCellSelection();
+ }
  if(event.key==='Escape'&&sheetAnchor){sheetAnchor=null;paintCellSelection();return}
  if(event.key==='Enter'){
   event.preventDefault();
@@ -1751,6 +1761,7 @@ $('sheet').oncopy=$('sheet').oncut=event=>{
  const pos=sheetPosition(event.target);
  if(!pos||!event.clipboardData||(!sheetAnchor&&event.target.selectionStart!==event.target.selectionEnd))return;
  event.preventDefault();
+ if(!sheetAnchor)activeCell=pos;
  const bounds=selectedCellBounds();
  event.clipboardData.setData('text/plain',sheetTsv(bounds));
  if(event.type==='cut')cutSheetCells(bounds);
@@ -1762,6 +1773,7 @@ $('sheet').onpaste=event=>{
  const text=event.clipboardData.getData('text/plain');
  if(!sheetAnchor&&!/[\t\r\n]/.test(text)&&event.target.selectionStart!==event.target.selectionEnd)return;
  event.preventDefault();
+ if(!sheetAnchor)activeCell=pos;
  const [row,column]=selectedCellBounds();
  pasteSheetCells(text,[row,column]);
 };
