@@ -4,6 +4,7 @@ function chartRemapRows(project,rowMap,pointMap){
  const remap=(value,keyMap)=>Object.fromEntries(Object.entries(value||{}).map(([key,item])=>[keyMap(key),item]));
  const motionKey=key=>key.startsWith('bar:')?'bar:'+pointKey(key.slice(4)):key;
  return {
+  comparisonFrom:Number.isInteger(project.comparisonFrom)?rowMap(project.comparisonFrom):null,comparisonTo:Number.isInteger(project.comparisonTo)?rowMap(project.comparisonTo):null,
   pointColors:remap(project.pointColors,pointKey),detachedLegends:remap(project.detachedLegends,pointKey),
   legendNames:remap(project.legendNames,legendKey),legendStyles:remap(project.legendStyles,legendKey),legendPositions:remap(project.legendPositions,legendKey),hiddenLegends:(project.hiddenLegends||[]).map(legendKey),
   motionElements:remap(project.motionElements,motionKey),motionElementOrder:(project.motionElementOrder||[]).map(motionKey),
@@ -74,3 +75,25 @@ function chartSeriesMove(project,from,to){
  return changes;
 }
 if(typeof module!=='undefined')module.exports.chartSeriesMove=chartSeriesMove;
+
+function chartPointNudge(project,row,series,dx=0,dy=0){
+ if(!Number.isInteger(row)||!Number.isInteger(series)||!project.rows[row]||![dx,dy].every(Number.isFinite))return null;
+ const rows=project.rows.map(row=>[...row]),values=rows[row];
+ if(['candlestick','ohlc'].includes(project.type)){
+  if(!values.slice(1,5).every(Number.isFinite)||values.length<5)return null;
+  for(let i=1;i<=4;i++)values[i]+=dy;
+ }else{
+  const column=project.type==='bubble'?1:series+1;
+  if(!Number.isFinite(values[column]))return null;
+  values[column]+=dy;
+  if(['pie','donut','radar','radarFilled','treemap','funnel','normalized'].includes(project.type))values[column]=Math.max(0,values[column]);
+  if(['scatter','bubble'].includes(project.type)&&dx){
+   if(!String(values[0]).trim()||!Number.isFinite(Number(values[0])))return null;
+   const x=Number(values[0])+dx;if(!Number.isFinite(x))return null;values[0]=String(x);
+  }
+ }
+ if(values.slice(1).some(value=>value!==null&&!Number.isFinite(value)))return null;
+ if(JSON.stringify(values)===JSON.stringify(project.rows[row]))return null;
+ return {rows,pointColors:project.pointColors||{},markers:project.markers||[],motionElements:project.motionElements||{},motionElementOrder:project.motionElementOrder||[],sourceNote:''};
+}
+if(typeof module!=='undefined')module.exports.chartPointNudge=chartPointNudge;

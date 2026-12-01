@@ -99,13 +99,22 @@ function summarizeGroups(groups, operation) {
   key, operation === 'average' ? (value.sum+value.correction) / value.count : operation === 'count' ? value.count : operation === 'sum' ? value.sum+value.correction : value[operation],
  ]));
 }
-function runQuery({ operation, measure, group, join, compare, limit }) {
- const tables = Array.from(files.values()).flat();
- const rowCount=operation==='count'&&(!measure||/^rows?$/i.test(measure));
+function runQuery({ operation, measure, group, join, compare, limit, tableSources, countRows }) {
+ let tables = Array.from(files.values()).flat();
+ if(tableSources!==undefined){
+  if(!Array.isArray(tableSources)||!tableSources.length)throw Error('Choose at least one available source table.');
+  const seen=new Set();tables=[];
+  for(const source of tableSources){
+   if(typeof source?.path!=='string'||!Number.isInteger(source.table)||source.table<0)throw Error('Choose an available source table.');
+   const table=files.get(source.path)?.[source.table];if(!table)throw Error('A selected source table is unavailable. Add the file again.');
+   const key=JSON.stringify([source.path,source.table]);if(!seen.has(key)){seen.add(key);tables.push(table)}
+  }
+ }
+ const rowCount=operation==='count'&&(typeof countRows==='boolean'?countRows:!measure||/^rows?$/i.test(measure));
  const suitable = table => findColumn(table, group) >= 0 &&
   (rowCount || findColumn(table, measure) >= 0);
  let results = [], sources = [], unmatched = 0;
- const audit={inputRows:0,usedRows:0,missingMeasure:0,missingGroup:0,unmatched:0,operation,measure,group,join:join||null,compare:Boolean(compare)};
+ const audit={countRows:rowCount,inputRows:0,usedRows:0,missingMeasure:0,missingGroup:0,unmatched:0,operation,measure,group,join:join||null,compare:Boolean(compare)};
  function contribute(groups,category,value){
   if(!category){audit.missingGroup++;return}
   if(value===null){audit.missingMeasure++;return}

@@ -2,13 +2,17 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const root=new URL('../',import.meta.url),htmlUrl=new URL('index.html',root);
 const original=await readFile(htmlUrl,'utf8');let html=original;
-for(const name of ['styles.css','app.js','category-layout.js','statistics.js','motion-build.js']){
- const digest=createHash('sha256').update(await readFile(new URL(name,root))).digest('hex').slice(0,12);
+const appUrl=new URL('app.js',root),oldApp=await readFile(appUrl,'utf8');
+const workerHash=createHash('sha256').update(await readFile(new URL('datasets-worker.js',root))).digest('hex').slice(0,12);
+const app=oldApp.replace(/\.\/datasets-worker\.js\?v=[^'"\s]+/g,'./datasets-worker.js?v='+workerHash);
+if(!process.argv.includes('--check')&&app!==oldApp)await writeFile(appUrl,app);
+for(const name of ['studio-recovery.js','styles.css','app.js','category-layout.js','statistics.js','motion-build.js']){
+ const digest=createHash('sha256').update(name==='app.js'?app:await readFile(new URL(name,root))).digest('hex').slice(0,12);
  const escaped=name.replaceAll('.','\\.');
  const pattern=new RegExp('\\./'+escaped+'(?:\\?v=[^"\\s]+)?','g');
  html=html.replace(pattern,'./'+name+'?v='+digest);
 }
 if(process.argv.includes('--check')){
- if(html!==original){console.error('Asset versions are stale. Run node scripts/version-assets.mjs before publishing.');process.exitCode=1;}
+ if(html!==original||app!==oldApp){console.error('Asset versions are stale. Run node scripts/version-assets.mjs before publishing.');process.exitCode=1;}
  else console.log('Asset versions match their content');
 }else if(html!==original){await writeFile(htmlUrl,html);console.log('Updated asset versions');}

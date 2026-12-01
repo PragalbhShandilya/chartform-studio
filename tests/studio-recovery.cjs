@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const storage=new Map(),context=vm.createContext({sessionStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},crypto:{randomUUID:()=> 'test-tab'},indexedDB:undefined});
+vm.runInContext(fs.readFileSync('studio-recovery.js','utf8')+'\nthis.recovery=StudioRecovery;',context);
+const state={project:{rows:[['North',20]],overlays:[{text:'Keep'}]},sheetDraft:{cells:[['North','21']]},chatHistory:[{role:'user',message:'Build chart'}],undo:[{title:'Before'}],ui:{section:'animationPanel'}};
+assert.equal(context.recovery.readSession(),null);assert.equal(context.recovery.writeSession(state),true);
+const restored=JSON.parse(JSON.stringify(context.recovery.readSession()));assert.equal(restored.version,1);delete restored.version;assert.deepEqual(restored,state);
+state.project.rows[0][1]=99;assert.equal(context.recovery.readSession().project.rows[0][1],20);
+storage.set('chartform-working-session','broken');assert.equal(context.recovery.readSession(),null);
+context.sessionStorage.setItem=()=>{throw Error('Quota')};assert.equal(context.recovery.writeSession(state),false);
+console.log('Studio recovery checks passed: working state, drafts, history, Undo, UI, corrupted storage and quota errors');

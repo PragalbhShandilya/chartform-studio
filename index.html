@@ -1,8 +1,18 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=f426a7028421">
+<link rel="stylesheet" href="./styles.css?v=634efecf8acc">
 </head><body>
+<dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
+<div class="dialog-header"><h2 id="datasetChartHeading">Create chart from datasets</h2><button id="closeDatasetChart" class="dialog-close" title="Close" type="button" aria-label="Close dataset chart">×</button></div>
+<form id="datasetChartForm" class="dataset-chart-form">
+<label>Source<select id="datasetChartSource"></select></label>
+<label id="datasetChartCombineField" hidden>Combine tables<select id="datasetChartCombine"><option value="pool">Pool matching rows</option><option value="compare">Compare tables side by side</option></select></label>
+<div class="dataset-chart-fields"><label>Group by<select id="datasetChartGroup" required></select></label><label>Calculation<select id="datasetChartOperation"><option value="sum">Sum</option><option value="average">Average</option><option value="count">Count</option><option value="min">Minimum</option><option value="max">Maximum</option></select></label><label>Value column<select id="datasetChartMeasure" required></select></label><label>Groups<select id="datasetChartLimit"><option value="0">All groups (up to 500)</option><option value="10">Top 10</option><option value="20">Top 20</option><option value="50">Top 50</option><option value="100">Top 100</option><option value="500">Top 500</option></select></label></div>
+<label>Chart type<select id="datasetChartType"><option value="bar">Column</option><option value="horizontal">Horizontal bar</option><option value="line">Line</option><option value="area">Area</option></select></label>
+<p id="datasetChartScope" class="export-option-hint"></p><p id="datasetChartRules">Blank groups are excluded; numeric calculations exclude blank or nonnumeric values. Analysis details records the contributing rows and exclusions</p>
+<button id="createDatasetChart" type="submit" class="primary">Create chart</button><p id="datasetChartStatus" role="status"></p>
+</form></dialog>
 <dialog id="datasetViewer" aria-label="Uploaded dataset">
 <div class="dataset-view-header"><h2>Dataset</h2><label>Worksheet<select id="datasetSheet"></select></label><button id="closeDatasetViewer">Close</button></div>
 <label>Search all rows<input id="datasetSearch" type="search" placeholder="Find a value across this worksheet" autocomplete="off"></label><div id="datasetTable" tabindex="0"></div>
@@ -123,7 +133,7 @@
 <div class="layout">
 <section class="card monitor" aria-label="Chart canvas">
 <div id="status" class="status studio-status" role="status"></div><button id="jumpToDataIssue" class="data-issue" type="button" hidden></button>
-<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage" data-file-drop="referenceFile"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div><form id="floatingPromptForm" class="floating-composer"><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false" aria-label="Open conversation" title="Conversation history">☰</button><label class="visually-hidden" for="floatingPrompt">Message chart assistant</label><input id="floatingPrompt" autocomplete="off" required placeholder="Ask to create or edit your chart…"><button id="floatingSend" type="submit" aria-label="Send chart request">↑</button></form></div><p id="chartInteractionHelp" class="chart-interaction-help">Drag marks to rearrange | Alt-drag to adjust values | Shift-drag lines to compare | Right-click to format</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><input id="referenceFile" type="file" accept="image/*" hidden><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><section id="webSourcesPanel" class="web-sources-panel" aria-label="Chart data sources" hidden><h3>Data sources</h3><div id="webSourceLinks"></div><p id="webSourceStatus"></p></section><div id="chartOverlayTools" class="chart-overlay-tools" hidden>
+<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage" data-file-drop="referenceFile"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div><form id="floatingPromptForm" class="floating-composer"><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false" aria-label="Open conversation" title="Conversation history">☰</button><label class="visually-hidden" for="floatingPrompt">Message chart assistant</label><input id="floatingPrompt" autocomplete="off" required placeholder="Ask to create or edit your chart…"><button id="floatingSend" type="submit" aria-label="Send chart request">↑</button></form></div><p id="chartInteractionHelp" class="chart-interaction-help">Drag marks to rearrange | Alt-drag to adjust values | Shift-drag lines to compare | Right-click to format</p><p id="chartKeyboardInstructions" class="visually-hidden">Arrow keys explore data marks. Alt+Left or Right reorders categories or distributions, or adjusts numeric X. Alt+Up or Down changes a value by 1; add Shift for 10. Histogram Alt+arrows changes bin count. Financial edits shift all four prices together. Undo restores edits.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><input id="referenceFile" type="file" accept="image/*" hidden><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><section id="webSourcesPanel" class="web-sources-panel" aria-label="Chart data sources" hidden><h3>Data sources</h3><div id="webSourceLinks"></div><p id="webSourceStatus"></p></section><div id="chartOverlayTools" class="chart-overlay-tools" hidden>
 <select id="overlayType" hidden aria-label="Overlay type"></select><button type="button" id="openShapePicker"><span id="shapePickerLabel">Insert shape</span></button>
 <button id="addChartOverlay" type="button" aria-pressed="false" hidden></button>
 <div id="selectedOverlayTools" class="chart-overlay-tools" hidden><label>Color<input id="overlayColor" type="color"></label><button id="removeOverlay" type="button">Remove</button></div>
@@ -226,12 +236,13 @@
 <div class="point-compare-controls">
 <label>From<select id="compareFrom"></select></label>
 <label>To<select id="compareTo"></select></label>
+<label>Values represent<select id="comparisonScale"><option value="values">Numbers</option><option value="percent">Percentages (20 means 20%)</option><option value="fraction">Rates (0.2 means 20%)</option></select></label>
 </div>
 <p id="pointCompareHint" class="point-compare-hint">Percent change uses the starting value and is shown when it is positive</p>
 <div class="chart-values-table" tabindex="0" role="region" aria-label="Point comparison" aria-describedby="pointCompareHint">
 <table>
 <caption id="pointCompareCaption"></caption>
-<thead><tr><th scope="col">Series</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Change</th><th scope="col">% change</th></tr></thead>
+<thead><tr><th scope="col">Series</th><th scope="col" id="compareFromHeader">From</th><th scope="col" id="compareToHeader">To</th><th scope="col" id="compareChangeHeader">Change</th><th scope="col">Relative change (%)</th></tr></thead>
 <tbody id="pointCompareRows"></tbody>
 </table></div>
 <button id="downloadPointComparison" type="button">Download comparison CSV</button><p id="pointCompareStatus" class="visually-hidden" role="status"></p>
@@ -295,4 +306,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=e44067caad07" defer></script><script src="./motion-build.js?v=e3bc5a8a820d" defer></script><script src="./statistics.js?v=f00970dab556" defer></script><script src="./app.js?v=483c685125d0" defer></script></body></html>
+<script src="./studio-recovery.js?v=a2de92455903" defer></script><script src="./category-layout.js?v=2d9b2b38d092" defer></script><script src="./motion-build.js?v=e3bc5a8a820d" defer></script><script src="./statistics.js?v=2c9d9f56e54f" defer></script><script src="./app.js?v=7fb1537da22c" defer></script></body></html>

@@ -22,3 +22,6 @@ assert.equal(chartSeriesMove(cited,0,0),null);assert.equal(chartSeriesMove(cited
 assert.deepEqual(move(cited,1,0).sourceRows,[['south'],['north'],['west']]);
 assert.deepEqual(cited.rows,p.rows);
 console.log('Distribution ordering and source provenance checks passed');
+
+assert.equal(move({...p,comparisonFrom:1,comparisonTo:2},1,0).comparisonFrom,0);
+assert.equal(move({...p,comparisonFrom:1,comparisonTo:2},1,0).comparisonTo,2);

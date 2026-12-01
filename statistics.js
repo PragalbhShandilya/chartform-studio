@@ -49,3 +49,16 @@ function chartDataIssues(project){
  return issues;
 }
 if(typeof module!=='undefined')module.exports={chartSeriesStatistics,chartPriceIssue,chartDataIssues};
+
+// Percentage-point differences are meaningful only when the user identifies rate units.
+function chartPointComparison(from,to,scale='values'){
+ const factor=scale==='fraction'?100:1;
+ const available=Number.isFinite(from)&&Number.isFinite(to);
+ const rawDifference=available?to-from:NaN;
+ const scaledFrom=from*factor,scaledTo=to*factor;
+ const difference=available&&Number.isFinite(scaledFrom)&&Number.isFinite(scaledTo)?scaledTo-scaledFrom:rawDifference*factor;
+ const relative=available&&from>0?(factor===100&&Number.isFinite(difference)&&Number.isFinite(scaledFrom)?difference/scaledFrom:Number.isFinite(rawDifference)?rawDifference/from:to/from-1)*100:NaN;
+ const finite=value=>Number.isFinite(value)?value:null;
+ return {from:finite(Number.isFinite(from)?from*factor:NaN),to:finite(Number.isFinite(to)?to*factor:NaN),difference:finite(difference),relative:finite(relative),rate:scale==='percent'||scale==='fraction'};
+}
+if(typeof module!=='undefined')module.exports.chartPointComparison=chartPointComparison;
