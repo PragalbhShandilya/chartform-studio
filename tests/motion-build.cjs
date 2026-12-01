@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const {chartBuildPlan:plan,chartBuildFraction:frame,chartBuildDuration:duration,chartBuildMarkup:markup}=require('../motion-build.js');
+const p={type:'bar',motion:'build',motionDuration:'1',headers:['Quarter','Sales','Plan'],rows:[['Q1',10,20],['Q2',-5,null]]};
+const a=plan(p);assert.deepEqual(a.tracks.map(t=>t.key),['bar:0:0','bar:0:1','bar:1:0']);assert.equal(a.steps,3);assert.equal(duration(p),3);
+assert.equal(frame(a.tracks[0],1/6,3),.5);assert.equal(frame(a.tracks[1],1/6,3),0);assert.equal(frame(a.tracks[0],1/3,3),1);
+const b=plan({...p,motionElements:{'bar:0:0':{enabled:false}},motionElementOrder:['bar:1:0','bar:0:0','bar:0:1']});
+assert.equal(b.steps,2);assert.equal(b.tracks[0].key,'bar:1:0');assert.equal(b.tracks[1].enabled,false);assert.equal(frame(b.tracks[1],0,2),1);
+assert.equal(plan({...p,motionSequence:'together'}).steps,1);
+const l=plan({...p,type:'line'});assert.deepEqual(l.tracks.map(t=>t.key),['line:0','line:1']);assert.equal(l.tracks[0].effect,'draw');
+assert.equal(plan({...p,type:'pie'}).steps,0);
+const half=markup('<rect/>',a,'bar:0:0',{axis:'y',base:200},1/6,false,[.5,.5],1);assert.ok(half.includes('translate(0 200) scale(1 0.5) translate(0 -200)'));
+console.log('Motion build checks passed: per-element order, disabled/static elements, sequencing, simultaneous builds and baseline growth.');

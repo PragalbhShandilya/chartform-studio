@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const {chartSeriesStatistics:stats}=require('../statistics.js');
+const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<=Math.max(1,Math.abs(expected))*1e-12,`${actual} != ${expected}`);
+const a=stats([1,2,3,4,100,null]);
+assert.equal(a.count,5);assert.equal(a.missing,1);close(a.mean,22);
+assert.equal(a.q1,2);assert.equal(a.median,3);assert.equal(a.q3,4);close(a.sd,Math.sqrt(1902.5));
+assert.equal(stats([null,null]).mean,null);assert.equal(stats([5]).sd,null);
+assert.equal(stats([0,0]).sd,0);assert.equal(stats([1,2,3,4]).q1,1.75);
+close(stats([1e308,1e308]).mean,1e308);assert.equal(stats([-1e308,1e308]).mean,0);
+assert.ok(Number.isFinite(stats([-1e308,1e308]).sd));
+console.log('Statistics checks passed: quartiles, missing/singleton/constant series, outlier, extreme finite values.');

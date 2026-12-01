@@ -802,3 +802,111 @@ button{font-weight:550}
  #focusViewer[aria-pressed=true]{background:var(--active);color:var(--text)}
 }
 @media(max-width:1100px){#focusViewer{display:none}}
+
+#dataSummary{margin-top:18px;border-top:1px solid var(--border);padding:14px 0}
+#dataSummary p{font-size:12px;color:var(--muted);margin:12px 0;max-width:100ch}
+.summary-scroll{overflow:auto;max-width:100%}
+#dataSummary table{width:100%;border-collapse:collapse;font-size:12px}
+#dataSummary th,#dataSummary td{padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+#dataSummary th:first-child{text-align:left}
+
+#analysisDetails{margin-top:18px;border-top:1px solid var(--border);padding:14px 0}
+#analysisDetails[hidden]{display:none}
+#analysisDetails p{font-size:12px;color:var(--muted);margin:12px 0;overflow-wrap:anywhere}
+#analysisDetails table{width:100%;border-collapse:collapse;font-size:12px}
+#analysisDetails th,#analysisDetails td{padding:10px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums}
+#analysisDetails th:first-child{text-align:left}
+
+#studioView #pointCompare.point-comparison-section{margin:12px 0 0;padding:0 16px;border:1px solid var(--border);border-radius:8px;background:#111;min-width:0}
+#pointCompare.point-comparison-section>summary{padding:16px 0;font-size:14px;font-weight:600;color:var(--text)}
+#pointCompare.point-comparison-section .point-compare-controls{max-width:600px;margin-bottom:14px}
+
+#dataQuality{margin-top:16px;padding:14px 0;border-top:1px solid var(--border)}
+#dataQuality[hidden]{display:none}
+#dataQuality p{font-size:12px;color:var(--muted);margin:12px 0}
+#dataQualityIssues{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#dataQualityIssues button{width:100%;text-align:left;white-space:normal;font-size:12px}
+
+#videoExportDialog{width:min(680px,calc(100vw - 28px));max-height:90dvh;overflow:auto}
+#videoExportDialog progress{width:100%;height:12px;margin-top:18px;accent-color:#a8b9ff}
+#videoExportDialog p{font-size:13px;color:var(--muted);margin:16px 0}
+#videoExportPreview{display:block;width:100%;height:auto;max-height:60dvh;border:1px solid var(--border);border-radius:6px;background:#000}
+#videoExportPreview[hidden]{display:none}
+
+#elementMotionControls p{font-size:12px;color:var(--muted);line-height:1.5;margin:12px 0}
+#elementMotionList{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px;max-height:360px;overflow-y:auto}
+#elementMotionList li{padding:10px 8px;border:1px solid var(--border);border-radius:6px;background:var(--control);min-width:0}
+#elementMotionList label{display:flex;gap:8px;align-items:flex-start;margin:0 0 8px;font-size:12px;overflow-wrap:anywhere}
+#elementMotionList input[type=checkbox]{flex:0 0 auto;width:15px;height:15px;margin-top:1px}
+#elementMotionList li>div{display:flex;align-items:center;gap:5px}
+#elementMotionList select{flex:1;min-width:0;width:0;font-size:11px}
+#elementMotionList button{padding:5px 8px}
+#advancedMotionTiming{margin-top:18px;font-size:12px}
+#buildStepStatus{font-size:11px;color:var(--muted)}
+#nextBuildElement{white-space:nowrap}
+
+#buildPresentationDialog{width:min(1400px,calc(100vw - 28px));max-height:94dvh;overflow:auto}
+#buildPresentationDialog h2{font-size:18px;margin:0}
+#presentationBuildCanvas{display:flex;justify-content:center;cursor:pointer;background:#000;border:1px solid var(--border);border-radius:8px}
+#presentationBuildCanvas>svg{display:block;width:auto;max-width:100%;height:auto;max-height:72dvh}
+#buildPresentationDialog .data-actions{margin-top:14px;align-items:center}
+#presentationBuildStatus{font-size:12px;color:var(--muted)}
+
+#chartContext{width:min(290px,calc(100vw - 16px))}
+#chartContextForm.compact-context-form label{min-width:0;margin:0 0 10px;font-size:11px}
+#chartContextForm.compact-context-form input,#chartContextForm.compact-context-form select,#chartContextForm.compact-context-form textarea{min-width:0;width:100%;font-size:12px}
+.context-text-colour{display:grid;grid-template-columns:minmax(0,1fr) 38px;gap:8px;align-items:end}
+#chartContextForm .context-colour-field input[type=color]{width:36px;height:34px;padding:3px}
+.context-field-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(64px,.65fr);gap:8px}
+.context-actions{display:flex;gap:14px;align-items:center;margin-top:4px}
+#chartContextForm .context-actions button+button{margin:0}
+.danger-text{color:#ff727c;background:transparent;border-color:transparent;padding:7px 0}
+.danger-text:hover{color:#ff9aa2;background:transparent;text-decoration:underline}
+#overlayDetails{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+#overlayDetails[hidden]{display:none}
+#overlayDetails>label{width:68px;font-size:11px;margin:0}
+#overlayDetails input[type=number]{width:100%}
+
+#chart [data-category-index],#chart [data-draggable-bar]{cursor:grab;touch-action:none}
+#chart [data-category-index]:hover{fill:#bfc8df}
+.category-drag-source{opacity:.4}
+.category-drop-guide{fill:none;stroke:#b8c7eb;stroke-width:2;stroke-dasharray:4 3;pointer-events:none;vector-effect:non-scaling-stroke}
+#chart [data-category-index]:focus-visible,#chart [data-draggable-bar]:focus-visible{outline:1px solid #9babc1;outline-offset:3px}
+#removeOverlay{color:#ff727c;background:transparent;border-color:transparent}
+
+.context-field-pair{align-items:end}
+
+.context-actions{gap:8px;align-items:stretch}
+#chartContextForm .context-actions>button{flex:1;min-width:0;min-height:36px;padding:8px 12px;font-size:12px;display:inline-flex;align-items:center;justify-content:center;border-width:1px}
+#chartContextForm .context-actions>.danger-text{border:1px solid #88434b;background:transparent;text-decoration:none}
+#chartContextForm .context-actions>.danger-text:hover{background:#30171b}
+.summary-comparison-panel{margin:12px 0 0;border:1px solid var(--border);border-radius:8px;background:#111;min-width:0;overflow:hidden}
+#studioView .summary-comparison-panel #dataSummary{margin:0;padding:0 16px 14px;border:0}
+#studioView .summary-comparison-panel #dataSummary>summary{padding:16px 0;font-size:14px;font-weight:600;color:var(--text)}
+#studioView .summary-comparison-panel #pointCompare.point-comparison-section{margin:0;border:0;border-top:1px solid var(--border);border-radius:0;background:transparent}
+
+.category-drag-source{opacity:.2}
+.category-drag-ghost{pointer-events:none;opacity:.86;filter:drop-shadow(0 3px 4px #0005)}
+.category-drag-ghost *{pointer-events:none}
+.category-merge-guide{stroke:#96cdb2;stroke-width:3;stroke-dasharray:3 3}
+
+#exports .export-transparency{margin:16px 0 6px;font-size:13px;display:flex;align-items:center;gap:8px}
+#exports .export-transparency input{width:16px;height:16px;margin:0}
+#exports .export-option-hint{font-size:11px;color:var(--muted);line-height:1.5;margin:0 0 16px}
+
+.dialog-header{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}
+.dialog-header h2{margin:0}
+.dialog-close{flex:0 0 32px;width:32px;min-width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:22px;line-height:1;border:1px solid var(--border);border-radius:7px;background:transparent;color:var(--text)}
+.dialog-close:hover{background:var(--active)}
+.dialog-close[hidden]{display:none}
+.dialog-header .dialog-close,.comparison-header .dialog-close,.dataset-view-header .dialog-close{margin-left:auto}
+
+#studioView #dataSummary th,#studioView #dataSummary td{text-align:center;vertical-align:middle}
+
+button.input-action,button.output-action,#studioView button.input-action,#studioView button.output-action{border-radius:8px;min-height:36px;padding:8px 12px;font-size:12px;font-weight:600;line-height:1.4}
+button.input-action,#studioView button.input-action{background:#1a1a1a;border:1px solid #3a3a3a;color:#fff}
+button.input-action:hover,#studioView button.input-action:hover{background:#252525;border-color:#666}
+button.output-action,#studioView button.output-action,button.primary.output-action{background:#f5f5f7;border:1px solid #f5f5f7;color:#111}
+button.output-action:hover,#studioView button.output-action:hover,button.primary.output-action:hover{background:#fff;border-color:#fff}
+#studioView .monitor-tools #undo{height:32px;min-width:32px;padding:3px 8px;font-size:16px}
+#undoData{align-items:center;justify-content:center}

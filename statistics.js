@@ -1,0 +1,51 @@
+// Descriptive statistics for finite observations; empty cells are excluded.
+function chartSeriesStatistics(observations){
+ const values=observations.filter(Number.isFinite).sort((a,b)=>a-b),n=values.length;
+ const result={count:n,missing:observations.length-n,min:null,q1:null,median:null,q3:null,max:null,mean:null,sd:null};
+ if(!n)return result;
+ const quantile=p=>{
+  const position=(n-1)*p,index=Math.floor(position),fraction=position-index;
+  return values[index]*(1-fraction)+values[Math.ceil(position)]*fraction;
+ };
+ const scale=Math.max(Math.abs(values[0]),Math.abs(values[n-1]))||1;
+ // Scale first so finite observations near Number.MAX_VALUE stay usable.
+ let sum=0,correction=0;
+ for(const value of values){const x=value/scale,next=sum+x;correction+=Math.abs(sum)>=Math.abs(x)?sum-next+x:x-next+sum;sum=next}
+ const normalizedMean=Math.max(-1,Math.min(1,(sum+correction)/n));
+ let squares=0;
+ for(const value of values)squares+=(value/scale-normalizedMean)**2;
+ return {...result,min:values[0],q1:quantile(.25),median:quantile(.5),q3:quantile(.75),max:values[n-1],mean:normalizedMean*scale,sd:n>1?Math.sqrt(squares/(n-1))*scale:null};
+}
+function chartPriceIssue(row){
+ const [open,high,low,close]=row.slice(1,5);
+ const missing=[open,high,low,close].findIndex(value=>!Number.isFinite(value));
+ if(missing>=0)return [missing+1,'Enter all four prices'];
+ if(low>Math.min(open,close))return [3,'Low exceeds open or close'];
+ if(high<Math.max(open,close))return [2,'High is below open or close'];
+ return null;
+}
+function chartDataIssues(project){
+ const issues=[];
+ const add=(row,column,message,severity='error')=>issues.push({row,column,message,severity});
+ project.rows.forEach((row,index)=>{
+  const values=row.slice(1);
+  if(['candlestick','ohlc'].includes(project.type)){
+   const issue=chartPriceIssue(row);if(issue)add(index,...issue);
+  }else if(project.type==='normalized'){
+   const negative=values.findIndex(value=>value<0);
+   if(negative>=0)add(index,negative+1,'Negative value: this category is omitted');
+   else if(!values.some(value=>value>0))add(index,1,'Zero or empty total: percentages are undefined, so this category is omitted');
+   else {const missing=values.findIndex(value=>value===null);if(missing>=0)add(index,missing+1,'Missing value: percentages use only the known values','warning')}
+  }else if(project.type==='bubble'){
+   if(!String(row[0]).trim()||!Number.isFinite(Number(row[0])))add(index,0,'Enter a numeric X value');
+   else if(!Number.isFinite(row[1]))add(index,1,'Enter a numeric Y value');
+   else if(!Number.isFinite(row[2])||row[2]<=0)add(index,2,'Bubble size must be positive');
+  }else if(['pie','donut','treemap','funnel','radar','radarFilled'].includes(project.type)){
+   const visible=['radar','radarFilled'].includes(project.type)?values:values.slice(0,1);
+   const negative=visible.findIndex(value=>value<0);
+   if(negative>=0)add(index,negative+1,'Use nonnegative values for this chart');
+  }
+ });
+ return issues;
+}
+if(typeof module!=='undefined')module.exports={chartSeriesStatistics,chartPriceIssue,chartDataIssues};

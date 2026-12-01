@@ -85,8 +85,10 @@ function numericValue(value) {
 }
 function accumulate(groups, category, value) {
  if (!category || value === null) return;
- const entry = groups.get(category) || { sum: 0, count: 0, min: value, max: value };
- entry.sum += value;
+ const entry = groups.get(category) || { sum: 0, correction: 0, count: 0, min: value, max: value };
+ const next=entry.sum+value;
+ entry.correction+=Math.abs(entry.sum)>=Math.abs(value)?entry.sum-next+value:value-next+entry.sum;
+ entry.sum=next;
  entry.count++;
  entry.min = Math.min(entry.min, value);
  entry.max = Math.max(entry.max, value);
@@ -94,14 +96,22 @@ function accumulate(groups, category, value) {
 }
 function summarizeGroups(groups, operation) {
  return new Map(Array.from(groups, ([key, value]) => [
-  key, operation === 'average' ? value.sum / value.count : operation === 'count' ? value.count : value[operation],
+  key, operation === 'average' ? (value.sum+value.correction) / value.count : operation === 'count' ? value.count : operation === 'sum' ? value.sum+value.correction : value[operation],
  ]));
 }
 function runQuery({ operation, measure, group, join, compare, limit }) {
  const tables = Array.from(files.values()).flat();
+ const rowCount=operation==='count'&&(!measure||/^rows?$/i.test(measure));
  const suitable = table => findColumn(table, group) >= 0 &&
-  (operation === 'count' || findColumn(table, measure) >= 0);
+  (rowCount || findColumn(table, measure) >= 0);
  let results = [], sources = [], unmatched = 0;
+ const audit={inputRows:0,usedRows:0,missingMeasure:0,missingGroup:0,unmatched:0,operation,measure,group,join:join||null,compare:Boolean(compare)};
+ function contribute(groups,category,value){
+  if(!category){audit.missingGroup++;return}
+  if(value===null){audit.missingMeasure++;return}
+  audit.usedRows++;accumulate(groups,category,value);
+ }
+ const counts=groups=>new Map([...groups].map(([key,value])=>[key,value.count]));
  if (join) {
   if (operation === 'count') throw Error('For a join, name a numeric measure to sum, average, minimize, or maximize.');
   const facts = tables.filter(table => findColumn(table, measure) >= 0 && findColumn(table, join) >= 0);
@@ -119,13 +129,14 @@ function runQuery({ operation, measure, group, join, compare, limit }) {
    categories.set(key, asText(row[groupIndex]));
   }
   const grouped = new Map();
+  audit.inputRows=left.rows.length;
   for (const row of left.rows) {
    const key = asText(row[leftJoin]);
    if (!categories.has(key)) { unmatched++; continue; }
-   accumulate(grouped, categories.get(key), numericValue(row[measureIndex]));
+   contribute(grouped, categories.get(key), numericValue(row[measureIndex]));
   }
   sources = [left.name, right.name];
-  results = [{ name: measure, values: summarizeGroups(grouped, operation) }];
+  results = [{ name: measure, values: summarizeGroups(grouped, operation), counts:counts(grouped) }];
  } else {
   const eligible = tables.filter(suitable);
   if (!eligible.length) throw Error('No loaded table has those column names. Ask “dataset columns” to see available fields.');
@@ -135,12 +146,13 @@ function runQuery({ operation, measure, group, join, compare, limit }) {
   for (const table of eligible) {
    const categoryIndex = findColumn(table, group), valueIndex = findColumn(table, measure);
    const grouped = compare ? new Map() : combined;
+   audit.inputRows+=table.rows.length;
    for (const row of table.rows) {
-    accumulate(grouped, asText(row[categoryIndex]), operation === 'count' ? 1 : numericValue(row[valueIndex]));
+    contribute(grouped, asText(row[categoryIndex]), operation === 'count' ? rowCount?1:asText(row[valueIndex])?1:null : numericValue(row[valueIndex]));
    }
-   if (compare) results.push({ name: table.name, values: summarizeGroups(grouped, operation) });
+   if (compare) results.push({ name: table.name, values: summarizeGroups(grouped, operation), counts:counts(grouped) });
   }
-  if (!compare) results = [{ name: operation === 'count' ? 'Row count' : measure, values: summarizeGroups(combined, operation) }];
+  if (!compare) results = [{ name: operation === 'count' ? rowCount?'Row count':measure+' count' : measure, values: summarizeGroups(combined, operation), counts:counts(combined) }];
  }
  const categories = [...new Set(results.flatMap(result => [...result.values.keys()]))];
  if (!categories.length) throw Error('No matching rows contained usable values for this request.');
@@ -152,7 +164,11 @@ function runQuery({ operation, measure, group, join, compare, limit }) {
  if (rows.some(row => row.slice(1).some(value => value !== null && (!Number.isFinite(value) || Math.abs(value) > 1e100)))) {
   throw Error('The result contains values outside Chartform’s supported range.');
  }
- return { headers: [group, ...results.map(result => result.name)], rows, sources, unmatched, omitted: categories.length - rows.length };
+ audit.unmatched=unmatched;
+ audit.columns=[group,...results.map(result=>result.name)];
+ audit.groups=rows.map(row=>[row[0],...results.map(result=>result.counts.get(row[0])||0)]);
+ audit.sources=sources;
+ return { headers: [group, ...results.map(result => result.name)], rows, sources, unmatched, omitted: categories.length - rows.length, audit };
 }
 
 self.onmessage = async ({ data }) => {

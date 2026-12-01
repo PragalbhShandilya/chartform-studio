@@ -1,0 +1,80 @@
+const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo'];
+function chartBuildPlan(project){
+ const tracks=[];
+ if(!chartBuildTypes.includes(project.type))return {tracks,steps:0};
+ const add=(key,name,kind)=>{
+  const saved=project.motionElements?.[key]||{};
+  const allowed=kind==='bar'?['rise','fade']:['draw','fade'];
+  tracks.push({key,name,kind,enabled:saved.enabled!==false,effect:allowed.includes(saved.effect)?saved.effect:allowed[0]});
+ };
+ if(['bar','horizontal','stacked','normalized','combo'].includes(project.type)){
+  project.rows.forEach((row,i)=>{
+   if(project.type==='normalized'&&(row.slice(1).some(v=>v<0)||!row.slice(1).some(v=>v>0)))return;
+   row.slice(1).forEach((value,j)=>{if(Number.isFinite(value)&&(project.type!=='combo'||j===0))add('bar:'+i+':'+j,row[0]+' · '+project.headers[j+1],'bar')});
+  });
+ }
+ if(['line','step','area','combo'].includes(project.type))project.headers.slice(1).forEach((name,j)=>{
+  if((project.type!=='combo'||j>0)&&project.rows.some(row=>Number.isFinite(row[j+1])))add('line:'+j,name,'line');
+ });
+ const order=Array.isArray(project.motionElementOrder)?project.motionElementOrder:[];
+ const rank=new Map(order.map((key,index)=>[key,index]));
+ tracks.sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity));
+ let step=0;
+ for(const track of tracks){track.step=track.enabled?(project.motionSequence==='together'?0:step++):-1}
+ return {tracks,steps:project.motionSequence==='together'?(tracks.some(t=>t.enabled)?1:0):step};
+}
+function chartBuildFraction(track,progress,steps,key=[.5,.5]){
+ if(!track.enabled)return 1;
+ const local=Math.max(0,Math.min(1,progress*steps-track.step));
+ const [time,value]=key;
+ return local<=time?local*value/time:value+(local-time)*(1-value)/(1-time);
+}
+function chartBuildDuration(project){
+ const duration=Math.max(.5,Math.min(5,Number(project.motionDuration)||1.5));
+ return duration*Math.max(1,project.motion==='build'?chartBuildPlan(project).steps:1);
+}
+function chartBuildMarkup(content,plan,key,geometry,progress,animated,easing,duration){
+ const track=plan.tracks.find(item=>item.key===key);
+ if(!track?.enabled)return content;
+ const fraction=progress===null?1:chartBuildFraction(track,progress,plan.steps,easing);
+ const label=geometry.labelAt!==undefined;
+ const effect=label?'label':track.effect;
+ const base=geometry.base||0,axis=geometry.axis||'y';
+ const x=geometry.x||0,y=geometry.y||0,width=geometry.width||0,height=geometry.height||0;
+ const id='cfBuild-'+key.replaceAll(':','-');
+ let attributes=' data-build-key="'+key+'" data-build-effect="'+effect+'"';
+ let style='';
+ const timing='animation-duration:'+duration+'s;animation-delay:'+(track.step*duration)+'s;animation-fill-mode:both;animation-timing-function:'+(geometry.ease||'linear(0 0%,'+easing[1]+' '+(easing[0]*100)+'%,1 100%)')+';';
+ if(effect==='rise'){
+  attributes+=' data-build-base="'+base+'" data-build-axis="'+axis+'"';
+  attributes+=' transform="'+(axis==='x'?'translate('+base+' 0) scale('+fraction+' 1) translate('+(-base)+' 0)':'translate(0 '+base+') scale(1 '+fraction+') translate(0 '+(-base)+')')+'" opacity="'+(fraction>0?1:0)+'"';
+  if(animated)style=timing+'transform-box:view-box;transform-origin:'+(axis==='x'?base+'px 0px':'0px '+base+'px')+';animation-name:'+(axis==='x'?'cf-build-x':'cf-build-y')+';';
+ }else if(effect==='draw'){
+  attributes+=' data-build-width="'+width+'"';
+  const wipeStyle=animated?' style="'+timing+'animation-name:cf-build-draw;--build-width:'+width+'px"':'';
+  content='<defs><clipPath id="'+id+'"><rect class="build-wipe" x="'+x+'" y="'+y+'" width="'+(width*fraction)+'" height="'+height+'"'+wipeStyle+'/></clipPath></defs><g clip-path="url(#'+id+')">'+content+'</g>';
+ }else{
+  const at=label?geometry.labelAt:0;
+  const opacity=label?Math.max(0,Math.min(1,(fraction-at)/Math.max(.02,1-at))):fraction;
+  attributes+=' opacity="'+opacity+'"'+(label?' data-build-label-at="'+at+'"':'');
+  if(animated)style=timing+'animation-name:cf-build-fade;';
+ }
+ if(style)attributes+=' style="'+style+'"';
+ return '<g'+attributes+'>'+content+'</g>';
+}
+function applyChartBuildPlan(root,plan,progress,easing){
+ const tracks=new Map(plan.tracks.map(track=>[track.key,track]));
+ for(const node of root.querySelectorAll('[data-build-key]')){
+  const track=tracks.get(node.dataset.buildKey);if(!track)continue;
+  const fraction=chartBuildFraction(track,progress,plan.steps,easing);
+  const effect=node.dataset.buildEffect;
+  if(effect==='rise'){
+   const base=Number(node.dataset.buildBase);
+   node.setAttribute('transform',node.dataset.buildAxis==='x'?'translate('+base+' 0) scale('+fraction+' 1) translate('+(-base)+' 0)':'translate(0 '+base+') scale(1 '+fraction+') translate(0 '+(-base)+')');
+   node.setAttribute('opacity',fraction>0?'1':'0');
+  }else if(effect==='draw')node.querySelector('.build-wipe')?.setAttribute('width',Number(node.dataset.buildWidth)*fraction);
+  else {const at=Number(node.dataset.buildLabelAt)||0;node.setAttribute('opacity',effect==='label'?Math.max(0,Math.min(1,(fraction-at)/Math.max(.02,1-at))):fraction)}
+ }
+}
+const chartBuildCss='@keyframes cf-build-y{0%{transform:scaleY(0);opacity:0}.001%{opacity:1}100%{transform:scaleY(1);opacity:1}}@keyframes cf-build-x{0%{transform:scaleX(0);opacity:0}.001%{opacity:1}100%{transform:scaleX(1);opacity:1}}@keyframes cf-build-draw{from{width:0}to{width:var(--build-width)}}@keyframes cf-build-fade{from{opacity:0}to{opacity:1}}@media(prefers-reduced-motion:reduce){[data-build-key],.build-wipe{animation:none!important}}';
+if(typeof module!=='undefined')module.exports={chartBuildPlan,chartBuildFraction,chartBuildDuration,chartBuildMarkup};
