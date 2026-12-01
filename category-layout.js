@@ -16,6 +16,7 @@ function chartCategoryMove(project,from,insertion){
  const target=insertion>from?insertion-1:insertion;if(target===from)return null;
  const order=project.rows.map((_,index)=>index);order.splice(from,1);order.splice(target,0,from);
  const map=index=>order.indexOf(index),changes=chartRemapRows(project,map);
+ changes.sourceLinks=project.sourceLinks||[];changes.sourceRows=order.map(index=>project.sourceRows?.[index]||[]);changes.sourceRetrievedAt=project.sourceRetrievedAt||'';changes.webDataEdited=!!project.webDataEdited;
  changes.rows=order.map(index=>project.rows[index]);changes.dataBases=project.dataBases?.length?order.map(index=>project.dataBases[index]??''):[];
  if(project.queryAudit?.groups?.length===project.rows.length)changes.queryAudit={...project.queryAudit,groups:order.map(index=>project.queryAudit.groups[index])};
  return changes;
@@ -56,3 +57,20 @@ function chartMergeBar(project,sourceRow,series,targetRow){
  return changes;
 }
 if(typeof module!=='undefined')module.exports={chartCategoryMove,chartDetachBar,chartMergeBar};
+
+function chartSeriesMove(project,from,to){
+ const count=project.headers.length-1;
+ if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to<0||from>=count||to>=count||from===to)return null;
+ const order=Array.from({length:count},(_,i)=>i);order.splice(from,1);order.splice(to,0,from);
+ const map=i=>order.indexOf(i),point=key=>String(key).replace(/^(\d+):(\d+)$/,(_,r,s)=>r+':'+map(Number(s)));
+ const legend=key=>key.startsWith('series:')?'series:'+map(Number(key.slice(7))):key.startsWith('point:')?'point:'+point(key.slice(6)):key;
+ const remap=(value,fn)=>Object.fromEntries(Object.entries(value||{}).map(([k,v])=>[fn(k),v]));
+ const defaults=['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
+ const colors=order.map(i=>i===0?project.color:project.seriesColors?.[i]||defaults[(i-1)%defaults.length]);
+ const changes={headers:[project.headers[0],...order.map(i=>project.headers[i+1])],rows:project.rows.map(row=>[row[0],...order.map(i=>row[i+1])]),color:colors[0],seriesColors:colors,pointColors:remap(project.pointColors,point),detachedLegends:remap(project.detachedLegends,point),hiddenLegends:(project.hiddenLegends||[]).map(legend),sourceLinks:project.sourceLinks||[],sourceRows:project.sourceRows||[],sourceRetrievedAt:project.sourceRetrievedAt||'',webDataEdited:!!project.webDataEdited};
+ for(const key of ['legendNames','legendStyles','legendPositions'])changes[key]=remap(project[key],legend);
+ const motion=key=>key.startsWith('bar:')?'bar:'+point(key.slice(4)):key.startsWith('series:')?'series:'+map(Number(key.slice(7))):key;
+ changes.motionElements=remap(project.motionElements,motion);changes.motionElementOrder=(project.motionElementOrder||[]).map(motion);
+ return changes;
+}
+if(typeof module!=='undefined')module.exports.chartSeriesMove=chartSeriesMove;
