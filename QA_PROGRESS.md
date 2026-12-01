@@ -1,6 +1,6 @@
 # Quality audit checkpoint
 
-GitHub Pages baseline: 251113b0032cc0af3dfa5d6afcc1155a4d55472f.
+GitHub Pages baseline: 0315ee82cb4a0af61e41804cf7c144a332d1e355.
 Working-preview passes since that baseline: **5 of 5**. Publish the accumulated source to GitHub Pages at pass 5. Include statistics.js, scripts/serve.mjs, package.json and tests/statistics.cjs, datasets-worker.js and tests/datasets.cjs as well as app.js, index.html and styles.css.
 
 ## Verified current pass
@@ -77,3 +77,49 @@ Publish this batch to GitHub Pages, then reset the local batch counter for the n
 ### Snap target refinement before closing the release batch
 
 Replaced ambiguous full-height return lines with actual bar-slot outlines. Hovered slots fill, insertion gaps are labelled Before/After, original slots are labelled Original position, and detached-origin slots are labelled Return to the source category. A near-original drag now settles back without creating a category. Browser native gesture verified unchanged4 categories/2 legends, no leftover ghost/target/guide nodes and no runtime errors. Earlier native detach/merge roundtrip and metadata regression tests remain passing.
+
+## Publication confirmed
+
+Five-pass batch and snap-target refinement deployed successfully to GitHub Pages on1 December2026. Main head0315ee82cb4a0af61e41804cf7c144a332d1e355; workflow46578659548 completed successfully. Live browser loaded app.js?v=c79ab7b1bc37 with element builds, Undo immediately before Focus chart, shared summary/comparison panel, no Select folder, no horizontal overflow at1337px and no console errors. Earlier live transparency/cross controls also verified. This local bookkeeping resets the next batch counter to0; this final bookkeeping paragraph is not yet pushed.
+
+## Home, Templates, and overlay gallery refresh
+
+- Home now shows illustrative bar-reorder, staggered element-build, and transparent PNG/SVG demos. Offscreen and background-tab playback pauses; reduced motion respected; global pause/resume control.
+- Templates has new typography, quieter reference-image import, and existing 23 editable templates. Browser search radar returns two results. No horizontal overflow at 1324px.
+- Removed visible Draw on chart action. Overlays now opens a grouped, named icon gallery in a modal; selecting Rectangle closes gallery and arms direct placement. Existing editing/resize handlers retained.
+- Browser inspected Home, Templates and gallery. JavaScript syntax passed. Public GitHub release remains baseline pending scheduled batch.
+
+## Full-width Studio toolbar refinement
+
+- Consolidated the stacked headers into one full-width toolbar: home, editable project name, insert actions, floating View controls, New chart and Export.
+- Datasets/Inspector are unboxed panel captions beneath the toolbar. Contextual selection tools span workspace width.
+- View is a new floating control surface for focus, Undo, background and zoom; theoretical usability 8.5/10. Browser verified Focus/Restore and full editor navigation. Full editor retains Undo and project/export controls.
+- Browser measured full-width toolbar and equal panel top edges; no page overflow at 1324px. Visually reviewed cleaner header and View popover.
+- Iteration ratings (tested desktop layout only): hierarchy 8.5, alignment 9, tool discoverability 8, space efficiency 9, editability 9. Overall complex workflow audit remains incomplete.
+
+## Searchable shapes and keyboard navigation
+
+- Added shape-name/category search to the 109-shape gallery (theoretical utility 8.5/10), visible match counts and useful empty state. Reopening resets search and focuses the search input.
+- Arrow keys navigate visible shape choices spatially; Home/End jump to first/last. Hidden cards and empty categories are excluded.
+- Browser path A: Templates search column finds4 templates; Studio gallery search arrow finds17 shapes; Right from Arrow focuses Double arrow. No-match search gives empty state; reopening restores109.
+- Duplicate path B: category query lines connectors finds7 choices in Lines and connectors. Native Escape clears search first, second Escape closes dialog and restores focus to Overlays. No user chart data changed.
+- Syntax check passed. Tested ratings: discovery8.5/10, keyboard usability8.5/10, clarity9/10, task speed9/10. Complex animation/output audit remains outstanding. Working preview updated; GitHub batch at3/5.
+
+## Floating overlay editor and Final Cut-inspired toolbar
+
+- Replaced bottom overlay editing with a compact floating menu: line thickness, solid/dashed/dotted, colour, length/width/height, XY and angle; text has editable content/font/size/highlight. Apply/Remove equal widths128px verified. Right-click and keyboard context routes supported.
+- Arrow6px dashed gold rendered stroke-width6/stroke-dasharray18 12; text24px yellow highlight verified. Closing/applying keeps bottom tools hidden.
+- Two-level Studio chrome: sticky44px Chartform brand bar above compact project toolbar. Grouped insert actions, centered project title, View and panel switches, Export. Apple workspace guide consulted for browser/viewer/inspector controls.
+- Panel switch feature theoretical8.5/10; measured chart expands726→1006→1286px while hiding panels, with no page overflow. Header tops0/44 verified.
+- Isolated preview4180 workflow: column template,8bar builds, excluded North Previous leaves7steps, reordered South Current earlier, click presentation advances0/7→1/7; native arrow draw, category keyboard reorder South before North retains overlay. Geometry/motion tests pass.
+- JSON export download observation timed out and reset CUA; did not establish file save or SVG export in this pass. Export/reimport workflow remains incomplete.
+- Ratings for tested scope: toolbar hierarchy8.5, panel flexibility9, floating formatting9, animation controls8.5; export/reuse not rated without complete evidence. Public GitHub batch remains4/5.
+
+## Fifth pass: reuse and release validation
+
+- Project rename now commits explicitly on Enter and blur; Escape cancels the edit. Browser verified renamed project survives reload.
+- Added overlay opacity in floating editor (theoretical utility8.5/10). Arrow60% rendered group opacity0.6; applies to static/export markup as well.
+- Duplicate tab preserves renamed project, categories South/North/East/West, two overlays including dashed6px arrow and highlighted24px text, and7step10.5second build with North Previous static. No console errors.
+- Home has3 illustrative demos and no horizontal page overflow at tested desktop. All5 regression suites passed.
+- Tested ratings: calculation/metadata integrity9, editing/reuse9, floating formatting9, desktop layout8.5, animation workflow8.5. Broader accessibility/mobile and exported-file reimport remain unverified; goal stays active.
+- Five-pass batch ready for GitHub publication; confirm deployment before resetting counter.

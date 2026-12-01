@@ -382,6 +382,8 @@ const overlayKinds=['text',...new Set(shapeGroups.flatMap(([,types])=>types))];
 const overlayTextMetrics=document.createElement('canvas').getContext('2d');
 function chartOverlayMarkup(item,editable){
  const {type,color}=item;
+ const strokeWidth=Math.max(.5,Math.min(24,Number(item.strokeWidth)||3));
+ const dash={solid:'',dashed:' stroke-dasharray="'+(strokeWidth*3)+' '+(strokeWidth*2)+'"',dotted:' stroke-dasharray=".1 '+(strokeWidth*2.5)+'"'}[item.lineStyle]||'';
  const x=overlayLimit(item.x)*8.2,y=overlayLimit(item.y)*4.8;
  const dx=overlayLimit(item.width,-100)*8.2,dy=overlayLimit(item.height,-100)*4.8;
  const handle=(cx,cy)=>editable?'<circle class="overlay-handle" cx="'+cx+'" cy="'+cy+'" r="6"/>':'';
@@ -397,14 +399,14 @@ function chartOverlayMarkup(item,editable){
  }
  if(centeredShape(type)){
   const width=Math.max(2,Math.abs(dx)),height=Math.max(2,Math.abs(dy));
-  const shape='<svg x="'+(x-width/2)+'" y="'+(y-height/2)+'" width="'+width+'" height="'+height+'" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible" style="width:'+width+'px;height:'+height+'px;color:'+color+'" fill="'+color+'" fill-opacity=".3" stroke="'+color+'" stroke-width="2" ><g fill-rule="evenodd">'+normalizedShape(type)+'</g></svg>';
+  const shape='<svg x="'+(x-width/2)+'" y="'+(y-height/2)+'" width="'+width+'" height="'+height+'" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible" style="width:'+width+'px;height:'+height+'px;color:'+color+'" fill="'+color+'" fill-opacity=".3" stroke="'+color+'" stroke-width="'+strokeWidth+'"'+dash+' ><g fill-rule="evenodd">'+normalizedShape(type)+'</g></svg>';
   return '<g'+rotation+'>'+shape+chartShapeHandles(x,y,width,height,editable)+'</g>';
  }
  let path='M'+x+' '+y+'l'+dx+' '+dy;
  if(type.startsWith('elbow'))path='M'+x+' '+y+'H'+(x+dx/2)+'V'+(y+dy)+'H'+(x+dx);
  if(type.startsWith('curve'))path='M'+x+' '+y+'C'+(x+dx/2)+' '+y+' '+(x+dx/2)+' '+(y+dy)+' '+(x+dx)+' '+(y+dy);
  const hit=editable?'<path class="overlay-hit" d="'+path+'" fill="none" stroke="transparent" stroke-width="20"/>':'';
- const line=hit+'<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linecap="round"/>';
+ const line=hit+'<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="'+strokeWidth+'"'+dash+' stroke-linecap="round"/>';
  const tip=(px,py,angle)=>[0,.5,-.5].map((offset,i)=>i?[px-13*Math.cos(angle+offset),py-13*Math.sin(angle+offset)].join(','):[px,py].join(',')).join(' ');
  const angle=Math.atan2(dy,dx),arrowTypes=['arrow','doubleArrow','elbowArrow','curveArrow'];
  let arrows=arrowTypes.includes(type)?'<polygon points="'+tip(x+dx,y+dy,type==='elbowArrow'?dx<0?Math.PI:0:angle)+'" fill="'+color+'"/>':'';
@@ -427,9 +429,10 @@ function chartOverlays(project,editable){
   if(!item||!overlayKinds.includes(item.type)||!colorHex(item.color)||
    ![item.x,item.y,item.width,item.height].every(Number.isFinite))return '';
   const markup=chartOverlayMarkup(item,editable);
-  if(!editable)return markup;
+  const opacity=Number.isFinite(item.opacity)?Math.max(0,Math.min(1,item.opacity)):1;
+  if(!editable)return '<g opacity="'+opacity+'">'+markup+'</g>';
   const label=item.type==='text'?'Text: '+item.text:shapeName(item.type);
-  return '<g data-overlay="'+index+'" tabindex="0" role="button" aria-label="'+escape(label)+'">'+markup+'</g>';
+  return '<g opacity="'+opacity+'" data-overlay="'+index+'" tabindex="0" role="button" aria-label="'+escape(label)+'">'+markup+'</g>';
  }).join('');
 }
 const chartLabelMetrics=document.createElement('canvas').getContext('2d');
@@ -1870,7 +1873,17 @@ function showRoute(focus=false){
   window.scrollTo({top:0,left:0,behavior:'instant'});
  }
 }
-$('projectName').onchange=event=>update({projectName:event.target.value.trim()||'Untitled project'});
+function commitProjectName(){
+ const projectName=$('projectName').value.trim()||'Untitled project';
+ if(projectName!==state.projectName)update({projectName});
+ $('projectName').value=projectName;
+}
+$('projectName').onchange=commitProjectName;
+$('projectName').onblur=commitProjectName;
+$('projectName').onkeydown=event=>{
+ if(event.key==='Enter'){event.preventDefault();commitProjectName();event.target.blur();}
+ if(event.key==='Escape'){event.preventDefault();event.target.value=state.projectName||'Untitled project';event.target.blur();}
+};
 $('floatingPromptForm').onsubmit=event=>{
  event.preventDefault();
  const prompt=$('floatingPrompt').value.trim();
@@ -3281,6 +3294,14 @@ document.addEventListener('keydown',event=>{
  if(event.key!=='Escape'||event.defaultPrevented||!$('studioView').classList.contains('viewer-focused')||document.querySelector('dialog[open],:popover-open'))return;
  setViewerFocus(false);$('focusViewer').focus({preventScroll:true});
 });
+for(const [id,section] of [['toggleDatasets','datasets'],['toggleInspector','inspector']]){
+ $(id).onclick=()=>{
+  const studio=$('studioView');if(studio.classList.contains('viewer-focused'))setViewerFocus(false);
+  const hidden=studio.classList.toggle(section+'-collapsed');
+  $(id).setAttribute('aria-pressed',String(!hidden));
+  fitChartCanvas();
+ };
+}
 $('zoom').onchange=fitChartCanvas;
 $('canvasBackground').oninput=event=>update({background:event.target.value});
 const chartSizeObserver=new ResizeObserver(fitChartCanvas);
@@ -3365,6 +3386,11 @@ function renderMarkers(){
 }
 const shapePicker=$('shapePicker');
 const shapeGallery=$('shapeGallery');
+function openShapeGallery(){
+ $('shapeSearch').value='';filterShapeGallery();shapePicker.showModal();$('shapeSearch').focus();
+}
+$('openShapePicker').onclick=openShapeGallery;
+$('closeShapePicker').onclick=()=>shapePicker.close();
 $('overlayType').replaceChildren();
 for(const type of overlayKinds){
  const option=document.createElement('option');option.value=type;option.textContent=shapeName(type);$('overlayType').append(option);
@@ -3374,14 +3400,15 @@ for(const [category,types] of [['Text',['text']],...shapeGroups]){
  heading.textContent=category;grid.className='shape-gallery-grid';
  for(const type of types){
   const button=document.createElement('button');
-  button.type='button';button.title=shapeName(type);button.setAttribute('aria-label','Draw '+shapeName(type));
+  button.type='button';button.title=shapeName(type);button.dataset.shapeSearch=(shapeName(type)+' '+category).toLowerCase();button.setAttribute('aria-label','Draw '+shapeName(type));
   const markup=type==='text'?'<text x="50" y="80" text-anchor="middle" font-size="90" fill="currentColor" stroke="none">T</text>':connectorKinds.includes(type)?'<path d="'+(type.startsWith('elbow')?'M8 85H50V15H92':type.startsWith('curve')?'M8 85C50 85 50 15 92 15':'M8 85L92 15')+'" fill="none"/>'+(['arrow','doubleArrow','elbowArrow','curveArrow'].includes(type)?'<path d="M72 15H92V35" fill="none"/>':''):normalizedShape(type);
   button.innerHTML='<svg viewBox="-8 -8 116 116" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="5" fill-rule="evenodd">'+markup+'</svg>';
+  const caption=document.createElement('span');caption.textContent=shapeName(type);button.append(caption);
   button.onclick=()=>{
    if((state.overlays?.length??0)>=50){notice('This chart already has 50 overlays.');return}
    $('overlayType').value=type;
    $('shapePickerLabel').textContent=shapeName(type);
-   shapePicker.hidePopover();
+   shapePicker.close();
    setOverlayPlacement(type);
    chartExplorer.focus({preventScroll:true});
   };
@@ -3389,6 +3416,36 @@ for(const [category,types] of [['Text',['text']],...shapeGroups]){
  }
  section.append(heading,grid);shapeGallery.append(section);
 }
+function filterShapeGallery(){
+ const terms=$('shapeSearch').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+ let count=0;
+ for(const section of shapeGallery.children){
+  let visible=0;
+  for(const button of section.querySelectorAll('button')){
+   button.hidden=!terms.every(term=>button.dataset.shapeSearch.includes(term));
+   if(!button.hidden){visible++;count++;}
+  }
+  section.hidden=!visible;
+ }
+ $('shapeSearchStatus').textContent=count?count+' '+(count===1?'shape':'shapes'):'No matching shapes. Try a different name or category.';
+}
+$('shapeSearch').oninput=filterShapeGallery;
+shapeGallery.addEventListener('keydown',event=>{
+ if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
+ const buttons=[...shapeGallery.querySelectorAll('button')].filter(button=>!button.hidden);
+ const current=buttons.indexOf(document.activeElement);if(current<0)return;
+ let next=current;
+ if(event.key==='Home')next=0;
+ else if(event.key==='End')next=buttons.length-1;
+ else if(event.key==='ArrowRight')next=Math.min(buttons.length-1,current+1);
+ else if(event.key==='ArrowLeft')next=Math.max(0,current-1);
+ else{
+  const origin=buttons[current].getBoundingClientRect(),direction=event.key==='ArrowDown'?1:-1;
+  let best=Infinity;
+  buttons.forEach((button,index)=>{const r=button.getBoundingClientRect(),dy=(r.top-origin.top)*direction;if(dy<2)return;const score=dy+Math.abs(r.left-origin.left)*2;if(score<best){best=score;next=index;}});
+ }
+ event.preventDefault();buttons[next]?.focus();
+});
 const chartOverlayTools=$('chartOverlayTools');
 let overlayIndex=-1,overlayDrag=null,overlayTextEditor=null;
 const overlayLimit=(value,min=0)=>Math.max(min,Math.min(100,value));
@@ -3444,11 +3501,7 @@ function editChartOverlayText(index){
  input.focus({preventScroll:true});
  input.select();
 }
-$('openOverlays').onclick=()=>{
- chartOverlayTools.hidden=!chartOverlayTools.hidden;
- if(chartOverlayTools.hidden)setOverlayPlacement('');
- $('openOverlays').setAttribute('aria-expanded',String(!chartOverlayTools.hidden));
-};
+$('openOverlays').onclick=openShapeGallery;
 $('addChartOverlay').onclick=()=>{
  if((state.overlays?.length??0)>=50){notice('This chart already has 50 overlays.');return}
  setOverlayPlacement($('overlayType').value);
@@ -3468,7 +3521,7 @@ $('removeOverlay').onclick=()=>{
  selectedChartObjects.clear();
  overlayIndex=-1;
  update({overlays:state.overlays.filter((_,i)=>i!==index)});
- $('addChartOverlay').focus({preventScroll:true});
+ $('openShapePicker').focus({preventScroll:true});
 };
 function startChartOverlayDrag(event,group){
  const index=Number(group.dataset.overlay);
@@ -3543,7 +3596,7 @@ function chartOverlayKey(event,group){
   const step=event.shiftKey?5:1;
   updateChartOverlay(index,{x:overlayLimit(item.x+offset[0]*step),y:overlayLimit(item.y+offset[1]*step)});
   chartExplorer.querySelector('[data-overlay="'+index+'"]')?.focus({preventScroll:true});
- }else if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();openOverlayDetails(group);$('overlayAngle').focus()}
+ }else if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();openOverlayDetails(group)}
  else if(event.key==='Enter'){event.preventDefault();if(item.type==='text')editChartOverlayText(index);else openOverlayDetails(group)}
  else if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();$('removeOverlay').click()}
  else if(event.key==='Escape'){selectChartOverlay(-1);chartExplorer.focus({preventScroll:true})}
@@ -3620,11 +3673,59 @@ function syncOverlayDetails(item){
  $('overlayHighlightTools').hidden=!text;
  $('overlayHighlight').value=item.highlight||'#fff083';
 }
-function openOverlayDetails(group){
- chartOverlayTools.hidden=false;
- $('openOverlays').setAttribute('aria-expanded','true');
- overlayDetails.hidden=false;
- selectChartOverlay(Number(group.dataset.overlay));
+function openOverlayDetails(group,event){
+ const index=Number(group.dataset.overlay),item=state.overlays?.[index];if(!item)return;
+ selectChartOverlay(index);chartOverlayTools.hidden=true;
+ const form=$('chartContextForm');form.replaceChildren();
+ $('chartContextTitle').textContent=shapeName(item.type);
+ const field=(name,label,type,value,options)=>{
+  const wrapper=document.createElement('label');wrapper.textContent=label;
+  const control=document.createElement(type==='select'?'select':'input');control.name=name;
+  if(type==='select')for(const [key,text] of options){const option=document.createElement('option');option.value=key;option.textContent=text;control.append(option);}
+  else control.type=type;
+  control.value=value;wrapper.append(control);form.append(wrapper);return control;
+ };
+ const text=item.type==='text',linear=connectorKinds.includes(item.type),geometry=overlayGeometry(item);
+ if(text){field('text','Text','text',item.text||'').maxLength=100;}
+ field('color','Colour','color',item.color);
+ const opacity=field('opacity','Opacity (%)','number',Math.round((Number.isFinite(item.opacity)?item.opacity:1)*100));opacity.min=0;opacity.max=100;
+ if(text){
+  field('font','Font','select',item.font||'system',Object.keys(chartFonts).map(key=>[key,key.replace(/^./,c=>c.toUpperCase())]));
+  const size=field('fontSize','Font size','number',item.fontSize||20);size.min=8;size.max=72;
+  field('highlight','Highlight','color',item.highlight||'#fff083');
+  const highlight=field('useHighlight','Highlight text','checkbox','');highlight.checked=Boolean(item.highlight);
+ }else{
+  const stroke=field('strokeWidth','Line thickness (px)','number',item.strokeWidth||3);stroke.min=.5;stroke.max=24;stroke.step=.5;
+  field('lineStyle','Line style','select',item.lineStyle||'solid',[['solid','Solid'],['dashed','Dashed'],['dotted','Dotted']]);
+  const width=field('width',linear?'Length (px)':'Width (px)','number',geometry.width);width.min=1;width.max=950;
+  if(!linear){const height=field('height','Height (px)','number',geometry.height);height.min=1;height.max=480;}
+ }
+ for(const [key,label,value] of [['x','X position (%)',item.x],['y','Y position (%)',item.y],['angle','Angle (°)',geometry.angle]]){
+  const input=field(key,label,'number',Math.round(value*100)/100);input.step='any';
+  if(key!=='angle'){input.min=0;input.max=100;}
+ }
+ const pair=(first,second,colour=false)=>{
+  const a=form.elements.namedItem(first)?.closest('label'),b=form.elements.namedItem(second)?.closest('label');if(!a||!b)return;
+  const row=document.createElement('div');row.className=colour?'context-text-colour':'context-field-pair';a.before(row);row.append(a,b);if(colour)b.classList.add('context-colour-field');
+ };
+ if(text){pair('font','fontSize');pair('useHighlight','highlight',true);}
+ else{pair('lineStyle','color',true);pair('strokeWidth','width');}
+ pair('x','y');pair('opacity','angle');
+ const apply=document.createElement('button');apply.className='primary';apply.textContent='Apply';
+ const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';
+ remove.onclick=()=>{selectedChartObjects.clear();overlayIndex=-1;update({overlays:state.overlays.filter((_,i)=>i!==index)});chartContext.hidePopover();chartExplorer.focus({preventScroll:true});};
+ form.append(apply,remove);
+ form.onsubmit=submit=>{
+  submit.preventDefault();const values=new FormData(form),changes={color:values.get('color'),opacity:Number(values.get('opacity'))/100,x:Number(values.get('x')),y:Number(values.get('y'))};
+  if(text)Object.assign(changes,{text:values.get('text'),font:values.get('font'),fontSize:Number(values.get('fontSize')),highlight:form.elements.namedItem('useHighlight').checked?values.get('highlight'):'',angle:Number(values.get('angle'))});
+  else{
+   changes.strokeWidth=Number(values.get('strokeWidth'));changes.lineStyle=values.get('lineStyle');
+   if(linear){const angle=Number(values.get('angle'))*Math.PI/180,length=Number(values.get('width'));changes.width=overlayLimit(length*Math.cos(angle)/8.2,-100);changes.height=overlayLimit(length*Math.sin(angle)/4.8,-100);}
+   else Object.assign(changes,{width:Number(values.get('width'))/8.2,height:Number(values.get('height'))/4.8,angle:Number(values.get('angle'))});
+  }
+  updateChartOverlay(index,changes);chartContext.hidePopover();chartExplorer.querySelector('[data-overlay="'+index+'"]')?.focus({preventScroll:true});
+ };
+ const bounds=group.getBoundingClientRect();showChartContextAt(event||{clientX:bounds.right,clientY:bounds.top});
 }
 chartExplorer.oncontextmenu=event=>{
  const category=event.target.closest('[data-category-index]');
@@ -3636,8 +3737,7 @@ chartExplorer.oncontextmenu=event=>{
  if(!group&&!event.target.closest('svg'))return;
  event.preventDefault();
  if(group){
-  openOverlayDetails(group);
-  $('overlayAngle').focus();
+  openOverlayDetails(group,event);
   return;
  }
  const mark=event.target.closest('[data-chart-row],.markpoint');
@@ -3918,7 +4018,22 @@ function initHomeReveals(){
  },{rootMargin:'0px 0px -7% 0px'});
  for(const target of targets)observer.observe(target);
 }
+function initHomeMotion(){
+ const demos=[...document.querySelectorAll('[data-motion-demo]')],toggle=$('homeMotionToggle');
+ const preference=window.matchMedia('(prefers-reduced-motion: reduce)');
+ let paused=preference.matches;
+ const refresh=()=>{document.documentElement.classList.toggle('home-motion-paused',paused||preference.matches||document.hidden);toggle.textContent=paused?'Resume demos':'Pause demos';toggle.setAttribute('aria-pressed',String(paused));};
+ toggle.onclick=()=>{paused=!paused;refresh();};
+ preference.addEventListener('change',()=>{paused=preference.matches;refresh();});
+ document.addEventListener('visibilitychange',refresh);
+ if(typeof IntersectionObserver==='function'){
+  const observer=new IntersectionObserver(entries=>{for(const entry of entries)entry.target.classList.toggle('demo-running',entry.isIntersecting);},{threshold:.15});
+  demos.forEach(demo=>observer.observe(demo));
+ }
+ refresh();
+}
 function initHomeShowcase(){
+ initHomeMotion();
  chooseHomeDemo('line');
  $('homeTrendChart').innerHTML=svg(-1,homeExampleProject('line'));
  $('homeMixChart').innerHTML=svg(-1,homeExampleProject('normalized'));
