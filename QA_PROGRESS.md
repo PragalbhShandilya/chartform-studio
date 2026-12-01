@@ -155,3 +155,7 @@ User selected ChartForm key for their organization/project with seven-day expiry
 - User explicitly confirmed cofounder email; viewer access granted to nihar302002@gmail.com while preserving custom/private audience. No public AI-credit access.
 - Rewrote verbose display descriptions and hints; zero trailing full stops in static text nodes, preserving numeric/file punctuation and longer conversational messages. Public AI navigation now points to protected workspace.
 - Preview visible at1710x960 requested desktop dimensions. Tested ratings: AI workflow9/10, navigation9/10, save/reset9/10, visual consistency8.5/10. Full export/reimport and broader accessibility audits remain open.
+
+### Final eight-edit audit
+
+Rechecked explicit Home from Templates, focus Studio preview, working column example, animated click-build example, fresh chart after Home, saved rectangle restoration (1→fresh0→load1), and live hosted AI create/refine. Removed remaining Compare/Track/Explore display periods and shortened static hints; HTML text audit now finds only decimal durations and Excel QUARTILE.INC. Model values remain42/33/54/39 after natural-language refinement. Cofounder confirmed by user and native access result reports viewer plus owner, external visitor count1. No public access expansion.
