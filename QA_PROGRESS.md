@@ -1,6 +1,6 @@
 # Quality audit checkpoint
 
-GitHub Pages baseline: 2ed45087e4c918b9600a7a77876e37c616162370.
+GitHub Pages baseline: 5bc925d0d0760a44146e7e2239ab05c54b078a20.
 Working-preview passes since that baseline: **0 of 5**. Publish the accumulated source to GitHub Pages at pass 5. Include statistics.js, scripts/serve.mjs, package.json and tests/statistics.cjs, datasets-worker.js and tests/datasets.cjs as well as app.js, index.html and styles.css.
 
 ## Verified current pass
@@ -138,3 +138,20 @@ GitHub main2ed45087e4c918b9600a7a77876e37c616162370 deployed successfully; Actio
 - Server AI route implemented with credential kept server-side, structured output validation, origin/body/rate limits. Mock tests pass; missing-key browser response is honest and does not change chart. No live model inference verified.
 - Export preview/direct native file links from earlier unfinished pass included. File export/reimport remains unverified.
 - All calculation/quality/motion/category suites and AI mock boundary tests pass. Tested UX/navigation8.5, save/reset9, example correctness9. AI completeness remains below target pending secure setup/hosting; overall goal not complete.
+
+## Cofounder release verified
+
+Main5bc925d0d0760a44146e7e2239ab05c54b078a20, Pages run46635261278 completed success. Public browser verified explicit Templates Home link, column example bar type, animated example build/click setup, Chartform AI supplied values plus follow-up refinement, visible pending-connection notice, no overflow or console errors. Public preview retained on Home. Open-ended model integration is pending secure picker completion and protected server deployment; do not mark all8 edits fully complete.
+
+## Secure API setup
+
+User selected ChartForm key for their organization/project with seven-day expiry and approved the ignored local .env.local destination. Key created/encrypted/written without plaintext output. Actual API request reached OpenAI but failed429; safe diagnostic returned code credit_balance_exhausted/type insufficient_quota. Do not describe live inference as verified. Added distinct credit-exhaustion vs transient rate messages; mock regression passed. Live AI is blocked on API organization credits and still needs protected hosting for the public Pages frontend. No key rotation or retries pending.
+
+## Funded AI connection and cofounder recheck
+
+- Funded real API request succeeded. Visible preview4181 serves server-side AI with ignored credentials; no client key. Real natural-language generation/refinement tested: North42/South33/East54/West39, horizontal sky-blue bars→orange vertical columns, new title, grid removed, values unchanged.
+- Caught provider colour names (skyblue/white) violating six-digit hex validation; tightened structured output schema and instructions, added regression assertion.
+- Private hosted workspace deployed successfully at https://chartform-studio.shandilya-pragalbh.chatgpt.site/ (deployment appgdep_6b0eb3fbf0488191ba8f8328b77e5a8d, source0d015ac46673dfbf9e2bd791b23f5b7f94a82777). Hosting secret configured, client assets separate. Signed in and repeated create/refine/Studio handoff, exact values preserved, no console errors or overflow.
+- User explicitly confirmed cofounder email; viewer access granted to nihar302002@gmail.com while preserving custom/private audience. No public AI-credit access.
+- Rewrote verbose display descriptions and hints; zero trailing full stops in static text nodes, preserving numeric/file punctuation and longer conversational messages. Public AI navigation now points to protected workspace.
+- Preview visible at1710x960 requested desktop dimensions. Tested ratings: AI workflow9/10, navigation9/10, save/reset9/10, visual consistency8.5/10. Full export/reimport and broader accessibility audits remain open.
