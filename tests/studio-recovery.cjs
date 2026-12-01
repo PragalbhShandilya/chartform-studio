@@ -8,3 +8,7 @@ state.project.rows[0][1]=99;assert.equal(context.recovery.readSession().project.
 storage.set('chartform-working-session','broken');assert.equal(context.recovery.readSession(),null);
 context.sessionStorage.setItem=()=>{throw Error('Quota')};assert.equal(context.recovery.writeSession(state),false);
 console.log('Studio recovery checks passed: working state, drafts, history, Undo, UI, corrupted storage and quota errors');
+const app=fs.readFileSync('app.js','utf8'),fallback=app.slice(app.indexOf('// BEGIN RECOVERY FALLBACK'),app.indexOf('// END RECOVERY FALLBACK'));
+const freshStorage=new Map(),fallbackContext=vm.createContext({sessionStorage:{getItem:key=>freshStorage.get(key)||null,setItem:(key,value)=>freshStorage.set(key,value)},crypto:{randomUUID:()=> 'legacy-tab'}});
+vm.runInContext(fallback,fallbackContext);assert.equal(fallbackContext.StudioRecovery.writeSession({project:{title:'Legacy page'}}),true);assert.equal(fallbackContext.StudioRecovery.readSession().project.title,'Legacy page');
+console.log('Cached-page recovery fallback passed without a separate recovery script');
