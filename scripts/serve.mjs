@@ -28,7 +28,7 @@ const server = createServer(async (request, response) => {
     recent.push(now);aiRequests.set(id,recent);
     try{
       let body='';for await(const chunk of request){body+=chunk;if(body.length>200000){response.writeHead(413).end(JSON.stringify({error:'Request is too large.'}));return;}}
-      const result=await generateChart(JSON.parse(body),{key:process.env.OPENAI_API_KEY,model:process.env.OPENAI_MODEL||'gpt-4.1-mini'});
+      const result=await generateChart(JSON.parse(body),{key:process.env.OPENAI_API_KEY,model:process.env.OPENAI_MODEL||'gpt-5.4-mini'});
       response.writeHead(200).end(JSON.stringify(result));
     }catch(error){response.writeHead(error.status||400).end(JSON.stringify({error:error.name==='TimeoutError'?'AI timed out. Try again.':error.message}));}
     return;
