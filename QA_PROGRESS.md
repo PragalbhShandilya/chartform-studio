@@ -154,3 +154,7 @@ User selected ChartForm key for their organization/project with seven-day expiry
 - Private hosted workspace deployed successfully at https://chartform-studio.shandilya-pragalbh.chatgpt.site/ (deployment appgdep_6b0eb3fbf0488191ba8f8328b77e5a8d, source0d015ac46673dfbf9e2bd791b23f5b7f94a82777). Hosting secret configured, client assets separate. Signed in and repeated create/refine/Studio handoff, exact values preserved, no console errors or overflow.
 - Rewrote verbose display descriptions and hints; zero trailing full stops in static text nodes, preserving numeric/file punctuation and longer conversational messages. Public AI navigation now points to protected workspace.
 - Preview visible at1710x960 requested desktop dimensions. Tested ratings: AI workflow9/10, navigation9/10, save/reset9/10, visual consistency8.5/10. Full export/reimport and broader accessibility audits remain open.
+
+### Final eight-edit audit
+
+Rechecked explicit Home from Templates, focus Studio preview, working column example, animated click-build example, fresh chart after Home, saved rectangle restoration (1→fresh0→load1), and live hosted AI create/refine. Removed remaining Compare/Track/Explore display periods and shortened static hints; HTML text audit now finds only decimal durations and Excel QUARTILE.INC. Model values remain42/33/54/39 after natural-language refinement.
