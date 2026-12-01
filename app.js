@@ -2737,7 +2737,7 @@ function commitCategoryMove(row,series,insertion,mergeTarget=null,ghosts=[]){
   const project=state,items=captureCategoryLayout();
   for(const ghost of ghosts){const item=items.find(item=>item.row===ghost.row&&item.series===ghost.series);if(item)item.box=ghost.box}
   const changes=mergeTarget!==null?chartMergeBar(state,row,series,mergeTarget):series===null?chartCategoryMove(state,row,insertion):chartDetachBar(state,row,series,insertion,newDetachedColor(row,series));
-  if(!changes)return;
+  if(!changes){if(ghosts.length)requestAnimationFrame(()=>animateCategoryLayout(items,project,{rows:project.rows},{kind:'restore',row,series,insertion:row}));return;}
   selectedChartObjects.clear();update(changes);
   notice(mergeTarget!==null?'Bar returned to its group.':series===null?'Category order updated.':'Bar position updated.');
   requestAnimationFrame(()=>animateCategoryLayout(items,project,changes,{kind:mergeTarget!==null?'merge':'move',row,series,insertion,target:mergeTarget}));
@@ -2752,6 +2752,19 @@ function startCategoryDrag(event){
  pauseMotion();clearChartReadout();target.focus({preventScroll:true});
  chartCategoryDrag={project:state,row,series,pointer:event.pointerId,startX:event.clientX,startY:event.clientY,moved:false,insertion:row};
  chartExplorer.setPointerCapture(event.pointerId);event.preventDefault();return true;
+}
+function categorySlotGeometry(root,row,series,sourceBox){
+ const [left,top,right,bottom]=root.dataset.plot.split(',').map(Number),horizontal=state.type==='horizontal',count=state.headers.length-1;
+ const step=(horizontal?bottom-top:right-left)/state.rows.length;
+ const size=horizontal?Math.min(18,step*.8/count):Math.min(54,step*.74/(state.type==='bar'?count:1));
+ const center=(horizontal?top:left)+step*(row+.5)+(state.type==='combo'?0:(series-count/2)*size+size/2);
+ return {center,tolerance:Math.max(12,Math.min(step*.3,size*.9)),x:horizontal?sourceBox.x:center-(size-1)/2,y:horizontal?center-size*.45:sourceBox.y,width:horizontal?Math.max(12,sourceBox.width):Math.max(3,size-1),height:horizontal?Math.max(3,size*.9):Math.max(12,sourceBox.height)};
+}
+function drawDropLabel(group,root,position,text){
+ if(text.length>36)text=text.slice(0,35)+'…';
+ const [left,,right]=root.dataset.plot.split(',').map(Number),width=Math.min(230,text.length*6+18),x=Math.max(left,Math.min(right-width,position-width/2));
+ const box=document.createElementNS('http://www.w3.org/2000/svg','rect');box.setAttribute('x',x);box.setAttribute('y',461);box.setAttribute('width',width);box.setAttribute('height',17);box.setAttribute('rx',5);box.setAttribute('class','snap-label-background');
+ const label=document.createElementNS('http://www.w3.org/2000/svg','text');label.setAttribute('x',x+width/2);label.setAttribute('y',473);label.setAttribute('text-anchor','middle');label.setAttribute('class','snap-label');label.textContent=text;group.append(box,label);
 }
 function moveCategoryDrag(event){
  const drag=chartCategoryDrag;if(!drag||event.pointerId!==drag.pointer)return;
@@ -2768,34 +2781,43 @@ function moveCategoryDrag(event){
    clone.removeAttribute('data-chart-row');clone.removeAttribute('data-chart-series');clone.removeAttribute('data-category-index');clone.removeAttribute('data-draggable-bar');
    ghost.append(clone);node.classList.add('category-drag-source');
   });root.append(ghost);drag.ghost=ghost;
+  if(drag.series!==null){
+   const source=root.querySelector('[data-draggable-bar][data-chart-row="'+drag.row+'"][data-chart-series="'+drag.series+'"]'),box=source.getBBox();
+   drag.slots=[];drag.targets=document.createElementNS('http://www.w3.org/2000/svg','g');drag.targets.setAttribute('class','category-slot-targets');
+   state.rows.forEach((row,index)=>{
+    if(index!==drag.row&&row[drag.series+1]!==null)return;
+    const slot={row:index,...categorySlotGeometry(root,index,drag.series,box)},rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
+    for(const field of ['x','y','width','height'])rect.setAttribute(field,slot[field]);rect.setAttribute('rx',3);rect.setAttribute('class','category-slot-target');drag.targets.append(rect);slot.node=rect;drag.slots.push(slot);
+   });root.insertBefore(drag.targets,ghost);
+  }
  }
  const [left,top,right,bottom]=root.dataset.plot.split(',').map(Number),horizontal=state.type==='horizontal';
- const start=horizontal?top:left,end=horizontal?bottom:right,value=horizontal?point.y:point.x;
- const step=(end-start)/state.rows.length;
- drag.insertion=Math.max(0,Math.min(state.rows.length,Math.round((value-start)/step)));
- drag.mergeTarget=null;
- if(drag.series!==null){
-  const columns=state.headers.length-1,w=horizontal?Math.min(18,step*.8/columns):Math.min(54,step*.74/(state.type==='bar'?columns:1));
-  let distance=Infinity;
-  state.rows.forEach((row,index)=>{
-   if(index===drag.row||row[drag.series+1]!==null)return;
-   const slot=start+step*(index+.5)+(state.type==='combo'?0:(drag.series-columns/2)*w+w/2);
-   const delta=Math.abs(value-slot);
-   if(delta<Math.max(12,Math.min(step*.3,w*.9))&&delta<distance){distance=delta;drag.mergeTarget=index;drag.mergeSlot=slot}
-  });
- }
+ const start=horizontal?top:left,end=horizontal?bottom:right,value=horizontal?point.y:point.x,step=(end-start)/state.rows.length;
+ drag.insertion=Math.max(0,Math.min(state.rows.length,Math.round((value-start)/step)));drag.mergeTarget=null;
+ let chosen=null,distance=Infinity;
+ for(const slot of drag.slots||[]){slot.node.classList.remove('snap-slot-active');const delta=Math.abs(value-slot.center);if(delta<slot.tolerance&&delta<distance){distance=delta;chosen=slot;drag.mergeTarget=slot.row}}
+ if(chosen)chosen.node.classList.add('snap-slot-active');
  const dx=point.x-drag.startPoint.x,dy=point.y-drag.startPoint.y;
  drag.ghost.setAttribute('transform','translate('+(drag.series===null&&horizontal?0:dx)+' '+(drag.series===null&&!horizontal?0:dy)+')');
  root.querySelector('.category-drop-guide')?.remove();
- const position=drag.mergeTarget===null?start+step*drag.insertion:drag.mergeSlot;
- const guide=document.createElementNS('http://www.w3.org/2000/svg','path');guide.setAttribute('class','category-drop-guide'+(drag.mergeTarget===null?'':' category-merge-guide'));guide.setAttribute('d',horizontal?'M145 '+position+'H'+right:'M'+position+' '+top+'V'+bottom);root.append(guide);
- chartReadout.textContent=drag.mergeTarget!==null?'Drop into '+state.rows[drag.mergeTarget][0]+'.':drag.series===null?'Move '+state.rows[drag.row][0]+'.':'Place this bar.';
- chartReadout.hidden=false;placeChartReadout(event);
+ const guide=document.createElementNS('http://www.w3.org/2000/svg','g');guide.setAttribute('class','category-drop-guide');
+ let text,position;
+ if(chosen){
+  const origin=state.detachedLegends?.[drag.row+':'+drag.series]?.sourceCategory;
+  text=chosen.row===drag.row?'Original position':origin===state.rows[chosen.row][0]?'Return to '+state.rows[chosen.row][0]:'Place in '+state.rows[chosen.row][0];position=horizontal?(left+right)/2:chosen.center;
+ }else{
+  const original=drag.series===null&&(drag.insertion===drag.row||drag.insertion===drag.row+1);
+  text=original?'Original position':drag.insertion===state.rows.length?'After '+state.rows.at(-1)[0]:'Before '+state.rows[drag.insertion][0];
+  position=start+step*drag.insertion;
+  const line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('class','category-insert-line');line.setAttribute('d',horizontal?'M145 '+position+'H'+right:'M'+position+' '+top+'V'+bottom);guide.append(line);
+  if(horizontal)position=(left+right)/2;
+ }
+ drawDropLabel(guide,root,position,text);root.append(guide);chartReadout.hidden=true;
 }
 function finishCategoryDrag(event){
  const drag=chartCategoryDrag;if(!drag)return;
  const ghosts=drag.ghost?[...drag.ghost.children].map(node=>({row:Number(node.dataset.dragSourceRow),series:node.dataset.dragSourceSeries==='category'?null:Number(node.dataset.dragSourceSeries),box:node.getBoundingClientRect()})):[];
- chartCategoryDrag=null;drag.ghost?.remove();
+ chartCategoryDrag=null;drag.ghost?.remove();drag.targets?.remove();
  chartExplorer.querySelectorAll('.category-drag-source').forEach(node=>node.classList.remove('category-drag-source'));chartExplorer.querySelector('.category-drop-guide')?.remove();
  if(chartExplorer.hasPointerCapture(drag.pointer))chartExplorer.releasePointerCapture(drag.pointer);
  clearChartReadout();

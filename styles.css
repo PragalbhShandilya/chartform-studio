@@ -910,3 +910,11 @@ button.output-action,#studioView button.output-action,button.primary.output-acti
 button.output-action:hover,#studioView button.output-action:hover,button.primary.output-action:hover{background:#fff;border-color:#fff}
 #studioView .monitor-tools #undo{height:32px;min-width:32px;padding:3px 8px;font-size:16px}
 #undoData{align-items:center;justify-content:center}
+
+.category-drop-guide{pointer-events:none;stroke:none;fill:none}
+.category-insert-line{fill:none;stroke:#b8c7eb;stroke-width:2;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
+.category-slot-targets{pointer-events:none}
+.category-slot-target{fill:#b8c7eb;fill-opacity:.04;stroke:#a4b2cd;stroke-opacity:.7;stroke-width:1;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
+.category-slot-target.snap-slot-active{fill-opacity:.2;stroke:#d1dcf7;stroke-opacity:1;stroke-width:2;stroke-dasharray:none}
+.snap-label-background{fill:#202430;stroke:#8496b8;stroke-width:1;vector-effect:non-scaling-stroke}
+.snap-label{fill:#fff;stroke:none;font:11px system-ui;font-weight:600}

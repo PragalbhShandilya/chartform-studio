@@ -73,3 +73,7 @@ Joined/compared datasets, aggregation denominators and missing data; normalized 
 - Tested element animation8.5/10, drag/editability8.5/10, popup consistency8.5/10, export8.5/10. General accessibility, narrow/mobile, all-zero composition and OS reduced-motion runtime coverage remain open; do not infer overall completion from this checkpoint.
 
 Publish this batch to GitHub Pages, then reset the local batch counter for the next pass. Include category-layout.js, motion-build.js and their tests in addition to all previously listed files.
+
+### Snap target refinement before closing the release batch
+
+Replaced ambiguous full-height return lines with actual bar-slot outlines. Hovered slots fill, insertion gaps are labelled Before/After, original slots are labelled Original position, and detached-origin slots are labelled Return to the source category. A near-original drag now settles back without creating a category. Browser native gesture verified unchanged4 categories/2 legends, no leftover ghost/target/guide nodes and no runtime errors. Earlier native detach/merge roundtrip and metadata regression tests remain passing.
