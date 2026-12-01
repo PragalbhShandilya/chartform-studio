@@ -1,3 +1,6 @@
+import { generateChart } from './chart-ai.mjs';
+import { existsSync } from 'node:fs';
+if(existsSync(new URL('../.env.local',import.meta.url)))process.loadEnvFile(new URL('../.env.local',import.meta.url));
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
@@ -13,7 +16,23 @@ const assets = new Map([
 ]);
 
 const port = Number(process.env.PORT ?? 4173);
+const aiRequests=new Map();
 const server = createServer(async (request, response) => {
+  if(request.url==='/api/status'&&request.method==='GET'){response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({ready:Boolean(process.env.OPENAI_API_KEY)}));return;}
+  if(request.url==='/api/chart'&&request.method==='POST'){
+    response.setHeader('Content-Type','application/json');response.setHeader('Cache-Control','no-store');
+    const origin=request.headers.origin;
+    if(origin&&origin!=='http://'+request.headers.host){response.writeHead(403).end(JSON.stringify({error:'Request origin is not allowed.'}));return;}
+    const id=request.socket.remoteAddress,now=Date.now(),recent=(aiRequests.get(id)||[]).filter(time=>now-time<3600000);
+    if(recent.length>=20){response.writeHead(429).end(JSON.stringify({error:'Please wait before making more AI requests.'}));return;}
+    recent.push(now);aiRequests.set(id,recent);
+    try{
+      let body='';for await(const chunk of request){body+=chunk;if(body.length>200000){response.writeHead(413).end(JSON.stringify({error:'Request is too large.'}));return;}}
+      const result=await generateChart(JSON.parse(body),{key:process.env.OPENAI_API_KEY,model:process.env.OPENAI_MODEL||'gpt-4.1-mini'});
+      response.writeHead(200).end(JSON.stringify(result));
+    }catch(error){response.writeHead(error.status||400).end(JSON.stringify({error:error.name==='TimeoutError'?'AI timed out. Try again.':error.message}));}
+    return;
+  }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.writeHead(405, { Allow: 'GET, HEAD' }).end();
     return;

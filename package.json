@@ -5,6 +5,6 @@
   "description": "Browser-based chart editor",
   "scripts": {
     "dev": "node scripts/serve.mjs",
-    "check": "node --check app.js && node --check datasets-worker.js && node --check scripts/serve.mjs && node --check statistics.js && node tests/statistics.cjs && node tests/datasets.cjs && node tests/data-quality.cjs && node --check motion-build.js && node tests/motion-build.cjs && node --check category-layout.js && node tests/category-layout.cjs"
+    "check": "node --check app.js && node --check datasets-worker.js && node --check scripts/serve.mjs && node --check statistics.js && node tests/statistics.cjs && node tests/datasets.cjs && node tests/data-quality.cjs && node --check motion-build.js && node tests/motion-build.cjs && node --check category-layout.js && node tests/category-layout.cjs && node --check scripts/chart-ai.mjs && node tests/chart-ai.mjs"
   }
 }

@@ -1,7 +1,7 @@
 # Quality audit checkpoint
 
-GitHub Pages baseline: 0315ee82cb4a0af61e41804cf7c144a332d1e355.
-Working-preview passes since that baseline: **5 of 5**. Publish the accumulated source to GitHub Pages at pass 5. Include statistics.js, scripts/serve.mjs, package.json and tests/statistics.cjs, datasets-worker.js and tests/datasets.cjs as well as app.js, index.html and styles.css.
+GitHub Pages baseline: 2ed45087e4c918b9600a7a77876e37c616162370.
+Working-preview passes since that baseline: **0 of 5**. Publish the accumulated source to GitHub Pages at pass 5. Include statistics.js, scripts/serve.mjs, package.json and tests/statistics.cjs, datasets-worker.js and tests/datasets.cjs as well as app.js, index.html and styles.css.
 
 ## Verified current pass
 
@@ -123,3 +123,18 @@ Five-pass batch and snap-target refinement deployed successfully to GitHub Pages
 - Home has3 illustrative demos and no horizontal page overflow at tested desktop. All5 regression suites passed.
 - Tested ratings: calculation/metadata integrity9, editing/reuse9, floating formatting9, desktop layout8.5, animation workflow8.5. Broader accessibility/mobile and exported-file reimport remain unverified; goal stays active.
 - Five-pass batch ready for GitHub publication; confirm deployment before resetting counter.
+
+## Five-pass publication confirmed
+
+GitHub main2ed45087e4c918b9600a7a77876e37c616162370 deployed successfully; Actions46581432764 completed success. Public browser observed app.js?v=8ade176adbfd, refreshed Home, radar search2 templates, arrow search17 shapes, new Chartform toolbar, no horizontal overflow and no console errors. Public preview retained. Reset local counter0/5; this confirmation is local bookkeeping after publication.
+
+## Cofounder edits
+
+- Explicit Home navigation in Templates and Studio. Dedicated Chartform AI conversation and adjacent chart, with existing sample creation and follow-up edits browser-tested. Open-ended AI connection is explicitly pending secure key setup and protected server hosting. Key creation authorized; secure picker opened, not yet completed.
+- More chart-specific blue-grey workspace treatment, quieter typography, no periods in display headings. Email screenshot5 inspected: replaced oversized Less menu hunting block with compact Arrange/animate/export introduction; reduced excess row gaps.
+- Accessible hover/focus Open Studio preview, Escape dismissal, hides on navigation/scroll. Focus preview visibly tested.
+- Fixed column→bar alias in story buttons. Try column opens bar chart; Build animated opens per-element click build and Motion Inspector.
+- Explicit Save/Open browser-project library. Browser verified save title+name, reset on Home, then load saved snapshot. Actual rectangle drawing1 overlay→Home→reopen0 overlays, default title.
+- Server AI route implemented with credential kept server-side, structured output validation, origin/body/rate limits. Mock tests pass; missing-key browser response is honest and does not change chart. No live model inference verified.
+- Export preview/direct native file links from earlier unfinished pass included. File export/reimport remains unverified.
+- All calculation/quality/motion/category suites and AI mock boundary tests pass. Tested UX/navigation8.5, save/reset9, example correctness9. AI completeness remains below target pending secure setup/hosting; overall goal not complete.

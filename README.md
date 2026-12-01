@@ -8,21 +8,21 @@ Start from the intro page or open the [studio directly](https://pragalbhshandily
 
 ## What you can do
 
-- Browse 14 editable [chart templates](https://pragalbhshandilya.github.io/chartform-studio/#templates).
+- Browse 23 editable [chart templates](https://pragalbhshandilya.github.io/chartform-studio/#templates).
 - Inspect values with the pointer or arrow keys. Drag across a line chart or hold Shift while moving with the arrow keys to compare points.
 - Set series and individual point colors in the Inspector’s Format section.
 
 - Create a chart from a supported prompt, CSV file or URL, or supported World Bank indicator.
 - Edit chart data and appearance, save reusable styles, and compare a revision with a pinned reference.
 - Trace points from an uploaded image to reconstruct an editable chart.
-- Scrub the data timeline, add annotations, and preview reveal, fade, or point-by-point animations.
+- Add draggable annotations and shapes, edit their line styles in floating menus, and animate individual bars or series.
 - Export PNG, SVG, animated SVG, HTML with a data table, CSV, or an editable Chartform project.
 
 ## Work with larger datasets
 
-In Studio, choose **Datasets** in the left dock, then add CSV, XLSX, or XLS files or a folder. Chartform reads files in the browser and keeps the data in that tab. The 25 MB file, 250,000 row per table, and 4 million total cell limits apply to this workflow. Export the resulting chart project to retain its data after closing the tab.
+In Studio, choose **Datasets** in the left dock, then add CSV, XLSX, or XLS files with Select files. Chartform reads files in the browser and keeps the data in that tab. The 25 MB file, 250,000 row per table, and 4 million total cell limits apply to this workflow. Export the resulting chart project to retain its data after closing the tab.
 
-Chat supports commands such as `sum Sales by Region`, `compare sum Sales by Region`, and `sum Revenue by Region joining on Customer ID`. Ask `dataset columns` to see the loaded fields. The chart assistant uses rule-based commands and Chat keeps the latest 150 messages in browser storage. Project state, spreadsheet drafts, and saved styles use browser storage. Export a project file to keep a portable copy. Data requests require a network connection. CSV URLs must allow browser access from the studio.
+Chat supports commands such as `sum Sales by Region`, `compare sum Sales by Region`, and `sum Revenue by Region joining on Customer ID`. Ask `dataset columns` to see the loaded fields. The chart assistant uses rule-based commands and Chat keeps the latest 150 messages in browser storage. Studio starts fresh and resets when returning Home or Templates. Use Save project to keep a browser-local snapshot, then Open project to load it. Saved styles use browser storage. Export a project file to keep a portable copy. Data requests require a network connection. CSV URLs must allow browser access from the studio.
 
 ## Run locally
 
@@ -40,3 +40,9 @@ Open [localhost:4173](http://localhost:4173).
 GitHub Pages serves the root of the `main` branch. Update the site files on `main` and let Pages finish deploying. The live URL stays the same.
 
 [GitHub Pages settings](https://github.com/PragalbhShandilya/chartform-studio/settings/pages)
+
+## Chartform AI
+
+The dedicated `#ai` page keeps conversation and chart preview side by side. Existing sample-data and rule-based edits work without credentials. Open-ended generation uses the server-only `POST /api/chart` route in the Node preview server, with structured JSON responses, shape validation, request limits, and `store:false`. Set credentials only through secure setup; `.env.local` is ignored. GitHub Pages cannot run this server route. A protected server deployment and completed API credential setup are required before advertising open-ended AI as live. Tests use a mock provider; no live model call has been verified yet.
+
+Save browser projects explicitly from the Studio header; use JSON export for a portable project file.

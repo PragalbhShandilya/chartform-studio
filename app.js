@@ -13,8 +13,9 @@ const initial = {
  motion:'none',motionTrigger:'automatic',motionSequence:'elements',motionElements:{},motionElementOrder:[], motionDuration:'1.5',motionKeyTime:'50',motionKeyValue:'50', markers:[],overlays:[], source:'Illustrative dataset'
 };
 function stored(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
-let state={...initial,...stored('chartform-project',initial)}, templates=stored('chartform-templates',[]), points=[], imageUrl;
-let baseline=stored('chartform-baseline',null);
+let state=structuredClone(initial), templates=stored('chartform-templates',[]), points=[], imageUrl;
+let baseline=null;
+try{localStorage.removeItem('chartform-sheet-draft');}catch{}
 const undoStack=[];
 const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked', 'lollipop', 'waterfall', 'pie', 'donut', 'scatter', 'histogram', 'heatmap','radar','radarFilled','treemap','funnel','box','candlestick','ohlc','bubble','normalized'];
 const chartAliases={'100% stacked column':'normalized','stock':'candlestick','stock chart':'candlestick','ohlc bars':'ohlc',column:'bar','horizontal bar':'horizontal','stacked column':'stacked','stacked bar':'stacked','step line':'step','column + line':'combo','doughnut':'donut','filled radar':'radarFilled','spider':'radar','spider chart':'radar','box and whisker':'box','radarfilled':'radarFilled'};
@@ -1748,7 +1749,7 @@ async function chartFromDatasets(query,signal){
   '\nDatasets: '+result.sources.slice(0,8).join(', ')+(result.sources.length>8?' and '+(result.sources.length-8)+' more':'')+'.';
 }
 const historyKey='chartform-chat-history';
-const initialChat=stored(historyKey,[]);
+const initialChat=[];
 const chatHistory=Array.isArray(initialChat)?initialChat.filter(item=>item&&['assistant','user'].includes(item.role)&&typeof item.message==='string').slice(-150):[];
 for(const item of chatHistory)chatMessage(item.role,item.message,false);
 function chatMessage(role,message,remember=true){
@@ -1830,7 +1831,18 @@ async function assistant(prompt,signal){
  const query=parseDatasetPrompt(prompt);
  if(query)return chartFromDatasets(query,signal);
  const before=state;
- const chart=await interpret(prompt,signal);
+ let chart;
+ try{chart=await interpret(prompt,signal);}
+ catch(original){
+  if(signal?.aborted)throw original;
+  const current={title:state.title,subtitle:state.subtitle,type:state.type,headers:state.headers,rows:state.rows,color:state.color,background:state.background,grid:state.grid,legend:state.legend,motion:state.motion};
+  const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,chart:current,conversation:chatHistory.slice(-8)}),signal});
+  if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Open-ended AI is not connected on this host yet. You can still use sample values and supported chart edits.');
+  const result=await response.json();if(!response.ok)throw Error(result.error||'The AI request could not be completed.');
+  signal?.throwIfAborted();if(state!==before)throw Error('The chart changed during this request. Try again.');
+  if(result.chart)update({...result.chart,source:'User-provided data',link:''});
+  return result.message;
+ }
  signal?.throwIfAborted();
  if(state!==before)throw Error('The chart changed while the request was running. Send the request again to apply it.');
  update({xTitle:'',yTitle:'',...chart});
@@ -1853,15 +1865,21 @@ for(const dock of docks)dock.onchange=()=>{
  showDockPanel(dock);
  workspaceLocation(dock.value);
 };
+let wasWorkspace=false;
 function showRoute(focus=false){
  const fullData=location.hash==='#data';
  const inStudio=location.hash==='#studio'||fullData;
+ const inAI=location.hash==='#ai';
+ if(wasWorkspace&&!inStudio&&!inAI)resetWorkingProject();
+ wasWorkspace=inStudio||inAI;
  $('studioView').classList.toggle('full-data',fullData);
  if(fullData){setChatOpen(false);selectStudioSection('data');}
  const inTemplates=location.hash==='#templates';
  $('studioView').hidden=!inStudio;
  $('templatesView').hidden=!inTemplates;
- $('homeView').hidden=inStudio||inTemplates;
+ $('homeView').hidden=inStudio||inTemplates||inAI;
+ $('aiView').hidden=!inAI;
+ if(inAI){renderAIConversation();$('aiChart').innerHTML=svg(-1,state);if(['127.0.0.1','localhost'].includes(location.hostname))fetch('/api/status').then(r=>r.json()).then(status=>{$('aiConnectionNote').hidden=status.ready===true;}).catch(()=>{});}
  if(inTemplates&&!$('templateCards').childElementCount)renderTemplateLibrary();
  if(!inStudio){
   setChatOpen(false);
@@ -1869,10 +1887,53 @@ function showRoute(focus=false){
   stopPlayback();
  }
  if(focus){
-  $(fullData?'dataHeading':inStudio?'studioHeading':inTemplates?'templatesHeading':'homeHeading').focus({preventScroll:true});
+  $(fullData?'dataHeading':inStudio?'studioHeading':inTemplates?'templatesHeading':inAI?'aiHeading':'homeHeading').focus({preventScroll:true});
   window.scrollTo({top:0,left:0,behavior:'instant'});
  }
 }
+function resetWorkingProject(){
+ assistantRequest?.abort();undoStack.length=0;baseline=null;selectedChartObjects.clear();overlayIndex=-1;setOverlayPlacement('');
+ chatHistory.splice(0);$('chatLog').replaceChildren();
+ try{localStorage.removeItem(historyKey);localStorage.removeItem('chartform-sheet-draft');}catch{}
+ applyState(structuredClone(initial));
+}
+function savedProjects(){const projects=stored('chartform-saved-projects',[]);return Array.isArray(projects)?projects.filter(item=>item&&item.project&&Array.isArray(item.project.rows)):[];}
+$('saveProject').onclick=()=>{
+ commitProjectName();const projects=savedProjects(),name=state.projectName||'Untitled project';
+ const record={id:name,savedAt:new Date().toISOString(),project:structuredClone(state)};
+ const next=[record,...projects.filter(item=>item.id!==name)].slice(0,20);
+ try{localStorage.setItem('chartform-saved-projects',JSON.stringify(next));notice('Saved “'+name+'” on this browser.');}
+ catch{notice('Browser storage is full. Export a project file instead.');}
+};
+function openSavedProjects(){
+ const list=$('savedProjectList');list.replaceChildren();
+ for(const record of savedProjects()){
+  const button=document.createElement('button');button.type='button';button.className='saved-project-row';
+  const name=document.createElement('strong');name.textContent=record.id;
+  const detail=document.createElement('span');detail.textContent=new Date(record.savedAt).toLocaleString();button.append(name,detail);
+  button.onclick=()=>{undoStack.length=0;applyState({...structuredClone(initial),...structuredClone(record.project)});$('savedProjectsDialog').close();location.hash='studio';};list.append(button);
+ }
+ if(!list.children.length){const empty=document.createElement('p');empty.textContent='No saved projects yet. Use Save project in Studio to keep your edits.';list.append(empty);}
+ $('savedProjectsDialog').showModal();
+}
+$('openSavedProjects').onclick=openSavedProjects;
+$('closeSavedProjects').onclick=()=>$('savedProjectsDialog').close();
+$('openProjectFile').onclick=()=>{$('savedProjectsDialog').close();$('projectFile').click();};
+function renderAIConversation(){
+ const log=$('aiMessages');log.replaceChildren();
+ for(const entry of chatHistory){const message=document.createElement('p');message.dataset.role=entry.role;message.textContent=entry.message;log.append(message);}
+ log.scrollTop=log.scrollHeight;
+}
+$('aiForm').onsubmit=async event=>{
+ event.preventDefault();if($('aiSend').disabled||assistantRequest)return;
+ const prompt=$('aiPrompt').value.trim();if(!prompt)return;
+ $('aiSend').disabled=true;$('aiStatus').textContent='Working on your chart…';chatMessage('user',prompt);renderAIConversation();
+ const request=new AbortController();assistantRequest=request;
+ try{const reply=await assistant(prompt,request.signal);chatMessage('assistant',reply);$('aiPrompt').value='';$('aiStatus').textContent='Chart updated';}
+ catch(error){chatMessage('assistant',error.message);$('aiStatus').textContent='Request needs attention';}
+ finally{assistantRequest=null;$('aiSend').disabled=false;renderAIConversation();$('aiChart').innerHTML=svg(-1,state);}
+};
+for(const button of document.querySelectorAll('[data-ai-example]'))button.onclick=()=>{$('aiPrompt').value=button.dataset.aiExample;$('aiForm').requestSubmit();};
 function commitProjectName(){
  const projectName=$('projectName').value.trim()||'Untitled project';
  if(projectName!==state.projectName)update({projectName});
@@ -2555,9 +2616,24 @@ function svgPng(markup){
  });
 }
 $('transparentExport').checked=stored('chartform-transparent-export',false)===true;
-$('transparentExport').onchange=()=>{try{localStorage.setItem('chartform-transparent-export',JSON.stringify($('transparentExport').checked))}catch{}};
+$('transparentExport').onchange=()=>{try{localStorage.setItem('chartform-transparent-export',JSON.stringify($('transparentExport').checked))}catch{};refreshExportPreview();};
 function exportAppearance(project){return $('transparentExport').checked?{...project,transparentBackground:true}:project}
+let exportDownloadUrls=[];
+function refreshExportPreview(){
+ const project=exportAppearance(state),markup=svg(-1,project);
+ $('exportPreviewGraphic').innerHTML=markup;
+ $('exportPreviewCaption').textContent=project.transparentBackground?'Transparent PNG / SVG preview · checkerboard is not exported':'Still image preview · chart background';
+ for(const url of exportDownloadUrls)URL.revokeObjectURL(url);exportDownloadUrls=[];
+ const payloads={svg:[markup,'image/svg+xml'], 'animated.svg':[svg(-1,project,true),'image/svg+xml'],html:[exportHtml(state),'text/html'],csv:[csvText(),'text/csv'],json:[JSON.stringify(state,null,2),'application/json']};
+ for(const link of document.querySelectorAll('a[data-export]')){
+  const format=link.dataset.export,[content,type]=payloads[format];
+  const url=URL.createObjectURL(new Blob([content],{type}));exportDownloadUrls.push(url);link.href=url;
+  const title=format==='json'?state.projectName||state.title:state.title;
+  link.download=(title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+format;
+ }
+}
 $('export').onclick=()=>{
+ refreshExportPreview();
  $('exportStatus').textContent='';
  $('exports').showModal();
 };
@@ -2580,7 +2656,7 @@ $('copyChartImage').onclick=async()=>{
   status.textContent='Could not copy the chart. Download the PNG instead.';
  }finally{button.disabled=false}
 };
-document.querySelectorAll('[data-export]').forEach(button=>button.onclick=async()=>{
+document.querySelectorAll('button[data-export]').forEach(button=>button.onclick=async()=>{
  const format=button.dataset.export, project=['svg','animated.svg','png'].includes(format)?exportAppearance(state):state;
  $('exports').close();
  if(format==='video')void exportVideo();
@@ -3987,7 +4063,8 @@ function renderTemplateLibrary(){
 const homeDemos=[...document.querySelectorAll('[data-home-demo]')];
 let homeProject;
 function homeExampleProject(type){
- const entry=templateEntries.find(item=>item[1]===type);
+ const entry=templateEntries.find(item=>item[1]===(chartAliases[type]||type));
+ if(!entry)throw Error('This chart example is unavailable. Choose a template instead.');
  const project=projectFromTemplate(entry);
  const palettes={
   line:{color:'#2455c6',seriesColors:{1:'#087d74'}},
@@ -4003,7 +4080,7 @@ function chooseHomeDemo(type){
  $('introChart').innerHTML=svg(-1,homeProject);
 }
 for(const button of homeDemos)button.onclick=()=>chooseHomeDemo(button.dataset.homeDemo);
-for(const button of document.querySelectorAll('[data-open-story]'))button.onclick=()=>openTemplateProject(homeExampleProject(button.dataset.openStory));
+for(const button of document.querySelectorAll('[data-open-story]'))button.onclick=()=>{const project=homeExampleProject(button.dataset.openStory);if(button.dataset.storyMotion)Object.assign(project,{motion:'build',motionTrigger:'click',motionSequence:'elements'});openTemplateProject(project);if(button.dataset.storyMotion)selectStudioSection('animationPanel');};
 $('homeOpenExample').onclick=()=>openTemplateProject(homeProject);
 $('homeDatasets').onclick=()=>selectStudioSection('datasetPanel');
 function initHomeReveals(){
@@ -4731,3 +4808,12 @@ function standardizeActionButtons(){
  document.querySelectorAll(output).forEach(button=>button.classList.add('output-action'));
 }
 standardizeActionButtons();
+
+const studioPreview=document.createElement('div');studioPreview.className='studio-link-preview';studioPreview.id='studioLinkPreview';studioPreview.hidden=true;studioPreview.setAttribute('role','tooltip');studioPreview.innerHTML='<strong>Inside Chartform Studio</strong><div class="mini-workspace"><span>Datasets</span><div>'+svg(-1,initial)+'</div><span>Inspector</span></div><p>Edit cells, arrange chart elements, and export your work</p>';document.body.append(studioPreview);
+for(const link of document.querySelectorAll('a[href="#studio"].studio-link')){
+ const show=()=>{link.setAttribute('aria-describedby','studioLinkPreview');studioPreview.hidden=false;const r=link.getBoundingClientRect();studioPreview.style.top=Math.min(innerHeight-studioPreview.offsetHeight-12,r.bottom+12)+'px';studioPreview.style.left=Math.max(12,Math.min(innerWidth-studioPreview.offsetWidth-12,r.right-studioPreview.offsetWidth))+'px';};
+ const hide=()=>{studioPreview.hidden=true;link.removeAttribute('aria-describedby');};
+ link.addEventListener('mouseenter',show);link.addEventListener('focus',show);link.addEventListener('mouseleave',hide);link.addEventListener('blur',hide);link.addEventListener('click',hide);link.addEventListener('keydown',event=>{if(event.key==='Escape')hide();});
+}
+
+window.addEventListener('scroll',()=>{studioPreview.hidden=true;},{passive:true});
