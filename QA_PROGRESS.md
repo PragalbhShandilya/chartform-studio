@@ -169,3 +169,13 @@ Rechecked explicit Home from Templates, focus Studio preview, working column exa
 - Sources persist in project data and exported HTML; manual data changes mark citations as references to edited data. Source links use safe DOM construction and protocol checks.
 - Mock tests cover retrieved-URL matching, category coverage, unsafe/fabricated citations, typed row conversion and existing boundary tests. Tested web accuracy9/10 on Census fixture, clarification9/10, editability9/10; not a guarantee for arbitrary web datasets.
 - Next active request: consistent direct manipulation for all23 chart types; audit semantics and test every family before claiming completion.
+
+
+## Chart mark dragging pass — 1 December 2026
+
+- Added mark gestures for categorical charts, angular slice/radar ordering, manual treemap ordering, numeric scatter/bubble coordinates, financial session translation, histogram rebinning and box-distribution column ordering. Existing grouped-bar detach/return gestures retained.
+- Pointer cancellation and Escape discard a gesture; commits use existing Undo. Pending spreadsheet edits block gestures. Ghost previews, subtle target highlights, reduced-motion-aware transitions and chart-specific guidance added.
+- Browser verified line, step, area, stacked, normalized, waterfall, heatmap, funnel and radar row moves. Pie/donut angular moves and treemap moves update sheet order. Lollipop hit testing found overlapping stems; stems now carry their own row/series identity, retest passed.
+- Browser verified histogram 3→7 bins, raw observations unchanged; box column order Actual/Plan→Plan/Actual with values following headers. Helper tests verify metadata, colors, citations and reversible ordering.
+- Valid OHLC fixture: financial vertical movement translated all four prices equally; moving back restored [10,15,8,12]. Bubble moved X/Y while retaining size8; scatter moved X/Y while retaining the other series.
+- Remaining audit: exhaustive keyboard equivalents for new marks; touch and mobile gesture ergonomics; animation/video-export interactions. Broader quality audit is still active.

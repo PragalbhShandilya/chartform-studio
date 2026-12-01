@@ -7,3 +7,18 @@ const restored=merge({...p,...b},3,0,1);assert.deepEqual(restored.rows,p.rows);a
 assert.equal(merge(p,0,0,1),null);
 assert.deepEqual(p.rows[1],['South',30,40]);assert.equal(move(p,1,2),null);
 console.log('Category layout checks passed: group ordering, metadata, independent bars, series-total conservation and no source mutation.');
+const {chartSeriesMove}=require('../category-layout.js');
+const cited={...p,color:'#112233',seriesColors:['#112233','#445566'],sourceLinks:[{title:'Source',url:'https://example.com'}],sourceRows:[['north'],['south'],['west']],sourceRetrievedAt:'2026-12-01',webDataEdited:false};
+const swapped=chartSeriesMove(cited,0,1);
+assert.deepEqual(swapped.headers,['Region','Previous','Current']);
+assert.deepEqual(swapped.rows[1],['South',40,30]);
+assert.equal(swapped.pointColors['1:1'],'#123456');
+assert.equal(swapped.legendNames['point:1:1'],'Special');
+assert.equal(swapped.motionElements['bar:1:1'].effect,'fade');
+assert.equal(swapped.color,'#445566');assert.equal(swapped.seriesColors[1],'#112233');
+assert.deepEqual(swapped.sourceRows,cited.sourceRows);
+assert.deepEqual(chartSeriesMove({...cited,...swapped},1,0).rows,p.rows);
+assert.equal(chartSeriesMove(cited,0,0),null);assert.equal(chartSeriesMove(cited,-1,1),null);
+assert.deepEqual(move(cited,1,0).sourceRows,[['south'],['north'],['west']]);
+assert.deepEqual(cited.rows,p.rows);
+console.log('Distribution ordering and source provenance checks passed');

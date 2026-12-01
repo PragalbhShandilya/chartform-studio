@@ -1030,3 +1030,8 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 #homeView .intro{row-gap:32px}#homeView .home-section{margin-top:16px}#homeView .motion-heading{margin-top:24px}#homeView .motion-heading+.home-story{margin-top:0}
 .export-download{background:#f5f5f7;color:#111;border-color:#f5f5f7}.export-download:hover{background:#fff;color:#111;border-color:#fff}
 .web-sources-panel{padding:14px 16px;border-top:1px solid #303744;background:#121722;font-size:13px}.web-sources-panel h3{font-size:13px;margin:0 0 10px;color:#b6c4dd}.web-sources-panel a{display:block;overflow-wrap:anywhere;color:#b7cefa;text-decoration:underline;margin:7px 0;line-height:1.45}.web-sources-panel p{font-size:12px;color:#9daac0;margin:10px 0 0}.web-sources-panel[hidden]{display:none}.ai-result .web-sources-panel{border:1px solid #303744;border-radius:10px;margin-top:15px}.ai-chart-placeholder{display:grid;place-items:center;min-height:260px;text-align:center;color:#8998b2;font-size:16px;padding:35px;background:#0a0e16;border:1px dashed #33415a;border-radius:10px}
+
+#chart [data-chart-row],#chart [data-histogram-bin],#chart .markpoint[data-chart-series]{cursor:grab;touch-action:none}
+#chart:active [data-chart-row]{cursor:grabbing}
+
+#chart .mark-drop-target{filter:brightness(1.18);stroke:#9aaeff;stroke-width:1.5px;stroke-dasharray:3 3}
