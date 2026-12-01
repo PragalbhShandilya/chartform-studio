@@ -57,7 +57,7 @@ function axisRange(lower,upper){
 const chartTextFields=['title','subtitle','xTitle','yTitle'];
 const styleKeys=['type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','showBases','baseCaption','legendPosition','showXAxis','showYAxis'];
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function notice(message){$('status').textContent=message}
+function notice(message){$('status').textContent=String(message).replace(/\.$/,'')}
 function workspaceLocation(target){
  document.querySelectorAll('[data-workspace]').forEach(button=>{
   if(button.dataset.workspace===target)button.setAttribute('aria-current','location');
@@ -178,7 +178,7 @@ function render(){
  syncAxisControls();
  $('gridDirections').hidden=!state.grid;
  $('axisFields').hidden=axislessTypes.includes(state.type);
- $('typeHint').textContent=hints[state.type]||'';
+ $('typeHint').textContent=(hints[state.type]||'').replace(/\.$/,'');
  renderTimeline();
  renderComparison();
  $('undo').disabled=$('undoData').disabled=!undoStack.length;
@@ -220,7 +220,7 @@ function syncElementMotion(){
  $('elementMotionControls').hidden=!building;
  $('previewElementBuild').disabled=$('presentElementBuild').disabled=!plan.steps;
  $('motionDurationLabel').textContent=building?'Time per element':'Duration';
- $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Bars rise from their baseline. Lines draw from the first point. Each element has its own effect and position in the sequence.':'Element builds support column, horizontal bar, stacked column, line, step, area, and combo charts. Choose another chart type or use a whole-chart effect.';
+ $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Raise bars or draw lines with a separate effect and sequence position for each element':'Choose a column, bar, stacked, line, step, area or combo chart for element builds';
  $('elementMotionEstimate').textContent=plan.steps+' '+(state.motionSequence==='together'?'build':'steps')+' · '+chartBuildDuration(state)+' '+(chartBuildDuration(state)===1?'second':'seconds')+' total';
  const list=$('elementMotionList');list.replaceChildren();
  if(!building)return;
@@ -1879,7 +1879,7 @@ function showRoute(focus=false){
  $('templatesView').hidden=!inTemplates;
  $('homeView').hidden=inStudio||inTemplates||inAI;
  $('aiView').hidden=!inAI;
- if(inAI){renderAIConversation();$('aiChart').innerHTML=svg(-1,state);if(['127.0.0.1','localhost'].includes(location.hostname))fetch('/api/status').then(r=>r.json()).then(status=>{$('aiConnectionNote').hidden=status.ready===true;}).catch(()=>{});}
+ if(inAI){renderAIConversation();$('aiChart').innerHTML=svg(-1,state);if(!location.hostname.endsWith('github.io'))fetch('/api/status').then(r=>r.json()).then(status=>{$('aiConnectionNote').hidden=status.ready===true;}).catch(()=>{});}
  if(inTemplates&&!$('templateCards').childElementCount)renderTemplateLibrary();
  if(!inStudio){
   setChatOpen(false);
@@ -1913,7 +1913,7 @@ function openSavedProjects(){
   const detail=document.createElement('span');detail.textContent=new Date(record.savedAt).toLocaleString();button.append(name,detail);
   button.onclick=()=>{undoStack.length=0;applyState({...structuredClone(initial),...structuredClone(record.project)});$('savedProjectsDialog').close();location.hash='studio';};list.append(button);
  }
- if(!list.children.length){const empty=document.createElement('p');empty.textContent='No saved projects yet. Use Save project in Studio to keep your edits.';list.append(empty);}
+ if(!list.children.length){const empty=document.createElement('p');empty.textContent='Use Save project in Studio to keep your first project';list.append(empty);}
  $('savedProjectsDialog').showModal();
 }
 $('openSavedProjects').onclick=openSavedProjects;
@@ -4817,3 +4817,6 @@ for(const link of document.querySelectorAll('a[href="#studio"].studio-link')){
 }
 
 window.addEventListener('scroll',()=>{studioPreview.hidden=true;},{passive:true});
+
+// The public Pages interface links to the protected server-backed AI workspace.
+if(location.hostname.endsWith('github.io'))for(const link of document.querySelectorAll('a[href="#ai"]'))link.href='https://chartform-studio.shandilya-pragalbh.chatgpt.site/#ai';
