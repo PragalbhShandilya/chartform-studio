@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/index.html', ['index.html', 'text/html']],
+  ['/studio-recovery.js', ['studio-recovery.js', 'text/javascript']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/statistics.js', ['statistics.js', 'text/javascript']],
   ['/motion-build.js', ['motion-build.js', 'text/javascript']],

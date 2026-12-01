@@ -30,3 +30,8 @@ assert.ok(request.body.include.includes('web_search_call.action.sources'));
 console.log('Web evidence checks passed: actual retrieved URLs required, row coverage enforced, fabricated and unsafe sources rejected');
 const structuredRows=await generateChart({prompt:'Plot the supplied values',chart,conversation:[]},{key:'test-only',fetcher:async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({message:'Created',dataOrigin:'provided',sources:[],rowSources:[],chart:{...chart,rows:chart.rows.map(row=>({category:row[0],values:row.slice(1)}))}})}]}]}),{status:200})});
 assert.deepEqual(structuredRows.chart.rows,chart.rows);
+
+const animated={...chart,motion:'build',motionTrigger:'click',motionSequence:'elements',motionDuration:'0.5'};
+assert.deepEqual(validateChartResponse({message:'Animated',chart:animated}).chart,animated);
+assert.throws(()=>validateChartResponse({message:'Invalid',chart:{...animated,motionTrigger:'unsupported'}}),/invalid animation/);
+assert.ok(request.body.text.format.schema.properties.chart.anyOf[1].required.includes('motionTrigger'));

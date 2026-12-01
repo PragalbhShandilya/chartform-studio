@@ -1,7 +1,7 @@
 # Quality audit checkpoint
 
-GitHub Pages baseline: 5bc925d0d0760a44146e7e2239ab05c54b078a20.
-Working-preview passes since that baseline: **0 of 5**. Publish the accumulated source to GitHub Pages at pass 5. Include statistics.js, scripts/serve.mjs, package.json and tests/statistics.cjs, datasets-worker.js and tests/datasets.cjs as well as app.js, index.html and styles.css.
+Current GitHub Pages baseline: 03e384a461a8a39a253acd5f6faafebe3134e2cc.
+Working-preview passes since that baseline: **2 of 5**. The next GitHub batch must include all changed client assets, helpers, server code, package scripts, asset versions, QA notes and tests, including point-comparison.cjs and chart-keyboard.cjs. The restricted Site is published after every pass.
 
 ## Verified current pass
 
@@ -179,3 +179,45 @@ Rechecked explicit Home from Templates, focus Studio preview, working column exa
 - Browser verified histogram 3→7 bins, raw observations unchanged; box column order Actual/Plan→Plan/Actual with values following headers. Helper tests verify metadata, colors, citations and reversible ordering.
 - Valid OHLC fixture: financial vertical movement translated all four prices equally; moving back restored [10,15,8,12]. Bubble moved X/Y while retaining size8; scatter moved X/Y while retaining the other series.
 - Remaining audit: exhaustive keyboard equivalents for new marks; touch and mobile gesture ergonomics; animation/video-export interactions. Broader quality audit is still active.
+
+
+## Comparison rates pass — 1 December 2026
+
+Publication batch: **1/5** since GitHub03e384a461a8a39a253acd5f6faafebe3134e2cc; publish this pass to the restricted Site, defer the next GitHub batch until pass5.
+
+- New feature (theoretical utility8.5): explicit numeric/percentage/fractional-rate comparison units. 20→25 percentages and .20→.25 fractional rates both display20→25%, +5pp, +25% relative change. Never guesses rate units from magnitude.
+- Table and CSV share a finite-number comparison helper. Zero/negative bases leave relative change unavailable; missing observations stay unavailable; overflow of absolute change does not unnecessarily suppress a finite relative change.
+- Two duplicate-tab workflows: Studio TSV paste vs Full editor TSV paste, equivalent inputs in different units. Identical visible results, including zero base. Separate downloaded CSVs inspected. Fractional export initially showed floating-point residue; fixed by calculating in display units. Final actual downloaded file contains Conversion20,25,5,25 and Control0,10,10,blank.
+- Selected endpoints and unit scale persist in saved projects; saved→Home reset→Open restored Before/After and fractional-rate mode. Reordering categories remaps comparison indexes; helper regression verifies this.
+- Pending draft comparisons explicitly identify unapplied data. Desktop comparison visually inspected at728 and1187 CSSpx; centered numbers, legible headers, no horizontal page overflow in tested layout. Named select controls keyboard reachable. No console errors on saved-project workflow.
+- Ratings for tested workflow: calculation integrity9, export output9, reuse9, flexibility9, editing speed8.5, visual layout8.5. Overall tested output9/10. This is not a rating for every website feature. Touch, full accessibility, animation/video export, and broader import edge cases remain open.
+
+Publication confirmed: Site deployment appgdep_6b0f087f8b688191a085b33f5c89378b succeeded, source d01626d1a296f021731e95cafe816d1c4f6df4c9. Live UI repeated20→25 percentages: +5pp/+25%, zero-base relative unavailable, no console errors. Additional browser check: changing the saved endpoint then Undo restores Before/After and the original comparison. Current batch1/5, next GitHub batch at5/5.
+
+
+## Keyboard and AI animation pass — 1 December 2026
+
+Publication batch **2/5** since GitHub03e384a461a8a39a253acd5f6faafebe3134e2cc.
+
+- New feature (theoretical value9): keyboard data-mark navigation and editing, one roving tab stop per chart. Arrows explore, Alt+horizontal reorders categories/distributions or adjusts numeric X, Alt+vertical adjusts values, Shift increases numeric step to10. Histogram edits bin count without altering observations; financial edits translate all four prices together. Existing bar separation semantics retained with focus restoration.
+- Preserves point colors, marker notes and animation settings on numeric edits. Pure tests cover missing values, numeric overflow, nonnegative composition, XY/size, financial ranges and source immutability. Pending spreadsheet draft edits block mark changes.
+- All23 chart types rendered from a valid shared four-row fixture and exposed exactly one mark tab stop. Lollipop stems/points deduplicated; box outliers do not add distribution tab stops. Browser tested line24→25, row reorder, financial[10,15,8,12]→[11,16,9,13], box column reorder, histogram2→3bins, bar detach with focus point:2:0 retained. No console errors in these checks.
+- Two routes: AI natural-language supplied values vs project JSON import. Both produced North20/South25/East30/West15, four build elements. AI initially silently missed advance-on-click; added supported/validated playback, sequence and duration fields to its schema and instructions. Repeated real API/UI test returned click playback and0.5 seconds per element.
+- Imported project keyboard Space moved presentation0/4→1/4. Actual MP4 downloaded, browser decoded820×480, duration2.064233sec, no media error. Native video controls sought1.031304sec (two bars complete, third starting) and end (all four correct heights). No external decoder installed; visual video review used the website's own preview.
+- Tested ratings: data integrity9, output/video9, AI animation request fidelity9 after fix, editability9, keyboard workflow8.5, desktop presentation8.5. These scores cover this workflow; touch, screen-reader testing with assistive software, video cancellation/other codecs and large datasets remain open.
+
+Publication confirmed: deployment appgdep_6b0f0a97f0bc81918266dbefc74d8792 succeeded, source67d0af743f63f32d9e77948247ea0c2cf8055400. Production AI generated exact20/25/30/15, click playback,0.5sec duration. Production keyboard changed North20→21→20 with no console errors and retained the animation controls. Batch remains2/5.
+
+
+## Large datasets and refresh recovery — pass3, 1 December 2026
+
+- New guided Create chart action in each dataset menu: explicit table or all tables, grouping, sum/average/count/min/max, top groups, chart type, pooling or side-by-side comparison. No command syntax needed. Theoretical utility9.
+- Table selection is enforced in the worker; unknown/empty references reject and duplicate references contribute once. Explicit row-count mode distinguishes a real column named Rows. Missing-data rules appear in the form. Added worker content hashes to the release version script.
+- Two live duplicate-tab workflows: guided average with80,000-row CSV plus4,000-row control loaded, vs assistant command with only80,000-row source. Exact outputs matched an independent Python calculation: East50.994923857868024, North48.99695416010965, South49.99005076142132, West51.99979695431472. Used78,799 rows, excluded821 unusable amounts and380 blank regions. Guided query-to-chart measured293ms in this test, excluding upload and setup.
+- Explicit pooling used82,799/84,000 rows and correct weighted means. Side-by-side retained original large-file means and separate10,000 control values. Row-count mode produced1000 per region for the4,000-row control. Dialog visually inspected; duplicate cross corrected, single close, aligned fields and no console errors.
+- User requested refresh check: confirmed old code reset unsaved chart to sample and discarded uploads. User then explicitly required preservation. Removed fresh-start-on-refresh and draft deletion. Working snapshot now tab-scoped: full chart state, annotations, Undo, baseline, chat, unsaved spreadsheet draft, pending prompt text and workspace controls. Raw uploaded files persist in browser IndexedDB and rehydrate into the worker.
+- Actual reload retained title Refresh recovery audit, unapplied B2=52, chat conversation, Motion Inspector, click playback and0.5-second timing. Discard draft correctly restored applied50.994923857868024. Annotation Refresh note audit survived another reload. Reopened restored80,000-row table (actual rows visible), reran scoped average after refresh with exact values/counts, and Undo button restored the annotated comparison chart. Both source files restored (84,000 rows).
+- Also fixed a related AI reuse bug: identical returned rows now reuse existing row/header identities, preserving annotations and analysis metadata rather than treating a summary or formatting reply as new data.
+- Recovery unit checks cover snapshots, draft/history/Undo/UI, corruption and storage failures; source scope regression includes80,000-row fixture. In-progress uploads or actual recovery-storage failures surface a warning rather than silently claiming backup.
+- Tested ratings: aggregation correctness9, source scope9, refresh recovery9, output/reuse9, guided workflow/layout8.5. Broader limits, Excel restore across unavailable CDN, storage quota recovery and touch/assistive-software testing remain open. Goal stays active.
+- Publish this data-loss fix to both live Sites and GitHub Pages ahead of the normal fifth-pass batch, as the user's refresh request applies to both links. Normal batch tracking remains pass3/5.

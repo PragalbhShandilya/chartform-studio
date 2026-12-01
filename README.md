@@ -9,7 +9,7 @@ Start from the intro page or open the [studio directly](https://pragalbhshandily
 ## What you can do
 
 - Browse 23 editable [chart templates](https://pragalbhshandilya.github.io/chartform-studio/#templates).
-- Inspect values with the pointer or arrow keys. Drag across a line chart or hold Shift while moving with the arrow keys to compare points.
+- Inspect values with the pointer or arrow keys. Tab into data marks; arrows explore, Alt+arrows edit or reorder, and Shift increases numeric edits to ten units. Shift-drag line charts to compare points.
 - Set series and individual point colors in the Inspector’s Format section.
 
 - Create a chart from a supported prompt, CSV file or URL, or supported World Bank indicator.
@@ -20,9 +20,9 @@ Start from the intro page or open the [studio directly](https://pragalbhshandily
 
 ## Work with larger datasets
 
-In Studio, choose **Datasets** in the left dock, then add CSV, XLSX, or XLS files with Select files. Chartform reads files in the browser and keeps the data in that tab. The 25 MB file, 250,000 row per table, and 4 million total cell limits apply to this workflow. Export the resulting chart project to retain its data after closing the tab.
+In Studio, choose **Datasets** in the left dock, then add CSV, XLSX, or XLS files with Select files. Chartform reads files in the browser and stores uploaded file bytes locally for refresh recovery in that tab. Use the file’s three-dot menu → Create chart to choose a source, group, calculation and chart type; select all tables explicitly to pool or compare them. The 25 MB file, 250,000 row per table, and 4 million total cell limits apply to this workflow. Export the resulting chart project to retain its data after closing the tab.
 
-Chat supports commands such as `sum Sales by Region`, `compare sum Sales by Region`, and `sum Revenue by Region joining on Customer ID`. Ask `dataset columns` to see the loaded fields. The chart assistant uses rule-based commands and Chat keeps the latest 150 messages in browser storage. Studio starts fresh and resets when returning Home or Templates. Use Save project to keep a browser-local snapshot, then Open project to load it. Saved styles use browser storage. Export a project file to keep a portable copy. Data requests require a network connection. CSV URLs must allow browser access from the studio.
+Chat supports commands such as `sum Sales by Region`, `compare sum Sales by Region`, and `sum Revenue by Region joining on Customer ID`. Ask `dataset columns` to see the loaded fields. The chart assistant uses rule-based commands and Chat keeps the latest 150 messages in browser storage. Refreshing restores the working chart, annotations, animation settings, conversation, unapplied spreadsheet cells, workspace controls and uploaded files. Returning Home or Templates starts a fresh chart. Use Save project to keep a browser-local snapshot, then Open project to load it. Saved styles use browser storage. Export a project file to keep a portable copy. Data requests require a network connection. CSV URLs must allow browser access from the studio.
 
 ## Run locally
 
