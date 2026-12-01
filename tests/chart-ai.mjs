@@ -17,3 +17,16 @@ console.log('AI boundary checks passed: validation, missing credentials, structu
 await assert.rejects(()=>generateChart({prompt:'Plot revenue'},{key:'test-only',fetcher:async()=>new Response(JSON.stringify({error:{code:'credit_balance_exhausted',type:'insufficient_quota'}}),{status:429})}),error=>error.status===429&&error.message.includes('no available API credits'));
 
 assert.equal(request.body.text.format.schema.properties.chart.anyOf[1].properties.color.pattern,'^#[0-9a-fA-F]{6}$');
+
+const {attachWebEvidence}=await import('../scripts/chart-ai.mjs');
+const webResult={message:'Found published values',chart,dataOrigin:'web',sources:[{title:'Official data',url:'https://example.gov/data'}],rowSources:[['https://example.gov/data'],['https://example.gov/data']]};
+const evidence={output:[{type:'web_search_call',action:{sources:[{url:'https://example.gov/data',title:'Published dataset'}]}}]};
+assert.equal(attachWebEvidence(webResult,evidence).sources[0].title,'Published dataset');
+assert.equal(attachWebEvidence(webResult,{output:[]}).chart,null);
+assert.equal(attachWebEvidence({...webResult,rowSources:[['https://example.gov/data'],['https://fake.example/data']]},evidence).chart,null);
+assert.equal(attachWebEvidence({...webResult,sources:[{title:'Unsafe',url:'javascript:alert(1)'}]},evidence).chart,null);
+assert.equal(request.body.tools[0].type,'web_search');
+assert.ok(request.body.include.includes('web_search_call.action.sources'));
+console.log('Web evidence checks passed: actual retrieved URLs required, row coverage enforced, fabricated and unsafe sources rejected');
+const structuredRows=await generateChart({prompt:'Plot the supplied values',chart,conversation:[]},{key:'test-only',fetcher:async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({message:'Created',dataOrigin:'provided',sources:[],rowSources:[],chart:{...chart,rows:chart.rows.map(row=>({category:row[0],values:row.slice(1)}))}})}]}]}),{status:200})});
+assert.deepEqual(structuredRows.chart.rows,chart.rows);

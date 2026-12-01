@@ -159,3 +159,13 @@ User selected ChartForm key for their organization/project with seven-day expiry
 ### Final eight-edit audit
 
 Rechecked explicit Home from Templates, focus Studio preview, working column example, animated click-build example, fresh chart after Home, saved rectangle restoration (1→fresh0→load1), and live hosted AI create/refine. Removed remaining Compare/Track/Explore display periods and shortened static hints; HTML text audit now finds only decimal durations and Excel QUARTILE.INC. Model values remain42/33/54/39 after natural-language refinement. Cofounder confirmed by user and native access result reports viewer plus owner, external visitor count1. No public access expansion.
+
+## Internet-backed Chartform AI
+
+- Enabled Responses web_search with a four-call ceiling, actual retrieved-source matching, and per-category citation coverage. Missing/forged/unsafe sources produce a clarification instead of an unsupported chart.
+- Added explicit categoryLabel/series headers and numeric record schema; switched research model to gpt-5.4-mini after the older model rounded population counts. Exact people units now tested.
+- Actual API and visible browser test: 2020 Census CA39538223/TX29145505/FL21538187/NY20201249, compared with official Census Table2. No user-entered figures needed. Source link visible in AI and Studio; formatting to horizontal with grid off preserves all values and citations.
+- Vague Plot unemployment asks geography, period and rate-vs-count; no chart plotted and no fabricated default. Older World Bank shortcut no longer invents a default12year period.
+- Sources persist in project data and exported HTML; manual data changes mark citations as references to edited data. Source links use safe DOM construction and protocol checks.
+- Mock tests cover retrieved-URL matching, category coverage, unsafe/fabricated citations, typed row conversion and existing boundary tests. Tested web accuracy9/10 on Census fixture, clarification9/10, editability9/10; not a guarantee for arbitrary web datasets.
+- Next active request: consistent direct manipulation for all23 chart types; audit semantics and test every family before claiming completion.

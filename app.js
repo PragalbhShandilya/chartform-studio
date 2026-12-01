@@ -4,7 +4,7 @@ const chartNumberFormats=Object.fromEntries(['scientific','compact','standard'].
 ]));
 const colors = ['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
 const initial = {
- detachedLegends:{},queryAudit:null,referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
+ sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,detachedLegends:{},queryAudit:null,referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
  dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'11',dataLabelDensity:'auto',showBases:false,baseCaption:'Base (n)',dataBases:[],
  textStyles:{},legendStyles:{},elementPositions:{},legendPosition:'top',legendPositions:{},legendNames:{},hiddenLegends:[],showXAxis:true,showYAxis:true,
  xTitle:'',yTitle:'',valueMin:'',valueMax:'',xMin:'',xMax:'',chartFont:'system',gridHorizontal:true,gridVertical:true,seriesColors:{},pointColors:{},type:'line',color:'#849cff',background:'#000000',grid:true,points:true,legend:true,
@@ -119,6 +119,7 @@ function update(changes){
   if(!same){next.motionElements={};next.motionElementOrder=[];if(!Object.hasOwn(changes,'detachedLegends'))next.detachedLegends={}}
  }
  if(changes.rows&&changes.rows!==state.rows&&!Object.hasOwn(changes,'sourceNote'))next.sourceNote='';
+ if(changes.rows&&changes.rows!==state.rows&&state.sourceLinks?.length&&!Object.hasOwn(changes,'sourceLinks')){next.webDataEdited=true;next.sourceRows=[];next.sourceNote='Edited from published data';}
  if(changes.rows&&changes.rows!==state.rows&&!Object.hasOwn(changes,'queryAudit'))next.queryAudit=null;
  if(changes.rows && changes.rows!==state.rows && !Object.hasOwn(changes,'markers'))next.markers=[];
  if(Object.keys(next).every(key=>next[key]===state[key]))return;
@@ -190,6 +191,7 @@ function render(){
  motionPresentation=false;pauseMotion();
  setMotionPosition(100);
  $('source').textContent=state.source||'Custom data';
+ renderWebSources();
 }
 function motionKey(project){
  const time=Number(project.motionKeyTime),value=Number(project.motionKeyValue);
@@ -1517,7 +1519,8 @@ async function interpret(prompt,signal){
  const places=countries.filter(([pattern])=>pattern.test(prompt));
  if(!indicator||!places.length)throw Error('Try a supported World Bank indicator and country, or enter values such as “Revenue: Q1 24, Q2 31”.');
  const current=new Date().getFullYear(),years=prompt.match(/\b(?:19|20)\d{2}\b/g)?.map(Number)||[];
- const start=years[0]??current-12,end=years[1]??current;
+ if(!years.length)throw Error('Which time period should I use?');
+ const start=years[0],end=years[1]??(/\b(?:since|from|onward)\b/i.test(prompt)?current:years[0]);
  return worldBankChart(indicator,places,start,end,type,signal);
 }
 async function worldBankChart(indicator,places,start,end,type='line',signal){
@@ -1528,7 +1531,7 @@ async function worldBankChart(indicator,places,start,end,type='line',signal){
  for(const item of data[1]||[]){if(item.value==null)continue;if(!index.has(item.date))index.set(item.date,Array(places.length).fill(null));const j=places.findIndex(p=>p[1]===item.countryiso3code||p[2]===item.country?.value);if(j>=0)index.get(item.date)[j]=item.value}
  const rows=[...index].sort(([a],[b])=>a.localeCompare(b)).filter(([,v])=>v.some(n=>n!==null)).map(([year,v])=>[year,...v]);
  if(!rows.length)throw Error('The World Bank returned no observations for that request.');
- return {title,subtitle:places.map(p=>p[2]).join(', ')+' · '+unit,type:type||'line',headers:['Year',...places.map(p=>p[2])],rows,source:'World Bank · '+code,link:'https://data.worldbank.org/indicator/'+code};
+ return {title,subtitle:places.map(p=>p[2]).join(', ')+' · '+unit,type:type||'line',headers:['Year',...places.map(p=>p[2])],rows,source:'World Bank · '+code,link:'https://data.worldbank.org/indicator/'+code,sourceLinks:[{title:'World Bank · '+title,url:endpoint}],sourceRows:rows.map(()=>[endpoint]),sourceRetrievedAt:new Date().toISOString(),webDataEdited:false,sourceNote:'Source: World Bank'};
 }
 function fillSourceOptions(select,items){
  for(const [,value,label] of items){
@@ -1835,12 +1838,17 @@ async function assistant(prompt,signal){
  try{chart=await interpret(prompt,signal);}
  catch(original){
   if(signal?.aborted)throw original;
-  const current={title:state.title,subtitle:state.subtitle,type:state.type,headers:state.headers,rows:state.rows,color:state.color,background:state.background,grid:state.grid,legend:state.legend,motion:state.motion};
+  const current={title:state.title,subtitle:state.subtitle,type:state.type,headers:state.headers,rows:state.rows,color:state.color,background:state.background,grid:state.grid,legend:state.legend,motion:state.motion,source:state.source,sourceLinks:state.sourceLinks};
   const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,chart:current,conversation:chatHistory.slice(-8)}),signal});
   if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Open-ended AI is not connected on this host yet. You can still use sample values and supported chart edits.');
   const result=await response.json();if(!response.ok)throw Error(result.error||'The AI request could not be completed.');
   signal?.throwIfAborted();if(state!==before)throw Error('The chart changed during this request. Try again.');
-  if(result.chart)update({...result.chart,source:'User-provided data',link:''});
+  if(result.chart){
+   const reuse=JSON.stringify(result.chart.rows)===JSON.stringify(state.rows)&&JSON.stringify(result.chart.headers)===JSON.stringify(state.headers);
+   const web=result.dataOrigin==='web';
+   const links=web?result.sources:reuse?state.sourceLinks:[];
+   update({...result.chart,source:web?'Web-sourced data':reuse?state.source:'User-provided data',link:links?.[0]?.url||'',sourceLinks:links||[],sourceRows:web?result.rowSources:reuse?state.sourceRows:[],sourceRetrievedAt:web?new Date().toISOString():reuse?state.sourceRetrievedAt:'',webDataEdited:reuse?state.webDataEdited:false,sourceNote:web?'Source: '+result.sources.map(s=>s.title).join('; ').slice(0,105):reuse?state.sourceNote:''});
+  }
   return result.message;
  }
  signal?.throwIfAborted();
@@ -1865,7 +1873,7 @@ for(const dock of docks)dock.onchange=()=>{
  showDockPanel(dock);
  workspaceLocation(dock.value);
 };
-let wasWorkspace=false;
+let wasWorkspace=false,aiHasResult=false;
 function showRoute(focus=false){
  const fullData=location.hash==='#data';
  const inStudio=location.hash==='#studio'||fullData;
@@ -1879,7 +1887,7 @@ function showRoute(focus=false){
  $('templatesView').hidden=!inTemplates;
  $('homeView').hidden=inStudio||inTemplates||inAI;
  $('aiView').hidden=!inAI;
- if(inAI){renderAIConversation();$('aiChart').innerHTML=svg(-1,state);if(!location.hostname.endsWith('github.io'))fetch('/api/status').then(r=>r.json()).then(status=>{$('aiConnectionNote').hidden=status.ready===true;}).catch(()=>{});}
+ if(inAI){renderAIConversation();renderAIChart();if(!location.hostname.endsWith('github.io'))fetch('/api/status').then(r=>r.json()).then(status=>{$('aiConnectionNote').hidden=status.ready===true;}).catch(()=>{});}
  if(inTemplates&&!$('templateCards').childElementCount)renderTemplateLibrary();
  if(!inStudio){
   setChatOpen(false);
@@ -1892,7 +1900,7 @@ function showRoute(focus=false){
  }
 }
 function resetWorkingProject(){
- assistantRequest?.abort();undoStack.length=0;baseline=null;selectedChartObjects.clear();overlayIndex=-1;setOverlayPlacement('');
+ aiHasResult=false;assistantRequest?.abort();undoStack.length=0;baseline=null;selectedChartObjects.clear();overlayIndex=-1;setOverlayPlacement('');
  chatHistory.splice(0);$('chatLog').replaceChildren();
  try{localStorage.removeItem(historyKey);localStorage.removeItem('chartform-sheet-draft');}catch{}
  applyState(structuredClone(initial));
@@ -1919,6 +1927,28 @@ function openSavedProjects(){
 $('openSavedProjects').onclick=openSavedProjects;
 $('closeSavedProjects').onclick=()=>$('savedProjectsDialog').close();
 $('openProjectFile').onclick=()=>{$('savedProjectsDialog').close();$('projectFile').click();};
+function safeChartSources(project=state){
+ return (Array.isArray(project.sourceLinks)?project.sourceLinks:[]).filter(source=>{try{const url=new URL(source.url);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password&&typeof source.title==='string';}catch{return false;}}).slice(0,12);
+}
+function fillSourceLinks(container){
+ container.replaceChildren();
+ for(const source of safeChartSources()){
+  const link=document.createElement('a');link.href=source.url;link.textContent=source.title||new URL(source.url).hostname;link.target='_blank';link.rel='noopener noreferrer';container.append(link);
+ }
+}
+function renderWebSources(){
+ const sources=safeChartSources();$('webSourcesPanel').hidden=!sources.length;fillSourceLinks($('webSourceLinks'));
+ const retrieved=state.sourceRetrievedAt?new Date(state.sourceRetrievedAt).toLocaleDateString():'';
+ $('webSourceStatus').textContent=(state.webDataEdited?'Edited after retrieval; sources are references':retrieved?'Retrieved '+retrieved:'Published sources');
+ $('aiSourceLinks').hidden=!sources.length;fillSourceLinks($('aiSourceLinks'));
+ if(sources.length){const status=document.createElement('p');status.textContent=$('webSourceStatus').textContent;$('aiSourceLinks').append(status);}
+}
+function renderAIChart(){
+ const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
+ if(hasChart)$('aiChart').innerHTML=svg(-1,state);
+ else{$('aiChart').replaceChildren();const placeholder=document.createElement('p');placeholder.className='ai-chart-placeholder';placeholder.textContent='Your chart will appear here once the data and scope are ready';$('aiChart').append(placeholder);}
+ renderWebSources();
+}
 function renderAIConversation(){
  const log=$('aiMessages');log.replaceChildren();
  for(const entry of chatHistory){const message=document.createElement('p');message.dataset.role=entry.role;message.textContent=entry.message;log.append(message);}
@@ -1927,11 +1957,11 @@ function renderAIConversation(){
 $('aiForm').onsubmit=async event=>{
  event.preventDefault();if($('aiSend').disabled||assistantRequest)return;
  const prompt=$('aiPrompt').value.trim();if(!prompt)return;
- $('aiSend').disabled=true;$('aiStatus').textContent='Working on your chart…';chatMessage('user',prompt);renderAIConversation();
- const request=new AbortController();assistantRequest=request;
- try{const reply=await assistant(prompt,request.signal);chatMessage('assistant',reply);$('aiPrompt').value='';$('aiStatus').textContent='Chart updated';}
+ $('aiSend').disabled=true;$('aiStatus').textContent='Finding data or refining your chart…';chatMessage('user',prompt);renderAIConversation();
+ const request=new AbortController();assistantRequest=request;const before=state;
+ try{const reply=await assistant(prompt,request.signal);if(state!==before)aiHasResult=true;chatMessage('assistant',reply);$('aiPrompt').value='';$('aiStatus').textContent=state!==before?'Chart updated':'Add the missing details to continue';}
  catch(error){chatMessage('assistant',error.message);$('aiStatus').textContent='Request needs attention';}
- finally{assistantRequest=null;$('aiSend').disabled=false;renderAIConversation();$('aiChart').innerHTML=svg(-1,state);}
+ finally{assistantRequest=null;$('aiSend').disabled=false;renderAIConversation();renderAIChart();}
 };
 for(const button of document.querySelectorAll('[data-ai-example]'))button.onclick=()=>{$('aiPrompt').value=button.dataset.aiExample;$('aiForm').requestSubmit();};
 function commitProjectName(){
@@ -2590,7 +2620,7 @@ function exportHtml(project){
   '<title>'+escape(project.title)+'</title><style>body{font:16px/1.5 system-ui;margin:24px auto;max-width:850px;padding:0 12px}'+
   'svg{max-width:100%;height:auto}summary{cursor:pointer;padding:8px 0}.table-wrap{overflow:auto}'+
   'table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:center;padding:6px 10px;border-bottom:1px solid #bbb}'+
-  'caption{text-align:center}.presentation-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{font:inherit;padding:8px 12px}</style><main>'+svg(-1,project,!clickBuild,clickBuild?0:null)+(clickBuild?exportBuildControls(project):'')+'<p>'+source+'</p>'+
+  'caption{text-align:center}.presentation-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{font:inherit;padding:8px 12px}</style><main>'+svg(-1,project,!clickBuild,clickBuild?0:null)+(clickBuild?exportBuildControls(project):'')+'<p>'+source+'</p>'+ safeChartSources(project).map(s=>'<p><a href="'+escape(s.url)+'">'+escape(s.title)+'</a></p>').join('')+
   '<details><summary>View chart data</summary><div class="table-wrap">'+chartDataTable(project)+'</div></details></main></html>';
 }
 function chartPng(project){return svgPng(svg(-1,project))}
