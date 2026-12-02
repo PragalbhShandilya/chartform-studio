@@ -1789,6 +1789,15 @@ function drawDatasetBin(){
  }
  if(focusPath)Array.from(list.querySelectorAll('summary')).find(toggle=>toggle.dataset.path===focusPath)?.focus();
 }
+function updateAIDatasetStatus(){
+ const status=$('aiFileStatus');
+ if(!status)return;
+ const entries=[...datasetFiles.values()];
+ if(!entries.length){status.textContent='';return}
+ status.textContent=entries.map(entry=>entry.pending?entry.status:
+  entry.tables?.length?entry.tables.map(table=>table.name).join(', '):entry.status
+ ).join(' · ');
+}
 function enqueueDatasets(selection,recoveryPaths=null,restoring=false){
  const files=Array.from(selection).filter(file=>/\.(csv|xlsx?)$/i.test(file.name)&&!file.name.startsWith('~$'));
  if(!files.length){$('datasetStatus').textContent='No CSV or Excel files found.';return}
@@ -1809,10 +1818,11 @@ function enqueueDatasets(selection,recoveryPaths=null,restoring=false){
     entry.status=tables.length+' '+(tables.length===1?'table':'tables')+' · '+count.toLocaleString()+' rows'+(skipped?.length?' · Skipped '+skipped.join('; '):'');
     $('datasetStatus').textContent=path+' loaded'+(importNotes.length?' · '+importNotes.join(' '):'');
    }catch(error){entry.status=error.message+(entry.tables?.length?' Previous import is still available.':'')}
-   finally{entry.pending=false;drawDatasetBin()}
+   finally{entry.pending=false;drawDatasetBin();updateAIDatasetStatus()}
   });
  }
  drawDatasetBin();
+ updateAIDatasetStatus();
 }
 for(const [trigger,input] of [['addDatasetFiles','datasetFiles']]){
  $(trigger).onclick=()=>$(input).click();
@@ -2048,6 +2058,8 @@ function splitChartEdits(prompt){
  return commands.filter(Boolean);
 }
 async function assistant(prompt,signal){
+ signal?.throwIfAborted();
+ if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before sending a chart request.');
  if(/^(?:summari[sz]e|describe|explain) (?:this|the|my) chart[.!]?$/i.test(prompt))return summarize();
  if(/^undo(?: last (?:edit|change))?[.!]?$/i.test(prompt))return undo()?'Undid the last edit.':'There are no edits to undo.';
  if(/^(?:pin|save) (?:this|the|current) (?:chart|version)[.!]?$/i.test(prompt)){pinReference();return 'Pinned this revision for comparison.'}
@@ -2072,11 +2084,12 @@ async function assistant(prompt,signal){
  try{chart=await interpret(prompt,signal);}
  catch(original){
   if(signal?.aborted)throw original;
+  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace for public research or open-ended requests. Pasted values, spreadsheet commands and supported edits work here.');
   const current={title:state.title,subtitle:state.subtitle,type:state.type,headers:state.headers,rows:state.rows,color:state.color,background:state.background,grid:state.grid,legend:state.legend,motion:state.motion,source:state.source,sourceLinks:state.sourceLinks};
-  const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,chart:current,conversation:chatHistory.slice(-8)}),signal});
+  const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,chart:current,conversation:chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length).slice(-8)}),signal});
   if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Open-ended AI is not connected on this host yet. You can still use sample values and supported chart edits.');
   const result=await response.json();if(!response.ok)throw Error(result.error||'The AI request could not be completed.');
-  signal?.throwIfAborted();if(state!==before)throw Error('The chart changed during this request. Try again.');
+  signal?.throwIfAborted();if(state!==before||hasWorkingDataDraft())throw Error('The chart changed during this request. Review your edits and try again.');
   if(result.chart){
    const reuse=JSON.stringify(result.chart.rows)===JSON.stringify(state.rows)&&JSON.stringify(result.chart.headers)===JSON.stringify(state.headers);
    const web=result.dataOrigin==='web';
@@ -2086,7 +2099,7 @@ async function assistant(prompt,signal){
   return result.message;
  }
  signal?.throwIfAborted();
- if(state!==before)throw Error('The chart changed while the request was running. Send the request again to apply it.');
+ if(state!==before||hasWorkingDataDraft())throw Error('The chart changed while the request was running. Review your edits and try again.');
  update({xTitle:'',yTitle:'',...chart});
  return 'Created “'+state.title+'” using '+state.source+'.';
 }
@@ -2121,7 +2134,7 @@ function showRoute(focus=false){
  $('templatesView').hidden=!inTemplates;
  $('homeView').hidden=inStudio||inTemplates||inAI;
  $('aiView').hidden=!inAI;
- if(inAI){renderAIConversation();renderAIChart();if(!location.hostname.endsWith('github.io'))fetch('/api/status').then(r=>r.json()).then(status=>{$('aiConnectionNote').hidden=status.ready===true;}).catch(()=>{});}
+ if(inAI){updateAIDatasetStatus();renderAIConversation();renderAIChart();if(!location.hostname.endsWith('github.io'))fetch('/api/status').then(r=>r.json()).then(status=>{$('aiConnectionNote').hidden=status.ready===true;}).catch(()=>{});}
  if(inTemplates&&!$('templateCards').childElementCount)renderTemplateLibrary();
  if(!inStudio){
   setChatOpen(false);
@@ -2177,7 +2190,16 @@ function openSavedProjects(){
 }
 $('openSavedProjects').onclick=openSavedProjects;
 $('closeSavedProjects').onclick=()=>$('savedProjectsDialog').close();
-$('openProjectFile').onclick=()=>{$('savedProjectsDialog').close();$('projectFile').click();};
+function pickProjectFile(dialog){
+ dialog.close();
+ if(hasWorkingDataDraft()){
+  notice('Apply or discard data edits before opening a project');
+  $('applySheet').focus();
+  return;
+ }
+ $('projectFile').click();
+}
+$('openProjectFile').onclick=()=>pickProjectFile($('savedProjectsDialog'));
 function safeChartSources(project=state){
  return (Array.isArray(project.sourceLinks)?project.sourceLinks:[]).filter(source=>{try{const url=new URL(source.url);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password&&typeof source.title==='string';}catch{return false;}}).slice(0,12);
 }
@@ -2205,16 +2227,29 @@ function renderAIConversation(){
  for(const entry of chatHistory){const message=document.createElement('p');message.dataset.role=entry.role;message.textContent=entry.message;log.append(message);}
  log.scrollTop=log.scrollHeight;
 }
+const aiUpload=$('aiUpload'),aiStop=$('aiStop');
+if(aiUpload)aiUpload.onclick=()=>$('datasetFiles').click();
+if(aiStop)aiStop.onclick=()=>assistantRequest?.abort();
+function setAIRequestActive(active){
+ $('aiSend').disabled=active;
+ if(aiStop)aiStop.hidden=!active;
+}
 $('aiForm').onsubmit=async event=>{
  event.preventDefault();if($('aiSend').disabled||assistantRequest)return;
  const prompt=$('aiPrompt').value.trim();if(!prompt)return;
- $('aiSend').disabled=true;$('aiStatus').textContent='Finding data or refining your chart…';chatMessage('user',prompt);renderAIConversation();
+ setAIRequestActive(true);$('aiStatus').textContent='Finding data or refining your chart…';chatMessage('user',prompt);renderAIConversation();
  const request=new AbortController();assistantRequest=request;const before=state;
- try{const reply=await assistant(prompt,request.signal);if(state!==before)aiHasResult=true;chatMessage('assistant',reply);$('aiPrompt').value='';$('aiStatus').textContent=state!==before?'Chart updated':'Add the missing details to continue';}
- catch(error){chatMessage('assistant',error.message);$('aiStatus').textContent='Request needs attention';}
- finally{assistantRequest=null;$('aiSend').disabled=false;renderAIConversation();renderAIChart();}
+ try{const reply=await assistant(prompt,request.signal);if(state!==before)aiHasResult=true;chatMessage('assistant',reply);if($('aiPrompt').value.trim()===prompt)$('aiPrompt').value='';$('aiStatus').textContent=state!==before?'Chart updated':'Reply ready';}
+ catch(error){
+  if(request.signal.aborted){
+   $('aiStatus').textContent='Request stopped';
+   $('aiPrompt').focus();
+  }
+  else{chatMessage('assistant',error.message);$('aiStatus').textContent='Request needs attention';}
+ }
+ finally{assistantRequest=null;setAIRequestActive(false);renderAIConversation();renderAIChart();}
 };
-for(const button of document.querySelectorAll('[data-ai-example]'))button.onclick=()=>{$('aiPrompt').value=button.dataset.aiExample;$('aiForm').requestSubmit();};
+for(const button of document.querySelectorAll('[data-ai-example]'))button.onclick=()=>{if(assistantRequest)return;$('aiPrompt').value=button.dataset.aiExample;$('aiPrompt').focus();};
 function commitProjectName(){
  const projectName=$('projectName').value.trim()||'Untitled project';
  if(projectName!==state.projectName)update({projectName});
@@ -2536,8 +2571,8 @@ $('apply').onclick=()=>{try{useCsv($('csv').value,'Custom data')}catch(e){notice
 $('urlForm').onsubmit=async e=>{e.preventDefault();const url=$('url').value;if(!/^https?:\/\//i.test(url)){notice('Enter an HTTP or HTTPS CSV URL.');return}const button=e.currentTarget.querySelector('button');button.disabled=true;notice('Fetching data…');try{const before=state;const csv=await (await fetchData(url)).text();if(state!==before)throw Error('The chart changed while the CSV was loading. Fetch it again to apply it.');useCsv(csv,'Imported CSV',url)}catch(err){notice(err instanceof TypeError?'This URL could not be fetched. Try a CSV host that permits browser requests.':err.message)}finally{button.disabled=false}};
 $('csvPick').onclick=()=>$('csvFile').click();
 $('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{useCsv(await f.text(),f.name)}catch(err){notice(err.message)}finally{e.target.value=''}};
-$('projectPick').onclick=()=>{$('newProjectDialog').close();$('projectFile').click()};
-$('projectFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const p=JSON.parse(await f.text());if(!Array.isArray(p.headers)||!Array.isArray(p.rows)||!chartTypes.includes(p.type)||!['color','background'].every(k=>/^#[0-9a-f]{6}$/i.test(p[k])))throw Error('Choose a Chartform project JSON.');const data=readCsv([p.headers,...p.rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'));const markers=Array.isArray(p.markers)?p.markers.filter(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<data.rows.length&&typeof m.note==='string').slice(0,500):[];update({...initial,...p,...data,markers,overlays:Array.isArray(p.overlays)?p.overlays.filter(item=>item&&overlayKinds.includes(item.type)&&colorHex(item.color)&&[item.x,item.y,item.width,item.height].every(Number.isFinite)).slice(0,50):[],link:typeof p.link==='string'?p.link:''});selectStudioSection('preview');notice('Project opened.')}catch(err){notice(err.message)}finally{e.target.value=''}};
+$('projectPick').onclick=()=>pickProjectFile($('newProjectDialog'));
+$('projectFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const original=state;try{if(hasWorkingDataDraft())throw Error('Apply or discard data edits before opening a project');const p=JSON.parse(await f.text());if(state!==original||hasWorkingDataDraft())throw Error('Review your current chart edits before opening this project');if(!Array.isArray(p.headers)||!Array.isArray(p.rows)||!chartTypes.includes(p.type)||!['color','background'].every(k=>/^#[0-9a-f]{6}$/i.test(p[k])))throw Error('Choose a Chartform project JSON.');const data=readCsv([p.headers,...p.rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'));const markers=Array.isArray(p.markers)?p.markers.filter(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<data.rows.length&&typeof m.note==='string').slice(0,500):[];update({...initial,...p,...data,markers,overlays:Array.isArray(p.overlays)?p.overlays.filter(item=>item&&overlayKinds.includes(item.type)&&colorHex(item.color)&&[item.x,item.y,item.width,item.height].every(Number.isFinite)).slice(0,50):[],link:typeof p.link==='string'?p.link:''});selectStudioSection('preview');notice('Project opened.')}catch(err){notice(err.message)}finally{e.target.value=''}};
 function normalizeStyle(value){
  if(!value||typeof value!=='object')return {};
  const enums={chartFont:Object.keys(chartFonts),type:chartTypes,motion:['none','build','reveal','fade','stagger'],motionTrigger:['automatic','click'],motionSequence:['elements','together'],motionDuration:['0.5','1','1.5','2','3','5'],dataLabelPosition:['auto','above','below','left','right','center','insideEnd','outsideEnd'],dataLabelContent:['value','category','categoryValue','seriesValue'],dataLabelSize:['9','11','13','16','20'],dataLabelDensity:['auto','all'],legendPosition:['top','bottom','left','right']};
@@ -3001,7 +3036,22 @@ for(const shortcut of $('exports').querySelectorAll('[data-export-group]')){
   section.querySelector('button:not(:disabled), a[href]')?.focus({preventScroll:true});
  };
 }
+const exportDraftNotice=document.createElement('div');
+exportDraftNotice.className='export-draft-notice';
+const exportDraftMessage=document.createElement('p');
+exportDraftMessage.textContent='This export uses the last applied data. Apply your spreadsheet draft to include those edits.';
+const exportDraftReturn=document.createElement('button');
+exportDraftReturn.type='button';
+exportDraftReturn.textContent='Review draft';
+exportDraftReturn.onclick=()=>{
+ $('exports').close();
+ $('applySheet').focus();
+};
+exportDraftNotice.append(exportDraftMessage,exportDraftReturn);
+const exportHeading=$('exportHeading');
+(exportHeading.closest('.dialog-header')||exportHeading).after(exportDraftNotice);
 $('export').onclick=()=>{
+ exportDraftNotice.hidden=!hasWorkingDataDraft();
  refreshExportPreview();
  $('exportStatus').textContent='';
  $('exports').showModal();
