@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=5634013c99fb">
+<link rel="stylesheet" href="./styles.css?v=e0563878c1b9">
 </head><body>
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
 <div class="dialog-header"><h2 id="datasetChartHeading">Create chart from datasets</h2><button id="closeDatasetChart" class="dialog-close" title="Close" type="button" aria-label="Close dataset chart">×</button></div>
@@ -118,6 +118,10 @@
 </div>
 <p id="aiFileStatus" role="status"></p>
 <p id="aiConnectionNote" class="ai-connection-note">Open-ended AI runs in the protected workspace<br><a href="https://chartform-studio.shandilya-pragalbh.chatgpt.site/#ai">Open Chartform AI</a><br>Sign in with your invited account to create and refine charts</p><p id="aiStatus" role="status"></p></form></div></section><section class="ai-result" aria-label="Generated chart"><div id="aiChart"></div><div class="ai-result-actions" role="group" aria-label="Chart project actions"><button id="aiOpenProject" type="button">Open project</button><button id="aiSaveProject" type="button" hidden>Save project</button><button id="aiUndoChart" type="button" aria-keyshortcuts="Control+Z Meta+Z" hidden>Undo chart change</button><button id="aiRedoChart" type="button" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y" hidden>Redo chart change</button></div><details id="aiShareChart" class="ai-capabilities" hidden><summary>Share or download chart</summary><div class="ai-share-actions"><button id="aiDownloadHtml" type="button" hidden>Download chart as HTML</button><button id="aiDownloadProject" type="button" hidden>Download editable project</button></div><p>HTML preserves the chart and its source notes. The editable project can be reopened in Chartform.</p></details><details id="aiChartValues" class="ai-capabilities" hidden><summary>Chart values</summary><button id="aiDownloadValues" type="button">Download chart values (CSV)</button><p id="aiChartCountNote" hidden></p><div id="aiChartValueTable" class="summary-scroll"></div></details><div id="aiSourceLinks" class="web-sources-panel" hidden></div></section></main></div>
+<dialog id="aiUploadDialog" data-compact-close="true" aria-labelledby="aiUploadHeading">
+<div class="dialog-header"><h2 id="aiUploadHeading">Add datasets</h2><form method="dialog"><button type="submit" class="dialog-close" aria-label="Close add datasets">×</button></form></div>
+<div class="file-drop" data-file-drop="datasetFiles"><p>Drop CSV or Excel files</p><button data-select-file="datasetFiles" type="button" autofocus>Select files</button><p class="drop-status" role="status"></p></div>
+</dialog>
 <dialog data-compact-close="true" id="aiSaveDialog" aria-labelledby="aiSaveHeading">
 <div class="dialog-header"><h2 id="aiSaveHeading">Save chart as a project</h2><form method="dialog"><button type="submit" class="dialog-close" aria-label="Close save project">×</button></form></div>
 <form id="aiSaveForm" class="stack"><label>Project name<input id="aiSaveName" required maxlength="120"></label>
@@ -321,4 +325,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=2d9b2b38d092" defer></script><script src="./motion-build.js?v=e3bc5a8a820d" defer></script><script src="./statistics.js?v=2c9d9f56e54f" defer></script><script src="./app.js?v=13f539499678" defer></script></body></html>
+<script src="./category-layout.js?v=2d9b2b38d092" defer></script><script src="./motion-build.js?v=e3bc5a8a820d" defer></script><script src="./statistics.js?v=2c9d9f56e54f" defer></script><script src="./app.js?v=cf0ac3cb9e6a" defer></script></body></html>

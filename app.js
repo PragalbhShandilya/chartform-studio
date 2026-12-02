@@ -1883,6 +1883,8 @@ function enqueueDatasets(selection,recoveryPaths=null,restoring=false){
 for(const [trigger,input] of [['addDatasetFiles','datasetFiles']]){
  $(trigger).onclick=()=>$(input).click();
  $(input).onchange=event=>{
+  const uploadDialog=$('aiUploadDialog');
+  if(uploadDialog?.open&&event.target.files.length)uploadDialog.close();
   enqueueDatasets(event.target.files);
   event.target.value='';
  };
@@ -2482,7 +2484,11 @@ function renderAIConversation(){
  if(chatHistory.length)$('aiView').classList.remove('ai-empty');
 }
 const aiUpload=$('aiUpload'),aiStop=$('aiStop');
-if(aiUpload)aiUpload.onclick=()=>$('datasetFiles').click();
+if(aiUpload)aiUpload.onclick=()=>{
+ const dialog=$('aiUploadDialog');
+ if(dialog)dialog.showModal();
+ else $('datasetFiles').click();
+};
 if(aiStop)aiStop.onclick=()=>assistantRequest?.abort();
 function setAITaskProgress(label){
  const progress=$('aiProgress');
