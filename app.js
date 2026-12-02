@@ -1657,7 +1657,7 @@ async function fetchData(url,request){
  if(!response.ok)throw Error('The data source returned HTTP '+response.status+'.');
  return response;
 }
-async function interpret(prompt,signal){
+async function interpret(prompt,signal,progress=()=>{}){
  const match=prompt.match(new RegExp('\\b('+chartTypeNames+')\\b','i'));
  const type=match?chartTypeFor(match[1]):undefined;
  const given=prompt.match(/^(.+?):\s*(.+)$/s);
@@ -1674,6 +1674,7 @@ async function interpret(prompt,signal){
  const current=new Date().getFullYear(),years=prompt.match(/\b(?:19|20)\d{2}\b/g)?.map(Number)||[];
  if(!years.length)throw Error('Which time period should I use?');
  const start=years[0],end=years[1]??(/\b(?:since|from|onward)\b/i.test(prompt)?current:years[0]);
+ progress('Retrieving World Bank data');
  return worldBankChart(indicator,places,start,end,type,signal);
 }
 async function worldBankChart(indicator,places,start,end,type='line',signal){
@@ -1861,6 +1862,7 @@ function updateAIDatasetStatus(){
  const status=$('aiFileStatus');
  if(!status)return;
  const entries=[...datasetFiles.values()];
+ status.classList.toggle('ai-file-loading',entries.some(entry=>entry.pending));
  status.textContent=entries.map(entry=>entry.pending?entry.status:
   entry.tables?.length?entry.tables.map(table=>table.name).join(', '):entry.status
  ).join(' · ');
@@ -2184,7 +2186,7 @@ function publicResearchClarification(prompt){
  if(!generic.test(request))return '';
  return 'What should the chart measure? Tell me the metric, place or group, and period you want. For example: chart India’s annual population from 2010 to 2020 using World Bank data.';
 }
-async function assistant(prompt,signal){
+async function assistant(prompt,signal,progress=()=>{}){
  signal?.throwIfAborted();
  if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before sending a chart request.');
  if(/^(?:summari[sz]e|describe|explain) (?:this|the|my) chart[.!]?$/i.test(prompt))return summarize();
@@ -2193,6 +2195,7 @@ async function assistant(prompt,signal){
  const commands=splitChartEdits(prompt);
  const first=parseChartEdit(commands[0]??'');
  if(first){
+  progress('Applying chart edits');
   const edits=[first,...commands.slice(1).map(parseChartEdit)];
   const unsupported=edits.indexOf(null);
   if(unsupported>=0)throw Error('Could not apply edit '+(unsupported+1)+': “'+commands[unsupported].slice(0,120)+'”. No edits applied.');
@@ -2206,6 +2209,7 @@ async function assistant(prompt,signal){
  }
  const query=parseDatasetPrompt(prompt);
  if(query){
+  progress('Calculating from your spreadsheet');
   const types=[...$('datasetChartType').options].map(option=>option.value);
   if(query.join||!types.includes(query.type))return chartFromDatasets(query,signal);
   const countRows=query.operation==='count'&&(!query.measure||/^rows?$/i.test(query.measure));
@@ -2219,16 +2223,18 @@ async function assistant(prompt,signal){
  if(clarification)return clarification;
  const before=state;
  let chart;
- try{chart=await interpret(prompt,signal);}
+ try{chart=await interpret(prompt,signal,progress);}
  catch(original){
   if(signal?.aborted)throw original;
   if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace for public research or open-ended requests. Pasted values, spreadsheet commands and supported edits work here.');
+  progress('Waiting for Chartform AI');
   const current={title:state.title,subtitle:state.subtitle,type:state.type,headers:state.headers,rows:state.rows,color:state.color,background:state.background,grid:state.grid,legend:state.legend,motion:state.motion,source:state.source,sourceLinks:state.sourceLinks};
   const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,chart:current,conversation:chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length).slice(-8)}),signal});
   if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Open-ended AI is not connected on this host yet. You can still use sample values and supported chart edits.');
   const result=await response.json();if(!response.ok)throw Error(result.error||'The AI request could not be completed.');
   signal?.throwIfAborted();if(state!==before||hasWorkingDataDraft())throw Error('The chart changed during this request. Review your edits and try again.');
   if(result.chart){
+   progress('Preparing the chart');
    const reuse=JSON.stringify(result.chart.rows)===JSON.stringify(state.rows)&&JSON.stringify(result.chart.headers)===JSON.stringify(state.headers);
    const web=result.dataOrigin==='web';
    const links=web?result.sources:reuse?state.sourceLinks:[];
@@ -2238,6 +2244,7 @@ async function assistant(prompt,signal){
  }
  signal?.throwIfAborted();
  if(state!==before||hasWorkingDataDraft())throw Error('The chart changed while the request was running. Review your edits and try again.');
+ progress('Preparing the chart');
  update({xTitle:'',yTitle:'',...chart});
  return 'Created “'+state.title+'” using '+state.source+'.';
 }
@@ -2470,13 +2477,6 @@ function changeAIChartHistory(action,message){
 const aiUndoChart=$('aiUndoChart'),aiRedoChart=$('aiRedoChart');
 if(aiUndoChart)aiUndoChart.onclick=()=>changeAIChartHistory(undo,'Previous chart restored');
 if(aiRedoChart)aiRedoChart.onclick=()=>changeAIChartHistory(redo,'Chart change restored');
-function jumpWithinAI(target){
- target.focus({preventScroll:true});
- target.scrollIntoView({block:'center'});
-}
-const aiJumpToChart=$('aiJumpToChart'),aiJumpToPrompt=$('aiJumpToPrompt');
-if(aiJumpToChart)aiJumpToChart.onclick=()=>jumpWithinAI($('aiResultHeading'));
-if(aiJumpToPrompt)aiJumpToPrompt.onclick=()=>jumpWithinAI($('aiPrompt'));
 function renderAIChart(){
  if(aiReviseCalculation)aiReviseCalculation.hidden=!state.queryAudit?.recipe;
  renderAIRevisionAvailability();
@@ -2496,8 +2496,6 @@ function renderAIChart(){
   aiRedoChart.hidden=!redoStack.length;
   aiRedoChart.disabled=Boolean(assistantRequest);
  }
- if(aiJumpToChart)aiJumpToChart.hidden=!hasChart;
- if(aiJumpToPrompt)aiJumpToPrompt.hidden=!hasChart;
  if(aiSaveProject)aiSaveProject.hidden=!hasChart;
  if(aiDownloadProject)aiDownloadProject.hidden=!hasChart;
  const share=$('aiShareChart');
@@ -2529,6 +2527,12 @@ function renderAIConversation(){
 const aiUpload=$('aiUpload'),aiStop=$('aiStop');
 if(aiUpload)aiUpload.onclick=()=>$('datasetFiles').click();
 if(aiStop)aiStop.onclick=()=>assistantRequest?.abort();
+function setAITaskProgress(label){
+ const progress=$('aiProgress');
+ if(!progress)return;
+ $('aiProgressLabel').textContent=label;
+ progress.hidden=!label;
+}
 function setAIRequestActive(active){
  $('aiSend').disabled=active;
  if(aiStop)aiStop.hidden=!active;
@@ -2537,11 +2541,11 @@ function setAIRequestActive(active){
 $('aiForm').onsubmit=async event=>{
  event.preventDefault();if($('aiSend').disabled||assistantRequest)return;
  const prompt=$('aiPrompt').value.trim();if(!prompt)return;
- setAIRequestActive(true);$('aiStatus').textContent='Finding data or refining your chart…';chatMessage('user',prompt);renderAIConversation();
+ setAIRequestActive(true);$('aiStatus').textContent='';setAITaskProgress('Reading your request');chatMessage('user',prompt);renderAIConversation();
  const request=new AbortController();assistantRequest=request;const before=state;
  if(aiUndoChart)aiUndoChart.disabled=true;
  if(aiRedoChart)aiRedoChart.disabled=true;
- try{const reply=await assistant(prompt,request.signal);if(state!==before)aiHasResult=true;chatMessage('assistant',reply);if($('aiPrompt').value.trim()===prompt)$('aiPrompt').value='';$('aiStatus').textContent=state!==before?'Chart updated':'Reply ready';}
+ try{const reply=await assistant(prompt,request.signal,setAITaskProgress);if(state!==before)aiHasResult=true;chatMessage('assistant',reply);if($('aiPrompt').value.trim()===prompt)$('aiPrompt').value='';$('aiStatus').textContent=state!==before?'Chart updated':'Reply ready';}
  catch(error){
   if(request.signal.aborted){
    $('aiStatus').textContent='Request stopped';
@@ -2549,27 +2553,8 @@ $('aiForm').onsubmit=async event=>{
   }
   else{chatMessage('assistant',error.message);$('aiStatus').textContent='Request needs attention';}
  }
- finally{assistantRequest=null;setAIRequestActive(false);renderAIConversation();renderAIChart();}
+ finally{assistantRequest=null;setAITaskProgress('');setAIRequestActive(false);renderAIConversation();renderAIChart();}
 };
-const aiExampleAlternatives=[
- ['Website visits: January 1200, February 1460, March 1380, April 1710',
-  'Customer signups: Week 1 42, Week 2 54, Week 3 51, Week 4 68'],
- ['Chart India’s annual population from 2010 to 2020 using World Bank data',
-  'Find official 2020 Census population for Ohio, Michigan, Indiana and Illinois and make a column chart'],
- ['Make this a line chart; Show gridlines','Summarize this chart']
-];
-for(const [index,button] of [...document.querySelectorAll('[data-ai-example]')].entries()){
- const examples=[button.dataset.aiExample,...(aiExampleAlternatives[index]||[])];
- let next=0;
- button.onclick=()=>{
-  if(assistantRequest)return;
-  const prompt=$('aiPrompt');
-  prompt.value=examples[next];
-  next=(next+1)%examples.length;
-  prompt.focus();
-  persistStudioRecovery();
- };
-}
 $('aiPrompt').addEventListener('keydown',event=>{
  if(event.key!=='Enter'||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey||event.isComposing||event.keyCode===229)return;
  event.preventDefault();

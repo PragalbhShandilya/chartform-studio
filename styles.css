@@ -1169,10 +1169,50 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 @keyframes ai-intro-rise { from { transform: scaleY(.12); opacity: .25; } to { transform: scaleY(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ai-intro-motion span { animation: none; } }
 
-#aiView #aiMessages:not(:empty) {
+#aiView .ai-workspace {
+ grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+ padding-inline: clamp(14px, 4vw, 48px);
+}
+#aiView .ai-conversation, #aiView .ai-result { min-width: 0; }
+#aiView .ai-result { padding: clamp(12px, 2vw, 24px); }
+#aiView .ai-workspace:has(.ai-result[hidden]) { grid-template-columns: minmax(0, 720px); }
+#aiView .ai-chat-card {
  border: 1px solid var(--ai-border, #333);
- border-radius: 18px;
+ border-radius: 22px;
+ overflow: hidden;
  background: #101010;
- padding: 12px 16px;
- margin-bottom: 12px;
+ transition: border-color 180ms ease;
+}
+#aiView .ai-chat-card:focus-within { border-color: #777; }
+#aiView .ai-chat-box { background: #101010; }
+#aiView #aiMessages:not(:empty) { padding: 12px 16px; }
+#aiView .ai-chat-card #aiForm { border: 0; border-radius: 0; background: #1b1b1b; }
+#aiView .ai-chat-box:has(#aiMessages:not(:empty)) + #aiForm { border-top: 1px solid var(--ai-border, #333); }
+#aiView #aiMessages p { overflow-wrap: anywhere; }
+#aiView .ai-composer-actions { align-items: center; }
+.ai-task-progress:not([hidden]) {
+ display: flex;
+ align-items: center;
+ gap: 12px;
+ padding: 10px 16px 14px;
+ color: #c3c3c3;
+ font-size: 14px;
+}
+.ai-progress-dots { display: inline-flex; align-items: center; gap: 4px; }
+.ai-progress-dots i, .ai-file-loading::before {
+ width: 5px; height: 5px;
+ border-radius: 50%; background: currentColor;
+ animation: ai-task-pulse 1.1s ease-in-out infinite;
+}
+.ai-progress-dots i:nth-child(2) { animation-delay: 120ms; }
+.ai-progress-dots i:nth-child(3) { animation-delay: 240ms; }
+.ai-file-loading::before { content: ''; display: inline-block; margin-right: 8px; vertical-align: middle; }
+@keyframes ai-task-pulse { 0%, 70%, 100% { opacity: .45; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-3px); } }
+@keyframes ai-result-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+#aiView .ai-result:not([hidden]), #aiView #aiMessages p:last-child { animation: ai-result-enter 240ms ease-out both; }
+@media (max-width: 850px) { #aiView .ai-workspace { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) {
+ #aiView .ai-result:not([hidden]), #aiView #aiMessages p:last-child,
+ .ai-progress-dots i, .ai-file-loading::before { animation: none; }
+ #aiView .ai-chat-card { transition: none; }
 }
