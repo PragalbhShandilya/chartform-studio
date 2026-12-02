@@ -1538,3 +1538,41 @@ dialog::backdrop { background:#080a12b8; backdrop-filter:blur(6px); }
  #studioView .fcp-project-toolbar button { padding:8px; }
  #studioView .bottom-editor { padding:16px 12px; }
 }
+
+/* Neutral application theme; chart artwork retains its chosen colours. */
+:root {
+ --base:#080808; --surface:#131313; --raised:#222; --border:#ffffff26;
+ --text:#f5f5f5; --muted:#bdbdbd; --sub:#999; --blue:#e0e0e0;
+ --active:#333; --accent-fill:#f2f2f2; --accent-ink:#111; --accent-hover:#fff;
+ --header:#0c0c0c; --logo-ink:#111; --control:#1b1b1b; --selected-ink:#fff;
+ --stage:#0d0d0d; --stage-dot:#333; --input:#1c1c1c;
+ --highlight-border:#999; --hover:#303030; --track-alt:#262626;
+ --track-alt-border:#555; --track-alt-ink:#eee;
+}
+#homeView, #aiView { --brand-accent:#eee; --brand-ink:#111; --brand-line:#ffffff1a; --brand-muted:#bdbdbd; --blue:#e0e0e0; }
+#homeView, #aiView, #templatesView { background:var(--base); }
+#homeView .home-top, #aiView .home-top, #templatesView .home-top, #studioView .studio-brand-bar { background:var(--header); backdrop-filter:none; }
+#homeView .intro h1, #homeView .intro h1::first-line { color:var(--text); }
+#homeView .intro-composer, #aiView .ai-chat-card #aiForm { background:#1b1b1b; border-color:#444; box-shadow:none; }
+#homeView .intro-composer:focus-within, #aiView .ai-chat-card #aiForm:focus-within { border-color:#aaa; box-shadow:none; }
+#homeView .intro-composer textarea::placeholder, #aiView #aiPrompt::placeholder { color:#aaa; }
+#homeView button.primary, #homeView .studio-link, #aiView .studio-link, #templatesView .studio-link, #aiView .ai-submit-icon:not([hidden]) { background:#f2f2f2; color:#111; border-color:#f2f2f2; box-shadow:none; }
+#homeView button.primary:hover, #homeView .studio-link:hover, #aiView .studio-link:hover, #templatesView .studio-link:hover, #aiView .ai-submit-icon:hover { background:#fff; box-shadow:none; }
+#homeView .intro-examples button { background:#181818; border-color:#333; color:#ccc; }
+#homeView .home-demo, #homeView .home-story, #homeView .home-story-reverse, #homeView .home-workflow li, #homeView .home-formats div, #homeView .template-card, #templatesView .template-card, #aiView .ai-result { background:var(--surface); border-color:var(--border); box-shadow:none; }
+#homeView .home-demo-top, #homeView .home-demo-stage { background:#111; border-color:var(--border); }
+#homeView .home-demo-tabs button[aria-pressed=true] { background:#333; color:#fff; border-color:#666; }
+#homeView .home-action { color:#eee; }
+#homeView .template-card:hover, #templatesView .template-card:hover { border-color:#888; box-shadow:none; }
+#aiView #aiMessages [data-role=user] { background:#292929; color:#f5f5f5; }
+#aiView .ai-result button { background:#222; border-color:#444; }
+#aiView .ai-result button:hover { background:#333; border-color:#888; }
+#studioView > main > .fcp-project-toolbar { background:#181818; }
+#studioView .right-dock .dock-picker { background:transparent; border-color:var(--border); box-shadow:none; }
+#studioView .right-dock .dock-picker select { background:var(--input); color:var(--text); border-color:var(--border); }
+.canvas-view-options, .web-sources-panel { background:var(--surface); color:var(--text); border-color:var(--border); }
+.web-sources-panel a, .web-sources-panel h3 { color:#ddd; }
+#floatingPrompt { background:#222; color:#f5f5f5; border-color:#555; }
+#floatingPrompt::placeholder { color:#aaa; }
+#floatingPrompt:focus-visible { outline-color:#aaa; }
+#homeView .eyebrow, #templatesView .eyebrow { color:#bbb; }
