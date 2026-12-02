@@ -251,6 +251,16 @@ function renderAnalysisDetails(){
   analysisCsv(state.headers,state.rows,audit),
   'text/csv;charset=utf-8','csv',(state.title||'chart')+' analysis'
  );
+ let reviseButton=$('reviseDatasetCalculation');
+ if(!reviseButton){
+  reviseButton=document.createElement('button');
+  reviseButton.id='reviseDatasetCalculation';
+  reviseButton.type='button';
+  reviseButton.textContent='Revise calculation';
+  csvButton.after(reviseButton);
+ }
+ reviseButton.hidden=!audit.recipe;
+ reviseButton.onclick=()=>reopenDatasetCalculation(audit.recipe);
  $('analysisDescription').textContent=audit.operation+' '+(audit.measure||'rows')+' by '+audit.group+(audit.join?' · joined on '+audit.join:'');
  $('analysisCounts').textContent=audit.usedRows+' of '+audit.inputRows+' source rows contributed before top-group filtering. Excluded: '+audit.missingMeasure+' blank or nonnumeric measures; '+audit.missingGroup+' blank groups; '+audit.unmatched+' unmatched join keys.';
  $('analysisSources').textContent='Sources: '+(Array.isArray(audit.sources)?audit.sources.join(', '):'');
@@ -1838,18 +1848,28 @@ function parseDatasetPrompt(prompt){
  if(key&&comparison)throw Error('Choose either a side-by-side comparison or a join.');
  return {operation,measure,group,join,compare:Boolean(comparison),limit,type};
 }
-async function chartFromDatasets(query,signal){
+function datasetRevisionAppearance(project){
+ const fields=[
+  'color','background','chartFont','grid','gridHorizontal','gridVertical','points',
+  'legend','legendPosition','showXAxis','showYAxis','dataLabels','dataLabelPosition',
+  'dataLabelContent','dataLabelSize','dataLabelDensity','textStyles','elementPositions',
+  'motion','motionTrigger','motionSequence','motionDuration','motionKeyTime','motionKeyValue'
+ ];
+ return Object.fromEntries(fields.filter(field=>Object.hasOwn(project,field)).map(field=>[field,project[field]]));
+}
+async function chartFromDatasets(query,signal,saveRecipe=false,revise=false){
  if(![...datasetFiles.values()].some(entry=>entry.tables?.length)){
   throw Error('Add a CSV or Excel file from Chat’s Datasets button first.');
  }
+ if(hasWorkingDataDraft())throw Error('Apply or discard pending data edits before replacing the chart.');
  const before=state;
  const result=await datasetRequest('query',{request:query});
  signal?.throwIfAborted();
- if(state!==before)throw Error('The chart changed while the request was running. Send the request again.');
+ if(state!==before||hasWorkingDataDraft())throw Error('The chart changed while the request was running. Review your edits and try again.');
  const verb={sum:'Total',average:'Average',count:'Count',min:'Minimum',max:'Maximum'}[query.operation];
  const title=verb+(query.operation==='count'&&(typeof query.countRows==='boolean'?query.countRows:!query.measure||/^rows?$/i.test(query.measure))?'':' '+query.measure)+' by '+query.group;
  const subtitle=[query.join?'Joined on '+query.join:'',result.omitted?'Top '+result.rows.length+' of '+(result.rows.length+result.omitted)+' groups':''].filter(Boolean).join(' · ');
- update({...initial,projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName,title,subtitle,type:query.type,headers:result.headers,rows:result.rows,queryAudit:result.audit,source:'Uploaded datasets',link:'',sourceNote:''});
+ update({...initial,...(revise?datasetRevisionAppearance(before):{}),projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName,title,subtitle,type:query.type,headers:result.headers,rows:result.rows,queryAudit:{...result.audit,...(saveRecipe?{recipe:query}:{})},source:'Uploaded datasets',link:'',sourceNote:''});
  return 'Created “'+title+'” from '+result.rows.length+' groups. '+result.audit.usedRows+' of '+result.audit.inputRows+' source rows contributed. See Analysis details below the data editor for counts and exclusions.'+
   (result.omitted?' '+result.omitted+' groups are outside the requested top count.':'')+
   '\nDatasets: '+result.sources.slice(0,8).join(', ')+(result.sources.length>8?' and '+(result.sources.length-8)+' more':'')+'.';
@@ -1874,12 +1894,44 @@ function refreshDatasetChartFields(){
  importNotes.textContent=[...new Set(tables.flatMap(table=>table.notices||[]))].join(' ');
  $('createDatasetChart').disabled=!columns.length;$('datasetChartStatus').textContent=columns.length?'':'No shared column names. Choose a single source table.';
 }
-function openDatasetChart(path){
+function openDatasetChart(path,recipe){
+ $('datasetChartDialog').dataset.revising=String(Boolean(recipe));
  const select=$('datasetChartSource');select.replaceChildren();
  for(const table of datasetChartTables()){const option=document.createElement('option');option.value=JSON.stringify([table.path,table.index]);option.textContent=table.name+' ('+table.count.toLocaleString()+' rows)';select.append(option)}
  const all=document.createElement('option');all.value='all';all.textContent='All loaded tables';select.append(all);
  const first=datasetChartTables().find(table=>table.path===path);if(first)select.value=JSON.stringify([first.path,first.index]);
- $('datasetChartStatus').textContent='';refreshDatasetChartFields();$('datasetChartDialog').showModal();
+ if(recipe){
+  const [source]=recipe.tableSources;
+  select.value=recipe.tableSources.length===1?JSON.stringify([source.path,source.table]):'all';
+  $('datasetChartOperation').value=recipe.operation;
+  $('datasetChartCombine').value=recipe.compare?'compare':'pool';
+  $('datasetChartLimit').value=recipe.limit||'';
+  $('datasetChartType').value=state.type;
+ }
+ $('datasetChartStatus').textContent='';
+ refreshDatasetChartFields();
+ if(recipe){
+  const group=$('datasetChartGroup'),measure=$('datasetChartMeasure');
+  group.value=recipe.group;
+  measure.value=recipe.countRows?'rows':'column:'+recipe.measure;
+  if(!group.value||!measure.value){
+   $('createDatasetChart').disabled=true;
+   $('datasetChartStatus').textContent='The original columns are unavailable. Check the uploaded dataset.';
+  }
+ }
+ $('datasetChartDialog').showModal();
+}
+function reopenDatasetCalculation(recipe){
+ if(hasWorkingDataDraft()){notice('Apply or discard pending data edits before revising the calculation.');return}
+ const tables=datasetChartTables();
+ const sources=recipe?.tableSources;
+ const available=Array.isArray(sources)&&sources.length>0&&sources.every(source=>
+  source&&tables.some(table=>table.path===source.path&&table.index===source.table));
+ if(!available||sources.length>1&&sources.length!==tables.length){
+  notice('Restore the original datasets in this tab to revise this calculation.');
+  return;
+ }
+ openDatasetChart(sources[0].path,recipe);
 }
 $('datasetChartSource').onchange=$('datasetChartOperation').onchange=refreshDatasetChartFields;
 $('closeDatasetChart').onclick=()=>$('datasetChartDialog').close();
@@ -1890,7 +1942,7 @@ $('datasetChartForm').onsubmit=async event=>{
  const operation=$('datasetChartOperation').value;
  const query={operation,countRows:operation==='count'&&$('datasetChartMeasure').value==='rows',measure:operation==='count'&&$('datasetChartMeasure').value==='rows'?'rows':$('datasetChartMeasure').value.slice(7),group:$('datasetChartGroup').value,compare:selected==='all'&&$('datasetChartCombine').value==='compare',limit:Number($('datasetChartLimit').value)||null,type:$('datasetChartType').value,tableSources:tables.map(table=>({path:table.path,table:table.index}))};
  $('createDatasetChart').disabled=true;$('datasetChartStatus').textContent='Creating chart…';
- try{const message=await chartFromDatasets(query,controller.signal);chatMessage('assistant',message);$('datasetChartDialog').close();location.hash='studio';notice('Chart created');}
+ try{const message=await chartFromDatasets(query,controller.signal,true,$('datasetChartDialog').dataset.revising==='true');chatMessage('assistant',message);$('datasetChartDialog').close();location.hash='studio';notice('Chart created');}
  catch(error){if(error.name!=='AbortError')$('datasetChartStatus').textContent=error.message}
  finally{$('createDatasetChart').disabled=false}
 };
@@ -2723,6 +2775,10 @@ function exportBuildControls(project){
  const plan=${safe(plan)},easing=${safe(key)},root=document.querySelector('svg');
  const next=document.getElementById('next'),previous=document.getElementById('previous');
  const restart=document.getElementById('restart'),full=document.getElementById('full');
+ const scrubber=document.getElementById('buildStep');
+ scrubber.max=plan.steps;
+ scrubber.disabled=!plan.steps;
+ scrubber.oninput=()=>settle(Number(scrubber.value));
  const status=document.getElementById('buildStatus');
  let step=0,request=null;
  function show(progress){applyChartBuildPlan(root,plan,progress,easing)}
@@ -2730,6 +2786,8 @@ function exportBuildControls(project){
   if(request!==null)cancelAnimationFrame(request);
   request=null;
   step=target;
+  scrubber.value=step;
+  scrubber.setAttribute('aria-valuetext',step+' of '+plan.steps+' steps complete');
   show(plan.steps?step/plan.steps:1);
   previous.disabled=step===0;
   next.disabled=step>=plan.steps;
@@ -2759,12 +2817,13 @@ function exportBuildControls(project){
  full.onclick=()=>settle(plan.steps);
  root.onclick=advance;
  root.setAttribute('tabindex','0');
+ root.setAttribute('aria-describedby','buildShortcuts');
  root.onkeydown=event=>{
   if(event.key===' '||event.key==='ArrowRight'){event.preventDefault();advance()}
   if(event.key==='ArrowLeft'){event.preventDefault();back()}
  };
  settle(0);`;
- return '<div class="presentation-controls"><button id="previous">Previous step</button><button id="next">Next element</button><button id="restart">Restart</button><button id="full">Show full chart</button><span id="buildStatus" role="status"></span></div><script>'+script+'</script>';
+ return '<div class="presentation-controls"><button id="previous">Previous step</button><button id="next">Next element</button><button id="restart">Restart</button><button id="full">Show full chart</button><label>Build step <input id="buildStep" type="range" min="0" max="0" value="0"></label><span id="buildStatus" role="status"></span></div><p id="buildShortcuts">With the chart focused, press Space or Right Arrow to advance, or Left Arrow to go back. Use the Build step slider to jump to a step.</p><script>'+script+'</script>';
 }
 let presentationBuildRequest=null,presentationBuildProject=null,presentationBuildPlan=null,presentationBuildStep=0;
 function stopPresentationBuild(){if(presentationBuildRequest!==null)cancelAnimationFrame(presentationBuildRequest);presentationBuildRequest=null}
@@ -2773,10 +2832,22 @@ const previousPresentationButton=document.createElement('button');
 previousPresentationButton.type='button';
 previousPresentationButton.textContent='Previous step';
 $('presentationBuildNext').before(previousPresentationButton);
+const presentationStepLabel=document.createElement('label');
+presentationStepLabel.textContent='Build step ';
+const presentationStepInput=document.createElement('input');
+presentationStepInput.type='range';
+presentationStepInput.min='0';
+presentationStepInput.oninput=()=>settlePresentationBuild(Number(presentationStepInput.value));
+presentationStepLabel.append(presentationStepInput);
+$('presentationBuildStatus').before(presentationStepLabel);
 function settlePresentationBuild(step){
  stopPresentationBuild();
  presentationBuildStep=step;
  const total=presentationBuildPlan.steps;
+ presentationStepInput.max=total;
+ presentationStepInput.disabled=!total;
+ presentationStepInput.value=step;
+ presentationStepInput.setAttribute('aria-valuetext',step+' of '+total+' steps complete');
  drawPresentationBuild(total?step/total:1);
  previousPresentationButton.disabled=step===0;
  $('presentationBuildNext').disabled=step>=total;
