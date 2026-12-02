@@ -5,6 +5,9 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
 const assets = new Map([
+  ['/vendor/xlsx.full.min.js', ['vendor/xlsx.full.min.js', 'text/javascript']],
+  ['/vendor/NOTICE.txt', ['vendor/NOTICE.txt', 'text/plain']],
+  ['/vendor/LICENSE.sheetjs.txt', ['vendor/LICENSE.sheetjs.txt', 'text/plain']],
   ['/', ['index.html', 'text/html']],
   ['/index.html', ['index.html', 'text/html']],
   ['/studio-recovery.js', ['studio-recovery.js', 'text/javascript']],

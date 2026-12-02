@@ -1041,3 +1041,7 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 #chart [data-keyboard-mark]:focus-visible{outline:1px solid #aabaff;outline-offset:3px}
 
 #datasetChartDialog{width:min(560px,calc(100vw - 32px));max-height:90vh;overflow:auto}.dataset-chart-form{display:grid;gap:14px}.dataset-chart-form label{display:grid;gap:6px;font-size:14px}.dataset-chart-form select{width:100%;min-width:0}.dataset-chart-fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}.dataset-chart-form p{margin:0;font-size:14px;line-height:1.5}.dataset-chart-form>button{justify-self:start}@media(max-width:520px){.dataset-chart-fields{grid-template-columns:1fr}}
+
+.saved-project-group{border-bottom:1px solid #292929;padding-bottom:12px;margin-bottom:12px}.saved-project-group details{padding:0 12px}.saved-project-group summary{font-size:14px;cursor:pointer;padding:8px 0}.saved-version-row{display:grid;gap:5px;width:100%;text-align:left;padding:12px;margin-top:8px}.saved-version-row span{font-size:13px;color:#aaa}.saved-version-row strong{font-size:14px;overflow-wrap:anywhere}#savedProjectsDialog{max-height:85vh;overflow:auto}
+
+.dataset-import-note{font-size:14px;color:#e0b579;line-height:1.5}.dataset-import-note:empty{display:none}

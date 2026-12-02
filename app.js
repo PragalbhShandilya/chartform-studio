@@ -1,7 +1,7 @@
 // BEGIN RECOVERY FALLBACK
-if(typeof StudioRecovery==='undefined'){
+{
 // Working state is tab-scoped; uploaded file bytes stay in this browser's IndexedDB.
-globalThis.StudioRecovery=(()=>{
+const recoveryAPI=(()=>{
  const snapshotKey='chartform-working-session';let session;
  try{session=sessionStorage.getItem('chartform-recovery-id');if(!session){session=crypto.randomUUID();sessionStorage.setItem('chartform-recovery-id',session)}}catch{session='fallback'}
  let connection;
@@ -23,6 +23,15 @@ globalThis.StudioRecovery=(()=>{
   });
  }
  return {
+  field(snapshot,key,legacy){return snapshot?snapshot[key]??null:legacy},
+  projectVersions(projects,record){
+   const previous=projects.find(item=>item.id===record.id);
+   if(!previous&&projects.length>=20)throw Error('The library has 20 projects. Export this project as JSON or save under an existing name');
+   const clone=value=>JSON.parse(JSON.stringify(value));
+   const changed=previous&&JSON.stringify(previous.project)!==JSON.stringify(record.project);
+   const versions=(changed?[{savedAt:previous.savedAt,project:previous.project},...(previous.versions||[])]:previous?.versions||[]).filter(item=>item?.project&&Array.isArray(item.project.rows)).slice(0,4);
+   return [{...clone(record),versions:clone(versions)},...projects.filter(item=>item.id!==record.id)];
+  },
   readSession(){try{const value=JSON.parse(sessionStorage.getItem(snapshotKey));return value?.version===1?value:null}catch{return null}},
   writeSession(value){try{sessionStorage.setItem(snapshotKey,JSON.stringify({...value,version:1}));return true}catch{return false}},
   saveFile(path,file){return transaction('readwrite',store=>store.put({key:session+'\0'+path,session,path,name:file.name,type:file.type,lastModified:file.lastModified,blob:file}))},
@@ -31,6 +40,7 @@ globalThis.StudioRecovery=(()=>{
  };
 })();
 
+if(typeof StudioRecovery==='undefined')globalThis.StudioRecovery=recoveryAPI;else Object.assign(StudioRecovery,recoveryAPI);
 }
 // END RECOVERY FALLBACK
 const $ = id => document.getElementById(id);
@@ -52,8 +62,8 @@ const recoveredStudio=StudioRecovery.readSession();
 const legacyReload=performance.getEntriesByType('navigation')[0]?.type==='reload';
 const recoveredProject=recoveredStudio?.project||(legacyReload?stored('chartform-project',null):null);
 let state=structuredClone(initial), templates=stored('chartform-templates',[]), points=[], imageUrl;
-let baseline=recoveredStudio?.baseline||(legacyReload?stored('chartform-baseline',null):null);
-let persistedSheetDraft=recoveredStudio?.sheetDraft||(legacyReload?stored('chartform-sheet-draft',null):null);
+let baseline=StudioRecovery.field(recoveredStudio,'baseline',legacyReload?stored('chartform-baseline',null):null);
+let persistedSheetDraft=StudioRecovery.field(recoveredStudio,'sheetDraft',legacyReload?stored('chartform-sheet-draft',null):null);
 const undoStack=Array.isArray(recoveredStudio?.undo)?recoveredStudio.undo.slice(-40):[];
 let studioRecoveryReady=false,datasetRestoring=false,recoveryFilesPending=0,recoveryStorageFailed=false,recoveryFileSaveFailed=false;
 const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked', 'lollipop', 'waterfall', 'pie', 'donut', 'scatter', 'histogram', 'heatmap','radar','radarFilled','treemap','funnel','box','candlestick','ohlc','bubble','normalized'];
@@ -1622,7 +1632,7 @@ const datasetRequests=new Map();
 let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
 function datasetRequest(action,payload){
  if(!datasetWorker){
-  datasetWorker=new Worker('./datasets-worker.js?v=bb1f284363b3');
+  datasetWorker=new Worker('./datasets-worker.js?v=329f1df419ee');
   datasetWorker.onmessage=({data})=>{
    const pending=datasetRequests.get(data.id);
    if(!pending)return;
@@ -1668,6 +1678,7 @@ function drawDatasetBin(){
     const line=document.createElement('p');
     line.textContent=table.name+' · '+table.columns.join(', ');
     info.append(line);
+    for(const note of table.notices||[]){const text=document.createElement('p');text.className='dataset-import-note';text.textContent=note;info.append(text)}
    }
   }
   if(!entry.pending){
@@ -1738,9 +1749,9 @@ function enqueueDatasets(selection,recoveryPaths=null,restoring=false){
     const {tables,skipped}=await datasetRequest('load',{path,file});
     entry.tables=tables;
     if(!restoring){recoveryFilesPending++;try{await StudioRecovery.saveFile(path,file)}catch{recoveryFileSaveFailed=true;notice('This upload could not be backed up in this browser. Keep the source file before refreshing')}finally{recoveryFilesPending--}}
-    const count=tables.reduce((sum,table)=>sum+table.count,0);
+    const count=tables.reduce((sum,table)=>sum+table.count,0),importNotes=tables.flatMap(table=>table.notices||[]);
     entry.status=tables.length+' '+(tables.length===1?'table':'tables')+' · '+count.toLocaleString()+' rows'+(skipped?.length?' · Skipped '+skipped.join('; '):'');
-    $('datasetStatus').textContent=path+' loaded.';
+    $('datasetStatus').textContent=path+' loaded'+(importNotes.length?' · '+importNotes.join(' '):'');
    }catch(error){entry.status=error.message+(entry.tables?.length?' Previous import is still available.':'')}
    finally{entry.pending=false;drawDatasetBin()}
   });
@@ -1813,6 +1824,8 @@ function refreshDatasetChartFields(){
  $('datasetChartCombineField').hidden=selected!=='all';
  $('datasetChartRules').textContent=$('datasetChartOperation').value==='count'?'Choosing Rows counts all rows with a nonblank group. A selected column counts its nonblank cells, including text. Analysis details records the contributing rows and exclusions':'Blank groups are excluded; numeric calculations exclude blank or nonnumeric values. Analysis details records the contributing rows and exclusions';
  $('datasetChartScope').textContent=tables.length?tables.length+' '+(tables.length===1?'table':'tables')+' · '+tables.reduce((sum,table)=>sum+table.count,0).toLocaleString()+' source rows'+(selected==='all'?' · Only common columns are available':''):'No available source tables';
+ let importNotes=$('datasetChartImportNotes');if(!importNotes){importNotes=document.createElement('p');importNotes.id='datasetChartImportNotes';importNotes.className='dataset-import-note';$('datasetChartScope').after(importNotes)}
+ importNotes.textContent=[...new Set(tables.flatMap(table=>table.notices||[]))].join(' ');
  $('createDatasetChart').disabled=!columns.length;$('datasetChartStatus').textContent=columns.length?'':'No shared column names. Choose a single source table.';
 }
 function openDatasetChart(path){
@@ -1991,20 +2004,37 @@ function resetWorkingProject(){
  applyState(structuredClone(initial));
 }
 function savedProjects(){const projects=stored('chartform-saved-projects',[]);return Array.isArray(projects)?projects.filter(item=>item&&item.project&&Array.isArray(item.project.rows)):[];}
+function hasWorkingDataDraft(){return persistedSheetDraft?.base===sheetBase}
 $('saveProject').onclick=()=>{
+ if(hasWorkingDataDraft()){notice('Apply or discard data edits before saving a project');return}
  commitProjectName();const projects=savedProjects(),name=state.projectName||'Untitled project';
- const record={id:name,savedAt:new Date().toISOString(),project:structuredClone(state)};
- const next=[record,...projects.filter(item=>item.id!==name)].slice(0,20);
- try{localStorage.setItem('chartform-saved-projects',JSON.stringify(next));notice('Saved “'+name+'” on this browser.');}
- catch{notice('Browser storage is full. Export a project file instead.');}
+ const record={id:name,savedAt:new Date().toISOString(),project:state};
+ try{const next=StudioRecovery.projectVersions(projects,record);localStorage.setItem('chartform-saved-projects',JSON.stringify(next));notice('Saved “'+name+'” on this browser');}
+ catch(error){notice(error.name==='QuotaExceededError'?'Browser storage is full. Export a project file instead':error.message);}
 };
+function loadSavedProject(project){
+ if(!recoverableProject(project)){notice('This saved project cannot be opened');return}
+ undoStack.push(state);if(undoStack.length>40)undoStack.shift();persistedSheetDraft=null;
+ applyState({...structuredClone(initial),...structuredClone(project)});$('savedProjectsDialog').close();location.hash='studio';
+}
 function openSavedProjects(){
+ if(hasWorkingDataDraft()){notice('Apply or discard data edits before opening a saved project');return}
  const list=$('savedProjectList');list.replaceChildren();
  for(const record of savedProjects()){
+  const group=document.createElement('section');group.className='saved-project-group';group.setAttribute('aria-label','Saved project '+record.id);
   const button=document.createElement('button');button.type='button';button.className='saved-project-row';
   const name=document.createElement('strong');name.textContent=record.id;
   const detail=document.createElement('span');detail.textContent=new Date(record.savedAt).toLocaleString();button.append(name,detail);
-  button.onclick=()=>{undoStack.length=0;applyState({...structuredClone(initial),...structuredClone(record.project)});$('savedProjectsDialog').close();location.hash='studio';};list.append(button);
+  button.onclick=()=>loadSavedProject(record.project);group.append(button);
+  const versions=(record.versions||[]).filter(version=>recoverableProject(version.project));
+  if(versions.length){
+   const history=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Previous saves ('+versions.length+')';history.append(summary);
+   for(const version of versions){const open=document.createElement('button');open.type='button';open.className='saved-version-row';
+    const title=document.createElement('strong');title.textContent=version.project.title||'Untitled chart';
+    const time=document.createElement('span');time.textContent=new Date(version.savedAt).toLocaleString()+' · '+version.project.type+' · '+version.project.rows.length+' rows';open.append(title,time);open.setAttribute('aria-label','Open earlier save '+title.textContent);open.onclick=()=>loadSavedProject(version.project);history.append(open)}
+   group.append(history);
+  }
+  list.append(group);
  }
  if(!list.children.length){const empty=document.createElement('p');empty.textContent='Use Save project in Studio to keep your first project';list.append(empty);}
  $('savedProjectsDialog').showModal();

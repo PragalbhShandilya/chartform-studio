@@ -1,7 +1,7 @@
 # Quality audit checkpoint
 
-Current GitHub Pages baseline: 03e384a461a8a39a253acd5f6faafebe3134e2cc.
-Working-preview passes since that baseline: **2 of 5**. The next GitHub batch must include all changed client assets, helpers, server code, package scripts, asset versions, QA notes and tests, including point-comparison.cjs and chart-keyboard.cjs. The restricted Site is published after every pass.
+Current GitHub Pages release: b414d8883db6296cb3e29f060bb9f95cb7b386a2. The scheduled five-pass batch began at03e384a461a8a39a253acd5f6faafebe3134e2cc; refresh recovery was published early as a data-loss fix.
+Working-preview passes in the current scheduled batch: **4 of 5**. The next GitHub batch must include all changed client assets, helpers, server code, package scripts, asset versions, QA notes and tests, including point-comparison.cjs and chart-keyboard.cjs. The restricted Site is published after every pass.
 
 ## Verified current pass
 
@@ -221,3 +221,35 @@ Publication confirmed: deployment appgdep_6b0f0a97f0bc81918266dbefc74d8792 succe
 - Recovery unit checks cover snapshots, draft/history/Undo/UI, corruption and storage failures; source scope regression includes80,000-row fixture. In-progress uploads or actual recovery-storage failures surface a warning rather than silently claiming backup.
 - Tested ratings: aggregation correctness9, source scope9, refresh recovery9, output/reuse9, guided workflow/layout8.5. Broader limits, Excel restore across unavailable CDN, storage quota recovery and touch/assistive-software testing remain open. Goal stays active.
 - Publish this data-loss fix to both live Sites and GitHub Pages ahead of the normal fifth-pass batch, as the user's refresh request applies to both links. Normal batch tracking remains pass3/5.
+
+
+### Refresh release verification
+
+- GitHub hotfix add24e3e9d13b5fbefbc783135e5f86c57acdce0 and compatibility correction b414d8883db6296cb3e29f060bb9f95cb7b386a2 published; latest Pages run46714032520 completed success.
+- Initial hosted check found mixed cached HTML/new JS omitted the recovery script. Added a generated main-script fallback so older cached HTML can initialize recovery without the new script tag. Unit-tested the missing-script path.
+- Final Site deployment appgdep_6b0f108f41108191a5a079ba2b2c26e9 succeeded, source c7cf3bb2d747d5f3c753161bc67fe8d2223eafc4, archive /tmp/chartform-studio-recovery-compatible.tar.gz.
+- Independent production tabs on protected Site and GitHub Pages: changed title, left B2=77 unapplied, uploaded4,000-row CSV, refreshed. Each retained its title and draft and restored the uploaded file. Then opened the ordinary canonical URLs without release queries; titles/files remained and both tabs had no console errors. Temporary QA tabs closed; local recovered workspace retained.
+- User's refresh-loss request is complete for the tested working-state/file flows. Overall broad quality goal remains active; current scheduled batch3/5.
+
+
+## Independent workspaces and project versions — pass4
+
+- Reproduced a cross-tab bug: A pending B2=91 leaked into B on refresh when B explicitly had no pending draft. Existing null draft/baseline fields now override legacy shared storage instead of falling back to another tab. Regression: A=92, B=24 after independent reloads.
+- New feature (theoretical value9): previous project saves. Saving an existing name retains latest plus four prior changed snapshots; unchanged saves do not add duplicates. Library exposes collapsed Previous saves, titles/timestamps/type/row counts. Opening a prior save leaves latest intact. Restoring a saved chart preserves an Undo route to the preceding chart. Full20-project library now rejects a new name rather than silently dropping the oldest record.
+- Apply/discard is required before saving/opening named projects when spreadsheet edits are pending; tested blocked Save after B2=33, with the draft retained. This prevents a named save from silently omitting visible unapplied data.
+- Browser task: saved First approved chart, Second chart revision, then Third animated revision (columns, note, click build,0.5sec). Opened first and then latest; first had no later annotation, latest restored note and animation. Reload retained latest. Portable JSON downloaded and imported into the second workspace; same title/note/click/.5 timing restored, no console errors.
+- Actual JSON file inspected: note Version three note, source values unchanged, series totals322/313. Pure tests verify four-version retention, duplicate avoidance, immutability and library capacity behavior. Recovery API bundle upgrades older cached helper objects, avoiding an undefined-method update failure.
+- Visual library review: aligned version cards, collapsed history, readable timestamps and a scrollable bounded dialog.
+- Tested ratings: cross-tab isolation9, version/data fidelity9, reuse9, output9, library layout8.5. Broader concurrent-save races, quota UX, mobile/touch and remaining data/animation edge cases are still open. Publish Site this pass; next scheduled GitHub batch at5/5.
+
+Pass4 publication confirmed: Site deployment appgdep_6b0f1332ea908191bdc13756fa0c0f5e succeeded; source e447ad7db936be7788774d906f57396f1a2a903d, archive /tmp/chartform-project-history.tar.gz. Production test created two saves, opened the earlier chart, then verified separate same-origin tabs retain86 vs24 after reload with no console errors. Scheduled batch4/5; GitHub remains b414d8883db6296cb3e29f060bb9f95cb7b386a2 until pass5.
+
+
+## Excel fidelity and resilient imports — pass5
+
+- New feature (theoretical value9): warnings for Excel formulas without available saved results. Missing results remain blank and excluded from numeric aggregates; no invented zeros. The Excel reader is now bundled locally with its license rather than fetched from an external CDN at import time.
+- Normalized calendar dates and date-times, including 1904 workbooks; preserved raw numeric currency, percentage and duration values. Added a real independently generated OOXML workbook regression and equivalent CSV comparison. Full check suite passes; Excel tests also passed UTC, Asia/Kolkata and America/Los_Angeles.
+- Browser evidence: uploaded two-sheet workbook, saw missing-result warning, generated Jan100/Feb200/Mar300 with April excluded. Refresh retained that chart and restored both source sheets. Re-querying Forecast after refresh produced120/220/330; independent CSV tab produced100/200/300 for the same dates. No Excel tab console errors.
+- Cached HTML compatibility: chart builder creates its import-notice paragraph if absent in an older document.
+- Tested ratings: import/data fidelity9, source isolation9, refresh recovery9, usability8.5, output9. Remaining broad audits include quota/concurrent-save UX, mobile/touch/accessibility, and additional animation/export edge cases. Goal remains active.
+- Fifth-pass release includes pass4 project history and cross-tab fixes in the scheduled GitHub update. Production verification is separate from the successful local browser checks above.
