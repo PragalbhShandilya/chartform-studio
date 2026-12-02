@@ -5148,15 +5148,16 @@ $('homeOpenExample').onclick=()=>openTemplateProject(homeProject);
 $('homeDatasets').onclick=()=>selectStudioSection('datasetPanel');
 function initHomeReveals(){
  if(typeof IntersectionObserver!=='function'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const targets=document.querySelectorAll('#homeView .home-section-heading, #homeExampleCards .template-card, #homeView .home-workflow li, #homeView .home-story-copy, #homeView .home-story-figure, #homeView .home-formats, #homeView .home-questions');
+ const targets=document.querySelectorAll('#homeView .home-section-heading, #homeExampleCards .template-card, #homeView .home-workflow li, #homeView .home-story-copy, #homeView .home-story-figure, #homeView .feature-demo, #homeView .home-formats, #homeView .home-questions');
  const observer=new IntersectionObserver(entries=>{
   for(const entry of entries){
    if(!entry.isIntersecting)continue;
+   entry.target.classList.remove('home-await');
    entry.target.classList.add('home-revealed');
    observer.unobserve(entry.target);
   }
  },{rootMargin:'0px 0px -7% 0px'});
- for(const target of targets)observer.observe(target);
+ for(const target of targets){target.classList.add('home-await');observer.observe(target);}
 }
 function initHomeMotion(){
  const demos=[...document.querySelectorAll('[data-motion-demo]')],toggle=$('homeMotionToggle');

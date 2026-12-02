@@ -1424,3 +1424,58 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 #aiView #aiFileStatus:empty { display: none; }
 #aiView.ai-empty .ai-chat-box { flex: none; }
 @media(max-width:850px) { #aiView > .home-top { padding-inline: 16px; } #aiView.ai-empty .ai-conversation { padding-bottom: 8vh; } }
+
+/* Shared visual language for the landing page and conversational workspace. */
+#homeView, #aiView {
+ --brand-accent: #b8c4ff; --brand-ink: #151b35;
+ --brand-line: #ffffff18; --brand-muted: #b8bdcc;
+ --blue: #bdc8ff;
+}
+#homeView { background: radial-gradient(ellipse 80% 680px at 50% 200px, #333f702e, transparent 85%), #090a0d; }
+#homeView .home-top, #aiView .home-top { background: #101116e8; backdrop-filter: blur(18px); border-bottom: 1px solid var(--brand-line); }
+#homeView .intro { padding-top: clamp(60px,9vw,120px); }
+#homeView .intro h1 { color: #f6f7ff; text-wrap: balance; line-height: 1.03; letter-spacing: -.06em; }
+#homeView .intro h1::first-line { color: #c6ceff; }
+#homeView .intro-copy > p { color: var(--brand-muted); line-height: 1.6; margin-top: 24px; }
+#homeView .intro-composer { background: linear-gradient(135deg,#202331,#161820); border-color: #626c984d; border-radius: 20px; padding: 12px; box-shadow: 0 16px 56px #0004; }
+#homeView .intro-composer:focus-within { border-color: #a2aff5; }
+#homeView .intro-composer textarea { color: #f6f7ff; }
+#homeView .intro-composer textarea::placeholder { color: #a9aec0; }
+#homeView button, #homeView .studio-link, #aiView button, #aiView .studio-link { transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease, translate 180ms ease; }
+#homeView button.primary, #homeView .studio-link, #aiView .studio-link { background: #bdc8ff; color: #151b35; border: 1px solid #d1d9ff; border-radius: 12px; font-weight: 650; box-shadow: 0 3px 14px #a8b8ff14; }
+#homeView button.primary:hover, #homeView .studio-link:hover, #aiView .studio-link:hover { background: #d4dcff; box-shadow: 0 5px 22px #a8b8ff24; }
+#homeView .intro-examples button { background: #171a23; border: 1px solid #ffffff14; border-radius: 20px; color: #c4cada; padding: 9px 16px; }
+#homeView .home-demo { background: linear-gradient(145deg,#202533,#101218); border: 1px solid #ffffff1c; box-shadow: 0 24px 90px #0006,0 0 60px #6374cb0c; padding: 16px; }
+#homeView .home-demo-stage { border-radius: 16px; overflow: hidden; background: #0a0b10; }
+#homeView .home-demo-tabs button { border-radius: 18px; }
+#homeView .home-demo-tabs button[aria-pressed=true] { color: #dce2ff; background: #343e63; border-color: #6778b0; }
+#homeView .home-section-heading h2, #homeView .home-story h2 { letter-spacing: -.04em; }
+#homeView .home-section p { color: var(--brand-muted); line-height: 1.65; }
+#homeView .home-story { background: radial-gradient(ellipse at 85% 10%,#424c7d20,transparent 65%),#11141b; border: 1px solid #ffffff0d; }
+#homeView .home-story-reverse { background: radial-gradient(ellipse at 15% 30%,#53406725,transparent 65%),#14131c; }
+#homeView .home-workflow li, #homeView .home-formats div { background: linear-gradient(145deg,#1c202c,#11131a); border: 1px solid #ffffff12; border-radius: 18px; padding: 24px; }
+#homeView .template-card { border-color: #ffffff18; border-radius: 20px; background: #12151d; overflow: hidden; transition: border-color 200ms ease, box-shadow 200ms ease, translate 200ms ease; }
+#homeView .template-card:hover { border-color: #9caeff70; box-shadow: 0 14px 40px #0005; }
+#homeView .home-action { color: #c2ccff; padding: 10px 0; }
+#aiView { background: radial-gradient(ellipse 70% 65% at 55% 35%,#39496e1f,transparent 90%),#101115; }
+#aiView .ai-workspace { background: transparent; }
+#aiView .ai-chat-card #aiForm { background: linear-gradient(130deg,#272c3a,#21242e); border-color: #6d78954d; box-shadow: 0 12px 48px #0004,0 0 28px #8b9dff08; }
+#aiView .ai-chat-card #aiForm:focus-within { border-color: #a7b7ff; box-shadow: 0 0 0 3px #91a5ff13,0 12px 48px #0004; }
+#aiView .ai-submit-icon:not([hidden]) { background: #bdc8ff; color: #151b35; border-color: #cbd4ff; }
+#aiView .ai-submit-icon:hover { background: #d4dcff; }
+#aiView .ai-composer-icon:not(.ai-submit-icon) { background: #ffffff08; border-color: #ffffff10; }
+#aiView #aiMessages [data-role=user] { background: #2a3248; color: #eef1ff; }
+#aiView .ai-result { background: linear-gradient(155deg,#1c212c,#14161d); border-color: #ffffff1c; box-shadow: 0 16px 56px #0004; }
+#aiView .ai-result button { border-radius: 10px; background: #252b39; border-color: #ffffff1c; }
+#aiView .ai-result button:hover { background: #343e54; border-color: #9caddd70; }
+#aiView .ai-result details { background: #ffffff03; border-color: #ffffff14; border-radius: 12px; }
+@media(prefers-reduced-motion:no-preference) {
+ #homeView .home-await { opacity: 0; translate: 0 24px; }
+ #homeView .home-revealed { animation: home-section-in 700ms cubic-bezier(.2,.7,.25,1) both; }
+ #homeView:not([hidden]) .intro-copy { animation: cf-page-arrive 500ms ease-out both; }
+ #aiView:not([hidden]) > .ai-workspace { animation: cf-page-arrive 350ms ease-out both; }
+ #homeView button:hover, #homeView .studio-link:hover { translate: 0 -1px; }
+ #homeView .template-card:hover { translate: 0 -3px; }
+}
+@keyframes cf-page-arrive { from { opacity: 0; } to { opacity: 1; } }
+@media(prefers-reduced-motion:reduce) { #homeView .home-await { opacity: 1; translate: none; } }
