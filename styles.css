@@ -1274,3 +1274,8 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 }
 #aiView .ai-result-actions button { min-height: 44px; }
 #aiView #aiChart { overflow: hidden; border-radius: 12px; }
+
+#aiUploadDialog { width: min(460px, calc(100vw - 32px)); }
+#aiUploadDialog .file-drop { margin-top: 16px; padding: clamp(18px, 4vw, 28px); }
+#aiUploadDialog .file-drop button { min-height: 44px; }
+#aiUploadDialog .drop-status:empty { display: none; }
