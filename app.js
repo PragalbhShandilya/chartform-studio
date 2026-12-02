@@ -200,11 +200,57 @@ $('downloadSummary').onclick=()=>{
  const csv=[header,...rows].map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join('\r\n');
  download(csv,'text/csv;charset=utf-8','csv','data-summary');
 };
+function analysisCsv(headers, rows, audit){
+ const counts = new Map(audit.groups.map(([group, ...values]) => [String(group), values]));
+ const columns = [...headers, ...audit.columns.slice(1).map(name => name+' · n')];
+ const records = rows.map(row => [
+  ...headers.map((_, index) => row[index]),
+  ...audit.columns.slice(1).map((_, index) => counts.get(String(row[0]))?.[index])
+ ]);
+ const field = value => {
+  let content = String(value ?? '');
+  // Preserve numbers while preventing spreadsheet formulas in text cells.
+  if (/^\s*[=+@-]|^[\t\r\n]/.test(content) &&
+      !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(content)) {
+   content = "'"+content;
+  }
+  return '"'+content.replaceAll('"','""')+'"';
+ };
+ return '\uFEFF'+[columns, ...records].map(row => row.map(field).join(',')).join('\r\n');
+}
 function renderAnalysisDetails(){
  const audit=state.queryAudit;
  const valid=audit&&Array.isArray(audit.columns)&&Array.isArray(audit.groups)&&['inputRows','usedRows','missingMeasure','missingGroup','unmatched'].every(key=>Number.isSafeInteger(audit[key])&&audit[key]>=0);
  $('analysisDetails').hidden=!valid;
  if(!valid)return;
+ let reportButton=$('downloadAnalysisReport');
+ if(!reportButton){
+  reportButton=document.createElement('button');
+  reportButton.id='downloadAnalysisReport';
+  reportButton.type='button';
+  reportButton.textContent='Download analysis report';
+  $('analysisSources').after(reportButton);
+ }
+ reportButton.onclick=()=>{
+  const report={
+   version:1,
+   chart:{title:state.title,headers:state.headers,rows:state.rows},
+   analysis:audit
+  };
+  download(JSON.stringify(report,null,2),'application/json','json',(state.title||'chart')+' analysis');
+ };
+ let csvButton=$('downloadAnalysisCsv');
+ if(!csvButton){
+  csvButton=document.createElement('button');
+  csvButton.id='downloadAnalysisCsv';
+  csvButton.type='button';
+  csvButton.textContent='Download values and counts (CSV)';
+  reportButton.after(csvButton);
+ }
+ csvButton.onclick=()=>download(
+  analysisCsv(state.headers,state.rows,audit),
+  'text/csv;charset=utf-8','csv',(state.title||'chart')+' analysis'
+ );
  $('analysisDescription').textContent=audit.operation+' '+(audit.measure||'rows')+' by '+audit.group+(audit.join?' · joined on '+audit.join:'');
  $('analysisCounts').textContent=audit.usedRows+' of '+audit.inputRows+' source rows contributed before top-group filtering. Excluded: '+audit.missingMeasure+' blank or nonnumeric measures; '+audit.missingGroup+' blank groups; '+audit.unmatched+' unmatched join keys.';
  $('analysisSources').textContent='Sources: '+(Array.isArray(audit.sources)?audit.sources.join(', '):'');
@@ -2675,41 +2721,84 @@ function exportBuildControls(project){
  const safe=value=>JSON.stringify(value).replaceAll('<',String.fromCharCode(92)+'u003c');
  const script=chartBuildFraction.toString()+String.fromCharCode(10)+applyChartBuildPlan.toString()+`
  const plan=${safe(plan)},easing=${safe(key)},root=document.querySelector('svg');
- const next=document.getElementById('next'),restart=document.getElementById('restart'),full=document.getElementById('full'),status=document.getElementById('buildStatus');
+ const next=document.getElementById('next'),previous=document.getElementById('previous');
+ const restart=document.getElementById('restart'),full=document.getElementById('full');
+ const status=document.getElementById('buildStatus');
  let step=0,request=null;
  function show(progress){applyChartBuildPlan(root,plan,progress,easing)}
- function reset(){if(request!==null)cancelAnimationFrame(request);request=null;step=0;show(0);next.disabled=!plan.steps;status.textContent='0 / '+plan.steps+' complete'}
+ function settle(target){
+  if(request!==null)cancelAnimationFrame(request);
+  request=null;
+  step=target;
+  show(plan.steps?step/plan.steps:1);
+  previous.disabled=step===0;
+  next.disabled=step>=plan.steps;
+  status.textContent=step+' / '+plan.steps+' complete';
+ }
+ function back(){if(step>0)settle(step-1)}
  function advance(){
   if(request!==null||step>=plan.steps)return;
-  const from=step/plan.steps,to=(step+1)/plan.steps;let started;
+  const target=step+1;
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){settle(target);return}
+  const from=step/plan.steps,to=target/plan.steps;
+  let started;
   next.disabled=true;
-  function frame(now){started??=now;const fraction=Math.min(1,(now-started)/${duration*1000});show(from+(to-from)*fraction);if(fraction<1)request=requestAnimationFrame(frame);else{request=null;step++;next.disabled=step>=plan.steps;status.textContent=step+' / '+plan.steps+' complete'}}
+  previous.disabled=true;
+  function frame(now){
+   started??=now;
+   const fraction=Math.min(1,(now-started)/${duration*1000});
+   if(fraction===1){settle(target);return}
+   show(from+(to-from)*fraction);
+   request=requestAnimationFrame(frame);
+  }
   request=requestAnimationFrame(frame);
  }
- next.onclick=advance;restart.onclick=reset;
- full.onclick=()=>{if(request!==null)cancelAnimationFrame(request);request=null;step=plan.steps;show(1);next.disabled=true;status.textContent='All elements visible'};
- root.onclick=advance;root.setAttribute('tabindex','0');
- root.onkeydown=event=>{if(event.key===' '||event.key==='ArrowRight'){event.preventDefault();advance()}};
- reset();`;
- return '<div class="presentation-controls"><button id="next">Next element</button><button id="restart">Restart</button><button id="full">Show full chart</button><span id="buildStatus" role="status"></span></div><script>'+script+'</script>';
+ next.onclick=advance;
+ previous.onclick=back;
+ restart.onclick=()=>settle(0);
+ full.onclick=()=>settle(plan.steps);
+ root.onclick=advance;
+ root.setAttribute('tabindex','0');
+ root.onkeydown=event=>{
+  if(event.key===' '||event.key==='ArrowRight'){event.preventDefault();advance()}
+  if(event.key==='ArrowLeft'){event.preventDefault();back()}
+ };
+ settle(0);`;
+ return '<div class="presentation-controls"><button id="previous">Previous step</button><button id="next">Next element</button><button id="restart">Restart</button><button id="full">Show full chart</button><span id="buildStatus" role="status"></span></div><script>'+script+'</script>';
 }
 let presentationBuildRequest=null,presentationBuildProject=null,presentationBuildPlan=null,presentationBuildStep=0;
 function stopPresentationBuild(){if(presentationBuildRequest!==null)cancelAnimationFrame(presentationBuildRequest);presentationBuildRequest=null}
 function drawPresentationBuild(progress){applyChartBuildPlan($('presentationBuildCanvas'),presentationBuildPlan,progress,motionKey(presentationBuildProject))}
-function resetPresentationBuild(){
- stopPresentationBuild();presentationBuildStep=0;drawPresentationBuild(0);
- $('presentationBuildNext').disabled=!presentationBuildPlan.steps;
- $('presentationBuildStatus').textContent='0 / '+presentationBuildPlan.steps+' complete';
+const previousPresentationButton=document.createElement('button');
+previousPresentationButton.type='button';
+previousPresentationButton.textContent='Previous step';
+$('presentationBuildNext').before(previousPresentationButton);
+function settlePresentationBuild(step){
+ stopPresentationBuild();
+ presentationBuildStep=step;
+ const total=presentationBuildPlan.steps;
+ drawPresentationBuild(total?step/total:1);
+ previousPresentationButton.disabled=step===0;
+ $('presentationBuildNext').disabled=step>=total;
+ $('presentationBuildStatus').textContent=step+' / '+total+' complete';
+}
+function resetPresentationBuild(){settlePresentationBuild(0)}
+function previousPresentationBuild(){
+ if(presentationBuildRequest===null&&presentationBuildStep>0)settlePresentationBuild(presentationBuildStep-1);
 }
 function nextPresentationBuild(){
  if(presentationBuildRequest!==null||presentationBuildStep>=presentationBuildPlan.steps)return;
- const from=presentationBuildStep/presentationBuildPlan.steps,to=(presentationBuildStep+1)/presentationBuildPlan.steps;
- const duration=Math.max(.5,Math.min(5,Number(presentationBuildProject.motionDuration)||1.5))*1000;let start;
+ const target=presentationBuildStep+1;
+ if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){settlePresentationBuild(target);return}
+ const from=presentationBuildStep/presentationBuildPlan.steps,to=target/presentationBuildPlan.steps;
+ const duration=Math.max(.5,Math.min(5,Number(presentationBuildProject.motionDuration)||1.5))*1000;
+ let start;
+ previousPresentationButton.disabled=true;
  $('presentationBuildNext').disabled=true;
  function frame(now){
   start??=now;const fraction=Math.min(1,(now-start)/duration);drawPresentationBuild(from+(to-from)*fraction);
   if(fraction<1)presentationBuildRequest=requestAnimationFrame(frame);
-  else{presentationBuildRequest=null;presentationBuildStep++;$('presentationBuildNext').disabled=presentationBuildStep>=presentationBuildPlan.steps;$('presentationBuildStatus').textContent=presentationBuildStep+' / '+presentationBuildPlan.steps+' complete'}
+  else settlePresentationBuild(target);
  }
  presentationBuildRequest=requestAnimationFrame(frame);
 }
@@ -2723,11 +2812,29 @@ $('presentElementBuild').onclick=()=>{
 };
 $('presentationBuildNext').onclick=nextPresentationBuild;
 $('presentationBuildRestart').onclick=resetPresentationBuild;
-$('presentationBuildFull').onclick=()=>{stopPresentationBuild();drawPresentationBuild(1);presentationBuildStep=presentationBuildPlan.steps;$('presentationBuildNext').disabled=true;$('presentationBuildStatus').textContent='All elements visible'};
+previousPresentationButton.onclick=previousPresentationBuild;
+$('presentationBuildFull').onclick=()=>settlePresentationBuild(presentationBuildPlan.steps);
 $('closeBuildPresentation').onclick=()=>$('buildPresentationDialog').close();
 $('buildPresentationDialog').onclose=()=>{stopPresentationBuild();$('presentationBuildCanvas').replaceChildren()};
 $('presentationBuildCanvas').onclick=nextPresentationBuild;
-$('presentationBuildCanvas').onkeydown=event=>{if(event.key===' '||event.key==='ArrowRight'){event.preventDefault();nextPresentationBuild()}};
+$('presentationBuildCanvas').onkeydown=event=>{if(event.key===' '||event.key==='ArrowRight'){event.preventDefault();nextPresentationBuild()}if(event.key==='ArrowLeft'){event.preventDefault();previousPresentationBuild()}};
+function exportAnalysisDetails(audit){
+ if(!audit || !Array.isArray(audit.sources) || !Array.isArray(audit.columns) || !Array.isArray(audit.groups))return '';
+ const method=audit.operation+' '+(audit.measure||'rows')+' by '+audit.group+
+  (audit.join?' · joined on '+audit.join:'');
+ const counts=audit.usedRows+' of '+audit.inputRows+' source rows contributed before top-group filtering.';
+ const exclusions=audit.missingMeasure+' blank or nonnumeric measures · '+
+  audit.missingGroup+' blank groups · '+audit.unmatched+' unmatched join keys';
+ const headers=audit.columns.map((name,index)=>
+  '<th scope="col">'+escape(index?name+' · n':name)+'</th>').join('');
+ const rows=audit.groups.map(row=>'<tr>'+row.map((value,index)=>
+  index?'<td>'+escape(value)+'</td>':'<th scope="row">'+escape(value)+'</th>').join('')+'</tr>').join('');
+ return '<details><summary>Sources and calculation</summary><p>'+escape(method)+'</p>'+
+  '<ul>'+audit.sources.map(source=>'<li>'+escape(source)+'</li>').join('')+'</ul>'+
+  '<p>'+escape(counts)+'</p><p>Excluded: '+escape(exclusions)+'</p>'+
+  '<div class="table-wrap"><table><caption>Contributing source rows</caption><thead><tr>'+
+  headers+'</tr></thead><tbody>'+rows+'</tbody></table></div></details>';
+}
 function exportHtml(project){
  const source=escape(project.source||'Custom data');
  const clickBuild=project.motion==='build'&&project.motionTrigger==='click';
@@ -2736,7 +2843,7 @@ function exportHtml(project){
   'svg{max-width:100%;height:auto}summary{cursor:pointer;padding:8px 0}.table-wrap{overflow:auto}'+
   'table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:center;padding:6px 10px;border-bottom:1px solid #bbb}'+
   'caption{text-align:center}.presentation-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{font:inherit;padding:8px 12px}</style><main>'+svg(-1,project,!clickBuild,clickBuild?0:null)+(clickBuild?exportBuildControls(project):'')+'<p>'+source+'</p>'+ safeChartSources(project).map(s=>'<p><a href="'+escape(s.url)+'">'+escape(s.title)+'</a></p>').join('')+
-  '<details><summary>View chart data</summary><div class="table-wrap">'+chartDataTable(project)+'</div></details></main></html>';
+  '<details><summary>View chart data</summary><div class="table-wrap">'+chartDataTable(project)+'</div></details>'+exportAnalysisDetails(project.queryAudit)+'</main></html>';
 }
 function chartPng(project){return svgPng(svg(-1,project))}
 function svgPng(markup){
