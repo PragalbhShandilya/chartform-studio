@@ -1121,3 +1121,15 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 #aiChartValues table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 #aiChartValues caption { padding: 10px; text-align: left; }
 #aiChartValues :is(th, td) { padding: 8px 12px; border-bottom: 1px solid #354155; text-align: center; }
+
+.ai-result-heading { flex-wrap: wrap; gap: 8px; }
+#aiJumpToChart, #aiJumpToPrompt { min-height: 44px; }
+
+.ai-share-actions {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 8px;
+ margin-top: 12px;
+}
+.ai-share-actions button { min-height: 44px; }
+#aiShareChart p { margin: 10px 0 0; font-size: 14px; line-height: 1.5; }
