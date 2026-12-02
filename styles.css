@@ -1576,3 +1576,10 @@ dialog::backdrop { background:#080a12b8; backdrop-filter:blur(6px); }
 #floatingPrompt::placeholder { color:#aaa; }
 #floatingPrompt:focus-visible { outline-color:#aaa; }
 #homeView .eyebrow, #templatesView .eyebrow { color:#bbb; }
+
+.ai-hover-readout { position:fixed; z-index:1000; pointer-events:none; max-width:min(300px,calc(100vw - 16px)); padding:10px 13px; border:1px solid #555; border-radius:10px; background:#181818f5; color:#f5f5f5; box-shadow:0 8px 28px #0007; font:13px/1.6 var(--font-ui); white-space:pre-line; overflow-wrap:anywhere; }
+.ai-hover-readout[hidden] { display:none; }
+#aiChart .markpoint { cursor:crosshair; }
+
+select, select option, summary, [role=combobox]:not(input):not(textarea), [popovertarget], button[aria-haspopup] { cursor:pointer; }
+select:disabled, button:disabled { cursor:not-allowed; }

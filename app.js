@@ -2168,6 +2168,26 @@ function publicResearchClarification(prompt){
  if(!generic.test(request))return '';
  return 'What should the chart measure? Tell me the metric, place or group, and period you want. For example: chart India’s annual population from 2010 to 2020 using World Bank data.';
 }
+function explainCreatedChart(project,provided){
+ const messages=[provided?'I plotted the values you supplied.':'I created the chart using '+project.source+'.'];
+ const trend=['line','step','area'].includes(project.type);
+ const comparison=['bar','horizontal','lollipop'].includes(project.type);
+ if(trend||comparison){
+  const values=project.rows.filter(row=>typeof row[1]==='number'&&Number.isFinite(row[1]));
+  const format=value=>new Intl.NumberFormat(undefined,{maximumFractionDigits:6}).format(value);
+  const measure=project.headers.length>2?'For '+project.headers[1]+', ':'';
+  if(values.length>1&&trend){
+   const first=values[0],last=values.at(-1);
+   messages.push(measure+(last[1]>first[1]?'The series rises':last[1]<first[1]?'The series falls':'The series starts and ends at the same value')+' from '+format(first[1])+' ('+first[0]+') to '+format(last[1])+' ('+last[0]+').');
+   if(values.slice(1).some((row,i)=>(row[1]-values[i][1])*(last[1]-first[1])<0))messages.push('There are reversals within that overall change.');
+  }else if(values.length&&comparison){
+   const peak=values.reduce((best,row)=>row[1]>best[1]?row:best);
+   messages.push(measure+'The largest plotted value is '+format(peak[1])+' ('+peak[0]+').');
+  }
+  if(values.length<project.rows.length)messages.push('Missing values remain gaps rather than being treated as zero.');
+ }
+ return messages.join(' ');
+}
 async function assistant(prompt,signal,progress=()=>{}){
  signal?.throwIfAborted();
  if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before sending a chart request.');
@@ -2234,9 +2254,7 @@ async function assistant(prompt,signal,progress=()=>{}){
  if(state!==before||hasWorkingDataDraft())throw Error('The chart changed while the request was running. Review your edits and try again.');
  progress('Preparing the chart');
  update({xTitle:'',yTitle:'',...chart});
- return chart.source==='User-provided data'
-  ?'I plotted your values in “'+state.title+'”. You can review the exact numbers under Chart values.'
-  :'I created “'+state.title+'” using '+state.source+'. You can review the source and plotted values alongside the chart.';
+ return explainCreatedChart(state,chart.source==='User-provided data');
 }
 const docks=[...document.querySelectorAll('[data-dock]')];
 function showDockPanel(select){
@@ -2539,7 +2557,45 @@ if($('aiShowResult'))$('aiShowResult').onclick=()=>{
  $('aiCloseResult').focus();
 };
 let renderedAIProject=null;
+const aiHoverReadout=document.createElement('div');
+aiHoverReadout.id='aiHoverReadout';
+aiHoverReadout.className='ai-hover-readout';
+aiHoverReadout.setAttribute('role','tooltip');
+aiHoverReadout.hidden=true;
+document.body.append(aiHoverReadout);
+function hideAIHoverReadout(){aiHoverReadout.hidden=true;}
+$('aiChart').addEventListener('pointermove',event=>{
+ const root=$('aiChart').querySelector('svg');
+ if(!root||event.target.closest('[data-overlay]')){hideAIHoverReadout();return;}
+ const mark=event.target.closest('.markpoint');
+ let description=mark?.querySelector('title')?.textContent||mark?.getAttribute('data-chart-description')||'';
+ if(!description&&['line','step','area','combo'].includes(state.type)){
+  const matrix=root.getScreenCTM();
+  if(matrix){
+   const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+   const [left,top,right,bottom]=(root.dataset.plot||'').split(',').map(Number);
+   if(point.x>=left&&point.x<=right&&point.y>=top&&point.y<=bottom&&state.rows.length){
+    const index=Math.max(0,Math.min(state.rows.length-1,Math.floor((point.x-left)/(right-left)*state.rows.length)));
+    const row=state.rows[index];
+    description=[row[0],...row.slice(1).map((value,i)=>state.headers[i+1]+': '+(value===null?'No data':new Intl.NumberFormat(undefined,{maximumFractionDigits:6}).format(value)))].join('\n');
+   }
+  }
+ }
+ if(!description){hideAIHoverReadout();return;}
+ aiHoverReadout.textContent=description;
+ aiHoverReadout.hidden=false;
+ const bounds=aiHoverReadout.getBoundingClientRect();
+ const left=event.clientX+16+bounds.width>innerWidth-8?event.clientX-bounds.width-16:event.clientX+16;
+ const top=event.clientY+16+bounds.height>innerHeight-8?event.clientY-bounds.height-16:event.clientY+16;
+ aiHoverReadout.style.left=Math.max(8,left)+'px';
+ aiHoverReadout.style.top=Math.max(8,top)+'px';
+});
+$('aiChart').addEventListener('pointerleave',hideAIHoverReadout);
+window.addEventListener('scroll',hideAIHoverReadout,true);
+window.addEventListener('resize',hideAIHoverReadout);
+window.addEventListener('hashchange',hideAIHoverReadout);
 function renderAIChart(){
+ hideAIHoverReadout();
  const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
  const workspace=$('aiView');
  workspace.classList.toggle('ai-empty',!hasChart&&!chatHistory.length);
