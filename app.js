@@ -89,7 +89,7 @@ function pointColor(project,row,series){
  if(categoricalColors.includes(project.type)&&row>0)return sliceColors[(row-1)%sliceColors.length];
  return seriesColor(project,series);
 }
-const chartFonts={system:'system-ui, sans-serif',arial:'Arial, sans-serif',verdana:'Verdana, sans-serif',trebuchet:'Trebuchet MS, sans-serif',georgia:'Georgia, serif',times:'Times New Roman, serif',courier:'Courier New, monospace'};
+const chartFonts={system:'system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif' ,arial:'Arial, sans-serif',verdana:'Verdana, sans-serif',trebuchet:'Trebuchet MS, sans-serif',georgia:'Georgia, serif',times:'Times New Roman, serif',courier:'Courier New, monospace'};
 const valueRangeTypes=type=>!axislessTypes.includes(type)&&!['heatmap','histogram','waterfall','normalized'].includes(type);
 const priceChartTypes=['candlestick','ohlc'];
 function priceIssue(row){return chartPriceIssue(row)}
@@ -2722,14 +2722,14 @@ $('introForm').onsubmit=event=>{
  event.preventDefault();
  const prompt=$('introPrompt').value.trim();
  if(!prompt)return;
- if($('generate').disabled){location.hash='studio';setChatOpen(true);$('prompt').value=prompt;return;}
- history.pushState(null,'','#studio');
+ history.pushState(null,'','#ai');
  showRoute();
- setChatOpen(true);
- introSubmission=true;
- $('prompt').value=prompt;
- $('prompt').focus({preventScroll:true});
- $('promptForm').requestSubmit();
+ $('aiPrompt').value=prompt;
+ $('aiPrompt').focus({preventScroll:true});
+ if(!$('aiSend').disabled){
+  $('introPrompt').value='';
+  $('aiForm').requestSubmit();
+ }
 };
 for(const button of document.querySelectorAll('[data-intro-example]'))button.onclick=()=>{
  $('introPrompt').value=button.dataset.introExample;
