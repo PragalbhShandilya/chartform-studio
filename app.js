@@ -1866,29 +1866,16 @@ function updateAIDatasetStatus(){
  status.textContent=entries.map(entry=>entry.pending?entry.status:
   entry.tables?.length?entry.tables.map(table=>table.name).join(', '):entry.status
  ).join(' · ');
- const details=$('aiDatasetColumns');
- if(!details)return;
- const tables=datasetChartTables();
- details.hidden=!tables.length;
- const sections=tables.map(table=>{
-  const section=document.createElement('section');
-  const heading=document.createElement('h3');
-  heading.textContent=table.name+' · '+table.count.toLocaleString()+' rows';
-  const columns=document.createElement('p');
-  columns.textContent=table.columns.join(' · ');
-  const create=document.createElement('button');
-  create.type='button';
-  create.textContent='Build chart';
-  create.setAttribute('aria-label','Build chart from '+table.name);
-  create.onclick=()=>openDatasetChart(table.path,null,table.index);
-  section.append(heading,columns,create);
-  return section;
- });
- $('aiDatasetColumnList').replaceChildren(...sections);
+
 }
 function enqueueDatasets(selection,recoveryPaths=null,restoring=false){
  const files=Array.from(selection).filter(file=>/\.(csv|xlsx?)$/i.test(file.name)&&!file.name.startsWith('~$'));
- if(!files.length){$('datasetStatus').textContent='No CSV or Excel files found.';return}
+ if(!files.length){
+  const message='Choose a CSV or Excel file.';
+  $('datasetStatus').textContent=message;
+  if(location.hash==='#ai'&&$('aiFileStatus'))$('aiFileStatus').textContent=message;
+  return;
+ }
  for(const file of files){
   const path=recoveryPaths?.get(file)||file.webkitRelativePath||file.name;
   const previous=datasetFiles.get(path);
@@ -1973,9 +1960,12 @@ async function chartFromDatasets(query,signal,saveRecipe=false,revise=false){
  const title=verb+(query.operation==='count'&&(typeof query.countRows==='boolean'?query.countRows:!query.measure||/^rows?$/i.test(query.measure))?'':' '+query.measure)+' by '+query.group;
  const subtitle=[query.join?'Joined on '+query.join:'',result.omitted?'Top '+result.rows.length+' of '+(result.rows.length+result.omitted)+' groups':''].filter(Boolean).join(' · ');
  update({...initial,...(revise?datasetRevisionAppearance(before):{}),projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName,title,subtitle,type:query.type,headers:result.headers,rows:result.rows,queryAudit:{...result.audit,displayedGroups:result.rows.length,omittedGroups:result.omitted,...(saveRecipe?{recipe:query}:{})},source:'Uploaded datasets',link:'',sourceNote:''});
- return 'Created “'+title+'” from '+result.rows.length+' groups. '+result.audit.usedRows+' of '+result.audit.inputRows+' source rows contributed. See Analysis details below the data editor for counts and exclusions.'+
-  (result.omitted?' '+result.omitted+' groups are outside the requested top count.':'')+
-  '\nDatasets: '+result.sources.slice(0,8).join(', ')+(result.sources.length>8?' and '+(result.sources.length-8)+' more':'')+'.';
+ const sourceNames=result.sources.slice(0,3).join(', ');
+ const sourceNote=sourceNames?' I used '+sourceNames+(result.sources.length>3?' and '+(result.sources.length-3)+' other source tables':'')+'.':'';
+ const groupCount=result.rows.length;
+ const coverage=analysisCoverage({...result.audit,displayedGroups:groupCount,omittedGroups:result.omitted});
+ return 'I '+(revise?'updated':'created')+' “'+title+'”.'+sourceNote+
+  ' The chart shows '+groupCount+' '+(groupCount===1?'group':'groups')+'. '+coverage;
 }
 let datasetChartAbort;
 function datasetChartTables(){return [...datasetFiles].flatMap(([path,entry])=>(entry.tables||[]).map((table,index)=>({...table,path,index,fingerprint:entry.fingerprint,pending:entry.pending})))}
@@ -2160,7 +2150,7 @@ function parseChartEdit(command){
   return {changes:{[key]:enabled},message:(enabled?'Showed ':'Hid ')+control+'.'};
  }
  const type=command.match(new RegExp('^(?:make|turn|change|switch|convert) (?:this|it|the chart)(?: (?:to|into))? (?:a |an )?('+chartTypeNames+')(?: chart)?[.!]?$','i'));
- if(type)return {changes:{type:chartTypeFor(type[1])},message:'Switched to a '+type[1].toLowerCase()+' chart.'};
+ if(type)return {changes:{type:chartTypeFor(type[1])},message:'I switched the chart to '+type[1].toLowerCase()+' so you can review the same values in a different layout.'};
  const color=command.match(/^(?:set|change) (?:the )?(?:primary )?colou?r(?: to|:)?\s+(#[0-9a-f]{6})$/i);
  if(color)return {changes:{color:color[1]},message:'Updated the primary color.'};
  return null;
@@ -2246,7 +2236,9 @@ async function assistant(prompt,signal,progress=()=>{}){
  if(state!==before||hasWorkingDataDraft())throw Error('The chart changed while the request was running. Review your edits and try again.');
  progress('Preparing the chart');
  update({xTitle:'',yTitle:'',...chart});
- return 'Created “'+state.title+'” using '+state.source+'.';
+ return chart.source==='User-provided data'
+  ?'I plotted your values in “'+state.title+'”. You can review the exact numbers under Chart values.'
+  :'I created “'+state.title+'” using '+state.source+'. You can review the source and plotted values alongside the chart.';
 }
 const docks=[...document.querySelectorAll('[data-dock]')];
 function showDockPanel(select){
@@ -2533,9 +2525,31 @@ function setAITaskProgress(label){
  $('aiProgressLabel').textContent=label;
  progress.hidden=!label;
 }
+function bindAIFileDrop(form){
+ const hasFiles=event=>Array.from(event.dataTransfer?.types||[]).includes('Files');
+ form.addEventListener('dragover',event=>{
+  if(!hasFiles(event))return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect='copy';
+  form.classList.add('ai-file-drop-active');
+ });
+ form.addEventListener('dragleave',event=>{
+  if(!form.contains(event.relatedTarget))form.classList.remove('ai-file-drop-active');
+ });
+ form.addEventListener('drop',event=>{
+  form.classList.remove('ai-file-drop-active');
+  if(!hasFiles(event))return;
+  event.preventDefault();
+  if(event.dataTransfer.files.length)enqueueDatasets(event.dataTransfer.files);
+ });
+}
+bindAIFileDrop($('aiForm'));
 function setAIRequestActive(active){
  $('aiSend').disabled=active;
- if(aiStop)aiStop.hidden=!active;
+ if(aiStop){
+  aiStop.hidden=!active;
+  if($('aiSend').classList.contains('ai-submit-icon'))$('aiSend').hidden=active;
+ }
  if($('aiOpenProject'))$('aiOpenProject').disabled=active;
 }
 $('aiForm').onsubmit=async event=>{
