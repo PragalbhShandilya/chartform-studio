@@ -1834,31 +1834,7 @@ function drawDatasetBin(){
  }
  if(focusPath)Array.from(list.querySelectorAll('summary')).find(toggle=>toggle.dataset.path===focusPath)?.focus();
 }
-function renderAIRevisionAvailability(){
- const button=$('aiReviseCalculation'),notice=$('aiMissingSources');
- if(!button||!notice)return;
- const sources=state.queryAudit?.recipe?.tableSources;
- const available=datasetChartTables();
- const missing=Array.isArray(sources)?sources.filter(source=>source&&typeof source.path==='string'&&
-  !resolveDatasetSource(available,source)):[];
- const paths=[...new Set(missing.map(source=>source.path))];
- const messages=paths.map(path=>{
-  const entry=datasetFiles.get(path);
-  if(entry?.pending)return 'Checking '+path+'…';
-  const sameName=missing.filter(source=>source.path===path);
-  const changed=entry?.fingerprint&&sameName.some(source=>
-   source.fingerprint&&entry.fingerprint!==source.fingerprint);
-  if(changed)return path+' differs from the original. Upload the original file to revise this calculation.';
-  if(entry?.tables?.length)return 'A required worksheet in '+path+' is unavailable. Upload the original workbook.';
-  return 'Use Add CSV or Excel to restore '+path+' before revising this calculation.';
- });
- button.disabled=Boolean(paths.length);
- notice.hidden=!messages.length;
- notice.textContent=messages.join(' ');
-
-}
 function updateAIDatasetStatus(){
- renderAIRevisionAvailability();
  const status=$('aiFileStatus');
  if(!status)return;
  const entries=[...datasetFiles.values()];
@@ -2413,11 +2389,7 @@ function renderWebSources(){
  $('aiSourceLinks').hidden=!sources.length;fillSourceLinks($('aiSourceLinks'));
  if(sources.length){const status=document.createElement('p');status.textContent=$('webSourceStatus').textContent;$('aiSourceLinks').append(status);}
 }
-const aiReviseCalculation=$('aiReviseCalculation');
-if(aiReviseCalculation)aiReviseCalculation.onclick=()=>{
- const recipe=state.queryAudit?.recipe;
- if(recipe)reopenDatasetCalculation(recipe,$('aiStatus'));
-};
+
 function aiChartValuesTable(){
  const audit=state.queryAudit;
  if(!Array.isArray(audit?.columns)||!Array.isArray(audit?.groups))return state;
@@ -2470,8 +2442,6 @@ const aiUndoChart=$('aiUndoChart'),aiRedoChart=$('aiRedoChart');
 if(aiUndoChart)aiUndoChart.onclick=()=>changeAIChartHistory(undo,'Previous chart restored');
 if(aiRedoChart)aiRedoChart.onclick=()=>changeAIChartHistory(redo,'Chart change restored');
 function renderAIChart(){
- if(aiReviseCalculation)aiReviseCalculation.hidden=!state.queryAudit?.recipe;
- renderAIRevisionAvailability();
  const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
  const workspace=$('aiView');
  workspace.classList.toggle('ai-empty',!hasChart&&!chatHistory.length);
@@ -2496,11 +2466,6 @@ function renderAIChart(){
  if(htmlDownload)htmlDownload.hidden=!hasChart;
  if(hasChart)$('aiChart').innerHTML=svg(-1,state);
  else{$('aiChart').replaceChildren();const placeholder=document.createElement('p');placeholder.className='ai-chart-placeholder';placeholder.textContent='Your chart will appear here once the data and scope are ready';$('aiChart').append(placeholder);}
- const coverage=$('aiAnalysisCoverage');
- if(coverage){
-  coverage.textContent=hasChart?analysisCoverage(state.queryAudit):'';
-  coverage.hidden=!coverage.textContent;
- }
  const values=$('aiChartValues');
  if(values){
   values.hidden=!hasChart;
