@@ -6,7 +6,7 @@ const appUrl=new URL('app.js',root),oldApp=await readFile(appUrl,'utf8');
 const workerHash=createHash('sha256').update(await readFile(new URL('datasets-worker.js',root))).digest('hex').slice(0,12);
 let app=oldApp.replace(/\.\/datasets-worker\.js\?v=[^'"\s]+/g,'./datasets-worker.js?v='+workerHash);
 const recovery=await readFile(new URL('studio-recovery.js',root),'utf8');
-const fallback="// BEGIN RECOVERY FALLBACK\nif(typeof StudioRecovery==='undefined'){\n"+recovery.replace('const StudioRecovery=','globalThis.StudioRecovery=')+"\n}\n// END RECOVERY FALLBACK";
+const fallback="// BEGIN RECOVERY FALLBACK\n{\n"+recovery.replace('const StudioRecovery=','const recoveryAPI=')+"\nif(typeof StudioRecovery==='undefined')globalThis.StudioRecovery=recoveryAPI;else Object.assign(StudioRecovery,recoveryAPI);\n}\n// END RECOVERY FALLBACK";
 app=app.replace(/\/\/ BEGIN RECOVERY FALLBACK[\s\S]*?\/\/ END RECOVERY FALLBACK/,()=>fallback);
 if(!process.argv.includes('--check')&&app!==oldApp)await writeFile(appUrl,app);
 for(const name of ['studio-recovery.js','styles.css','app.js','category-layout.js','statistics.js','motion-build.js']){

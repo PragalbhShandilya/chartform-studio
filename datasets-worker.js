@@ -43,16 +43,42 @@ function makeTable(source, name, records) {
  return { source, name, columns, rows };
 }
 
+// Keep calendar dates as timezone-independent labels while numeric measures stay raw.
+function excelCalendarFormat(format){
+ if(typeof format!=='string'||/\[(?:h+|m+|s+)\]/i.test(format))return false;
+ const tokens=format.replace(/"[^"]*"/g,'').replace(/\\./g,'').replace(/\[[^\]]*\]/g,'');
+ return XLSX.SSF.is_date(format)&&(/[yd]|m{3,}/i.test(tokens)||/m/i.test(tokens)&&!/[hs]/i.test(tokens));
+}
+function normalizeExcelSheet(sheet,workbook,sheetName){
+ let unavailable=0,dateCount=0;
+ const dates1904=Boolean(workbook.Workbook?.WBProps?.date1904),formats=new Map();
+ for(const address of Object.keys(sheet)){
+  if(address.startsWith('!'))continue;
+  const cell=sheet[address];if(!cell||typeof cell!=='object')continue;
+  if(cell.f&&(cell.t==='z'||cell.t==='e'||cell.v===undefined||cell.v===null)){
+   unavailable++;cell.t='s';cell.v='';cell.w='';continue;
+  }
+  if(cell.t!=='n'||!Number.isFinite(cell.v))continue;
+  if(!formats.has(cell.z))formats.set(cell.z,excelCalendarFormat(cell.z));
+  if(!formats.get(cell.z))continue;
+  const parts=XLSX.SSF.parse_date_code(cell.v,{date1904:dates1904});if(!parts)continue;
+  const clock=parts.H||parts.M||parts.S||parts.u;
+  cell.v=XLSX.SSF.format(clock?'yyyy-mm-dd"T"hh:mm:ss.000':'yyyy-mm-dd',cell.v,{date1904:dates1904});cell.t='s';cell.z='General';delete cell.w;dateCount++;
+ }
+ const notices=[];
+ if(unavailable)notices.push(sheetName+': '+unavailable+' formula '+(unavailable===1?'result is':'results are')+' unavailable; recalculate and save the workbook before importing. These cells are treated as blank');
+ return {notices,dateCount};
+}
 async function readTables(file, path) {
  if (/\.csv$/i.test(file.name)) {
   return [makeTable(path, path, csvRows(await file.text()))];
  }
  if (!/\.xlsx?$/i.test(file.name)) throw Error('Choose CSV, XLSX, or XLS files.');
  if (typeof XLSX === 'undefined') {
-  try { importScripts('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'); }
-  catch { throw Error('Could not load the Excel reader. Try again or upload CSV.'); }
+  try { importScripts('./vendor/xlsx.full.min.js?v=0.20.3'); }
+  catch { throw Error('Could not load the Excel reader from this site. Try again or upload CSV.'); }
  }
- const workbook = XLSX.read(await file.arrayBuffer(), { sheetRows: maxRows + 2 });
+ const workbook = XLSX.read(await file.arrayBuffer(), { sheetRows: maxRows + 2,cellNF:true,cellFormula:true,sheetStubs:true });
  const tables = [], skipped = [];
  for (const sheetName of workbook.SheetNames) {
   const sheet = workbook.Sheets[sheetName];
@@ -63,9 +89,10 @@ async function readTables(file, path) {
    skipped.push(sheetName + ': exceeds sheet limits');
    continue;
   }
-  const records = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: false });
+  const normalized=normalizeExcelSheet(sheet,workbook,sheetName);
+  const records = XLSX.utils.sheet_to_json(sheet, { header: 1, raw:true, defval: '', blankrows: false });
   if (records.length < 2) continue;
-  try { tables.push(makeTable(path, path + ' · ' + sheetName, records)); }
+  try { tables.push({...makeTable(path, path + ' · ' + sheetName, records),notices:normalized.notices,dateCount:normalized.dateCount}); }
   catch (error) { skipped.push(sheetName + ': ' + error.message); }
  }
  if (!tables.length) throw Error(skipped.join('; ') || 'No worksheets with headers and data were found.');
@@ -191,7 +218,7 @@ self.onmessage = async ({ data }) => {
    const cells = next.reduce((sum, table) => sum + table.rows.length * table.columns.length, 0);
    if (cells > maxCells) throw Error('The dataset bin is full (4 million loaded cells). Remove a file first.');
    files.set(path, tables);
-   result = { tables: tables.map(({ name, columns, rows }) => ({ name, columns, count: rows.length })), skipped: tables.skipped };
+   result = { tables: tables.map(({ name, columns, rows,notices,dateCount }) => ({ name, columns, count: rows.length,notices:notices||[],dateCount:dateCount||0 })), skipped: tables.skipped };
   } else if (action === 'remove') {
    files.delete(path);
   } else if (action === 'view') {

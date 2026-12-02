@@ -21,6 +21,15 @@ const StudioRecovery=(()=>{
   });
  }
  return {
+  field(snapshot,key,legacy){return snapshot?snapshot[key]??null:legacy},
+  projectVersions(projects,record){
+   const previous=projects.find(item=>item.id===record.id);
+   if(!previous&&projects.length>=20)throw Error('The library has 20 projects. Export this project as JSON or save under an existing name');
+   const clone=value=>JSON.parse(JSON.stringify(value));
+   const changed=previous&&JSON.stringify(previous.project)!==JSON.stringify(record.project);
+   const versions=(changed?[{savedAt:previous.savedAt,project:previous.project},...(previous.versions||[])]:previous?.versions||[]).filter(item=>item?.project&&Array.isArray(item.project.rows)).slice(0,4);
+   return [{...clone(record),versions:clone(versions)},...projects.filter(item=>item.id!==record.id)];
+  },
   readSession(){try{const value=JSON.parse(sessionStorage.getItem(snapshotKey));return value?.version===1?value:null}catch{return null}},
   writeSession(value){try{sessionStorage.setItem(snapshotKey,JSON.stringify({...value,version:1}));return true}catch{return false}},
   saveFile(path,file){return transaction('readwrite',store=>store.put({key:session+'\0'+path,session,path,name:file.name,type:file.type,lastModified:file.lastModified,blob:file}))},
