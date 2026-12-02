@@ -1245,3 +1245,32 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
  outline: 2px solid #b8c4fa;
  outline-offset: 1px;
 }
+
+#aiView .ai-workspace {
+ padding-block: clamp(24px, 4.5vw, 58px);
+ gap: clamp(16px, 3vw, 44px);
+}
+#aiView #aiMessages {
+ max-height: min(44dvh, 430px);
+ scroll-behavior: auto;
+}
+#aiView #aiMessages p { margin: 6px 0 12px; }
+#aiView #aiMessages [data-role=user] { max-width: 88%; }
+#aiView .ai-chat-card #aiForm { padding: clamp(12px, 1.5vw, 18px); }
+#aiView #aiPrompt { display: block; resize: vertical; min-height: 90px; margin: 0; }
+#aiView .ai-composer-actions { margin-top: 10px; }
+#aiView #aiFileStatus:not(:empty) {
+ margin: 10px 0 0;
+ padding-top: 9px;
+ border-top: 1px solid var(--ai-border);
+ color: #c2c4d0;
+ overflow-wrap: anywhere;
+}
+#aiView .ai-result-actions {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 8px;
+ margin-top: 12px;
+}
+#aiView .ai-result-actions button { min-height: 44px; }
+#aiView #aiChart { overflow: hidden; border-radius: 12px; }
