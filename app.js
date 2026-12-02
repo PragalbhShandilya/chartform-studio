@@ -2481,6 +2481,11 @@ function renderAIChart(){
  if(aiReviseCalculation)aiReviseCalculation.hidden=!state.queryAudit?.recipe;
  renderAIRevisionAvailability();
  const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
+ const workspace=$('aiView');
+ workspace.classList.toggle('ai-empty',!hasChart&&!chatHistory.length);
+ const result=workspace.querySelector('.ai-result');
+ if(result)result.hidden=!hasChart;
+
  if(aiUndoChart){
   aiUndoChart.title=chartHistoryHint('Undo',undoStack.at(-1));
   aiUndoChart.hidden=!hasChart;
@@ -2517,7 +2522,9 @@ function renderAIChart(){
 function renderAIConversation(){
  const log=$('aiMessages');log.replaceChildren();
  for(const entry of chatHistory){const message=document.createElement('p');message.dataset.role=entry.role;message.textContent=entry.message;log.append(message);}
+ $('aiPrompt').placeholder=chatHistory.length?'':'Ask for a chart or add your data…';
  log.scrollTop=log.scrollHeight;
+ if(chatHistory.length)$('aiView').classList.remove('ai-empty');
 }
 const aiUpload=$('aiUpload'),aiStop=$('aiStop');
 if(aiUpload)aiUpload.onclick=()=>$('datasetFiles').click();
@@ -2544,7 +2551,30 @@ $('aiForm').onsubmit=async event=>{
  }
  finally{assistantRequest=null;setAIRequestActive(false);renderAIConversation();renderAIChart();}
 };
-for(const button of document.querySelectorAll('[data-ai-example]'))button.onclick=()=>{if(assistantRequest)return;$('aiPrompt').value=button.dataset.aiExample;$('aiPrompt').focus();};
+const aiExampleAlternatives=[
+ ['Website visits: January 1200, February 1460, March 1380, April 1710',
+  'Customer signups: Week 1 42, Week 2 54, Week 3 51, Week 4 68'],
+ ['Chart India’s annual population from 2010 to 2020 using World Bank data',
+  'Find official 2020 Census population for Ohio, Michigan, Indiana and Illinois and make a column chart'],
+ ['Make this a line chart; Show gridlines','Summarize this chart']
+];
+for(const [index,button] of [...document.querySelectorAll('[data-ai-example]')].entries()){
+ const examples=[button.dataset.aiExample,...(aiExampleAlternatives[index]||[])];
+ let next=0;
+ button.onclick=()=>{
+  if(assistantRequest)return;
+  const prompt=$('aiPrompt');
+  prompt.value=examples[next];
+  next=(next+1)%examples.length;
+  prompt.focus();
+  persistStudioRecovery();
+ };
+}
+$('aiPrompt').addEventListener('keydown',event=>{
+ if(event.key!=='Enter'||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey||event.isComposing||event.keyCode===229)return;
+ event.preventDefault();
+ if(!event.repeat&&!assistantRequest&&event.currentTarget.value.trim())$('aiForm').requestSubmit();
+});
 function commitProjectName(){
  const projectName=$('projectName').value.trim()||'Untitled project';
  if(projectName!==state.projectName)update({projectName});
