@@ -1876,9 +1876,20 @@ async function chartFromDatasets(query,signal,saveRecipe=false,revise=false){
 }
 let datasetChartAbort;
 function datasetChartTables(){return [...datasetFiles].flatMap(([path,entry])=>(entry.tables||[]).map((table,index)=>({...table,path,index})))}
+let originalDatasetChartSources=[];
+function selectedDatasetChartTables(selected){
+ const tables=datasetChartTables();
+ if(selected==='all')return tables;
+ if(selected==='original'){
+  return originalDatasetChartSources.map(source=>
+   tables.find(table=>table.path===source.path&&table.index===source.table)
+  ).filter(Boolean);
+ }
+ return tables.filter(table=>JSON.stringify([table.path,table.index])===selected);
+}
 function refreshDatasetChartFields(){
- const selected=$('datasetChartSource').value,all=datasetChartTables();
- const tables=selected==='all'?all:all.filter(table=>JSON.stringify([table.path,table.index])===selected);
+ const selected=$('datasetChartSource').value;
+ const tables=selectedDatasetChartTables(selected);
  const columns=tables.length?tables[0].columns.filter(name=>tables.every(table=>table.columns.some(column=>column.toLowerCase()===name.toLowerCase()))):[];
  for(const [id,withRows] of [['datasetChartGroup',false],['datasetChartMeasure',$('datasetChartOperation').value==='count']]){
   const select=$(id),previous=select.value;select.replaceChildren();
@@ -1887,22 +1898,45 @@ function refreshDatasetChartFields(){
   if([...select.options].some(option=>option.value===previous))select.value=previous;
   else if(id==='datasetChartMeasure'&&!withRows&&columns.length>1)select.value='column:'+columns[1];
  }
- $('datasetChartCombineField').hidden=selected!=='all';
+ $('datasetChartCombineField').hidden=tables.length<2;
  $('datasetChartRules').textContent=$('datasetChartOperation').value==='count'?'Choosing Rows counts all rows with a nonblank group. A selected column counts its nonblank cells, including text. Analysis details records the contributing rows and exclusions':'Blank groups are excluded; numeric calculations exclude blank or nonnumeric values. Analysis details records the contributing rows and exclusions';
- $('datasetChartScope').textContent=tables.length?tables.length+' '+(tables.length===1?'table':'tables')+' · '+tables.reduce((sum,table)=>sum+table.count,0).toLocaleString()+' source rows'+(selected==='all'?' · Only common columns are available':''):'No available source tables';
+ $('datasetChartScope').textContent=tables.length?tables.length+' '+(tables.length===1?'table':'tables')+' · '+tables.reduce((sum,table)=>sum+table.count,0).toLocaleString()+' source rows'+(tables.length>1?' · Only common columns are available':''):'No available source tables';
  let importNotes=$('datasetChartImportNotes');if(!importNotes){importNotes=document.createElement('p');importNotes.id='datasetChartImportNotes';importNotes.className='dataset-import-note';$('datasetChartScope').after(importNotes)}
  importNotes.textContent=[...new Set(tables.flatMap(table=>table.notices||[]))].join(' ');
+ let sourceDetails=$('datasetChartSourceDetails');
+ if(!sourceDetails){
+  sourceDetails=document.createElement('details');
+  sourceDetails.id='datasetChartSourceDetails';
+  const summary=document.createElement('summary');
+  summary.textContent='Included source tables';
+  sourceDetails.append(summary,document.createElement('ul'));
+  $('datasetChartScope').after(sourceDetails);
+ }
+ sourceDetails.hidden=tables.length<2;
+ const sourceItems=tables.map(table=>{
+  const item=document.createElement('li');
+  item.textContent=table.name+' · '+table.count.toLocaleString()+' rows';
+  return item;
+ });
+ sourceDetails.querySelector('ul').replaceChildren(...sourceItems);
  $('createDatasetChart').disabled=!columns.length;$('datasetChartStatus').textContent=columns.length?'':'No shared column names. Choose a single source table.';
 }
 function openDatasetChart(path,recipe){
  $('datasetChartDialog').dataset.revising=String(Boolean(recipe));
  const select=$('datasetChartSource');select.replaceChildren();
+ originalDatasetChartSources=recipe?.tableSources||[];
  for(const table of datasetChartTables()){const option=document.createElement('option');option.value=JSON.stringify([table.path,table.index]);option.textContent=table.name+' ('+table.count.toLocaleString()+' rows)';select.append(option)}
  const all=document.createElement('option');all.value='all';all.textContent='All loaded tables';select.append(all);
  const first=datasetChartTables().find(table=>table.path===path);if(first)select.value=JSON.stringify([first.path,first.index]);
  if(recipe){
   const [source]=recipe.tableSources;
-  select.value=recipe.tableSources.length===1?JSON.stringify([source.path,source.table]):'all';
+  if(recipe.tableSources.length>1){
+   const original=document.createElement('option');
+   original.value='original';
+   original.textContent='Original sources ('+recipe.tableSources.length+' tables)';
+   select.prepend(original);
+   select.value=original.value;
+  }else select.value=JSON.stringify([source.path,source.table]);
   $('datasetChartOperation').value=recipe.operation;
   $('datasetChartCombine').value=recipe.compare?'compare':'pool';
   $('datasetChartLimit').value=recipe.limit||'';
@@ -1927,7 +1961,7 @@ function reopenDatasetCalculation(recipe){
  const sources=recipe?.tableSources;
  const available=Array.isArray(sources)&&sources.length>0&&sources.every(source=>
   source&&tables.some(table=>table.path===source.path&&table.index===source.table));
- if(!available||sources.length>1&&sources.length!==tables.length){
+ if(!available){
   notice('Restore the original datasets in this tab to revise this calculation.');
   return;
  }
@@ -1938,9 +1972,13 @@ $('closeDatasetChart').onclick=()=>$('datasetChartDialog').close();
 $('datasetChartDialog').addEventListener('close',()=>datasetChartAbort?.abort());
 $('datasetChartForm').onsubmit=async event=>{
  event.preventDefault();datasetChartAbort?.abort();const controller=new AbortController();datasetChartAbort=controller;
- const selected=$('datasetChartSource').value,tables=datasetChartTables().filter(table=>selected==='all'||JSON.stringify([table.path,table.index])===selected);
+ const selected=$('datasetChartSource').value,tables=selectedDatasetChartTables(selected);
+ if(!tables.length||selected==='original'&&tables.length!==originalDatasetChartSources.length){
+  $('datasetChartStatus').textContent='Restore the original source tables before creating the chart.';
+  return;
+ }
  const operation=$('datasetChartOperation').value;
- const query={operation,countRows:operation==='count'&&$('datasetChartMeasure').value==='rows',measure:operation==='count'&&$('datasetChartMeasure').value==='rows'?'rows':$('datasetChartMeasure').value.slice(7),group:$('datasetChartGroup').value,compare:selected==='all'&&$('datasetChartCombine').value==='compare',limit:Number($('datasetChartLimit').value)||null,type:$('datasetChartType').value,tableSources:tables.map(table=>({path:table.path,table:table.index}))};
+ const query={operation,countRows:operation==='count'&&$('datasetChartMeasure').value==='rows',measure:operation==='count'&&$('datasetChartMeasure').value==='rows'?'rows':$('datasetChartMeasure').value.slice(7),group:$('datasetChartGroup').value,compare:tables.length>1&&$('datasetChartCombine').value==='compare',limit:Number($('datasetChartLimit').value)||null,type:$('datasetChartType').value,tableSources:tables.map(table=>({path:table.path,table:table.index}))};
  $('createDatasetChart').disabled=true;$('datasetChartStatus').textContent='Creating chart…';
  try{const message=await chartFromDatasets(query,controller.signal,true,$('datasetChartDialog').dataset.revising==='true');chatMessage('assistant',message);$('datasetChartDialog').close();location.hash='studio';notice('Chart created');}
  catch(error){if(error.name!=='AbortError')$('datasetChartStatus').textContent=error.message}
@@ -2954,6 +2992,14 @@ function refreshExportPreview(){
   const title=format==='json'?state.projectName||state.title:state.title;
   link.download=(title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+format;
  }
+}
+for(const shortcut of $('exports').querySelectorAll('[data-export-group]')){
+ shortcut.onclick=()=>{
+  const heading=$(shortcut.dataset.exportGroup);
+  const section=heading.closest('section');
+  heading.scrollIntoView({block:'start'});
+  section.querySelector('button:not(:disabled), a[href]')?.focus({preventScroll:true});
+ };
 }
 $('export').onclick=()=>{
  refreshExportPreview();
