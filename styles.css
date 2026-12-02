@@ -1117,3 +1117,7 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 .ai-capabilities { margin-top: 16px; padding: 12px; border: 1px solid #354155; border-radius: 10px; }
 .ai-capabilities li { margin: 8px 0; line-height: 1.5; }
 #aiFileStatus:empty { display: none; }
+
+#aiChartValues table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#aiChartValues caption { padding: 10px; text-align: left; }
+#aiChartValues :is(th, td) { padding: 8px 12px; border-bottom: 1px solid #354155; text-align: center; }

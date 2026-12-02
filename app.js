@@ -200,13 +200,20 @@ $('downloadSummary').onclick=()=>{
  const csv=[header,...rows].map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join('\r\n');
  download(csv,'text/csv;charset=utf-8','csv','data-summary');
 };
-function analysisCsv(headers, rows, audit){
+function valuesWithContributingCounts(headers, rows, audit){
  const counts = new Map(audit.groups.map(([group, ...values]) => [String(group), values]));
  const columns = [...headers, ...audit.columns.slice(1).map(name => name+' · n')];
  const records = rows.map(row => [
   ...headers.map((_, index) => row[index]),
   ...audit.columns.slice(1).map((_, index) => counts.get(String(row[0]))?.[index])
  ]);
+ return {headers:columns,rows:records};
+}
+function analysisCsv(headers,rows,audit){
+ const table=valuesWithContributingCounts(headers,rows,audit);
+ return spreadsheetCsv(table.headers,table.rows);
+}
+function spreadsheetCsv(columns,records){
  const field = value => {
   let content = String(value ?? '');
   // Preserve numbers while preventing spreadsheet formulas in text cells.
@@ -217,6 +224,18 @@ function analysisCsv(headers, rows, audit){
   return '"'+content.replaceAll('"','""')+'"';
  };
  return '\uFEFF'+[columns, ...records].map(row => row.map(field).join(',')).join('\r\n');
+}
+function analysisCoverage(audit){
+ const keys=['inputRows','usedRows','missingMeasure','missingGroup','unmatched'];
+ if(!audit||!keys.every(key=>Number.isSafeInteger(audit[key])&&audit[key]>=0))return '';
+ const exclusions=[
+  [audit.missingMeasure,audit.operation==='count'?'blank measure':'blank or nonnumeric measure'],
+  [audit.missingGroup,'blank group'],
+  [audit.unmatched,'unmatched join key']
+ ].filter(([count])=>count>0).map(([count,label])=>count.toLocaleString()+' '+label+(count===1?'':'s'));
+ return audit.usedRows.toLocaleString()+' of '+audit.inputRows.toLocaleString()+
+  ' source rows contributed before top-group filtering.'+
+  (exclusions.length?' Excluded: '+exclusions.join('; ')+'.':'');
 }
 function renderAnalysisDetails(){
  const audit=state.queryAudit;
@@ -262,7 +281,7 @@ function renderAnalysisDetails(){
  reviseButton.hidden=!audit.recipe;
  reviseButton.onclick=()=>reopenDatasetCalculation(audit.recipe);
  $('analysisDescription').textContent=audit.operation+' '+(audit.measure||'rows')+' by '+audit.group+(audit.join?' · joined on '+audit.join:'');
- $('analysisCounts').textContent=audit.usedRows+' of '+audit.inputRows+' source rows contributed before top-group filtering. Excluded: '+audit.missingMeasure+' blank or nonnumeric measures; '+audit.missingGroup+' blank groups; '+audit.unmatched+' unmatched join keys.';
+ $('analysisCounts').textContent=analysisCoverage(audit);
  $('analysisSources').textContent='Sources: '+(Array.isArray(audit.sources)?audit.sources.join(', '):'');
  $('analysisHead').innerHTML='<tr>'+audit.columns.map((name,index)=>'<th scope="col">'+escape(index?name+' · n':name)+'</th>').join('')+'</tr>';
  $('analysisRows').innerHTML=audit.groups.map(row=>'<tr>'+row.map((value,index)=>index?'<td>'+escape(value)+'</td>':'<th scope="row">'+escape(value)+'</th>').join('')+'</tr>').join('');
@@ -2269,11 +2288,47 @@ if(aiReviseCalculation)aiReviseCalculation.onclick=()=>{
  const recipe=state.queryAudit?.recipe;
  if(recipe)reopenDatasetCalculation(recipe,$('aiStatus'));
 };
+function aiChartValuesTable(){
+ const audit=state.queryAudit;
+ if(!Array.isArray(audit?.columns)||!Array.isArray(audit?.groups))return state;
+ return {...state,...valuesWithContributingCounts(state.headers,state.rows,audit)};
+}
+const aiDownloadValues=$('aiDownloadValues');
+if(aiDownloadValues)aiDownloadValues.onclick=()=>{
+ const table=aiChartValuesTable();
+ const records=table.rows.map(row=>table.headers.map((_,index)=>row[index]));
+ download(spreadsheetCsv(table.headers,records),'text/csv;charset=utf-8','csv');
+};
+function renderAIChartValues(){
+ const details=$('aiChartValues');
+ if(!details||details.hidden||!details.open)return;
+ const table=aiChartValuesTable();
+ const hasCounts=table.headers.length>state.headers.length;
+ if(aiDownloadValues)aiDownloadValues.textContent=hasCounts?'Download values and counts (CSV)':'Download chart values (CSV)';
+ $('aiChartValueTable').innerHTML=chartDataTable(table);
+ const caption=$('aiChartCountNote');
+ if(caption){
+  caption.hidden=!hasCounts;
+  caption.textContent=hasCounts?'Columns marked n show the number of source rows contributing to each value.':'';
+ }
+}
+$('aiChartValues')?.addEventListener('toggle',renderAIChartValues);
 function renderAIChart(){
  if(aiReviseCalculation)aiReviseCalculation.hidden=!state.queryAudit?.recipe;
  const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
  if(hasChart)$('aiChart').innerHTML=svg(-1,state);
  else{$('aiChart').replaceChildren();const placeholder=document.createElement('p');placeholder.className='ai-chart-placeholder';placeholder.textContent='Your chart will appear here once the data and scope are ready';$('aiChart').append(placeholder);}
+ const coverage=$('aiAnalysisCoverage');
+ if(coverage){
+  coverage.textContent=hasChart?analysisCoverage(state.queryAudit):'';
+  coverage.hidden=!coverage.textContent;
+ }
+ const values=$('aiChartValues');
+ if(values){
+  values.hidden=!hasChart;
+  if(hasChart)renderAIChartValues();
+  else $('aiChartValueTable').replaceChildren();
+ }
  renderWebSources();
 }
 function renderAIConversation(){
