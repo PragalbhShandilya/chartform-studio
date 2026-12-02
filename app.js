@@ -1839,11 +1839,22 @@ function renderAIRevisionAvailability(){
  const sources=state.queryAudit?.recipe?.tableSources;
  const available=datasetChartTables();
  const missing=Array.isArray(sources)?sources.filter(source=>source&&typeof source.path==='string'&&
-  !available.some(table=>table.path===source.path&&table.index===source.table)):[];
- const names=[...new Set(missing.map(source=>source.path))];
- button.disabled=names.length>0;
- notice.hidden=!names.length;
- notice.textContent=names.length?'To revise this calculation, use Add CSV or Excel to restore: '+names.join(', ')+'.':'';
+  !resolveDatasetSource(available,source)):[];
+ const paths=[...new Set(missing.map(source=>source.path))];
+ const messages=paths.map(path=>{
+  const entry=datasetFiles.get(path);
+  if(entry?.pending)return 'Checking '+path+'…';
+  const sameName=missing.filter(source=>source.path===path);
+  const changed=entry?.fingerprint&&sameName.some(source=>
+   source.fingerprint&&entry.fingerprint!==source.fingerprint);
+  if(changed)return path+' differs from the original. Upload the original file to revise this calculation.';
+  if(entry?.tables?.length)return 'A required worksheet in '+path+' is unavailable. Upload the original workbook.';
+  return 'Use Add CSV or Excel to restore '+path+' before revising this calculation.';
+ });
+ button.disabled=Boolean(paths.length);
+ notice.hidden=!messages.length;
+ notice.textContent=messages.join(' ');
+
 }
 function updateAIDatasetStatus(){
  renderAIRevisionAvailability();
@@ -1880,14 +1891,19 @@ function enqueueDatasets(selection,recoveryPaths=null,restoring=false){
   const path=recoveryPaths?.get(file)||file.webkitRelativePath||file.name;
   const previous=datasetFiles.get(path);
   if(previous?.pending)continue;
-  const entry={pending:true,status:'Queued',tables:previous?.tables};
+  const entry={pending:true,status:'Queued',tables:previous?.tables,fingerprint:previous?.fingerprint};
   datasetFiles.set(path,entry);
   datasetQueue=datasetQueue.then(async()=>{
    try{
     entry.status='Reading…';
     drawDatasetBin();
+    const fingerprint=globalThis.crypto?.subtle&&file.size<=25*1024*1024
+     ?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),
+      byte=>byte.toString(16).padStart(2,'0')).join('')
+     :null;
     const {tables,skipped}=await datasetRequest('load',{path,file});
     entry.tables=tables;
+    entry.fingerprint=fingerprint;
     if(!restoring){recoveryFilesPending++;try{await StudioRecovery.saveFile(path,file)}catch{recoveryFileSaveFailed=true;notice('This upload could not be backed up in this browser. Keep the source file before refreshing')}finally{recoveryFilesPending--}}
     const count=tables.reduce((sum,table)=>sum+table.count,0),importNotes=tables.flatMap(table=>table.notices||[]);
     entry.status=tables.length+' '+(tables.length===1?'table':'tables')+' · '+count.toLocaleString()+' rows'+(skipped?.length?' · Skipped '+skipped.join('; '):'');
@@ -1960,14 +1976,28 @@ async function chartFromDatasets(query,signal,saveRecipe=false,revise=false){
   '\nDatasets: '+result.sources.slice(0,8).join(', ')+(result.sources.length>8?' and '+(result.sources.length-8)+' more':'')+'.';
 }
 let datasetChartAbort;
-function datasetChartTables(){return [...datasetFiles].flatMap(([path,entry])=>(entry.tables||[]).map((table,index)=>({...table,path,index})))}
+function datasetChartTables(){return [...datasetFiles].flatMap(([path,entry])=>(entry.tables||[]).map((table,index)=>({...table,path,index,fingerprint:entry.fingerprint,pending:entry.pending})))}
+function matchesDatasetSource(table,source){
+ return !table.pending&&table.path===source.path&&table.index===source.table&&
+  (!source.fingerprint||source.fingerprint===table.fingerprint);
+}
+function resolveDatasetSource(tables,source){
+ if(!source)return null;
+ const exact=tables.find(table=>matchesDatasetSource(table,source));
+ if(exact||!source.fingerprint)return exact||null;
+ const copies=tables.filter(table=>!table.pending&&table.index===source.table&&table.fingerprint===source.fingerprint);
+ return copies.length===1?copies[0]:null;
+}
+function datasetSourceReference(table){
+ return {path:table.path,table:table.index,...(table.fingerprint?{fingerprint:table.fingerprint}:{})};
+}
 let originalDatasetChartSources=[];
 function selectedDatasetChartTables(selected){
  const tables=datasetChartTables();
  if(selected==='all')return tables;
  if(selected==='original'){
   return originalDatasetChartSources.map(source=>
-   tables.find(table=>table.path===source.path&&table.index===source.table)
+   tables.find(table=>matchesDatasetSource(table,source))
   ).filter(Boolean);
  }
  return tables.filter(table=>JSON.stringify([table.path,table.index])===selected);
@@ -2052,13 +2082,13 @@ function reopenDatasetCalculation(recipe,status){
  if(hasWorkingDataDraft()){report('Apply or discard pending data edits before revising the calculation.');return}
  const tables=datasetChartTables();
  const sources=recipe?.tableSources;
- const available=Array.isArray(sources)&&sources.length>0&&sources.every(source=>
-  source&&tables.some(table=>table.path===source.path&&table.index===source.table));
- if(!available){
-  report('Restore the original datasets in this tab to revise this calculation.');
+ const resolved=Array.isArray(sources)?sources.map(source=>resolveDatasetSource(tables,source)):[];
+ if(!resolved.length||resolved.some(table=>!table)||new Set(resolved).size!==resolved.length){
+  report('Restore each original dataset separately in this tab to revise this calculation.');
   return;
  }
- openDatasetChart(sources[0].path,recipe);
+ const tableSources=resolved.map(datasetSourceReference);
+ openDatasetChart(tableSources[0].path,{...recipe,tableSources});
 }
 $('datasetChartSource').onchange=$('datasetChartOperation').onchange=refreshDatasetChartFields;
 $('closeDatasetChart').onclick=()=>$('datasetChartDialog').close();
@@ -2071,7 +2101,7 @@ $('datasetChartForm').onsubmit=async event=>{
   return;
  }
  const operation=$('datasetChartOperation').value;
- const query={operation,countRows:operation==='count'&&$('datasetChartMeasure').value==='rows',measure:operation==='count'&&$('datasetChartMeasure').value==='rows'?'rows':$('datasetChartMeasure').value.slice(7),group:$('datasetChartGroup').value,compare:tables.length>1&&$('datasetChartCombine').value==='compare',limit:Number($('datasetChartLimit').value)||null,type:$('datasetChartType').value,tableSources:tables.map(table=>({path:table.path,table:table.index}))};
+ const query={operation,countRows:operation==='count'&&$('datasetChartMeasure').value==='rows',measure:operation==='count'&&$('datasetChartMeasure').value==='rows'?'rows':$('datasetChartMeasure').value.slice(7),group:$('datasetChartGroup').value,compare:tables.length>1&&$('datasetChartCombine').value==='compare',limit:Number($('datasetChartLimit').value)||null,type:$('datasetChartType').value,tableSources:tables.map(datasetSourceReference)};
  $('createDatasetChart').disabled=true;$('datasetChartStatus').textContent='Creating chart…';
  try{const message=await chartFromDatasets(query,controller.signal,true,$('datasetChartDialog').dataset.revising==='true');chatMessage('assistant',message);
   $('datasetChartDialog').close();
@@ -2182,7 +2212,7 @@ async function assistant(prompt,signal){
   const matches=(table,name)=>table.columns.some(column=>column.toLowerCase()===name.toLowerCase());
   const sources=datasetChartTables().filter(table=>matches(table,query.group)&&(countRows||matches(table,query.measure)));
   if(!sources.length)return chartFromDatasets(query,signal);
-  const tableSources=sources.map(table=>({path:table.path,table:table.index}));
+  const tableSources=sources.map(datasetSourceReference);
   return chartFromDatasets({...query,countRows,tableSources},signal,true);
  }
  const clarification=publicResearchClarification(prompt);
@@ -2440,6 +2470,13 @@ function changeAIChartHistory(action,message){
 const aiUndoChart=$('aiUndoChart'),aiRedoChart=$('aiRedoChart');
 if(aiUndoChart)aiUndoChart.onclick=()=>changeAIChartHistory(undo,'Previous chart restored');
 if(aiRedoChart)aiRedoChart.onclick=()=>changeAIChartHistory(redo,'Chart change restored');
+function jumpWithinAI(target){
+ target.focus({preventScroll:true});
+ target.scrollIntoView({block:'center'});
+}
+const aiJumpToChart=$('aiJumpToChart'),aiJumpToPrompt=$('aiJumpToPrompt');
+if(aiJumpToChart)aiJumpToChart.onclick=()=>jumpWithinAI($('aiResultHeading'));
+if(aiJumpToPrompt)aiJumpToPrompt.onclick=()=>jumpWithinAI($('aiPrompt'));
 function renderAIChart(){
  if(aiReviseCalculation)aiReviseCalculation.hidden=!state.queryAudit?.recipe;
  renderAIRevisionAvailability();
@@ -2454,8 +2491,12 @@ function renderAIChart(){
   aiRedoChart.hidden=!redoStack.length;
   aiRedoChart.disabled=Boolean(assistantRequest);
  }
+ if(aiJumpToChart)aiJumpToChart.hidden=!hasChart;
+ if(aiJumpToPrompt)aiJumpToPrompt.hidden=!hasChart;
  if(aiSaveProject)aiSaveProject.hidden=!hasChart;
  if(aiDownloadProject)aiDownloadProject.hidden=!hasChart;
+ const share=$('aiShareChart');
+ if(share)share.hidden=!hasChart;
  const htmlDownload=$('aiDownloadHtml');
  if(htmlDownload)htmlDownload.hidden=!hasChart;
  if(hasChart)$('aiChart').innerHTML=svg(-1,state);
