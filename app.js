@@ -2114,6 +2114,20 @@ function summarize(){
  }).join('\n');
 }
 function parseChartEdit(command){
+ const labels=command.match(/^(show|hide|add|remove|enable|disable) (?:the )?(?:data|value) labels[.!]?$/i);
+ if(labels){
+  const enabled=/^(show|add|enable)$/i.test(labels[1]);
+  return {changes:{dataLabels:enabled},message:enabled?'I added value labels to the chart.':'I hid the value labels.'};
+ }
+ const textOverlay=command.match(/^add (?:a )?(?:text overlay|text box|annotation)(?: saying|:)?\s+(.+)$/i);
+ const shapeOverlay=command.match(/^add (?:an? )?(arrow|line|rectangle|ellipse|circle)(?: overlay)?[.!]?$/i);
+ if(textOverlay||shapeOverlay){
+  const shape=shapeOverlay?.[1].toLowerCase();
+  const type=textOverlay?'text':shape==='circle'?'ellipse':shape;
+  const item={type,color:'#a6afe0',x:56,y:30,width:18,height:type==='ellipse'?28:12};
+  if(textOverlay){item.text=unquoteColumn(textOverlay[1]).slice(0,100);item.fontSize=18}
+  return {changes:{},overlay:item,message:'I added an editable '+(textOverlay?'text overlay':shape)+'. You can move it in Studio.'};
+ }
  const named=command.match(/^(?:set|change|rename) (?:the )?(title|subtitle|x-axis title|y-axis title)(?: to|:)?\s+(.+)$/i);
  if(named){
   const field=named[1].toLowerCase();
@@ -2167,7 +2181,13 @@ async function assistant(prompt,signal,progress=()=>{}){
   const edits=[first,...commands.slice(1).map(parseChartEdit)];
   const unsupported=edits.indexOf(null);
   if(unsupported>=0)throw Error('Could not apply edit '+(unsupported+1)+': “'+commands[unsupported].slice(0,120)+'”. No edits applied.');
-  update(Object.assign({},...edits.map(edit=>edit.changes)));
+  const changes=Object.assign({},...edits.map(edit=>edit.changes));
+  const overlays=edits.flatMap(edit=>edit.overlay?[edit.overlay]:[]);
+  if(overlays.length){
+   if((state.overlays?.length||0)+overlays.length>50)throw Error('A chart can have up to 50 overlays. Remove an overlay before adding another.');
+   changes.overlays=[...(state.overlays||[]),...overlays];
+  }
+  update(changes);
   return edits.map(edit=>edit.message).join(' ');
  }
  if(/^(?:dataset columns|list datasets|show dataset columns)[.!]?$/i.test(prompt)){
@@ -2443,12 +2463,89 @@ function changeAIChartHistory(action,message){
 const aiUndoChart=$('aiUndoChart'),aiRedoChart=$('aiRedoChart');
 if(aiUndoChart)aiUndoChart.onclick=()=>changeAIChartHistory(undo,'Previous chart restored');
 if(aiRedoChart)aiRedoChart.onclick=()=>changeAIChartHistory(redo,'Chart change restored');
+const aiChatArchiveKey='chartform-ai-recent-chats';
+const newAIChatId=()=>globalThis.crypto?.randomUUID?.()||String(Date.now())+Math.random();
+let aiChatId=typeof recoveredStudio?.ui?.aiChatId==='string'?recoveredStudio.ui.aiChatId:newAIChatId();
+let aiChartDismissed=false;
+function recentAIChats(){
+ const entries=stored(aiChatArchiveKey,[]);
+ return Array.isArray(entries)?entries.filter(entry=>Array.isArray(entry?.messages)&&recoverableProject(entry.project)):[];
+}
+function archiveAIChat(){
+ if(!chatHistory.some(entry=>entry.role==='user'))return true;
+ const first=chatHistory.find(entry=>entry.role==='user');
+ const record={id:aiChatId,title:first.message.slice(0,85),messages:chatHistory.slice(-50),project:state,hasResult:aiHasResult};
+ try{
+  const recent=recentAIChats().filter(entry=>entry.id!==aiChatId);
+  localStorage.setItem(aiChatArchiveKey,JSON.stringify([record,...recent].slice(0,8)));
+  return true;
+ }catch{
+  $('aiStatus').textContent='The browser could not save this chat. Download the editable chart before switching.';
+  return false;
+ }
+}
+function switchAIChat(record){
+ if(assistantRequest||aiImageLoading)return;
+ if(hasWorkingDataDraft()){
+  $('aiStatus').textContent='Apply or discard pending spreadsheet edits in Studio before switching chats.';
+  $('aiChatDrawer').close();
+  return;
+ }
+ if(!archiveAIChat()){$('aiChatDrawer').close();return}
+ resetWorkingProject();
+ aiChatId=record?.id||newAIChatId();
+ setAIImage(null);
+ $('aiPrompt').value='';
+ $('aiStatus').textContent='';
+ if(record){
+  aiHasResult=record.hasResult;
+  for(const message of record.messages)chatMessage(message.role,message.message);
+  applyState({...initial,...record.project});
+ }
+ aiChartDismissed=false;
+ $('aiChatDrawer').close();
+ renderAIConversation();
+ renderAIChart();
+ persistStudioRecovery();
+ $('aiPrompt').focus();
+}
+if($('aiOpenChats')){
+ $('aiOpenChats').onclick=()=>{
+  const list=$('aiRecentChats');
+  list.replaceChildren();
+  for(const record of recentAIChats()){
+   const button=document.createElement('button');
+   button.type='button';
+   button.textContent=record.title;
+   if(record.id===aiChatId)button.setAttribute('aria-current','true');
+   button.onclick=()=>{
+    if(record.id===aiChatId)$('aiChatDrawer').close();
+    else switchAIChat(record);
+   };
+   list.append(button);
+  }
+  $('aiChatDrawer').showModal();
+ };
+ $('aiNewChat').onclick=()=>switchAIChat(null);
+}
+if($('aiCloseResult'))$('aiCloseResult').onclick=()=>{
+ aiChartDismissed=true;
+ renderAIChart();
+ $('aiShowResult').focus();
+};
+if($('aiShowResult'))$('aiShowResult').onclick=()=>{
+ aiChartDismissed=false;
+ renderAIChart();
+ $('aiCloseResult').focus();
+};
+let renderedAIProject=null;
 function renderAIChart(){
  const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
  const workspace=$('aiView');
  workspace.classList.toggle('ai-empty',!hasChart&&!chatHistory.length);
  const result=workspace.querySelector('.ai-result');
- if(result)result.hidden=!hasChart;
+ if(result)result.hidden=!hasChart||aiChartDismissed;
+ if($('aiShowResult'))$('aiShowResult').hidden=!hasChart||!aiChartDismissed;
 
  if(aiUndoChart){
   aiUndoChart.title=chartHistoryHint('Undo',undoStack.at(-1));
@@ -2466,8 +2563,13 @@ function renderAIChart(){
  if(share)share.hidden=!hasChart;
  const htmlDownload=$('aiDownloadHtml');
  if(htmlDownload)htmlDownload.hidden=!hasChart;
- if(hasChart)$('aiChart').innerHTML=svg(-1,state);
- else{$('aiChart').replaceChildren();const placeholder=document.createElement('p');placeholder.className='ai-chart-placeholder';placeholder.textContent='Your chart will appear here once the data and scope are ready';$('aiChart').append(placeholder);}
+ if(hasChart){
+  if(renderedAIProject!==state){
+   $('aiChart').innerHTML=svg(-1,state);
+   renderedAIProject=state;
+  }
+ }
+ else{renderedAIProject=null;$('aiChart').replaceChildren();const placeholder=document.createElement('p');placeholder.className='ai-chart-placeholder';placeholder.textContent='Your chart will appear here once the data and scope are ready';$('aiChart').append(placeholder);}
  const values=$('aiChartValues');
  if(values){
   values.hidden=!hasChart;
@@ -2490,6 +2592,48 @@ if(aiUpload)aiUpload.onclick=()=>{
  else $('datasetFiles').click();
 };
 if(aiStop)aiStop.onclick=()=>assistantRequest?.abort();
+let aiImage=null,aiImageLoading=false;
+function setAIImage(image){
+ aiImage=image;
+ const attachment=$('aiImageAttachment');
+ if(!attachment)return;
+ attachment.hidden=!image;
+ if(image)$('aiImageThumb').src=image.referenceImage;
+ else $('aiImageThumb').removeAttribute('src');
+ $('aiImageName').textContent=image?.referenceName||'';
+}
+if($('aiPickChartImage')){
+ $('aiPickChartImage').onclick=()=>$('aiChartImageFile').click();
+ $('aiRemoveImage').onclick=()=>setAIImage(null);
+ $('aiChartImageFile').onchange=async event=>{
+  const file=event.target.files[0];
+  event.target.value='';
+  if(!file||aiImageLoading)return;
+  $('aiUploadDialog').close();
+  aiImageLoading=true;
+  setAITaskProgress('Reading chart image');
+  try{
+   setAIImage(await referenceFromFile(file,120000));
+   if(!$('aiPrompt').value.trim())$('aiPrompt').value='Recreate this chart as editable data';
+   $('aiPrompt').focus();
+  }catch(error){$('aiStatus').textContent=error.message}
+  finally{aiImageLoading=false;setAITaskProgress('')}
+ };
+}
+async function recreateChartImage(prompt,image,signal){
+ if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before recreating a chart.');
+ if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace to recreate images.');
+ const before=state;
+ setAITaskProgress('Reading chart labels and values');
+ const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,image:image.referenceImage}),signal});
+ const result=await response.json();
+ if(!response.ok)throw Error(result.error||'Could not recreate the chart.');
+ signal.throwIfAborted();
+ if(before!==state||hasWorkingDataDraft())throw Error('The current chart changed during this request. Review your edits and try again.');
+ if(!result.chart)return result.message;
+ update({...initial,...result.chart,...image,projectName:before.projectName,source:'Recreated from a chart image',sourceNote:'Image recreation · verify extracted values'});
+ return result.message+' You can review and correct the extracted values in Studio.';
+}
 function setAITaskProgress(label){
  const progress=$('aiProgress');
  if(!progress)return;
@@ -2522,23 +2666,27 @@ function setAIRequestActive(active){
   if($('aiSend').classList.contains('ai-submit-icon'))$('aiSend').hidden=active;
  }
  if($('aiOpenProject'))$('aiOpenProject').disabled=active;
+ if($('aiOpenChats'))$('aiOpenChats').disabled=active;
 }
 $('aiForm').onsubmit=async event=>{
- event.preventDefault();if($('aiSend').disabled||assistantRequest)return;
+ event.preventDefault();if($('aiSend').disabled||assistantRequest||aiImageLoading)return;
  const prompt=$('aiPrompt').value.trim();if(!prompt)return;
+ const attachment=aiImage;
+ $('aiPrompt').value='';
  setAIRequestActive(true);$('aiStatus').textContent='';setAITaskProgress('Reading your request');chatMessage('user',prompt);renderAIConversation();
  const request=new AbortController();assistantRequest=request;const before=state;
  if(aiUndoChart)aiUndoChart.disabled=true;
  if(aiRedoChart)aiRedoChart.disabled=true;
- try{const reply=await assistant(prompt,request.signal,setAITaskProgress);if(state!==before)aiHasResult=true;chatMessage('assistant',reply);if($('aiPrompt').value.trim()===prompt)$('aiPrompt').value='';$('aiStatus').textContent=state!==before?'Chart updated':'Reply ready';}
+ try{const reply=attachment?await recreateChartImage(prompt,attachment,request.signal):await assistant(prompt,request.signal,setAITaskProgress);if(state!==before){aiHasResult=true;aiChartDismissed=false;}chatMessage('assistant',reply);if(attachment&&aiImage===attachment&&state!==before)setAIImage(null);$('aiStatus').textContent=state!==before?'Chart updated':'Reply ready';}
  catch(error){
+  if(!$('aiPrompt').value)$('aiPrompt').value=prompt;
   if(request.signal.aborted){
    $('aiStatus').textContent='Request stopped';
    $('aiPrompt').focus();
   }
   else{chatMessage('assistant',error.message);$('aiStatus').textContent='Request needs attention';}
  }
- finally{assistantRequest=null;setAITaskProgress('');setAIRequestActive(false);renderAIConversation();renderAIChart();}
+ finally{assistantRequest=null;setAITaskProgress('');setAIRequestActive(false);renderAIConversation();renderAIChart();archiveAIChat();}
 };
 $('aiPrompt').addEventListener('keydown',event=>{
  if(event.key!=='Enter'||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey||event.isComposing||event.keyCode===229)return;
@@ -2767,7 +2915,7 @@ for(const color of paletteColors){
  $('colorPalette').append(swatch);
 }
 let referenceRequest=0,newProjectRequest=0,displayedReference=null;
-async function referenceFromFile(file){
+async function referenceFromFile(file,maximumLength=Infinity){
  const url=URL.createObjectURL(file);
  try{
   const image=new Image();image.src=url;
@@ -2778,7 +2926,18 @@ async function referenceFromFile(file){
   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
   canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
   canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
-  return {referenceImage:canvas.toDataURL('image/webp',.92),referenceName:file.name};
+  let referenceImage=canvas.toDataURL('image/webp',.92);
+  for(let attempt=0;referenceImage.length>maximumLength&&attempt<5;attempt++){
+   const smaller=document.createElement('canvas');
+   smaller.width=Math.max(1,Math.round(canvas.width*.8));
+   smaller.height=Math.max(1,Math.round(canvas.height*.8));
+   smaller.getContext('2d').drawImage(canvas,0,0,smaller.width,smaller.height);
+   canvas.width=smaller.width;canvas.height=smaller.height;
+   canvas.getContext('2d').drawImage(smaller,0,0);
+   referenceImage=canvas.toDataURL('image/webp',.82);
+  }
+  if(referenceImage.length>maximumLength)throw Error('The chart image is too large.');
+  return {referenceImage,referenceName:file.name};
  }catch{throw Error('This reference image could not be read. Try a PNG, JPEG, WebP, or SVG image.')}
  finally{URL.revokeObjectURL(url)}
 }
@@ -5612,7 +5771,7 @@ document.addEventListener('drop',event=>{
 
 function persistStudioRecovery(){
  if(!studioRecoveryReady)return;
- const ui={section:$('inspectorSection').value,zoom:$('zoom').value,datasetsCollapsed:$('studioView').classList.contains('datasets-collapsed'),inspectorCollapsed:$('studioView').classList.contains('inspector-collapsed'),focused:$('studioView').classList.contains('viewer-focused'),summaryOpen:$('dataSummary').open,comparisonOpen:$('pointCompare').open,activeCell:[...activeCell],sheetPage,chatOpen,prompt:$('prompt').value,aiPrompt:$('aiPrompt').value,floatingPrompt:$('floatingPrompt').value};
+ const ui={aiChatId,section:$('inspectorSection').value,zoom:$('zoom').value,datasetsCollapsed:$('studioView').classList.contains('datasets-collapsed'),inspectorCollapsed:$('studioView').classList.contains('inspector-collapsed'),focused:$('studioView').classList.contains('viewer-focused'),summaryOpen:$('dataSummary').open,comparisonOpen:$('pointCompare').open,activeCell:[...activeCell],sheetPage,chatOpen,prompt:$('prompt').value,aiPrompt:$('aiPrompt').value,floatingPrompt:$('floatingPrompt').value};
  const saved=StudioRecovery.writeSession({project:state,baseline,undo:undoStack,redo:redoStack,chatHistory,sheetDraft:persistedSheetDraft,aiHasResult,datasetPaths:datasetRestoring?recoveredStudio?.datasetPaths||[...datasetFiles.keys()]:[...datasetFiles.keys()],ui});
  recoveryStorageFailed=!saved;
  if(!saved){notice('Browser recovery storage is full. Save or export this project before refreshing')}

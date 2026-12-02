@@ -1279,3 +1279,83 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 #aiUploadDialog .file-drop { margin-top: 16px; padding: clamp(18px, 4vw, 28px); }
 #aiUploadDialog .file-drop button { min-height: 44px; }
 #aiUploadDialog .drop-status:empty { display: none; }
+
+.ai-image-attachment:not([hidden]) {
+ display: flex;
+ align-items: center;
+ gap: 10px;
+ margin-top: 10px;
+ padding: 8px;
+ border: 1px solid var(--ai-border);
+ border-radius: 10px;
+}
+.ai-image-attachment img { width: 48px; height: 36px; object-fit: contain; }
+.ai-image-attachment span { overflow-wrap: anywhere; min-width: 0; }
+.ai-image-attachment button { margin-left: auto; min-width: 40px; min-height: 40px; }
+@media (prefers-reduced-motion: no-preference) {
+ #aiChart > svg { animation: ai-chart-change 260ms ease-out both; }
+}
+@keyframes ai-chart-change { from { opacity: .35; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+
+#aiView:not([hidden]) {
+ display: grid;
+ grid-template-rows: auto minmax(0, 1fr);
+ height: 100dvh;
+ overflow: hidden;
+}
+#aiView .ai-nav-icon {
+ width: 40px; min-height: 40px; padding: 0;
+ font-size: 20px;
+}
+#aiView .ai-workspace {
+ position: relative;
+ align-items: stretch;
+ width: 100%; max-width: none; min-height: 0;
+ gap: clamp(12px, 2vw, 28px);
+ padding: clamp(12px, 2vw, 26px);
+}
+#aiView .ai-workspace:has(.ai-result[hidden]) { grid-template-columns: minmax(0, 880px); }
+#aiView.ai-empty .ai-workspace { padding-top: clamp(12px, 2vw, 26px); }
+#aiView .ai-conversation, #aiView .ai-chat-card, #aiView .ai-chat-box {
+ display: flex; flex-direction: column; min-height: 0;
+}
+#aiView .ai-conversation { min-width: 0; }
+#aiView.ai-empty .ai-intro-motion { margin-block: auto; }
+#aiView .ai-chat-card { flex: 1; border: 0; background: transparent; overflow: visible; }
+#aiView .ai-chat-box { flex: 1; overflow: hidden; background: transparent; }
+#aiView #aiMessages { max-height: none; overflow: auto; }
+#aiView .ai-chat-card #aiForm {
+ margin-top: auto; border: 1px solid var(--ai-border);
+ border-radius: 20px; flex: none; box-shadow: 0 8px 28px #0008;
+}
+#aiView .ai-chat-card #aiForm:focus-within { border-color: #747a91; }
+#aiView .ai-result {
+ position: relative; top: auto; overflow: auto; min-height: 0;
+ box-shadow: 0 12px 36px #0007;
+}
+#aiCloseResult { display: block; margin: 0 0 8px auto; }
+#aiChatDrawer {
+ position: fixed; inset: 0 auto 0 0; margin: 0;
+ width: min(340px, calc(100vw - 28px)); max-width: none;
+ height: 100dvh; max-height: none; border-radius: 0 18px 18px 0;
+}
+#aiChatDrawer[open] { animation: ai-drawer-enter 180ms ease-out; }
+#aiNewChat { margin: 16px 0; }
+#aiRecentChats { display: grid; gap: 8px; }
+#aiRecentChats button { text-align: left; overflow-wrap: anywhere; min-height: 44px; }
+@keyframes ai-drawer-enter { from { transform: translateX(-20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@media (max-width: 850px) {
+ #aiView .ai-result:not([hidden]) {
+  position: absolute; z-index: 5;
+  inset: 8px 10px 8px max(10px, 11vw);
+ }
+}
+@media (prefers-reduced-motion: reduce) { #aiChatDrawer[open] { animation: none; } }
+
+#aiView .ai-workspace-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+
+#aiRecentChats button[aria-current="true"] {
+ background: #282b3a;
+ border-color: #555b78;
+}
+#aiView .ai-conversation:has(.ai-chat-box) { height: 100%; }
