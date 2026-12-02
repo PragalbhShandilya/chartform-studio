@@ -1097,3 +1097,23 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 }
 .export-format-shortcuts button { min-height: 44px; }
 .export-format-groups h3 { scroll-margin-top: 64px; }
+
+.export-draft-notice {
+ margin: 12px 0;
+ padding: 12px;
+ border: 1px solid #715a38;
+ border-radius: 8px;
+}
+.export-draft-notice p { margin: 0 0 8px; }
+.export-draft-notice button { min-height: 44px; }
+
+.ai-composer-actions {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 8px;
+ margin-top: 12px;
+}
+.ai-composer-actions button { min-height: 44px; }
+.ai-capabilities { margin-top: 16px; padding: 12px; border: 1px solid #354155; border-radius: 10px; }
+.ai-capabilities li { margin: 8px 0; line-height: 1.5; }
+#aiFileStatus:empty { display: none; }
