@@ -1793,10 +1793,28 @@ function updateAIDatasetStatus(){
  const status=$('aiFileStatus');
  if(!status)return;
  const entries=[...datasetFiles.values()];
- if(!entries.length){status.textContent='';return}
  status.textContent=entries.map(entry=>entry.pending?entry.status:
   entry.tables?.length?entry.tables.map(table=>table.name).join(', '):entry.status
  ).join(' · ');
+ const details=$('aiDatasetColumns');
+ if(!details)return;
+ const tables=datasetChartTables();
+ details.hidden=!tables.length;
+ const sections=tables.map(table=>{
+  const section=document.createElement('section');
+  const heading=document.createElement('h3');
+  heading.textContent=table.name+' · '+table.count.toLocaleString()+' rows';
+  const columns=document.createElement('p');
+  columns.textContent=table.columns.join(' · ');
+  const create=document.createElement('button');
+  create.type='button';
+  create.textContent='Build chart';
+  create.setAttribute('aria-label','Build chart from '+table.name);
+  create.onclick=()=>openDatasetChart(table.path,null,table.index);
+  section.append(heading,columns,create);
+  return section;
+ });
+ $('aiDatasetColumnList').replaceChildren(...sections);
 }
 function enqueueDatasets(selection,recoveryPaths=null,restoring=false){
  const files=Array.from(selection).filter(file=>/\.(csv|xlsx?)$/i.test(file.name)&&!file.name.startsWith('~$'));
@@ -1931,13 +1949,13 @@ function refreshDatasetChartFields(){
  sourceDetails.querySelector('ul').replaceChildren(...sourceItems);
  $('createDatasetChart').disabled=!columns.length;$('datasetChartStatus').textContent=columns.length?'':'No shared column names. Choose a single source table.';
 }
-function openDatasetChart(path,recipe){
+function openDatasetChart(path,recipe,tableIndex){
  $('datasetChartDialog').dataset.revising=String(Boolean(recipe));
  const select=$('datasetChartSource');select.replaceChildren();
  originalDatasetChartSources=recipe?.tableSources||[];
  for(const table of datasetChartTables()){const option=document.createElement('option');option.value=JSON.stringify([table.path,table.index]);option.textContent=table.name+' ('+table.count.toLocaleString()+' rows)';select.append(option)}
  const all=document.createElement('option');all.value='all';all.textContent='All loaded tables';select.append(all);
- const first=datasetChartTables().find(table=>table.path===path);if(first)select.value=JSON.stringify([first.path,first.index]);
+ const first=datasetChartTables().find(table=>table.path===path&&(tableIndex===undefined||table.index===tableIndex));if(first)select.value=JSON.stringify([first.path,first.index]);
  if(recipe){
   const [source]=recipe.tableSources;
   if(recipe.tableSources.length>1){
@@ -1949,15 +1967,18 @@ function openDatasetChart(path,recipe){
   }else select.value=JSON.stringify([source.path,source.table]);
   $('datasetChartOperation').value=recipe.operation;
   $('datasetChartCombine').value=recipe.compare?'compare':'pool';
-  $('datasetChartLimit').value=recipe.limit||'';
+  $('datasetChartLimit').value=String(recipe.limit||0);
   $('datasetChartType').value=state.type;
  }
  $('datasetChartStatus').textContent='';
  refreshDatasetChartFields();
  if(recipe){
   const group=$('datasetChartGroup'),measure=$('datasetChartMeasure');
-  group.value=recipe.group;
-  measure.value=recipe.countRows?'rows':'column:'+recipe.measure;
+  const selectMatching=(select,value)=>{
+   select.value=[...select.options].find(option=>option.value.toLowerCase()===value.toLowerCase())?.value||'';
+  };
+  selectMatching(group,recipe.group);
+  selectMatching(measure,recipe.countRows?'rows':'column:'+recipe.measure);
   if(!group.value||!measure.value){
    $('createDatasetChart').disabled=true;
    $('datasetChartStatus').textContent='The original columns are unavailable. Check the uploaded dataset.';
@@ -1965,14 +1986,15 @@ function openDatasetChart(path,recipe){
  }
  $('datasetChartDialog').showModal();
 }
-function reopenDatasetCalculation(recipe){
- if(hasWorkingDataDraft()){notice('Apply or discard pending data edits before revising the calculation.');return}
+function reopenDatasetCalculation(recipe,status){
+ const report=message=>{if(status)status.textContent=message;else notice(message)};
+ if(hasWorkingDataDraft()){report('Apply or discard pending data edits before revising the calculation.');return}
  const tables=datasetChartTables();
  const sources=recipe?.tableSources;
  const available=Array.isArray(sources)&&sources.length>0&&sources.every(source=>
   source&&tables.some(table=>table.path===source.path&&table.index===source.table));
  if(!available){
-  notice('Restore the original datasets in this tab to revise this calculation.');
+  report('Restore the original datasets in this tab to revise this calculation.');
   return;
  }
  openDatasetChart(sources[0].path,recipe);
@@ -1990,7 +2012,15 @@ $('datasetChartForm').onsubmit=async event=>{
  const operation=$('datasetChartOperation').value;
  const query={operation,countRows:operation==='count'&&$('datasetChartMeasure').value==='rows',measure:operation==='count'&&$('datasetChartMeasure').value==='rows'?'rows':$('datasetChartMeasure').value.slice(7),group:$('datasetChartGroup').value,compare:tables.length>1&&$('datasetChartCombine').value==='compare',limit:Number($('datasetChartLimit').value)||null,type:$('datasetChartType').value,tableSources:tables.map(table=>({path:table.path,table:table.index}))};
  $('createDatasetChart').disabled=true;$('datasetChartStatus').textContent='Creating chart…';
- try{const message=await chartFromDatasets(query,controller.signal,true,$('datasetChartDialog').dataset.revising==='true');chatMessage('assistant',message);$('datasetChartDialog').close();location.hash='studio';notice('Chart created');}
+ try{const message=await chartFromDatasets(query,controller.signal,true,$('datasetChartDialog').dataset.revising==='true');chatMessage('assistant',message);
+  $('datasetChartDialog').close();
+  if(location.hash==='#ai'){
+   aiHasResult=true;
+   renderAIConversation();
+   renderAIChart();
+   $('aiStatus').textContent='Chart updated';
+   persistStudioRecovery();
+  }else{location.hash='studio';notice('Chart created');}}
  catch(error){if(error.name!=='AbortError')$('datasetChartStatus').textContent=error.message}
  finally{$('createDatasetChart').disabled=false}
 };
@@ -2057,6 +2087,12 @@ function splitChartEdits(prompt){
  commands.push(prompt.slice(start).trim());
  return commands.filter(Boolean);
 }
+function publicResearchClarification(prompt){
+ const request=prompt.trim().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
+ const generic=/^(?:please )?(?:find|look up|search for|get|use) (?:(?:some|the) )?(?:(?:public|online|official) )?data(?: (?:online|on the web|from the (?:internet|web)))?(?: (?:and|to) (?:make|create|build|draw) (?:me )?(?:a|the) (?:chart|graph))?$/i;
+ if(!generic.test(request))return '';
+ return 'What should the chart measure? Tell me the metric, place or group, and period you want. For example: chart India’s annual population from 2010 to 2020 using World Bank data.';
+}
 async function assistant(prompt,signal){
  signal?.throwIfAborted();
  if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before sending a chart request.');
@@ -2078,7 +2114,19 @@ async function assistant(prompt,signal){
    'Add data from Chat’s Datasets button. '+datasetPromptHelp;
  }
  const query=parseDatasetPrompt(prompt);
- if(query)return chartFromDatasets(query,signal);
+ if(query){
+  const limits=[...$('datasetChartLimit').options].map(option=>Number(option.value));
+  const types=[...$('datasetChartType').options].map(option=>option.value);
+  if(query.join||!limits.includes(query.limit||0)||!types.includes(query.type))return chartFromDatasets(query,signal);
+  const countRows=query.operation==='count'&&(!query.measure||/^rows?$/i.test(query.measure));
+  const matches=(table,name)=>table.columns.some(column=>column.toLowerCase()===name.toLowerCase());
+  const sources=datasetChartTables().filter(table=>matches(table,query.group)&&(countRows||matches(table,query.measure)));
+  if(!sources.length)return chartFromDatasets(query,signal);
+  const tableSources=sources.map(table=>({path:table.path,table:table.index}));
+  return chartFromDatasets({...query,countRows,tableSources},signal,true);
+ }
+ const clarification=publicResearchClarification(prompt);
+ if(clarification)return clarification;
  const before=state;
  let chart;
  try{chart=await interpret(prompt,signal);}
@@ -2216,7 +2264,13 @@ function renderWebSources(){
  $('aiSourceLinks').hidden=!sources.length;fillSourceLinks($('aiSourceLinks'));
  if(sources.length){const status=document.createElement('p');status.textContent=$('webSourceStatus').textContent;$('aiSourceLinks').append(status);}
 }
+const aiReviseCalculation=$('aiReviseCalculation');
+if(aiReviseCalculation)aiReviseCalculation.onclick=()=>{
+ const recipe=state.queryAudit?.recipe;
+ if(recipe)reopenDatasetCalculation(recipe,$('aiStatus'));
+};
 function renderAIChart(){
+ if(aiReviseCalculation)aiReviseCalculation.hidden=!state.queryAudit?.recipe;
  const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
  if(hasChart)$('aiChart').innerHTML=svg(-1,state);
  else{$('aiChart').replaceChildren();const placeholder=document.createElement('p');placeholder.className='ai-chart-placeholder';placeholder.textContent='Your chart will appear here once the data and scope are ready';$('aiChart').append(placeholder);}
