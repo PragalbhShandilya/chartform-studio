@@ -233,9 +233,13 @@ function analysisCoverage(audit){
   [audit.missingGroup,'blank group'],
   [audit.unmatched,'unmatched join key']
  ].filter(([count])=>count>0).map(([count,label])=>count.toLocaleString()+' '+label+(count===1?'':'s'));
+ const shown=audit.displayedGroups,omitted=audit.omittedGroups;
+ const groupScope=Number.isSafeInteger(shown)&&shown>=0&&Number.isSafeInteger(omitted)&&omitted>0
+  ?' Showing '+shown.toLocaleString()+' of '+(shown+omitted).toLocaleString()+' groups.'
+  :'';
  return audit.usedRows.toLocaleString()+' of '+audit.inputRows.toLocaleString()+
   ' source rows contributed before top-group filtering.'+
-  (exclusions.length?' Excluded: '+exclusions.join('; ')+'.':'');
+  (exclusions.length?' Excluded: '+exclusions.join('; ')+'.':'')+groupScope;
 }
 function renderAnalysisDetails(){
  const audit=state.queryAudit;
@@ -1916,7 +1920,7 @@ async function chartFromDatasets(query,signal,saveRecipe=false,revise=false){
  const verb={sum:'Total',average:'Average',count:'Count',min:'Minimum',max:'Maximum'}[query.operation];
  const title=verb+(query.operation==='count'&&(typeof query.countRows==='boolean'?query.countRows:!query.measure||/^rows?$/i.test(query.measure))?'':' '+query.measure)+' by '+query.group;
  const subtitle=[query.join?'Joined on '+query.join:'',result.omitted?'Top '+result.rows.length+' of '+(result.rows.length+result.omitted)+' groups':''].filter(Boolean).join(' · ');
- update({...initial,...(revise?datasetRevisionAppearance(before):{}),projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName,title,subtitle,type:query.type,headers:result.headers,rows:result.rows,queryAudit:{...result.audit,...(saveRecipe?{recipe:query}:{})},source:'Uploaded datasets',link:'',sourceNote:''});
+ update({...initial,...(revise?datasetRevisionAppearance(before):{}),projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName,title,subtitle,type:query.type,headers:result.headers,rows:result.rows,queryAudit:{...result.audit,displayedGroups:result.rows.length,omittedGroups:result.omitted,...(saveRecipe?{recipe:query}:{})},source:'Uploaded datasets',link:'',sourceNote:''});
  return 'Created “'+title+'” from '+result.rows.length+' groups. '+result.audit.usedRows+' of '+result.audit.inputRows+' source rows contributed. See Analysis details below the data editor for counts and exclusions.'+
   (result.omitted?' '+result.omitted+' groups are outside the requested top count.':'')+
   '\nDatasets: '+result.sources.slice(0,8).join(', ')+(result.sources.length>8?' and '+(result.sources.length-8)+' more':'')+'.';
@@ -1986,7 +1990,11 @@ function openDatasetChart(path,recipe,tableIndex){
   }else select.value=JSON.stringify([source.path,source.table]);
   $('datasetChartOperation').value=recipe.operation;
   $('datasetChartCombine').value=recipe.compare?'compare':'pool';
-  $('datasetChartLimit').value=String(recipe.limit||0);
+  const limit=$('datasetChartLimit');
+  if(limit instanceof HTMLSelectElement&&recipe.limit&&![...limit.options].some(option=>Number(option.value)===recipe.limit)){
+   limit.add(new Option('Top '+recipe.limit,String(recipe.limit)));
+  }
+  limit.value=recipe.limit?String(recipe.limit):limit instanceof HTMLSelectElement?'0':'';
   $('datasetChartType').value=state.type;
  }
  $('datasetChartStatus').textContent='';
@@ -2134,9 +2142,8 @@ async function assistant(prompt,signal){
  }
  const query=parseDatasetPrompt(prompt);
  if(query){
-  const limits=[...$('datasetChartLimit').options].map(option=>Number(option.value));
   const types=[...$('datasetChartType').options].map(option=>option.value);
-  if(query.join||!limits.includes(query.limit||0)||!types.includes(query.type))return chartFromDatasets(query,signal);
+  if(query.join||!types.includes(query.type))return chartFromDatasets(query,signal);
   const countRows=query.operation==='count'&&(!query.measure||/^rows?$/i.test(query.measure));
   const matches=(table,name)=>table.columns.some(column=>column.toLowerCase()===name.toLowerCase());
   const sources=datasetChartTables().filter(table=>matches(table,query.group)&&(countRows||matches(table,query.measure)));
@@ -2313,9 +2320,31 @@ function renderAIChartValues(){
  }
 }
 $('aiChartValues')?.addEventListener('toggle',renderAIChartValues);
+const aiDownloadHtml=$('aiDownloadHtml');
+if(aiDownloadHtml)aiDownloadHtml.onclick=()=>{
+ download(exportHtml(state),'text/html;charset=utf-8','html');
+};
+const aiUndoChart=$('aiUndoChart');
+if(aiUndoChart)aiUndoChart.onclick=()=>{
+ if(assistantRequest)return;
+ if(hasWorkingDataDraft()){
+  $('aiStatus').textContent='Apply or discard pending spreadsheet edits before undoing a chart change.';
+  return;
+ }
+ if(undo()){
+  renderAIChart();
+  $('aiStatus').textContent='Previous chart restored';
+ }
+};
 function renderAIChart(){
  if(aiReviseCalculation)aiReviseCalculation.hidden=!state.queryAudit?.recipe;
  const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
+ if(aiUndoChart){
+  aiUndoChart.hidden=!hasChart;
+  aiUndoChart.disabled=!undoStack.length||Boolean(assistantRequest);
+ }
+ const htmlDownload=$('aiDownloadHtml');
+ if(htmlDownload)htmlDownload.hidden=!hasChart;
  if(hasChart)$('aiChart').innerHTML=svg(-1,state);
  else{$('aiChart').replaceChildren();const placeholder=document.createElement('p');placeholder.className='ai-chart-placeholder';placeholder.textContent='Your chart will appear here once the data and scope are ready';$('aiChart').append(placeholder);}
  const coverage=$('aiAnalysisCoverage');
@@ -2348,6 +2377,7 @@ $('aiForm').onsubmit=async event=>{
  const prompt=$('aiPrompt').value.trim();if(!prompt)return;
  setAIRequestActive(true);$('aiStatus').textContent='Finding data or refining your chart…';chatMessage('user',prompt);renderAIConversation();
  const request=new AbortController();assistantRequest=request;const before=state;
+ if(aiUndoChart)aiUndoChart.disabled=true;
  try{const reply=await assistant(prompt,request.signal);if(state!==before)aiHasResult=true;chatMessage('assistant',reply);if($('aiPrompt').value.trim()===prompt)$('aiPrompt').value='';$('aiStatus').textContent=state!==before?'Chart updated':'Reply ready';}
  catch(error){
   if(request.signal.aborted){
@@ -3075,16 +3105,14 @@ function exportAnalysisDetails(audit){
  if(!audit || !Array.isArray(audit.sources) || !Array.isArray(audit.columns) || !Array.isArray(audit.groups))return '';
  const method=audit.operation+' '+(audit.measure||'rows')+' by '+audit.group+
   (audit.join?' · joined on '+audit.join:'');
- const counts=audit.usedRows+' of '+audit.inputRows+' source rows contributed before top-group filtering.';
- const exclusions=audit.missingMeasure+' blank or nonnumeric measures · '+
-  audit.missingGroup+' blank groups · '+audit.unmatched+' unmatched join keys';
+ const coverage=analysisCoverage(audit);
  const headers=audit.columns.map((name,index)=>
   '<th scope="col">'+escape(index?name+' · n':name)+'</th>').join('');
  const rows=audit.groups.map(row=>'<tr>'+row.map((value,index)=>
   index?'<td>'+escape(value)+'</td>':'<th scope="row">'+escape(value)+'</th>').join('')+'</tr>').join('');
  return '<details><summary>Sources and calculation</summary><p>'+escape(method)+'</p>'+
   '<ul>'+audit.sources.map(source=>'<li>'+escape(source)+'</li>').join('')+'</ul>'+
-  '<p>'+escape(counts)+'</p><p>Excluded: '+escape(exclusions)+'</p>'+
+  (coverage?'<p>'+escape(coverage)+'</p>':'')+
   '<div class="table-wrap"><table><caption>Contributing source rows</caption><thead><tr>'+
   headers+'</tr></thead><tbody>'+rows+'</tbody></table></div></details>';
 }
