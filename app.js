@@ -1833,7 +1833,20 @@ function drawDatasetBin(){
  }
  if(focusPath)Array.from(list.querySelectorAll('summary')).find(toggle=>toggle.dataset.path===focusPath)?.focus();
 }
+function renderAIRevisionAvailability(){
+ const button=$('aiReviseCalculation'),notice=$('aiMissingSources');
+ if(!button||!notice)return;
+ const sources=state.queryAudit?.recipe?.tableSources;
+ const available=datasetChartTables();
+ const missing=Array.isArray(sources)?sources.filter(source=>source&&typeof source.path==='string'&&
+  !available.some(table=>table.path===source.path&&table.index===source.table)):[];
+ const names=[...new Set(missing.map(source=>source.path))];
+ button.disabled=names.length>0;
+ notice.hidden=!names.length;
+ notice.textContent=names.length?'To revise this calculation, use Add CSV or Excel to restore: '+names.join(', ')+'.':'';
+}
 function updateAIDatasetStatus(){
+ renderAIRevisionAvailability();
  const status=$('aiFileStatus');
  if(!status)return;
  const entries=[...datasetFiles.values()];
@@ -2249,41 +2262,101 @@ function resetWorkingProject(){
 }
 function savedProjects(){const projects=stored('chartform-saved-projects',[]);return Array.isArray(projects)?projects.filter(item=>item&&item.project&&Array.isArray(item.project.rows)):[];}
 function hasWorkingDataDraft(){return persistedSheetDraft?.base===sheetBase}
+function saveNamedChart(project,name){
+ const record={id:name,savedAt:new Date().toISOString(),project:{...project,projectName:name}};
+ try{
+  const next=StudioRecovery.projectVersions(savedProjects(),record);
+  localStorage.setItem('chartform-saved-projects',JSON.stringify(next));
+ }catch(error){
+  if(error.name==='QuotaExceededError')throw Error('Browser storage is full. Export a project file instead');
+  throw error;
+ }
+}
 $('saveProject').onclick=()=>{
  if(hasWorkingDataDraft()){notice('Apply or discard data edits before saving a project');return}
- commitProjectName();const projects=savedProjects(),name=state.projectName||'Untitled project';
- const record={id:name,savedAt:new Date().toISOString(),project:state};
- try{const next=StudioRecovery.projectVersions(projects,record);localStorage.setItem('chartform-saved-projects',JSON.stringify(next));notice('Saved “'+name+'” on this browser');}
- catch(error){notice(error.name==='QuotaExceededError'?'Browser storage is full. Export a project file instead':error.message);}
+ commitProjectName();
+ const name=state.projectName||'Untitled project';
+ try{saveNamedChart(state,name);notice('Saved “'+name+'” on this browser');}
+ catch(error){notice(error.message);}
 };
+const aiSaveProject=$('aiSaveProject');
+if(aiSaveProject){
+ aiSaveProject.onclick=()=>{
+  if(hasWorkingDataDraft()){
+   $('aiStatus').textContent='Apply or discard data edits before saving a project';
+   return;
+  }
+  $('aiSaveName').value=state.projectName==='Untitled project'?state.title:state.projectName;
+  $('aiSaveStatus').textContent='';
+  $('aiSaveDialog').showModal();
+ };
+ $('aiSaveForm').onsubmit=event=>{
+  event.preventDefault();
+  const name=$('aiSaveName').value.trim();
+  if(!name){$('aiSaveStatus').textContent='Enter a project name';return}
+  if(hasWorkingDataDraft()){$('aiSaveStatus').textContent='Apply or discard data edits before saving a project';return}
+  try{
+   saveNamedChart(state,name);
+   update({projectName:name});
+   $('aiSaveDialog').close();
+   $('aiStatus').textContent='Saved “'+name+'” on this browser';
+  }catch(error){$('aiSaveStatus').textContent=error.message}
+ };
+}
 function loadSavedProject(project){
  if(!recoverableProject(project)){notice('This saved project cannot be opened');return}
  undoStack.push(state);if(undoStack.length>40)undoStack.shift();persistedSheetDraft=null;
- applyState({...structuredClone(initial),...structuredClone(project)});$('savedProjectsDialog').close();location.hash='studio';
+ const inAI=location.hash==='#ai';
+ if(inAI)aiHasResult=true;
+ applyState({...structuredClone(initial),...structuredClone(project)});
+ $('savedProjectsDialog').close();
+ if(inAI){
+  renderAIChart();
+  $('aiStatus').textContent='Opened “'+state.projectName+'”';
+ }else location.hash='studio';
 }
 function openSavedProjects(){
- if(hasWorkingDataDraft()){notice('Apply or discard data edits before opening a saved project');return}
+ if(assistantRequest)return;
+ if(hasWorkingDataDraft()){
+  const message='Apply or discard data edits before opening a saved project';
+  if(location.hash==='#ai')$('aiStatus').textContent=message;
+  else notice(message);
+  return;
+ }
+ const search=$('savedProjectSearch');
+ if(search)search.value='';
+ renderSavedProjects();
+ $('savedProjectsDialog').showModal();
+ search?.focus();
+}
+function renderSavedProjects(){
+ const query=$('savedProjectSearch')?.value.trim().toLowerCase()||'';
+ const matches=value=>String(value??'').toLowerCase().includes(query);
  const list=$('savedProjectList');list.replaceChildren();
  for(const record of savedProjects()){
+  const versions=(record.versions||[]).filter(version=>recoverableProject(version.project));
+  const currentMatches=matches(record.id)||matches(record.project.title);
+  const matchingVersions=currentMatches?versions:versions.filter(version=>matches(version.project.title));
+  if(!currentMatches&&!matchingVersions.length)continue;
   const group=document.createElement('section');group.className='saved-project-group';group.setAttribute('aria-label','Saved project '+record.id);
   const button=document.createElement('button');button.type='button';button.className='saved-project-row';
   const name=document.createElement('strong');name.textContent=record.id;
   const detail=document.createElement('span');detail.textContent=new Date(record.savedAt).toLocaleString();button.append(name,detail);
   button.onclick=()=>loadSavedProject(record.project);group.append(button);
-  const versions=(record.versions||[]).filter(version=>recoverableProject(version.project));
-  if(versions.length){
-   const history=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Previous saves ('+versions.length+')';history.append(summary);
-   for(const version of versions){const open=document.createElement('button');open.type='button';open.className='saved-version-row';
+  if(matchingVersions.length){
+   const history=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Previous saves ('+matchingVersions.length+')';history.open=Boolean(query)&&!currentMatches;history.append(summary);
+   for(const version of matchingVersions){const open=document.createElement('button');open.type='button';open.className='saved-version-row';
     const title=document.createElement('strong');title.textContent=version.project.title||'Untitled chart';
     const time=document.createElement('span');time.textContent=new Date(version.savedAt).toLocaleString()+' · '+version.project.type+' · '+version.project.rows.length+' rows';open.append(title,time);open.setAttribute('aria-label','Open earlier save '+title.textContent);open.onclick=()=>loadSavedProject(version.project);history.append(open)}
    group.append(history);
   }
   list.append(group);
  }
- if(!list.children.length){const empty=document.createElement('p');empty.textContent='Use Save project in Studio to keep your first project';list.append(empty);}
- $('savedProjectsDialog').showModal();
+ if(!list.children.length){const empty=document.createElement('p');empty.textContent=query?'No saved projects match your search':'Use Save project to keep your first chart on this browser';list.append(empty);}
 }
+$('savedProjectSearch')?.addEventListener('input',renderSavedProjects);
 $('openSavedProjects').onclick=openSavedProjects;
+if($('aiOpenProject'))$('aiOpenProject').onclick=openSavedProjects;
 $('closeSavedProjects').onclick=()=>$('savedProjectsDialog').close();
 function pickProjectFile(dialog){
  dialog.close();
@@ -2341,6 +2414,14 @@ function renderAIChartValues(){
  }
 }
 $('aiChartValues')?.addEventListener('toggle',renderAIChartValues);
+const aiDownloadProject=$('aiDownloadProject');
+if(aiDownloadProject)aiDownloadProject.onclick=()=>{
+ if(hasWorkingDataDraft()){
+  $('aiStatus').textContent='Apply or discard pending spreadsheet edits before downloading the project';
+  return;
+ }
+ download(JSON.stringify(state,null,2),'application/json','json',state.projectName||state.title);
+};
 const aiDownloadHtml=$('aiDownloadHtml');
 if(aiDownloadHtml)aiDownloadHtml.onclick=()=>{
  download(exportHtml(state),'text/html;charset=utf-8','html');
@@ -2361,6 +2442,7 @@ if(aiUndoChart)aiUndoChart.onclick=()=>changeAIChartHistory(undo,'Previous chart
 if(aiRedoChart)aiRedoChart.onclick=()=>changeAIChartHistory(redo,'Chart change restored');
 function renderAIChart(){
  if(aiReviseCalculation)aiReviseCalculation.hidden=!state.queryAudit?.recipe;
+ renderAIRevisionAvailability();
  const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
  if(aiUndoChart){
   aiUndoChart.title=chartHistoryHint('Undo',undoStack.at(-1));
@@ -2372,6 +2454,8 @@ function renderAIChart(){
   aiRedoChart.hidden=!redoStack.length;
   aiRedoChart.disabled=Boolean(assistantRequest);
  }
+ if(aiSaveProject)aiSaveProject.hidden=!hasChart;
+ if(aiDownloadProject)aiDownloadProject.hidden=!hasChart;
  const htmlDownload=$('aiDownloadHtml');
  if(htmlDownload)htmlDownload.hidden=!hasChart;
  if(hasChart)$('aiChart').innerHTML=svg(-1,state);
@@ -2400,6 +2484,7 @@ if(aiStop)aiStop.onclick=()=>assistantRequest?.abort();
 function setAIRequestActive(active){
  $('aiSend').disabled=active;
  if(aiStop)aiStop.hidden=!active;
+ if($('aiOpenProject'))$('aiOpenProject').disabled=active;
 }
 $('aiForm').onsubmit=async event=>{
  event.preventDefault();if($('aiSend').disabled||assistantRequest)return;
@@ -2741,7 +2826,13 @@ $('urlForm').onsubmit=async e=>{e.preventDefault();const url=$('url').value;if(!
 $('csvPick').onclick=()=>$('csvFile').click();
 $('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{useCsv(await f.text(),f.name)}catch(err){notice(err.message)}finally{e.target.value=''}};
 $('projectPick').onclick=()=>pickProjectFile($('newProjectDialog'));
-$('projectFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const original=state;try{if(hasWorkingDataDraft())throw Error('Apply or discard data edits before opening a project');const p=JSON.parse(await f.text());if(state!==original||hasWorkingDataDraft())throw Error('Review your current chart edits before opening this project');if(!Array.isArray(p.headers)||!Array.isArray(p.rows)||!chartTypes.includes(p.type)||!['color','background'].every(k=>/^#[0-9a-f]{6}$/i.test(p[k])))throw Error('Choose a Chartform project JSON.');const data=readCsv([p.headers,...p.rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'));const markers=Array.isArray(p.markers)?p.markers.filter(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<data.rows.length&&typeof m.note==='string').slice(0,500):[];update({...initial,...p,...data,markers,overlays:Array.isArray(p.overlays)?p.overlays.filter(item=>item&&overlayKinds.includes(item.type)&&colorHex(item.color)&&[item.x,item.y,item.width,item.height].every(Number.isFinite)).slice(0,50):[],link:typeof p.link==='string'?p.link:''});selectStudioSection('preview');notice('Project opened.')}catch(err){notice(err.message)}finally{e.target.value=''}};
+$('projectFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const original=state;try{if(hasWorkingDataDraft())throw Error('Apply or discard data edits before opening a project');const p=JSON.parse(await f.text());if(state!==original||hasWorkingDataDraft())throw Error('Review your current chart edits before opening this project');if(!Array.isArray(p.headers)||!Array.isArray(p.rows)||!chartTypes.includes(p.type)||!['color','background'].every(k=>/^#[0-9a-f]{6}$/i.test(p[k])))throw Error('Choose a Chartform project JSON.');const data=readCsv([p.headers,...p.rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'));const markers=Array.isArray(p.markers)?p.markers.filter(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<data.rows.length&&typeof m.note==='string').slice(0,500):[];update({...initial,...p,...data,markers,overlays:Array.isArray(p.overlays)?p.overlays.filter(item=>item&&overlayKinds.includes(item.type)&&colorHex(item.color)&&[item.x,item.y,item.width,item.height].every(Number.isFinite)).slice(0,50):[],link:typeof p.link==='string'?p.link:''});if(location.hash==='#ai'){
+ aiHasResult=true;renderAIChart();persistStudioRecovery();$('aiStatus').textContent='Project opened';
+}else{selectStudioSection('preview');notice('Project opened.')}
+}catch(err){
+ if(location.hash==='#ai')$('aiStatus').textContent=err.message;
+ else notice(err.message);
+}finally{e.target.value=''}};
 function normalizeStyle(value){
  if(!value||typeof value!=='object')return {};
  const enums={chartFont:Object.keys(chartFonts),type:chartTypes,motion:['none','build','reveal','fade','stagger'],motionTrigger:['automatic','click'],motionSequence:['elements','together'],motionDuration:['0.5','1','1.5','2','3','5'],dataLabelPosition:['auto','above','below','left','right','center','insideEnd','outsideEnd'],dataLabelContent:['value','category','categoryValue','seriesValue'],dataLabelSize:['9','11','13','16','20'],dataLabelDensity:['auto','all'],legendPosition:['top','bottom','left','right']};
