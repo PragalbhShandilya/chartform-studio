@@ -64,6 +64,7 @@ const recoveredProject=recoveredStudio?.project||(legacyReload?stored('chartform
 let state=structuredClone(initial), templates=stored('chartform-templates',[]), points=[], imageUrl;
 let baseline=StudioRecovery.field(recoveredStudio,'baseline',legacyReload?stored('chartform-baseline',null):null);
 let persistedSheetDraft=StudioRecovery.field(recoveredStudio,'sheetDraft',legacyReload?stored('chartform-sheet-draft',null):null);
+const redoStack=Array.isArray(recoveredStudio?.redo)?recoveredStudio.redo.slice(-40):[];
 const undoStack=Array.isArray(recoveredStudio?.undo)?recoveredStudio.undo.slice(-40):[];
 let studioRecoveryReady=false,datasetRestoring=false,recoveryFilesPending=0,recoveryStorageFailed=false,recoveryFileSaveFailed=false;
 const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked', 'lollipop', 'waterfall', 'pie', 'donut', 'scatter', 'histogram', 'heatmap','radar','radarFilled','treemap','funnel','box','candlestick','ohlc','bubble','normalized'];
@@ -153,7 +154,8 @@ function parseSeriesValue(value){
  if(!Number.isFinite(number)||Math.abs(number)>1e100)throw Error('Series values must be numbers or blank.');
  return number;
 }
-function applyState(next){
+function applyState(next,preserveRedo=false){
+ if(!preserveRedo)redoStack.length=0;
  if(next.rows!==state.rows){stopPlayback();playIndex=0;showPlayhead=false;lastInspectedRow=null}
  state=next;
  render();
@@ -180,10 +182,24 @@ function update(changes){
  if(undoStack.length>40)undoStack.shift();
  applyState(next);
 }
+function chartHistoryHint(action,project){
+ const shortcut=action==='Undo'?'Ctrl/⌘+Z':'Ctrl/⌘+Shift+Z';
+ const title=typeof project?.title==='string'?project.title.trim():'';
+ return action+' ('+shortcut+')'+(title?' · Restore “'+title+'”':'');
+}
 function undo(){
  const previous=undoStack.pop();
  if(!previous)return false;
- applyState(previous);
+ redoStack.push(state);
+ applyState(previous,true);
+ return true;
+}
+function redo(){
+ const next=redoStack.pop();
+ if(!next)return false;
+ undoStack.push(state);
+ if(undoStack.length>40)undoStack.shift();
+ applyState(next,true);
  return true;
 }
 const summaryColumns=['count','missing','mean','min','q1','median','q3','max','sd'];
@@ -315,6 +331,11 @@ function render(){
  renderTimeline();
  renderComparison();
  $('undo').disabled=$('undoData').disabled=!undoStack.length;
+ for(const id of ['undo','undoData'])$(id).title=chartHistoryHint('Undo',undoStack.at(-1));
+ for(const id of ['redo','redoData'])if($(id)){
+  $(id).disabled=!redoStack.length;
+  $(id).title=chartHistoryHint('Redo',redoStack.at(-1));
+ }
  const noBuild=state.motion==='build'&&!chartBuildPlan(state).steps;
  $('playMotion').disabled=state.motion==='none'||noBuild;
  $('exportMotion').disabled=state.motion==='none'||noBuild;
@@ -2324,24 +2345,32 @@ const aiDownloadHtml=$('aiDownloadHtml');
 if(aiDownloadHtml)aiDownloadHtml.onclick=()=>{
  download(exportHtml(state),'text/html;charset=utf-8','html');
 };
-const aiUndoChart=$('aiUndoChart');
-if(aiUndoChart)aiUndoChart.onclick=()=>{
+function changeAIChartHistory(action,message){
  if(assistantRequest)return;
  if(hasWorkingDataDraft()){
-  $('aiStatus').textContent='Apply or discard pending spreadsheet edits before undoing a chart change.';
+  $('aiStatus').textContent='Apply or discard pending spreadsheet edits before changing chart history.';
   return;
  }
- if(undo()){
+ if(action()){
   renderAIChart();
-  $('aiStatus').textContent='Previous chart restored';
+  $('aiStatus').textContent=message;
  }
-};
+}
+const aiUndoChart=$('aiUndoChart'),aiRedoChart=$('aiRedoChart');
+if(aiUndoChart)aiUndoChart.onclick=()=>changeAIChartHistory(undo,'Previous chart restored');
+if(aiRedoChart)aiRedoChart.onclick=()=>changeAIChartHistory(redo,'Chart change restored');
 function renderAIChart(){
  if(aiReviseCalculation)aiReviseCalculation.hidden=!state.queryAudit?.recipe;
  const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
  if(aiUndoChart){
+  aiUndoChart.title=chartHistoryHint('Undo',undoStack.at(-1));
   aiUndoChart.hidden=!hasChart;
   aiUndoChart.disabled=!undoStack.length||Boolean(assistantRequest);
+ }
+ if(aiRedoChart){
+  aiRedoChart.title=chartHistoryHint('Redo',redoStack.at(-1));
+  aiRedoChart.hidden=!redoStack.length;
+  aiRedoChart.disabled=Boolean(assistantRequest);
  }
  const htmlDownload=$('aiDownloadHtml');
  if(htmlDownload)htmlDownload.hidden=!hasChart;
@@ -2378,6 +2407,7 @@ $('aiForm').onsubmit=async event=>{
  setAIRequestActive(true);$('aiStatus').textContent='Finding data or refining your chart…';chatMessage('user',prompt);renderAIConversation();
  const request=new AbortController();assistantRequest=request;const before=state;
  if(aiUndoChart)aiUndoChart.disabled=true;
+ if(aiRedoChart)aiRedoChart.disabled=true;
  try{const reply=await assistant(prompt,request.signal);if(state!==before)aiHasResult=true;chatMessage('assistant',reply);if($('aiPrompt').value.trim()===prompt)$('aiPrompt').value='';$('aiStatus').textContent=state!==before?'Chart updated':'Reply ready';}
  catch(error){
   if(request.signal.aborted){
@@ -4154,7 +4184,32 @@ function pinReference(){
 }
 $('pin').onclick=pinReference;
 $('restore').onclick=()=>{if(baseline){update(baseline);notice('Pinned revision restored.')}};
-$('undo').onclick=$('undoData').onclick=()=>{if(undo())notice('Last chart edit undone.')};
+document.addEventListener('keydown',event=>{
+ if(event.defaultPrevented||event.isComposing||event.altKey||!(event.metaKey||event.ctrlKey))return;
+ if(event.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'))return;
+ if(document.querySelector('dialog[open]')||assistantRequest)return;
+ const key=event.key.toLowerCase();
+ const redoRequested=key==='y'&&!event.shiftKey||key==='z'&&event.shiftKey;
+ if(key!=='z'&&!redoRequested)return;
+ const route=location.hash;
+ if(!['#ai','#studio','#data'].includes(route))return;
+ const action=redoRequested?redo:undo;
+ const stack=redoRequested?redoStack:undoStack;
+ if(!stack.length)return;
+ event.preventDefault();
+ const message=redoRequested?'Chart edit restored.':'Last chart edit undone.';
+ if(route==='#ai')changeAIChartHistory(action,message);
+ else changeStudioChartHistory(action,message);
+});
+function changeStudioChartHistory(action,message){
+ if(hasWorkingDataDraft()){
+  notice('Apply or discard pending spreadsheet edits before changing chart history.');
+  return;
+ }
+ if(action())notice(message);
+}
+$('undo').onclick=$('undoData').onclick=()=>changeStudioChartHistory(undo,'Last chart edit undone.');
+for(const id of ['redo','redoData'])if($(id))$(id).onclick=()=>changeStudioChartHistory(redo,'Chart edit restored.');
 function renderMarkers(){
  const list=$('markerList');
  list.replaceChildren();
@@ -5426,7 +5481,7 @@ document.addEventListener('drop',event=>{
 function persistStudioRecovery(){
  if(!studioRecoveryReady)return;
  const ui={section:$('inspectorSection').value,zoom:$('zoom').value,datasetsCollapsed:$('studioView').classList.contains('datasets-collapsed'),inspectorCollapsed:$('studioView').classList.contains('inspector-collapsed'),focused:$('studioView').classList.contains('viewer-focused'),summaryOpen:$('dataSummary').open,comparisonOpen:$('pointCompare').open,activeCell:[...activeCell],sheetPage,chatOpen,prompt:$('prompt').value,aiPrompt:$('aiPrompt').value,floatingPrompt:$('floatingPrompt').value};
- const saved=StudioRecovery.writeSession({project:state,baseline,undo:undoStack,chatHistory,sheetDraft:persistedSheetDraft,aiHasResult,datasetPaths:datasetRestoring?recoveredStudio?.datasetPaths||[...datasetFiles.keys()]:[...datasetFiles.keys()],ui});
+ const saved=StudioRecovery.writeSession({project:state,baseline,undo:undoStack,redo:redoStack,chatHistory,sheetDraft:persistedSheetDraft,aiHasResult,datasetPaths:datasetRestoring?recoveredStudio?.datasetPaths||[...datasetFiles.keys()]:[...datasetFiles.keys()],ui});
  recoveryStorageFailed=!saved;
  if(!saved){notice('Browser recovery storage is full. Save or export this project before refreshing')}
 }
