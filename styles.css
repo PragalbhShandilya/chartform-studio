@@ -1216,3 +1216,32 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
  .ai-progress-dots i, .ai-file-loading::before { animation: none; }
  #aiView .ai-chat-card { transition: none; }
 }
+
+#aiView .ai-composer-actions { justify-content: space-between; }
+#aiView .ai-composer-icon:not([hidden]) {
+ display: inline-grid;
+ place-items: center;
+ width: 44px;
+ height: 44px;
+ padding: 0;
+ border-radius: 15px;
+ font-size: 24px;
+ line-height: 1;
+}
+#aiView .ai-submit-icon:not([hidden]) { background: #c6cef5; color: #151727; }
+#aiView .ai-submit-icon:not([hidden]):hover { background: #e0e5ff; }
+#aiView .ai-stop-symbol { width: 12px; height: 12px; border-radius: 3px; background: currentColor; }
+#aiView .ai-chat-card #aiForm.ai-file-drop-active { outline: 2px dashed #a6afe0; outline-offset: -4px; background: #242638; }
+
+#aiView #aiPrompt, #floatingPrompt {
+ background: #282a34;
+ border: 1px solid #686c81;
+ color: #f5f5fa;
+ caret-color: #d4dcff;
+}
+#aiView #aiPrompt::placeholder, #floatingPrompt::placeholder { color: #c2c4d0; opacity: 1; }
+#aiView #aiPrompt:focus-visible, #floatingPrompt:focus-visible {
+ border-color: #b8c4fa;
+ outline: 2px solid #b8c4fa;
+ outline-offset: 1px;
+}
