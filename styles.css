@@ -1045,3 +1045,55 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 .saved-project-group{border-bottom:1px solid #292929;padding-bottom:12px;margin-bottom:12px}.saved-project-group details{padding:0 12px}.saved-project-group summary{font-size:14px;cursor:pointer;padding:8px 0}.saved-version-row{display:grid;gap:5px;width:100%;text-align:left;padding:12px;margin-top:8px}.saved-version-row span{font-size:13px;color:#aaa}.saved-version-row strong{font-size:14px;overflow-wrap:anywhere}#savedProjectsDialog{max-height:85vh;overflow:auto}
 
 .dataset-import-note{font-size:14px;color:#e0b579;line-height:1.5}.dataset-import-note:empty{display:none}
+
+.dataset-chart-actions {
+ display: grid;
+ justify-items: start;
+ gap: 8px;
+}
+.dataset-chart-actions p:empty { display: none; }
+@media (max-width: 520px) {
+ #datasetChartDialog[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: min(90vh, 90dvh);
+  overflow: hidden;
+ }
+ #datasetChartDialog .dialog-header { flex: none; }
+ .dataset-chart-form {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+ }
+ .dataset-chart-actions {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  z-index: 1;
+  background: inherit;
+ }
+ #datasetChartDialog .dataset-chart-form,
+ #datasetChartDialog .dataset-chart-actions { background-color: inherit; }
+ .dataset-chart-actions .primary { width: 100%; min-height: 44px; }
+}
+
+.export-format-groups { display: grid; gap: 16px; }
+.export-format-groups h3 { margin: 0 0 8px; font-size: 14px; }
+@media (max-width: 520px) {
+ #exports .dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: inherit;
+ }
+ #exports .export-format-groups :is(button, a) { min-height: 44px; }
+}
+
+.export-format-shortcuts {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 8px;
+ margin: 12px 0;
+}
+.export-format-shortcuts button { min-height: 44px; }
+.export-format-groups h3 { scroll-margin-top: 64px; }
