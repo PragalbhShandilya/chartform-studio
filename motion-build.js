@@ -1,19 +1,28 @@
 const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo'];
 function chartBuildPlan(project){
  const tracks=[];
- if(!chartBuildTypes.includes(project.type))return {tracks,steps:0};
+ if(!project.infographic&&!chartBuildTypes.includes(project.type))return {tracks,steps:0};
  const add=(key,name,kind)=>{
   const saved=project.motionElements?.[key]||{};
-  const allowed=kind==='bar'?['rise','fade']:['draw','fade'];
+  const allowed=kind==='block'?['fade','rise','draw']:kind==='bar'?['rise','fade']:['draw','fade'];
   tracks.push({key,name,kind,enabled:saved.enabled!==false,effect:allowed.includes(saved.effect)?saved.effect:allowed[0]});
  };
- if(['bar','horizontal','stacked','normalized','combo'].includes(project.type)){
+ if(project.infographic){for(const block of project.infographic.blocks||[]){
+  if(block.kind==='text'&&!String(block.body||'').replaceAll('{{title}}',project.title||'').replaceAll('{{subtitle}}',project.subtitle||'').trim())continue;
+  if(block.kind==='wordcloud'){project.rows.map((row,i)=>({row,i})).filter(({row})=>row[Math.max(1,block.series)]>0&&!block.wordStyles?.some(w=>w.word===String(row[0])&&w.hidden)).sort((a,b)=>b.row[Math.max(1,block.series)]-a.row[Math.max(1,block.series)]).slice(0,100).forEach(({row,i})=>add('word:'+block.id+':'+i,(block.title||'Words')+' · '+row[0],'block'));}
+  else if(block.kind==='chart'&&block.animateChart&&chartBuildTypes.includes(block.chartType)){
+   const column=block.series?Math.min(project.headers.length-1,Math.max(1,block.series)):0;
+   const nested=chartBuildPlan({...project,infographic:null,type:block.chartType,headers:column?[project.headers[0],project.headers[column]]:project.headers,rows:column?project.rows.map(row=>[row[0],row[column]]):project.rows,motionElements:{},motionElementOrder:[]});
+   for(const track of nested.tracks)add('panel:'+block.id+':'+track.key,(block.title||'Chart')+' · '+track.name,track.kind);
+  }else add('block:'+block.id,block.title||block.kind,'block');
+ }}
+ else if(['bar','horizontal','stacked','normalized','combo'].includes(project.type)){
   project.rows.forEach((row,i)=>{
    if(project.type==='normalized'&&(row.slice(1).some(v=>v<0)||!row.slice(1).some(v=>v>0)))return;
    row.slice(1).forEach((value,j)=>{if(Number.isFinite(value)&&(project.type!=='combo'||j===0))add('bar:'+i+':'+j,row[0]+' · '+project.headers[j+1],'bar')});
   });
  }
- if(['line','step','area','combo'].includes(project.type))project.headers.slice(1).forEach((name,j)=>{
+ if(!project.infographic&&['line','step','area','combo'].includes(project.type))project.headers.slice(1).forEach((name,j)=>{
   if((project.type!=='combo'||j>0)&&project.rows.some(row=>Number.isFinite(row[j+1])))add('line:'+j,name,'line');
  });
  const order=Array.isArray(project.motionElementOrder)?project.motionElementOrder:[];

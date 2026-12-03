@@ -48,3 +48,15 @@ The dedicated `#ai` page keeps conversation and chart preview side by side. Exis
 Save browser projects explicitly from the Studio header; use JSON export for a portable project file.
 
 Chartform AI can research public figures with web search and ask for missing scope before generating a chart. Published sources appear beside the chart and remain with saved projects. The UI marks data edited after retrieval. Exact values and units should be checked against the linked primary sources.
+
+## Editable infographics
+
+Infographic documents combine native text, calculated metrics, linked chart panels, financial flows, timelines, images, word clouds and shapes. Seven starting layouts are available in Templates. Move blocks with their handles, resize from a corner, Shift-select blocks for shared formatting, or right-click for properties. Chart panels open the existing chart editor and return their data, formatting and annotations to the document. Working documents and an in-progress panel edit recover after refresh.
+
+Word clouds take words from the category column and positive weights from a selected numeric series. Drag words independently; right-click to edit text, weight, size, colour and angle. Changes to labels and weights update the shared table. Reset word layout restores automatic packing. Up to 100 positive-weight rows are considered, highest weights first; very small panels may fit fewer words. Zero, negative and missing weights are excluded. Manual font sizes and rotation prioritise author control and may overlap neighbouring words.
+
+Motion supports document blocks, individual words and bars/lines within chart panels, with order, effect, timing and click-triggered playback. PNG/SVG support transparent backgrounds; editable JSON preserves document blocks, embedded photos and word styling. HTML exports keep cross-panel selection and metric updates.
+
+AI can compose an infographic from supplied data or verified public sources and recreate a reference image as editable text, charts and blocks. This uses structured generation instructions and validation, not model fine-tuning. Photos remain image assets. Extracted or illegible numbers require review; no exact image-tracing guarantee is made. Panels currently share one table, with a per-panel series selector; different independent tables on one canvas are not yet supported.
+
+Design research used public [App Economy Insights income-statement examples](https://www.linkedin.com/posts/app-economy-insights_apples-income-statement-for-beginners-activity-7052284882886033408-siEL), [financial storytelling discussions](https://www.linkedin.com/posts/brentdykes_datastorytelling-finance-datavisualization-activity-7095779820025905152-B6fN), [public Sankey examples](https://www.sankeyart.com/sankeys/public/) and [Our World in Data chart schema](https://docs.owid.io/projects/grapher/schema-reference/). Reusable patterns include earnings flows, revenue mix, scorecards, timelines, annotated comparisons and headline metrics. Template figures are illustrative; real financial flows require consistent periods and reconciled source amounts.
