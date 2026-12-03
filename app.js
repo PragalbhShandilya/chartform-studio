@@ -5552,10 +5552,34 @@ function initHomeMotion(){
  }
  refresh();
 }
+function initHomeScrollStory(){
+ const sequence=$('homeScrollSequence');if(!sequence)return;
+ const description=$('homeScrollDescription'),chapters=[...sequence.querySelectorAll('.scroll-chapters li')];
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ let queued=false,chapter=-1;
+ const render=()=>{
+  queued=false;if(!['','#intro'].includes(location.hash))return;
+  const still=reduced.matches||document.documentElement.classList.contains('home-motion-paused');
+  const rect=sequence.getBoundingClientRect(),distance=Math.max(1,sequence.offsetHeight-innerHeight+82);
+  const progress=still?1:Math.max(0,Math.min(1,(82-rect.top)/distance));
+  const assemble=Math.max(0,Math.min(1,(progress-.12)/.48));
+  sequence.style.setProperty('--story-progress',progress.toFixed(4));
+  sequence.style.setProperty('--story-assemble',assemble.toFixed(4));
+  sequence.style.setProperty('--story-scatter',(1-assemble).toFixed(4));
+  sequence.style.setProperty('--story-data',Math.max(0,1-progress*3).toFixed(4));
+  sequence.classList.toggle('scroll-still',reduced.matches);
+  for(const feature of document.querySelectorAll('#homeView .home-story')){const bounds=feature.getBoundingClientRect();const value=still?1:Math.max(0,Math.min(1,(innerHeight-bounds.top)/(innerHeight*.8)));feature.style.setProperty('--feature-progress',value.toFixed(4));}
+  const next=progress<.24?0:progress<.72?1:2;
+  if(next!==chapter){chapter=next;description.textContent=['Start with the numbers that matter','Charts and key figures come together','Every element is ready to edit in Studio'][next];chapters.forEach((item,i)=>{item.classList.toggle('is-current',i===next);if(i===next)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');});}
+ };
+ const schedule=()=>{if(!queued){queued=true;requestAnimationFrame(render);}};
+ addEventListener('scroll',schedule,{passive:true});addEventListener('resize',schedule,{passive:true});addEventListener('hashchange',schedule);document.addEventListener('chartform:home-motion',schedule);reduced.addEventListener('change',schedule);render();
+}
 function initHomeShowcase(){
  initHomeMotion();
  chooseHomeDemo('report');
  initHomeComposition();
+ initHomeScrollStory();
  $('homeTrendChart').innerHTML=svg(-1,homeExampleProject('line'));
  $('homeMixChart').innerHTML=svg(-1,homeExampleProject('normalized'));
  for(const type of ['normalized','radar','candlestick']){

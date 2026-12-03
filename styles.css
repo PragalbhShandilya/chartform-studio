@@ -1762,3 +1762,67 @@ select:disabled, button:disabled { cursor:not-allowed; }
  #homeView .home-live-caption{display:none}
  #homeView .home-composition-toolbar{font-size:14px}
 }
+
+/* Scroll-driven product composition. Native page scrolling stays in control. */
+#homeView .home-scroll-sequence{position:relative;height:250svh;margin:64px 0 100px;text-align:center;--story-progress:0;--story-assemble:0;--story-scatter:1;--story-data:1}
+#homeView .home-scroll-stage{position:sticky;top:82px;display:flex;flex-direction:column;align-items:center;gap:20px;min-height:0}
+#homeView .scroll-story-heading h2{font-size:clamp(30px,4vw,52px);letter-spacing:-.045em;line-height:1.08;margin:10px 0}
+#homeView .scroll-story-heading .home-kicker{margin:0}
+#homeView .scroll-story-description{color:#aaa;font-size:18px;min-height:28px;margin:12px 0 0}
+#homeView .scroll-product-wrap{position:relative;width:min(100%,1050px);perspective:1400px}
+#homeView .scroll-product{margin:0;width:100%;transform:translateY(calc(var(--story-scatter)*30px)) rotateX(calc(var(--story-scatter)*7deg)) scale(calc(.92 + var(--story-assemble)*.08));transform-origin:50% 100%;opacity:calc(.22 + var(--story-assemble)*.78);box-shadow:0 35px 100px #0008;border-color:rgb(255 255 255 / calc(.1 + var(--story-assemble)*.16));will-change:transform}
+#homeView .scroll-product .home-demo-stage{padding:12px 20px}
+#homeView .scroll-product #introChart{max-width:min(100%,calc(76svh - 290px)*1.7083);margin:auto}
+#homeView .scroll-product #introChart>svg{overflow:visible}
+#homeView .scroll-product .home-demo-top{padding:12px 20px;min-height:52px}
+#homeView .scroll-product .home-preview-footer{padding:10px 20px}
+#homeView .scroll-product .info-block{animation:none!important;translate:calc(var(--story-scatter)*var(--scatter-x,0px)) calc(var(--story-scatter)*var(--scatter-y,0px));opacity:calc(.2 + var(--story-assemble)*.8)}
+#homeView .scroll-product .info-block:nth-of-type(2n){--scatter-x:-80px;--scatter-y:-35px}
+#homeView .scroll-product .info-block:nth-of-type(3n){--scatter-x:80px;--scatter-y:25px}
+#homeView .scroll-product .info-block:nth-of-type(4n){--scatter-x:-40px;--scatter-y:65px}
+#homeView .scroll-product #introChart [data-draggable-bar]{animation:none!important;transform-box:fill-box;transform-origin:50% 100%;scale:1 calc(.1 + var(--story-assemble)*.9)}
+#homeView .scroll-data-card{position:absolute;z-index:2;top:50%;left:50%;width:min(430px,85%);padding:24px;border:1px solid #555;border-radius:20px;background:linear-gradient(140deg,#242424,#111);box-shadow:0 25px 100px #000b;opacity:var(--story-data);transform:translate(-50%,calc(-50% - var(--story-assemble)*80px)) scale(calc(1 - var(--story-assemble)*.1));pointer-events:none;text-align:left}
+#homeView .scroll-data-label{display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:600;margin-bottom:20px}
+#homeView .scroll-data-label span{font-size:12px;color:#999;font-weight:400}
+#homeView .scroll-data-row{display:grid;grid-template-columns:1.4fr 1fr 1fr;padding:12px 0;border-top:1px solid #383838;font-size:15px;color:#aaa}
+#homeView .scroll-data-row b{color:white;font-weight:500}
+#homeView .scroll-data-row span:not(:first-child),#homeView .scroll-data-row b{text-align:right}
+#homeView .scroll-chapters{display:flex;justify-content:center;gap:34px;list-style:none;margin:0;padding:0;color:#666;font-size:14px}
+#homeView .scroll-chapters li{position:relative;padding:12px 0;transition:color .3s}
+#homeView .scroll-chapters li:before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:#333}
+#homeView .scroll-chapters li.is-current{color:#fff}
+#homeView .scroll-chapters li.is-current:before{background:#eee}
+#homeView .scroll-cue{display:flex;gap:12px;color:#888;font-size:13px;margin:0;opacity:calc(1 - var(--story-progress))}
+#homeView .scroll-cue span{animation:scroll-cue-drift 1.6s ease-in-out infinite}
+@keyframes scroll-cue-drift{50%{transform:translateY(5px)}}
+#homeView .scroll-still{height:auto;margin-block:64px 100px}
+#homeView .scroll-still .home-scroll-stage{position:relative;top:auto}
+#homeView .scroll-still .scroll-cue{display:none}
+.home-motion-paused .scroll-cue span{animation:none!important}
+@media(max-width:760px){
+ #homeView .home-scroll-sequence{height:210svh;margin-top:44px}
+ #homeView .home-scroll-stage{top:78px;gap:18px}
+ #homeView .scroll-product #introChart{max-width:100%}
+ #homeView .scroll-product .home-demo-stage{padding:10px}
+ #homeView .scroll-story-description{font-size:16px;max-width:32ch;margin-inline:auto}
+ #homeView .scroll-product .home-demo-top{padding:10px 12px;flex-wrap:wrap;gap:8px}
+ #homeView .scroll-product .home-preview-footer{padding:10px 12px;flex-wrap:wrap;gap:8px}
+ #homeView .scroll-chapters{gap:18px;font-size:12px}
+ #homeView .scroll-data-card{padding:18px}
+ #homeView .scroll-data-row{padding:9px 0;font-size:13px}
+ #homeView .scroll-data-label{font-size:14px;margin-bottom:12px}
+ #homeView .scroll-still{height:auto}
+}
+@media(prefers-reduced-motion:reduce){#homeView .scroll-cue span{animation:none}#homeView .scroll-chapters li{transition:none}}
+#homeView .home-story .demo-bar,#homeView .home-story .demo-cursor,#homeView .home-story .export-surfaces,#homeView .home-story .export-sheet{animation:none!important}
+#homeView .home-story .drag-demo .demo-bar-1{transform:translateX(calc(var(--feature-progress,0)*95px))}
+#homeView .home-story .drag-demo .demo-bar-2{transform:translateX(calc(var(--feature-progress,0)*-95px))}
+#homeView .home-story .drag-demo .demo-cursor{transform:translate(calc(230px + var(--feature-progress,0)*95px),165px);opacity:1}
+#homeView .home-story .build-demo .demo-bar{transform:none}
+#homeView .home-story .build-demo .demo-bar rect{transform-box:fill-box;transform-origin:50% 100%;scale:1 clamp(.015,calc(var(--feature-progress,0)*2 - var(--bar-delay,0)),1)}
+#homeView .home-story .build-demo .demo-bar-1{--bar-delay:.25}
+#homeView .home-story .build-demo .demo-bar-2{--bar-delay:.5}
+#homeView .home-story .build-demo .demo-bar-3{--bar-delay:.75}
+#homeView .home-story .build-demo .demo-cursor{display:none}
+#homeView .home-story .export-surfaces{background-color:rgb(calc(34 + var(--feature-progress,0)*187) calc(34 + var(--feature-progress,0)*187) calc(34 + var(--feature-progress,0)*187))}
+#homeView .home-story .export-sheet{color:rgb(calc(156 - var(--feature-progress,0)*120) calc(184 - var(--feature-progress,0)*111) calc(250 - var(--feature-progress,0)*102));transform:translateY(calc(var(--feature-progress,0)*-16px))}
