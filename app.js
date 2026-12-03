@@ -49,6 +49,7 @@ const InfographicStudio=(()=>{
  const kinds=['text','metric','chart','flow','timeline','wordcloud','image','shape'];
  const formats={portrait:1060,landscape:480,square:820};
  const charts=['line','step','area','bar','horizontal','stacked','normalized','donut','pie','radar','radarFilled','waterfall','lollipop','heatmap','scatter','bubble','histogram','box','funnel','treemap','candlestick','ohlc','combo'];
+ const operations=['value','difference','addition','ratio','percentage'];
  const stats=['last','sum','average','minimum','maximum','count','change','growth'];
  const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
  const clamp=(v,min,max,fallback)=>Number.isFinite(Number(v))?Math.max(min,Math.min(max,Number(v))):fallback;
@@ -73,26 +74,39 @@ const InfographicStudio=(()=>{
   const blocks=value.blocks.slice(0,24).filter(b=>b&&kinds.includes(b.kind)).map((b,i)=>{
    let id=String(b.id||'block-'+i).replace(/[^a-z0-9_-]/gi,'').slice(0,40)||'block-'+i;if(seen.has(id))id+='-'+i;seen.add(id);
    const width=clamp(b.width,80,780,350),h=clamp(b.height,['chart','flow','timeline'].includes(b.kind)?80:b.kind==='metric'?40:20,height-40,180);
-   return {id,kind:b.kind,wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,10,88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:b.crop||{x:clamp(b.x/820*100,0,100,0),y:clamp(b.y/height*100,0,100,0),width:clamp(b.width/820*100,1,100,100),height:clamp(b.height/height*100,1,100,100)},imageFit:b.imageFit==='contain'?'contain':'cover'};
+   return {id,kind:b.kind,wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,10,88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:b.crop||{x:clamp(b.x/820*100,0,100,0),y:clamp(b.y/height*100,0,100,0),width:clamp(b.width/820*100,1,100,100),height:clamp(b.height/height*100,1,100,100)},imageFit:b.imageFit==='contain'?'contain':'cover'};
   });
   return {format,blocks};
  }
- function metric(project,block,rowIndex=null){
-  const values=(rowIndex===null?project.rows:[project.rows[rowIndex]]).map(row=>row?.[Math.max(1,block.series)]).filter(Number.isFinite);
-  if(block.stat==='count')return values.length;
-  if(!values.length)return null;
-  if(block.stat==='last')return values.at(-1);
-  if(block.stat==='minimum')return Math.min(...values);
-  if(block.stat==='maximum')return Math.max(...values);
-  if(block.stat==='change')return values.length>1?values.at(-1)-values[0]:null;
-  if(block.stat==='growth')return values.length>1&&values[0]>0?(values.at(-1)-values[0])/Math.abs(values[0])*100:null;
-  let sum=0,correction=0;for(const value of values){const next=sum+value;correction+=Math.abs(sum)>=Math.abs(value)?sum-next+value:value-next+sum;sum=next;}
-  const total=sum+correction;
-  if(Number.isFinite(total))return block.stat==='average'?total/values.length:total;
-  if(block.stat!=='average')return null;
-  const scale=Math.max(...values.map(Math.abs));
-  return scale?values.reduce((sum,v)=>sum+v/scale,0)/values.length*scale:0;
+ function sumValues(values){let sum=0,correction=0;for(const value of values){const next=sum+value;correction+=Math.abs(sum)>=Math.abs(value)?sum-next+value:value-next+sum;sum=next;}return sum+correction;}
+ function aggregate(values,stat){
+  if(stat==='count')return values.length;if(!values.length)return null;
+  if(stat==='last')return values.at(-1);if(stat==='minimum')return Math.min(...values);if(stat==='maximum')return Math.max(...values);
+  if(stat==='change')return values.length>1&&Number.isFinite(values.at(-1)-values[0])?values.at(-1)-values[0]:null;
+  if(stat==='growth')return values.length>1&&values[0]>0&&Number.isFinite((values.at(-1)-values[0])/values[0]*100)?(values.at(-1)-values[0])/values[0]*100:null;
+  const total=sumValues(values);if(Number.isFinite(total))return stat==='average'?total/values.length:total;
+  if(stat!=='average')return null;const scale=Math.max(...values.map(Math.abs));return scale?sumValues(values.map(v=>v/scale))/values.length*scale:0;
  }
+ function orderedAggregate(values,stat){if(['last','change','growth'].includes(stat)&&(!Number.isFinite(values.at(-1))||stat!=='last'&&!Number.isFinite(values[0])))return null;return aggregate(values.filter(Number.isFinite),stat);}
+ function metric(project,block,rowIndex=null){
+  const rows=rowIndex===null?project.rows:[project.rows[rowIndex]],operation=operations.includes(block.operation)?block.operation:'value',column=Math.max(1,block.series),secondary=Math.max(1,block.secondarySeries||2);
+  if(operation==='value')return orderedAggregate(rows.map(row=>row?.[column]),block.stat);
+  const pairs=rows.map(row=>[row?.[column],row?.[secondary]]).filter(pair=>pair.every(Number.isFinite));
+  if(operation==='ratio'||operation==='percentage'){
+   if(!pairs.length)return null;const scale=Math.max(...pairs.flat().map(Math.abs));if(!scale)return null;
+   const numerator=sumValues(pairs.map(pair=>pair[0]/scale)),denominator=sumValues(pairs.map(pair=>pair[1]/scale));if(denominator===0)return null;
+   const value=numerator/denominator*(operation==='percentage'?100:1);return Number.isFinite(value)?value:null;
+  }
+  const values=rows.map(row=>Number.isFinite(row?.[column])&&Number.isFinite(row?.[secondary])?(operation==='difference'?row[column]-row[secondary]:row[column]+row[secondary]):null);if(values.some(v=>v!==null&&!Number.isFinite(v)))return null;return orderedAggregate(values,block.stat);
+ }
+ function metricNotes(project){
+  const notes=[],seen=new Set();for(const b of project.infographic?.blocks||[]){if(b.kind!=='metric')continue;const two=b.operation&&b.operation!=='value',columns=two?[Math.max(1,b.series),b.secondarySeries||2]:[Math.max(1,b.series)],complete=row=>columns.every(c=>Number.isFinite(row?.[c])),used=project.rows.filter(complete).length,total=project.rows.length,names=columns.map(c=>project.headers[c]||'missing column').join(' and ');let note='';
+   if(['last','change','growth'].includes(b.stat)&&!['ratio','percentage'].includes(b.operation)&&(!complete(project.rows.at(-1))||b.stat!=='last'&&!complete(project.rows[0])))note=(b.title||'Metric')+' is unavailable because an endpoint is missing '+names+'.';
+   else if(used<total){const key=columns.join(':');if(seen.has(key))continue;seen.add(key);note=(b.title||'Metric')+' uses '+used+' of '+total+' rows with '+names+' values.';}
+   if(note)notes.push(note);
+  }return notes;
+ }
+ function metricText(project,block,rowIndex=null){const value=metric(project,block,rowIndex);return number(value)+(value!==null&&(block.operation==='percentage'||block.stat==='growth'&&!['ratio'].includes(block.operation))?'%':'');}
  const number=value=>Number.isFinite(value)?new Intl.NumberFormat('en',{maximumFractionDigits:2,notation:Math.abs(value)>=1000000?'compact':'standard'}).format(value):'—';
  function lines(text,width,size){
   const output=[];for(const paragraph of String(text).split('\n')){let line='';for(const word of paragraph.split(/\s+/)){if(line&&(line.length+word.length)*size*.52>width){output.push(line);line='';}line+=(line?' ':'')+word;}output.push(line);}return output;
@@ -129,7 +143,7 @@ const InfographicStudio=(()=>{
   for(const n of nodes.values()){out+='<rect x="'+n.x+'" y="'+n.y+'" width="12" height="'+n.h+'" rx="3" fill="'+n.color+'"/>';const end=n.level===levels-1;out+='<text x="'+(end?n.x-8:n.x+20)+'" y="'+(n.y+n.h/2-4)+'" text-anchor="'+(end?'end':'start')+'" font-size="12" fill="#f5f5f5">'+esc(n.name)+'</text><text x="'+(end?n.x-8:n.x+20)+'" y="'+(n.y+n.h/2+13)+'" text-anchor="'+(end?'end':'start')+'" font-size="12" fill="#bbb">'+number(Math.max(n.incoming,n.outgoing))+'</text>';}
   return out;
  }
- function render(project,renderChart,{editable=false,animated=false,progress=null,buildPlan=null,buildMarkup=null}={}){
+ function render(project,renderChart,{editable=false,animated=false,progress=null,buildPlan=null,buildMarkup=null,categoryColor=null}={}){
   const doc=normalize(project.infographic);if(!doc)return '';
   const height=formats[doc.format],ink=project.background==='#ffffff'?'#151515':'#f5f5f5',font=({arial:'Arial,sans-serif',verdana:'Verdana,sans-serif',trebuchet:'Trebuchet MS,sans-serif',georgia:'Georgia,serif',times:'Times New Roman,serif',courier:'Courier New,monospace'})[project.chartFont]||'system-ui,sans-serif';
   let out='<svg xmlns="http://www.w3.org/2000/svg" width="820" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+esc(project.title)+'" font-family="'+font+'" fill="'+ink+'" data-infographic="true"><style>.info-block{cursor:default}.info-panel-chart text{font-size:19px}.info-frame{fill:none;stroke:transparent;stroke-width:1.5}.info-handle{opacity:0}.info-block:hover>.info-frame,.info-block.info-selected>.info-frame{stroke:#a4b6ec;stroke-opacity:.7}.info-block:hover>.info-handle,.info-block.info-selected>.info-handle{opacity:1}.info-muted{opacity:.18}.markpoint{cursor:crosshair}.markpoint:hover{opacity:.7}</style>';
@@ -137,16 +151,20 @@ const InfographicStudio=(()=>{
   for(const b of doc.blocks){
    let body='',color=b.color;
    if(b.kind==='text'){const content=b.body.replaceAll('{{title}}',project.title).replaceAll('{{subtitle}}',project.subtitle);const tx=b.textAlign==='center'?b.x+b.width/2:b.textAlign==='right'?b.x+b.width-8:b.x+8;body=(b.highlight?'<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" fill="'+b.highlight+'" fill-opacity=".35"/>':'')+'<g text-anchor="'+(b.textAlign==='center'?'middle':b.textAlign==='right'?'end':'start')+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'">'+text(content,tx,b.y+Math.min(b.fontSize,b.height*.7),b.width-16,Math.min(b.fontSize,b.height*.7),color,b.fontWeight,b.height)+'</g>';}
-   else if(b.kind==='metric'){const value=metric(project,b),label=number(value)+(b.stat==='growth'&&value!==null?'%':'');body='<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="14" fill="'+b.fill+'"/>'+text(b.title,b.x+18,b.y+Math.min(26,b.height*.26),b.width-36,Math.max(9,Math.min(13,b.height*.18)),color,500,Math.max(30,b.height*.38))+'<text data-info-kpi="'+b.id+'" data-full-value="'+esc(label)+'" x="'+(b.x+18)+'" y="'+(b.y+b.height*.84)+'" font-size="'+Math.min(b.fontSize,b.height*.46)+'" font-weight="700" fill="'+color+'">'+esc(label)+'</text>';}
+   else if(b.kind==='metric'){const label=metricText(project,b);body='<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="14" fill="'+b.fill+'"/>'+text(b.title,b.x+18,b.y+Math.min(26,b.height*.26),b.width-36,Math.max(9,Math.min(13,b.height*.18)),color,500,Math.max(30,b.height*.38))+'<text data-info-kpi="'+b.id+'" data-full-value="'+esc(label)+'" x="'+(b.x+18)+'" y="'+(b.y+b.height*.84)+'" font-size="'+Math.min(b.fontSize,b.height*.46)+'" font-weight="700" fill="'+color+'">'+esc(label)+'</text>';}
    else if(b.kind==='chart'){
     const column=b.series===0?null:Math.min(project.headers.length-1,Math.max(1,b.series));
     const mini={...project,...b.chartOptions,infographic:null,title:'',subtitle:'',source:'',sourceNote:'',overlays:b.chartOptions?.overlays||[],markers:b.chartOptions?.markers||[],showBases:false,type:b.chartType,motion:'none',legend:false,textStyles:b.chartOptions?.textStyles||{},legendPositions:b.chartOptions?.legendPositions||{},elementPositions:b.chartOptions?.elementPositions||{},headers:column?[project.headers[0],project.headers[column]]:project.headers,rows:column?project.rows.map(row=>[row[0],row[column]]):project.rows,background:b.fill};
     const markBuild=b.animateChart&&project.motion==='build'&&buildPlan?.tracks.some(t=>t.key.startsWith('panel:'+b.id+':'));if(markBuild)Object.assign(mini,{motion:'build',motionDuration:project.motionDuration,_globalBuildPlan:buildPlan,_motionKeyPrefix:'panel:'+b.id+':'});
     const categorical=['pie','donut','treemap','funnel'].includes(b.chartType),showLegend=b.chartOptions?.legend!==false,legendColumns=Math.max(1,Math.floor((b.width-36)/125)),legendRows=column===null&&showLegend&&!categorical?Math.ceil((project.headers.length-1)/legendColumns):0,headerSpace=legendRows?40+16*legendRows:36;
     if(column&&!b.chartOptions?.color)mini.color=column===1?project.color:project.seriesColors?.[column-1]||['#009382','#e88b49','#dd5c8a','#3f8adc'][(column-2)%4];
-    if(categorical){mini.legend=showLegend;mini.legendPosition=b.chartOptions?.legendPosition||'right';}
-    let chart=renderChart(mini,markBuild&&animated,markBuild?progress:null);chart=chart.replace('<svg ','<svg x="'+(b.x+8)+'" y="'+(b.y+headerSpace)+'" ').replace('width="820"','width="'+(b.width-16)+'"').replace('height="480"','height="'+(b.height-headerSpace-8)+'"').replace('viewBox="0 0 820 480"','viewBox="20 96 790 384"');
-    const legend=legendRows?project.headers.slice(1).map((name,i)=>{const x=b.x+18+(i%legendColumns)*125,y=b.y+44+Math.floor(i/legendColumns)*16;return '<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+(i===0?mini.color:mini.seriesColors?.[i]||['#009382','#e88b49','#dd5c8a','#3f8adc'][(i-1)%4])+'"/><text x="'+(x+8)+'" y="'+(y+4)+'" font-size="11" fill="#bbb">'+esc(name.slice(0,19))+'</text>';}).join(''):'';
+    const round=['pie','donut'].includes(b.chartType)&&!b.chartOptions?.legendPosition&&!mini.overlays.length&&!mini.markers.length&&!Object.keys(b.chartOptions?.elementPositions||{}).length&&!Object.keys(b.chartOptions?.legendPositions||{}).length;
+    const allCategoryEntries=round&&showLegend?project.rows.map((row,i)=>({id:'category:'+i,name:mini.legendNames?.['category:'+i]||row[0],index:i})).filter(entry=>!mini.hiddenLegends?.includes(entry.id)):[],roundColumns=Math.max(1,Math.floor((b.width-36)/110)),legendCapacity=Math.max(1,Math.min(12,Math.floor((b.height-48-Math.min(b.width-16,(b.height-48)*.6))/20)*roundColumns)),categoryEntries=allCategoryEntries.slice(0,Math.max(1,legendCapacity-(allCategoryEntries.length>legendCapacity?roundColumns:0))),moreCategories=allCategoryEntries.length-categoryEntries.length,roundLegendHeight=categoryEntries.length?Math.ceil(categoryEntries.length/roundColumns)*20+8+(moreCategories?20:0):0;
+    if(categorical&&!round){mini.legend=showLegend;mini.legendPosition=b.chartOptions?.legendPosition||'right';}
+    let chart=renderChart(mini,markBuild&&animated,markBuild?progress:null);chart=chart.replace('<svg ','<svg x="'+(b.x+8)+'" y="'+(b.y+headerSpace)+'" ').replace('width="820"','width="'+(b.width-16)+'"').replace('height="480"','height="'+Math.max(24,b.height-headerSpace-8-roundLegendHeight)+'"').replace('viewBox="0 0 820 480"',round?'viewBox="250 106 320 320"':'viewBox="20 96 790 384"');
+    let legend=legendRows?project.headers.slice(1).map((name,i)=>{const x=b.x+18+(i%legendColumns)*125,y=b.y+44+Math.floor(i/legendColumns)*16;return '<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+(i===0?mini.color:mini.seriesColors?.[i]||['#009382','#e88b49','#dd5c8a','#3f8adc'][(i-1)%4])+'"/><text x="'+(x+8)+'" y="'+(y+4)+'" font-size="11" fill="#bbb">'+esc(name.slice(0,19))+'</text>';}).join(''):'';
+
+    if(round)legend=categoryEntries.map((entry,i)=>{const x=b.x+18+(i%roundColumns)*(b.width-36)/roundColumns,y=b.y+b.height-roundLegendHeight+14+Math.floor(i/roundColumns)*20,style=mini.legendStyles?.[entry.id]||{},slice=['#208a9e','#d56937','#9956bc','#519153','#deaa32','#c34b67','#4262ad','#58877b','#856549'],fill=categoryColor?categoryColor(mini,entry.index,0):mini.pointColors?.[entry.index+':0']||(entry.index?slice[(entry.index-1)%slice.length]:mini.color);return '<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+hex(fill,mini.color)+'"/><text x="'+(x+9)+'" y="'+(y+4)+'" font-size="'+clamp(style.fontSize,10,18,12)+'" fill="'+hex(style.color,color)+'">'+esc(String(entry.name).slice(0,Math.max(8,Math.floor((b.width-36)/roundColumns/7)-2)))+'</text>';}).join('')+(moreCategories?text('+'+moreCategories+' more categories',b.x+18,b.y+b.height-10,b.width-36,11,color,400,16):'');
 
     body='<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="14" fill="'+b.fill+'"/>'+text(b.title,b.x+18,b.y+25,b.width-36,15,color,600,24)+legend+'<g class="info-panel-chart">'+chart+'</g>';
    }else if(b.kind==='flow'){body='<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="14" fill="'+b.fill+'"/>'+text(b.title,b.x+18,b.y+26,b.width-36,17,color,650,30)+'<svg x="'+(b.x+8)+'" y="'+(b.y+42)+'" width="'+(b.width-16)+'" height="'+(b.height-50)+'" viewBox="0 0 '+(b.width-16)+' '+(b.height-50)+'">'+flow(project,b.width-16,b.height-50)+'</svg>';}
@@ -176,7 +194,7 @@ const InfographicStudio=(()=>{
   if(!root||!project.infographic)return;
   const doc=normalize(project.infographic);let selected=null;
   function apply(index){selected=index;for(const mark of root.querySelectorAll('.markpoint[data-chart-row]'))mark.classList.toggle('info-muted',index!==null&&Number(mark.dataset.chartRow)!==index);
-   for(const node of root.querySelectorAll('[data-info-kpi]')){const block=doc.blocks.find(b=>b.id===node.dataset.infoKpi);if(block)node.textContent=index===null?node.dataset.fullValue:number(metric(project,block,index));}
+   for(const node of root.querySelectorAll('[data-info-kpi]')){const block=doc.blocks.find(b=>b.id===node.dataset.infoKpi);if(block)node.textContent=index===null?node.dataset.fullValue:metricText(project,block,index);}
    root.querySelector('[data-info-reset]')?.setAttribute('visibility',index===null?'hidden':'visible');const label=root.querySelector('[data-info-filter-label]');if(label)label.textContent=index===null?'':'Selected: '+project.rows[index]?.[0];
   }
   root.addEventListener('click',event=>{if(event.target.closest('[data-info-reset]')){apply(null);return;}const mark=event.target.closest('.markpoint[data-chart-row]');if(mark){const index=Number(mark.dataset.chartRow);apply(selected===index?null:index);}});
@@ -209,10 +227,11 @@ const InfographicStudio=(()=>{
   container.addEventListener('keydown',event=>{const group=event.target.closest('[data-info-id]');if(!api.project().infographic||!group)return;const b=normalize(api.project().infographic).blocks.find(b=>b.id===group.dataset.infoId);const wordNode=event.target.closest('[data-info-word]');if(wordNode){const index=Number(wordNode.dataset.infoWord),word=String(api.project().rows[index][0]),saved=b.wordStyles.find(w=>w.word===word)||{word};if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();api.editWord?.(b.id,index,event);return;}if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Backspace'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const step=event.shiftKey?10:1;api.change(b.id,{wordStyles:[...b.wordStyles.filter(w=>w.word!==word),{...saved,dx:(saved.dx||0)+(event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0),dy:(saved.dy||0)+(event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0),hidden:['Delete','Backspace'].includes(event.key)}]});return;}}if(['Delete','Backspace'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();api.remove(b.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const step=event.shiftKey?10:1;const dx=event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0,dy=event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0;if(api.selection?.().size>1)api.moveMany([...api.selection()],dx,dy);else api.change(b.id,{x:b.x+dx,y:b.y+dy});}},true);
  }
  const block=(id,kind,x,y,width,height,title='',extra={})=>({id,kind,x,y,width,height,title,...extra});
- function layout(name='report'){
+ function layout(name='report',headers=['Category','Revenue','Cost']){
   const head=block('headline','text',32,30,756,90,'Headline',{body:'{{title}}',fontSize:42}),sub=block('subtitle','text',32,124,756,54,'Subtitle',{body:'{{subtitle}}',fontSize:17,color:'#b5bac5'});
   const metrics=[block('metric-a','metric',32,190,240,112,'Latest value',{series:1,stat:'last'}),block('metric-b','metric',290,190,240,112,'Average',{series:1,stat:'average'}),block('metric-c','metric',548,190,240,112,'Highest value',{series:1,stat:'maximum',fontSize:42})];
   let blocks=[head,sub,...metrics,block('trend','chart',32,326,756,350,'Trend',{chartType:'line',series:0}),block('comparison','chart',32,698,368,278,'Compare categories',{chartType:'bar',series:1}),block('context','text',426,714,350,230,'Context',{body:'',fontSize:21})];
+  if(name==='scorecard'){const a=headers[1]||'First series',b=headers[2]||'Second series';blocks=[head,sub,block('total-a','metric',32,190,174,112,'Total '+a,{series:1,stat:'sum',fontSize:32}),block('total-b','metric',226,190,174,112,'Total '+b,{series:2,stat:'sum',fontSize:32}),block('difference','metric',420,190,174,112,a+' − '+b,{series:1,secondarySeries:2,operation:'difference',stat:'sum',fontSize:32}),block('percentage','metric',614,190,174,112,b+' as % of '+a,{series:2,secondarySeries:1,operation:'percentage',stat:'sum',fontSize:32}),block('compare','chart',32,326,756,350,'Compare '+a+' and '+b,{chartType:'bar',series:0,animateChart:true}),block('composition','chart',32,698,368,290,a+' by category',{chartType:'donut',series:1})];}
   if(name==='comparison')blocks=[head,sub,block('score-a','metric',32,190,368,120,'First series average',{series:1,stat:'average'}),block('score-b','metric',420,190,368,120,'Second series average',{series:2,stat:'average'}),block('compare','chart',32,336,756,340,'Side-by-side comparison',{chartType:'bar',series:0}),block('profile','chart',32,700,368,290,'Profile',{chartType:'radar',series:0}),block('notes','text',426,714,350,250,'Notes',{body:'',fontSize:21})];
   if(name==='mix')blocks=[head,sub,{...metrics[0],title:'Total',stat:'sum'},{...metrics[1],title:'Largest category',stat:'maximum'},{...metrics[2],title:'Categories',stat:'count'},block('mix','chart',32,326,368,350,'Share of total',{chartType:'donut',series:1}),block('rank','chart',420,326,368,350,'Category ranking',{chartType:'horizontal',series:1}),block('explain','text',40,716,730,200,'Explanation',{body:'',fontSize:26})];
   if(name==='flow')blocks=[head,sub,block('revenue','metric',32,190,240,112,'Revenue',{series:1,stat:'sum'}),block('cost','metric',290,190,240,112,'Cost of revenue',{series:2,stat:'sum'}),block('profit','metric',548,190,240,112,'Net income',{series:5,stat:'sum'}),block('money-flow','flow',32,326,756,460,'How revenue becomes profit'),block('flow-notes','text',40,822,730,154,'Notes',{body:'Flow widths represent monetary values. Intermediate totals are shown once at each stage, not added together.',fontSize:23})];
@@ -222,9 +241,10 @@ const InfographicStudio=(()=>{
   if(name==='blank')blocks=[];
   return normalize({format:'portrait',blocks});
  }
- const presets=[['wordcloud','Word cloud','Editable words, weighted sizes and individual animation'],['report','Performance report','Headline, three metrics and connected charts'],['flow','Earnings flow','Revenue streams, costs and profit'],['mix','Revenue breakdown','Composition, ranking and context'],['comparison','Comparison brief','Two series with a shared scale and scorecard'],['timeline','Milestone story','A timeline beside the data'],['poster','Data poster','A single figure with supporting evidence']];
+ const presets=[['wordcloud','Word cloud','Editable words, weighted sizes and individual animation'],['report','Performance report','Headline, three metrics and connected charts'],['scorecard','Totals and ratios','Totals, difference and a pooled percentage'],['flow','Earnings flow','Revenue streams, costs and profit'],['mix','Revenue breakdown','Composition, ranking and context'],['comparison','Comparison brief','Two series with a shared scale and scorecard'],['timeline','Milestone story','A timeline beside the data'],['poster','Data poster','A single figure with supporting evidence']];
  function example(name,initial){
   const p={...initial,infographic:layout(name),projectName:'Untitled infographic',title:presets.find(p=>p[0]===name)?.[1]||'Performance report',subtitle:'',overlays:[],markers:[],motion:'none',source:'Illustrative dataset',sourceLinks:[],sourceRows:[],link:'',sourceNote:'',background:'#0b0d12',color:'#8ea7fa'};
+  if(name==='scorecard')Object.assign(p,{headers:['Region','Revenue','Cost'],rows:[['North',120,80],['South',90,60],['West',150,95],['East',110,75]]});
   if(name==='wordcloud')Object.assign(p,{headers:['Word','Weight'],rows:[['Revenue',90],['Growth',72],['Customers',64],['Product',55],['Retention',48],['Margin',43],['Cash flow',38],['Markets',31],['People',27],['Research',22],['Design',18],['Trust',15]]});
   if(name==='flow')Object.assign(p,{headers:['Source','Revenue','Cost of revenue','Gross profit','Operating costs','Net income'],rows:[['Products',60,null,null,null,null],['Services',40,null,null,null,null],['Revenue',null,40,60,null,null],['Gross profit',null,null,null,25,35]]});
   if(name==='mix')Object.assign(p,{headers:['Segment','Revenue'],rows:[['Subscriptions',48],['Services',24],['Products',18],['Other',10]]});
@@ -232,12 +252,12 @@ const InfographicStudio=(()=>{
   return p;
  }
  function exportRuntime(project){
-  const doc=normalize(project.infographic),metrics=Object.fromEntries(doc.blocks.filter(b=>b.kind==='metric').map(b=>[b.id,project.rows.map((_,i)=>number(metric(project,b,i)))]));
+  const doc=normalize(project.infographic),metrics=Object.fromEntries(doc.blocks.filter(b=>b.kind==='metric').map(b=>[b.id,project.rows.map((_,i)=>metricText(project,b,i))]));
   const runtime=function(rows,metrics){const root=document.querySelector('svg[data-infographic]');if(!root)return;let selected=null;root.addEventListener('click',event=>{const reset=event.target.closest('[data-info-reset]'),mark=event.target.closest('.markpoint[data-chart-row]');if(!reset&&!mark)return;const index=reset?null:Number(mark.dataset.chartRow);selected=selected===index?null:index;for(const node of root.querySelectorAll('.markpoint[data-chart-row]'))node.classList.toggle('info-muted',selected!==null&&Number(node.dataset.chartRow)!==selected);for(const node of root.querySelectorAll('[data-info-kpi]'))node.textContent=selected===null?node.dataset.fullValue:metrics[node.dataset.infoKpi]?.[selected]||'—';root.querySelector('[data-info-reset]')?.setAttribute('visibility',selected===null?'hidden':'visible');const label=root.querySelector('[data-info-filter-label]');if(label)label.textContent=selected===null?'':'Selected: '+rows[selected][0];});};
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+');</script>';
  }
 
- return {normalize,metric,number,render,flow,cloud,interactions,bindEditor,layout,presets,example,formats,kinds,charts,stats,exportRuntime};
+ return {normalize,metric,metricText,metricNotes,operations,number,render,flow,cloud,interactions,bindEditor,layout,presets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
 
@@ -1404,7 +1424,7 @@ function barDragBinding(project,row,series,editable){
 }
 function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false){
  if(stateSnapshot.infographic){
-  const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{editable,animated,progress,buildPlan:chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup}).replace('<style>','<style>'+chartBuildCss);
+  const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{editable,animated,progress,buildPlan:chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup,categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
   const end=markup.lastIndexOf('</svg>');
   return markup.slice(0,end)+'<g aria-label="Infographic overlays">'+chartOverlays(stateSnapshot,editable)+'</g>'+markup.slice(end);
  }
@@ -2460,7 +2480,7 @@ async function chartAssistant(prompt,signal,progress=()=>{}){
   if(signal?.aborted)throw original;
   if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace for public research or open-ended requests. Pasted values, spreadsheet commands and supported edits work here.');
   progress('Waiting for Chartform AI');
-  const current={infographic:state.infographic?{...state.infographic,blocks:state.infographic.blocks.map(({asset,...block})=>block)}:null,title:state.title,subtitle:state.subtitle,type:state.type,headers:state.headers,rows:state.rows,color:state.color,background:state.background,grid:state.grid,legend:state.legend,motion:state.motion,source:state.source,sourceLinks:state.sourceLinks};
+  const current={infographic:state.infographic?{...state.infographic,blocks:state.infographic.blocks.map(({asset,...block})=>block)}:null,title:state.title,subtitle:state.subtitle,type:state.type,headers:state.headers,rows:state.rows,color:state.color,background:state.background,grid:state.grid,legend:state.legend,motion:state.motion,motionTrigger:state.motionTrigger,motionSequence:state.motionSequence,motionDuration:state.motionDuration,source:state.source,sourceLinks:state.sourceLinks};
   const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,outputMode:$('aiOutputMode')?.value||'chart',chart:current,conversation:chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length).slice(-24)}),signal});
   if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Open-ended AI is not connected on this host yet. You can still use sample values and supported chart edits.');
   const result=await response.json();if(!response.ok)throw Error(result.error||'The AI request could not be completed.');
@@ -2473,7 +2493,8 @@ async function chartAssistant(prompt,signal,progress=()=>{}){
    const infographic=Object.hasOwn(result.chart,'infographic')?{infographic:mergeInfographicAssets(result.chart.infographic,state.infographic)}:{};
    update({...result.chart,...infographic,...(reuse?{rows:state.rows,headers:state.headers}:{}),source:web?'Web-sourced data':reuse?state.source:'User-provided data',link:links?.[0]?.url||'',sourceLinks:links||[],sourceRows:web?result.rowSources:reuse?state.sourceRows:[],sourceRetrievedAt:web?new Date().toISOString():reuse?state.sourceRetrievedAt:'',webDataEdited:reuse?state.webDataEdited:false,sourceNote:web?'Source: '+result.sources.map(s=>s.title).join('; ').slice(0,105):reuse?state.sourceNote:''});
   }
-  return result.message;
+  if(result.chart&&result.calculationCorrections?.length){const facts=result.calculationCorrections.map(({id})=>state.infographic?.blocks.find(b=>b.id===id)).filter(Boolean).map(b=>b.title+' is '+InfographicStudio.metricText(state,b)+' ('+state.headers[b.series]+(['ratio','percentage'].includes(b.operation)?' ÷ ':b.operation==='difference'?' − ':' + ')+state.headers[b.secondarySeries]+(['ratio','percentage'].includes(b.operation)?', using totals':'')+').');return 'I updated the infographic. '+facts.join(' ')+' '+InfographicStudio.metricNotes(state).join(' ');}
+  return result.message+(result.chart&&state.infographic?' '+InfographicStudio.metricNotes(state).join(' '):'');
  }
  signal?.throwIfAborted();
  if(state!==before||hasWorkingDataDraft())throw Error('The chart changed while the request was running. Review your edits and try again.');
@@ -3301,12 +3322,12 @@ $('newProjectForm').onsubmit=async event=>{
   assistantRequest?.abort();
   referenceRequest++;
   selectedChartObjects.clear();
-  update({...initial,...image,infographic:$('newProjectMode').value==='infographic'?InfographicStudio.layout($('newProjectLayout').value):null,projectName:name,title:name,subtitle:'Add data to populate the page',headers:['Category','Value'],rows:[['Add a category',null]],source:'Custom data',link:''});
+  update({...initial,...image,infographic:$('newProjectMode').value==='infographic'?InfographicStudio.layout($('newProjectLayout').value):null,projectName:name,title:name,subtitle:'',headers:['Category','Value'],rows:[['Add a category',null]],source:'Custom data',link:''});
   $('prompt').value='';
   $('newProjectDialog').close();
   location.hash='studio';
   showRoute();
-  selectStudioSection(reference?'referencePanel':'data');
+  selectStudioSection(reference?'referencePanel':state.infographic?'infographicPanel':'data');
   if(datasets.length)enqueueDatasets(datasets);
   notice('Project created.');
   $('floatingPrompt').focus({preventScroll:true});
@@ -5448,7 +5469,7 @@ function renderTemplateLibrary(){
  filterTemplateLibrary();
 }
 const homeDemos=[...document.querySelectorAll('[data-home-demo]')];
-let homeProject;
+let homeProject,homeCompositionProject;
 function homeExampleProject(type){
  if(InfographicStudio.presets.some(p=>p[0]===type))return InfographicStudio.example(type,initial);
  const entry=templateEntries.find(item=>item[1]===(chartAliases[type]||type));
@@ -5462,18 +5483,51 @@ function homeExampleProject(type){
  };
  return {...project,...palettes[type]};
 }
+function homeBoardProject(type){
+ const source=homeExampleProject(type==='report'?'scorecard':type),byId=new Map(source.infographic.blocks.map(b=>[b.id,b]));
+ const place=(id,x,y,width,height,fontSize)=>({...byId.get(id),x,y,width,height,...(fontSize?{fontSize}:{})});
+ let blocks=[place('headline',32,18,756,48,28)];
+ if(type==='flow')blocks.push(...['revenue','cost','profit'].map((id,i)=>place(id,32+i*258,88,240,88,32)),place('money-flow',32,198,756,244));
+ else if(type==='comparison')blocks.push(place('score-a',32,88,368,88,32),place('score-b',420,88,368,88,32),place('compare',32,198,756,244));
+ else blocks.push(...['total-a','total-b','difference','percentage'].map((id,i)=>place(id,32+i*194,88,174,88,28)),place('compare',32,198,496,244),place('composition',548,198,240,244));
+ return {...source,title:type==='report'?'Regional performance':source.title,infographic:InfographicStudio.normalize({format:'landscape',blocks}),motion:'none'};
+}
+function decorateHomeBoard(container){
+ container.querySelectorAll('[data-info-kind="metric"]').forEach((node,i)=>node.style.setProperty('--home-i',i));
+ container.querySelectorAll('[data-draggable-bar]').forEach((node,i)=>node.style.setProperty('--home-i',i));
+}
+function initHomeComposition(){
+ const container=$('homeComposition'),field=$('homeSubscriptionValue');if(!container||!field)return;
+ const base=homeExampleProject('mix'),byId=new Map(base.infographic.blocks.map(b=>[b.id,b]));
+ const place=(id,x,y,width,height,fontSize)=>({...byId.get(id),x,y,width,height,...(fontSize?{fontSize}:{})});
+ const blocks=[place('headline',32,18,756,48,28),...['metric-a','metric-b','metric-c'].map((id,i)=>place(id,32+i*258,88,240,88,32)),place('mix',32,198,368,244),place('rank',420,198,368,244)];
+ let userEdited=false,inView=false,timer=null;
+ function renderExample(animate=false){
+  const value=field.valueAsNumber,valid=Number.isFinite(value)&&value>=0&&value<=10000;field.setAttribute('aria-invalid',String(!valid));$('homeDataStatus').hidden=valid;$('homeDataStatus').textContent=valid?'':'Enter a value from 0 to 10,000';if(!valid)return;
+  homeCompositionProject={...base,title:'Revenue mix',rows:base.rows.map((row,i)=>i===0?[row[0],value]:[...row]),infographic:InfographicStudio.normalize({format:'landscape',blocks}),motion:'none'};
+  container.innerHTML=svg(-1,homeCompositionProject);bindInfographicView(container,homeCompositionProject);
+  if(animate&&!document.documentElement.classList.contains('home-motion-paused')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)container.animate([{opacity:.5,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:450,easing:'cubic-bezier(.2,.7,.25,1)'});
+ }
+ const canRun=()=>inView&&!userEdited&&!document.hidden&&!document.documentElement.classList.contains('home-motion-paused')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&['','#intro'].includes(location.hash);
+ const schedule=()=>{clearTimeout(timer);timer=null;if(canRun())timer=setTimeout(()=>{field.value=field.valueAsNumber===48?'60':'48';renderExample(true);schedule();},5200);};
+ field.addEventListener('focus',()=>{userEdited=true;schedule();});field.addEventListener('input',()=>{userEdited=true;schedule();renderExample(true);});
+ document.addEventListener('chartform:home-motion',schedule);document.addEventListener('visibilitychange',schedule);window.addEventListener('hashchange',schedule);
+ if(typeof IntersectionObserver==='function'){const observer=new IntersectionObserver(entries=>{inView=entries[0].isIntersecting;schedule();},{threshold:.3});observer.observe(container);}
+ $('homeOpenComposition').onclick=()=>openTemplateProject(homeCompositionProject);
+ renderExample();
+}
 function chooseHomeDemo(type){
- homeProject=homeExampleProject(type);
+ homeProject=homeBoardProject(type);
  for(const button of homeDemos)button.setAttribute('aria-pressed',button.dataset.homeDemo===type);
- $('introChart').innerHTML=svg(-1,homeProject);bindInfographicView($('introChart'),homeProject);
+ $('introChart').innerHTML=svg(-1,homeProject);bindInfographicView($('introChart'),homeProject);decorateHomeBoard($('introChart'));
 }
 for(const button of homeDemos)button.onclick=()=>chooseHomeDemo(button.dataset.homeDemo);
-for(const button of document.querySelectorAll('[data-open-story]'))button.onclick=()=>{const project=homeExampleProject(button.dataset.openStory);if(button.dataset.storyMotion)Object.assign(project,{motion:'build',motionTrigger:'click',motionSequence:'elements'});openTemplateProject(project);if(button.dataset.storyMotion)selectStudioSection('animationPanel');};
+for(const button of document.querySelectorAll('[data-open-story]'))button.onclick=()=>{const project=homeExampleProject(button.dataset.openStory);if(button.dataset.storyMotion)Object.assign(project,{motion:'build',motionTrigger:'click',motionSequence:'elements'});openTemplateProject(project);if(button.dataset.storyMotion)selectStudioSection('animationPanel');if(button.hasAttribute('data-story-export'))$('export').click();};
 $('homeOpenExample').onclick=()=>openTemplateProject(homeProject);
 $('homeDatasets').onclick=()=>selectStudioSection('datasetPanel');
 function initHomeReveals(){
  if(typeof IntersectionObserver!=='function'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const targets=document.querySelectorAll('#homeView .home-section-heading, #homeExampleCards .template-card, #homeView .home-workflow li, #homeView .home-story-copy, #homeView .home-story-figure, #homeView .feature-demo, #homeView .home-formats, #homeView .home-questions');
+ const targets=document.querySelectorAll('#homeView .home-section-heading, #homeExampleCards .template-card, #homeView .home-workflow li, #homeView .home-story-copy, #homeView .home-story-figure, #homeView .feature-demo, #homeView .home-formats, #homeView .home-questions, #homeView .home-composition-frame');
  const observer=new IntersectionObserver(entries=>{
   for(const entry of entries){
    if(!entry.isIntersecting)continue;
@@ -5488,7 +5542,7 @@ function initHomeMotion(){
  const demos=[...document.querySelectorAll('[data-motion-demo]')],toggle=$('homeMotionToggle');
  const preference=window.matchMedia('(prefers-reduced-motion: reduce)');
  let paused=preference.matches;
- const refresh=()=>{document.documentElement.classList.toggle('home-motion-paused',paused||preference.matches||document.hidden);toggle.textContent=paused?'Resume demos':'Pause demos';toggle.setAttribute('aria-pressed',String(paused));};
+ const refresh=()=>{document.documentElement.classList.toggle('home-motion-paused',paused||preference.matches||document.hidden);toggle.textContent=paused?'Resume motion':'Pause motion';toggle.setAttribute('aria-pressed',String(paused));document.dispatchEvent(new Event('chartform:home-motion'));};
  toggle.onclick=()=>{paused=!paused;refresh();};
  preference.addEventListener('change',()=>{paused=preference.matches;refresh();});
  document.addEventListener('visibilitychange',refresh);
@@ -5501,6 +5555,7 @@ function initHomeMotion(){
 function initHomeShowcase(){
  initHomeMotion();
  chooseHomeDemo('report');
+ initHomeComposition();
  $('homeTrendChart').innerHTML=svg(-1,homeExampleProject('line'));
  $('homeMixChart').innerHTML=svg(-1,homeExampleProject('normalized'));
  for(const type of ['normalized','radar','candlestick']){
@@ -6265,7 +6320,7 @@ function changeInfoBlock(id,changes){
  if(!state.infographic)return;
  const document=InfographicStudio.normalize(state.infographic);
  const selected=selectedInfoBlocks.has(id)?selectedInfoBlocks:new Set([id]);
- const shared=Object.keys(changes).every(key=>['color','fill','fontSize','fontWeight','italic','underline','textAlign','highlight','series','stat','chartType'].includes(key));
+ const shared=Object.keys(changes).every(key=>['color','fill','fontSize','fontWeight','italic','underline','textAlign','highlight','series','stat','chartType','operation','secondarySeries'].includes(key));
  document.blocks=document.blocks.map(block=>block.id===id||shared&&selected.has(block.id)?{...block,...changes}:block);
  update({infographic:InfographicStudio.normalize(document)});
 }
@@ -6282,6 +6337,7 @@ function syncInfographicControls(){
  if(!$('canvasMode'))return;
  if($('infographicEditingBar'))$('infographicEditingBar').hidden=!editingInfoChart;
  const seriesField=$('infoSeries'),signature=JSON.stringify(state.headers);if(seriesField.dataset.headers!==signature){seriesField.dataset.headers=signature;seriesField.replaceChildren();const all=document.createElement('option');all.value=0;all.textContent='All series (charts)';seriesField.append(all);state.headers.slice(1).forEach((name,i)=>{const option=document.createElement('option');option.value=i+1;option.textContent=name;seriesField.append(option);});}
+ const secondary=$('infoSecondarySeries');if(secondary.dataset.headers!==signature){secondary.dataset.headers=signature;secondary.replaceChildren(...state.headers.slice(1).map((name,i)=>{const option=document.createElement('option');option.value=i+1;option.textContent=name;return option;}));}
  const doc=InfographicStudio.normalize(state.infographic);
  for(const id of selectedInfoBlocks)if(!doc?.blocks.some(b=>b.id===id))selectedInfoBlocks.delete(id);
  $('canvasMode').value=doc?'infographic':'chart';
@@ -6295,9 +6351,10 @@ function syncInfographicControls(){
  const b=doc?.blocks.find(block=>block.id===active);
  $('infoSelectionHint').textContent=selectedInfoBlocks.size>1?selectedInfoBlocks.size+' blocks selected · style changes apply to all':'';
  $('infoBlockFields').hidden=!b;
- for(const [field,id] of Object.entries({title:'infoTitle',body:'infoBody',fontSize:'infoFontSize',color:'infoColor',fill:'infoFill',x:'infoX',y:'infoY',width:'infoWidth',height:'infoHeight',series:'infoSeries',stat:'infoStat',chartType:'infoChartType'}))if(b&&document.activeElement!==$(id))$(id).value=b[field]??'';
+ for(const [field,id] of Object.entries({title:'infoTitle',body:'infoBody',fontSize:'infoFontSize',color:'infoColor',fill:'infoFill',x:'infoX',y:'infoY',width:'infoWidth',height:'infoHeight',series:'infoSeries',stat:'infoStat',operation:'infoOperation',secondarySeries:'infoSecondarySeries',chartType:'infoChartType'}))if(b&&document.activeElement!==$(id))$(id).value=b[field]??'';
  if($('infoAnimateMarks'))$('infoAnimateMarks').checked=!!b?.animateChart;
  $('infoKind').textContent=b?b.kind:'';for(const key of ['infoBold','infoItalic','infoUnderline'])if($(key))$(key).setAttribute('aria-pressed',String(key==='infoBold'?b?.fontWeight===700:key==='infoItalic'?!!b?.italic:!!b?.underline));if($('infoTextAlign'))$('infoTextAlign').value=b?.textAlign||'left';
+ $('infoSecondaryField').hidden=!b||b.kind!=='metric'||b.operation==='value';$('infoStat').disabled=['ratio','percentage'].includes(b?.operation);$('infoSeries').querySelector('option[value="0"]').disabled=b?.kind!=='chart';
  $('infoMetricFields').hidden=b?.kind!=='metric';$('infoChartFields').hidden=b?.kind!=='chart';$('infoImageFields').hidden=b?.kind!=='image';
  $('infoCloudFields').hidden=b?.kind!=='wordcloud';
  $('infoBodyField').hidden=!b||!['text','timeline','image'].includes(b.kind);
@@ -6306,7 +6363,7 @@ function syncInfographicControls(){
 function composeInfographic(name='report',useExample=false){
  selectedInfoBlocks.clear();
  if(useExample)update(InfographicStudio.example(name,initial));
- else update({infographic:InfographicStudio.layout(name),projectName:state.projectName==='Untitled project'?'Untitled infographic':state.projectName});
+ else update({infographic:InfographicStudio.layout(name,state.headers),projectName:state.projectName==='Untitled project'?'Untitled infographic':state.projectName});
  selectStudioSection('infographicPanel');
 }
 function addInfoBlock(kind){
@@ -6336,7 +6393,7 @@ function infographicCard(name){
 function renderInfographicTemplates(){
  if(!$('infographicTemplateCards'))return;
  const query=$('templateSearch').value.trim().toLowerCase();
- const filter=$('templateFilter').value,purposes={report:'compare',flow:'parts',mix:'parts',comparison:'compare',timeline:'trend',poster:'compare',wordcloud:'distribution'};const terms=query.split(/\s+/).filter(Boolean);const container=$('infographicTemplateCards');container.replaceChildren();for(const [name] of InfographicStudio.presets){const card=infographicCard(name);card.hidden=!terms.every(term=>card.dataset.search.includes(term))||(filter!=='all'&&purposes[name]!==filter);container.append(card);}const count=[...$('templateCards').children,...container.children].filter(card=>!card.hidden).length;$('templateCount').textContent=count?count+' '+(count===1?'template':'templates'):'No matching templates.';
+ const filter=$('templateFilter').value,purposes={report:'compare',scorecard:'compare',flow:'parts',mix:'parts',comparison:'compare',timeline:'trend',poster:'compare',wordcloud:'distribution'};const terms=query.split(/\s+/).filter(Boolean);const container=$('infographicTemplateCards');container.replaceChildren();for(const [name] of InfographicStudio.presets){const card=infographicCard(name);card.hidden=!terms.every(term=>card.dataset.search.includes(term))||(filter!=='all'&&purposes[name]!==filter);container.append(card);}const count=[...$('templateCards').children,...container.children].filter(card=>!card.hidden).length;$('templateCount').textContent=count?count+' '+(count===1?'template':'templates'):'No matching templates.';
 }
 function editInfoChart(id){
  if(hasWorkingDataDraft()){notice('Apply or discard data edits before opening a chart panel.');return;}
@@ -6409,8 +6466,8 @@ function setupInfographicStudio(){
  const mode=document.createElement('label');mode.className='document-mode-picker';mode.innerHTML='<span>Canvas</span><select id="canvasMode"><option value="chart">Single chart</option><option value="infographic">Infographic</option></select>';
  inspector.closest('.pad').prepend(mode);
  const panel=document.createElement('div');panel.id='infographicPanel';panel.className='inspector-section';panel.hidden=true;
- panel.innerHTML='<label>Page format<select id="infoFormat"><option value="portrait">Portrait · 820 × 1060</option><option value="landscape">Landscape · 820 × 480</option><option value="square">Square · 820 × 820</option></select></label><label>Layout<select id="infoLayout"></select></label><button id="infoApplyLayout" type="button">Apply layout to current data</button><p id="infoSelectionHint" class="status"></p><label>Selected block<select id="infoBlockSelect"></select></label><div id="infoBlockFields"><span id="infoKind" class="eyebrow"></span><label>Block label<input id="infoTitle" maxlength="180"></label><label id="infoBodyField">Text<textarea id="infoBody" rows="4" maxlength="2000"></textarea></label><div class="info-two"><label>X<input id="infoX" type="number" step="1"></label><label>Y<input id="infoY" type="number" step="1"></label><label>Width<input id="infoWidth" type="number" min="80" step="1"></label><label>Height<input id="infoHeight" type="number" min="40" step="1"></label></div><div class="info-text-tools"><button id="infoBold" type="button" aria-label="Bold" aria-pressed="false"><b>B</b></button><button id="infoItalic" type="button" aria-label="Italic" aria-pressed="false"><i>I</i></button><button id="infoUnderline" type="button" aria-label="Underline" aria-pressed="false"><u>U</u></button><select id="infoTextAlign" aria-label="Text alignment"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></div><label>Highlight<input id="infoHighlight" type="color" value="#fff19a"></label><button id="infoClearHighlight" type="button">Clear highlight</button><div class="info-two"><label>Text size<input id="infoFontSize" type="number" min="10" max="88"></label><label>Text colour<input id="infoColor" type="color"></label><label>Background<input id="infoFill" type="color"></label><label>Data series<select id="infoSeries"></select></label></div><div id="infoMetricFields"><label>Calculation<select id="infoStat"></select></label></div><div id="infoChartFields"><button id="infoEditChart" type="button">Open full chart editor</button><label>Chart type<select id="infoChartType"></select></label><label class="inline"><input id="infoAnimateMarks" type="checkbox">Animate individual chart marks</label></div><div id="infoCloudFields"><p class="status"></p><button id="infoResetCloud" type="button" title="Reset individual word positions, colours and sizes">Reset word layout</button></div><div id="infoImageFields"><button id="infoReplaceImage" type="button">Add or replace image</button><input id="infoImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>';
- inspector.closest('.pad').append(panel);
+ panel.innerHTML='<label>Page format<select id="infoFormat"><option value="portrait">Portrait · 820 × 1060</option><option value="landscape">Landscape · 820 × 480</option><option value="square">Square · 820 × 820</option></select></label><label>Layout<select id="infoLayout"></select></label><button id="infoApplyLayout" type="button">Apply layout to current data</button><p id="infoSelectionHint" class="status"></p><label>Selected block<select id="infoBlockSelect"></select></label><div id="infoBlockFields"><span id="infoKind" class="eyebrow"></span><label>Block label<input id="infoTitle" maxlength="180"></label><label id="infoBodyField">Text<textarea id="infoBody" rows="4" maxlength="2000"></textarea></label><div class="info-two"><label>X<input id="infoX" type="number" step="1"></label><label>Y<input id="infoY" type="number" step="1"></label><label>Width<input id="infoWidth" type="number" min="80" step="1"></label><label>Height<input id="infoHeight" type="number" min="40" step="1"></label></div><div class="info-text-tools"><button id="infoBold" type="button" aria-label="Bold" aria-pressed="false"><b>B</b></button><button id="infoItalic" type="button" aria-label="Italic" aria-pressed="false"><i>I</i></button><button id="infoUnderline" type="button" aria-label="Underline" aria-pressed="false"><u>U</u></button><select id="infoTextAlign" aria-label="Text alignment"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></div><label>Highlight<input id="infoHighlight" type="color" value="#fff19a"></label><button id="infoClearHighlight" type="button">Clear highlight</button><div class="info-two"><label>Text size<input id="infoFontSize" type="number" min="10" max="88"></label><label>Text colour<input id="infoColor" type="color"></label><label>Background<input id="infoFill" type="color"></label><label>Data series<select id="infoSeries"></select></label></div><div id="infoMetricFields"><label>Calculation<select id="infoOperation"><option value="value">One column</option><option value="difference">Difference · A − B</option><option value="addition">Addition · A + B</option><option value="ratio">Ratio of totals · A ÷ B</option><option value="percentage">Percentage of totals · A ÷ B</option></select></label><label id="infoSecondaryField">Second column (B)<select id="infoSecondarySeries"></select></label><label>Aggregation<select id="infoStat"></select></label></div><div id="infoChartFields"><button id="infoEditChart" type="button">Open full chart editor</button><label>Chart type<select id="infoChartType"></select></label><label class="inline"><input id="infoAnimateMarks" type="checkbox">Animate individual chart marks</label></div><div id="infoCloudFields"><p class="status"></p><button id="infoResetCloud" type="button" title="Reset individual word positions, colours and sizes">Reset word layout</button></div><div id="infoImageFields"><button id="infoReplaceImage" type="button">Add or replace image</button><input id="infoImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>';
+ inspector.closest('.pad').append(panel);$('infoTitle').closest('label').after($('infoSeries').closest('label'),$('infoMetricFields'));
  const toolbar=document.createElement('div');toolbar.id='documentToolbar';toolbar.className='document-toolbar';toolbar.hidden=true;
  toolbar.innerHTML='<span class="document-toolbar-title">Infographic</span><select id="infoAddKind" aria-label="Block type"></select><button id="infoAddBlock" type="button">Add block</button><button id="infoDuplicate" type="button">Duplicate</button><button id="infoDelete" type="button">Remove</button><select id="infoAlign" aria-label="Position selected blocks"><option value="">Position…</option></select><button id="infoBringFront" type="button">Bring forward</button><button id="infoSendBack" type="button">Send backward</button>';
  $('studioView').querySelector('.fcp-project-toolbar').after(toolbar);
@@ -6428,13 +6485,14 @@ function setupInfographicStudio(){
  $('infoTextAlign').onchange=()=>changeInfoBlock($('infoBlockSelect').value,{textAlign:$('infoTextAlign').value});
  $('infoHighlight').oninput=()=>changeInfoBlock($('infoBlockSelect').value,{highlight:$('infoHighlight').value});
  $('infoClearHighlight').onclick=()=>changeInfoBlock($('infoBlockSelect').value,{highlight:null});
+ $('infoOperation').onchange=()=>{const operation=$('infoOperation').value;changeInfoBlock($('infoBlockSelect').value,{operation,...(['ratio','percentage'].includes(operation)?{stat:'sum'}:{})});};
  $('infoResetCloud').onclick=()=>changeInfoBlock($('infoBlockSelect').value,{wordStyles:[]});
  $('infoEditChart').onclick=()=>editInfoChart($('infoBlockSelect').value);
  $('infoAnimateMarks').onchange=()=>changeInfoBlock($('infoBlockSelect').value,{animateChart:$('infoAnimateMarks').checked});
  $('infoApplyLayout').onclick=()=>composeInfographic($('infoLayout').value);
  $('infoFormat').onchange=()=>{const format=$('infoFormat').value,factor=(InfographicStudio.formats[format]-60)/(InfographicStudio.formats[state.infographic.format]-60);update({infographic:InfographicStudio.normalize({...state.infographic,format,blocks:state.infographic.blocks.map(b=>({...b,y:16+(b.y-16)*factor,height:b.height*factor,fontSize:Math.max(10,b.fontSize*Math.min(1,factor))}))})});};
  $('infoBlockSelect').onchange=()=>selectInfoBlock($('infoBlockSelect').value);
- for(const [id,field] of Object.entries({infoTitle:'title',infoBody:'body',infoFontSize:'fontSize',infoColor:'color',infoFill:'fill',infoX:'x',infoY:'y',infoWidth:'width',infoHeight:'height',infoSeries:'series',infoStat:'stat',infoChartType:'chartType'}))$(id).oninput=()=>{const key=$('infoBlockSelect').value;if(!key)return;const value=['fontSize','x','y','width','height','series'].includes(field)?Number($(id).value):$(id).value;changeInfoBlock(key,{[field]:value});};
+ for(const [id,field] of Object.entries({infoTitle:'title',infoBody:'body',infoFontSize:'fontSize',infoColor:'color',infoFill:'fill',infoX:'x',infoY:'y',infoWidth:'width',infoHeight:'height',infoSeries:'series',infoSecondarySeries:'secondarySeries',infoStat:'stat',infoChartType:'chartType'}))$(id).oninput=()=>{const key=$('infoBlockSelect').value;if(!key)return;const value=['fontSize','x','y','width','height','series','secondarySeries'].includes(field)?Number($(id).value):$(id).value;changeInfoBlock(key,{[field]:value});};
  $('infoAddBlock').onclick=()=>addInfoBlock($('infoAddKind').value);
  $('infoDelete').onclick=()=>removeInfoBlock($('infoBlockSelect').value);
  $('infoDuplicate').onclick=()=>{const blocks=state.infographic.blocks.filter(b=>selectedInfoBlocks.has(b.id));if(state.infographic.blocks.length+blocks.length>24){notice('An infographic can contain up to 24 blocks.');return;}const copies=blocks.map(b=>({...b,id:'block-'+crypto.randomUUID().slice(0,8),x:b.x+16,y:b.y+16,title:b.title+' copy'}));selectedInfoBlocks=new Set(copies.map(b=>b.id));update({infographic:InfographicStudio.normalize({...state.infographic,blocks:[...state.infographic.blocks,...copies]})});};

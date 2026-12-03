@@ -30,3 +30,33 @@ assert.equal(I.cloud(cloudProject,styled).some(w=>w.word==='Growth'),false);
 assert.equal(I.cloud(cloudProject,styled)[0].color,'#ff0000');
 assert.equal(I.cloud({...cloudProject,rows:[['Zero',0],['Missing',null],['Negative',-2]]},cloudBlock).length,0);
 console.log('Word cloud checks passed: packing, weights, per-word styles, hidden words and missing values.');
+{
+const finance={headers:['Region','Revenue','Cost'],rows:[['North',120,80],['South',90,60],['West',150,95],['East',110,75]]};
+const profit={series:1,secondarySeries:2,operation:'difference',stat:'sum'};
+assert.equal(I.metric(finance,profit),160);assert.equal(I.metric(finance,profit,2),55);
+assert.equal(I.metric({...finance,rows:[['One',120,null],['Two',90,60]]},profit),30);
+assert.equal(I.metric(finance,{...profit,operation:'addition'}),780);
+const conversion={headers:['Group','Converted','Eligible'],rows:[['Small',1,2],['Large',9,90]]};
+const rate={series:1,secondarySeries:2,operation:'percentage',stat:'sum'};
+assert.ok(Math.abs(I.metric(conversion,rate)-10/92*100)<1e-12);assert.equal(I.metricText(conversion,rate),'10.87%');assert.equal(I.metricText(conversion,rate,0),'50%');
+assert.equal(I.metric({...conversion,rows:[['Zero',2,0]]},rate),null);
+assert.equal(I.metric({...conversion,rows:[['Missing',null,4],['Zero',null,0]]},rate),null);
+assert.equal(I.metric({...conversion,rows:[['Huge',1e308,1e308],['Huge 2',1e308,1e308]]},{...rate,operation:'ratio'}),1);
+assert.equal(I.metric({...finance,rows:[['Overflow',1e308,-1e308]]},profit),null);
+assert.equal(I.metric(finance,{...profit,operation:'value',series:8}),null);
+const changedFinance={...finance,rows:finance.rows.map(row=>row[0]==='North'?[row[0],130,row[2]]:row)};assert.equal(I.metric(changedFinance,profit),170);
+console.log('Two-column metric checks passed: complete pairs, differences, ratios of totals, zero bases, selected rows and extreme values.');
+
+}
+{
+const gaps={headers:['Quarter','Revenue','Cost'],rows:[['Q1',10,3],['Q2',null,2]],infographic:{blocks:[{kind:'metric',id:'latest',title:'Latest',series:1,stat:'last'},{kind:'metric',id:'profit',title:'Profit',series:1,secondarySeries:2,operation:'difference',stat:'sum'}]}};
+assert.equal(I.metric(gaps,gaps.infographic.blocks[0]),null);assert.equal(I.metric(gaps,gaps.infographic.blocks[1]),7);assert.equal(I.metric({...gaps,rows:[['Q1',null,3],['Q2',20,4]]},{series:1,stat:'growth'}),null);assert.match(I.metricNotes(gaps).join(' '),/endpoint is missing Revenue/);assert.match(I.metricNotes(gaps).join(' '),/1 of 2 rows/);
+}
+{
+const score=I.example('scorecard',initial),values=score.infographic.blocks.filter(b=>b.kind==='metric').map(b=>I.metricText(score,b));assert.deepEqual(values,['470','310','160','65.96%']);
+const customized=I.layout('scorecard',['Group','Orders','Returns']);assert.equal(customized.blocks.find(b=>b.id==='percentage').title,'Returns as % of Orders');
+}
+{
+const p=I.example('scorecard',initial),calls=[];const rendered=I.render(p,()=>'<svg width="820" height="480" viewBox="0 0 820 480"></svg>',{categoryColor:(project,index,series)=>{calls.push([index,series]);return '#abcdef';}});assert.match(rendered,/viewBox="250 106 320 320"/);assert.deepEqual(calls,[[0,0],[1,0],[2,0],[3,0]]);assert.ok(rendered.includes('font-size="12"'));
+const many={...p,rows:Array.from({length:30},(_,i)=>['Category '+i,i+1,1])};assert.match(I.render(many,()=>'<svg width="820" height="480" viewBox="0 0 820 480"></svg>'),/more categories/);
+}
