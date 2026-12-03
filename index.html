@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=7e22c7eefa2d">
+<link rel="stylesheet" href="./styles.css?v=eb34becdcf43">
 </head><body>
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
 <div class="dialog-header"><h2 id="datasetChartHeading">Create chart from datasets</h2><button id="closeDatasetChart" class="dialog-close" title="Close" type="button" aria-label="Close dataset chart">×</button></div>
@@ -50,7 +50,12 @@
 <button type="button" data-intro-example="Compare GDP growth for India and China since 2015">Compare GDP growth</button>
 </div>
 </div>
-<section class="home-demo" aria-labelledby="homeDemoHeading" data-motion-demo>
+<section class="home-scroll-sequence" id="homeScrollSequence" aria-labelledby="scrollStoryHeading">
+<div class="home-scroll-stage">
+<div class="scroll-story-heading"><p class="home-kicker">Follow the data</p><h2 id="scrollStoryHeading">From rows to a complete story</h2><p class="scroll-story-description" id="homeScrollDescription">Start with the numbers that matter</p></div>
+<div class="scroll-product-wrap">
+<div class="scroll-data-card" aria-hidden="true"><div class="scroll-data-label">Regional sales <span>Sample data</span></div><div class="scroll-data-row"><span>Region</span><span>Revenue</span><span>Cost</span></div><div class="scroll-data-row"><span>North</span><b>120</b><span>80</span></div><div class="scroll-data-row"><span>South</span><b>90</b><span>60</span></div><div class="scroll-data-row"><span>West</span><b>150</b><span>95</span></div><div class="scroll-data-row"><span>East</span><b>110</b><span>75</span></div></div>
+<section class="home-demo scroll-product" aria-labelledby="homeDemoHeading" data-motion-demo>
 <div class="home-demo-top">
 <h2 id="homeDemoHeading">Infographic preview</h2>
 <div class="home-demo-tabs" aria-label="Preview examples">
@@ -61,6 +66,10 @@
 <div class="home-demo-stage"><div id="introChart"></div></div>
 <div class="home-preview-footer"><span>Editable example</span><div><button id="homeMotionToggle" type="button" aria-pressed="false">Pause motion</button><button id="homeOpenExample" type="button">Edit in Studio</button></div></div>
 </section>
+</div>
+<ol class="scroll-chapters" aria-label="Infographic workflow"><li class="is-current">Bring the data</li><li>Build the picture</li><li>Make it yours</li></ol>
+<p class="scroll-cue">Scroll to compose <span aria-hidden="true">⌄</span></p>
+</div></section>
 <section class="home-section home-infographic-story" aria-labelledby="homeCompositionHeading">
 <div class="home-section-heading"><div><p class="home-kicker">Connected by design</p><h2 id="homeCompositionHeading">One edit updates<br>the whole infographic</h2><p>Charts and key figures stay connected to the same data</p></div><button class="home-action" id="homeOpenComposition" type="button">Edit this infographic</button></div>
 <div class="home-composition-frame" data-motion-demo><div class="home-composition-toolbar"><span>Revenue mix</span><div class="home-live-data"><label for="homeSubscriptionValue">Subscriptions</label><input id="homeSubscriptionValue" type="number" min="0" max="10000" step="1" value="48" required><span class="home-live-caption">Sample data</span></div></div><p id="homeDataStatus" class="home-live-status" role="status" hidden></p><div id="homeComposition" aria-label="Revenue mix infographic preview"></div></div>
@@ -336,4 +345,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=2d9b2b38d092" defer></script><script src="./motion-build.js?v=d051c3aae046" defer></script><script src="./statistics.js?v=2c9d9f56e54f" defer></script><script src="./app.js?v=2f51875a0e45" defer></script></body></html>
+<script src="./category-layout.js?v=2d9b2b38d092" defer></script><script src="./motion-build.js?v=d051c3aae046" defer></script><script src="./statistics.js?v=2c9d9f56e54f" defer></script><script src="./app.js?v=d1465b996738" defer></script></body></html>
