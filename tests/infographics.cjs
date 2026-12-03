@@ -76,5 +76,5 @@ assert.deepEqual(M.chartBuildPlan(crowded).tracks.filter(t=>t.key.startsWith('wo
 const actualTarget={headers:['Region','Actual','Target'],rows:[['East',null,50],['North',100,120],['West',40,null]],queryAudit:{compare:true,operation:'sum'}};
 const actualTargetLayout=I.resultLayout('comparison',actualTarget);
 assert.equal(actualTargetLayout.format,'landscape');
-assert.deepEqual(actualTargetLayout.blocks.filter(b=>b.kind==='metric').map(b=>I.metric(actualTarget,b)),[140,170,-20]);
+assert.deepEqual(actualTargetLayout.blocks.filter(b=>b.kind==='metric').map(b=>I.metric(actualTarget,b)),[140,170,-30,-20]);
 assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);

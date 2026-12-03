@@ -194,7 +194,7 @@ const InfographicStudio=(()=>{
   }
   bindFilterControls(root,apply);
  }
- function snapAlignment(root,box,targets,dx,dy,limits={},disabled=false){
+ function snapAlignment(root,box,targets,dx,dy,limits={},disabled=false,resize=null){
   clearAlignment(root);
   if(disabled)return {x:dx,y:dy};
   const matrix=root.getScreenCTM();
@@ -202,12 +202,13 @@ const InfographicStudio=(()=>{
   const delta={x:dx,y:dy};
   let guides=null;
   for(const [axis,size,scale] of [['x','width',Math.hypot(matrix.a,matrix.b)],['y','height',Math.hypot(matrix.c,matrix.d)]]){
+   if(resize&&resize[axis]===undefined)continue;
    const padding=6/(scale||1);
    let best=null;
    for(const target of targets){
-    for(const fraction of [0,.5,1]){
+    for(const fraction of resize?[0,1]:[0,.5,1]){
      const position=target[axis]+target[size]*fraction;
-     for(const anchor of [0,.5,1]){
+     for(const anchor of resize?[resize[axis]]:[0,.5,1]){
       const candidate=position-box[axis]-box[size]*anchor;
       const distance=Math.abs(candidate-delta[axis]);
       const [min,max]=limits[axis]||[-Infinity,Infinity];
@@ -227,8 +228,10 @@ const InfographicStudio=(()=>{
     root.append(guides);
    }
    const other=axis==='x'?'y':'x',extent=axis==='x'?'height':'width';
-   const from=Math.min(box[other]+delta[other],best.target[other])-14;
-   const to=Math.max(box[other]+delta[other]+box[extent],best.target[other]+best.target[extent])+14;
+   const start=box[other]+(!resize||resize[other]===0?delta[other]:0);
+   const end=box[other]+box[extent]+(!resize||resize[other]===1?delta[other]:0);
+   const from=Math.min(start,best.target[other])-14;
+   const to=Math.max(end,best.target[other]+best.target[extent])+14;
    const line=document.createElementNS('http://www.w3.org/2000/svg','line');
    const attributes=axis==='x'?{x1:best.position,x2:best.position,y1:from,y2:to}:{y1:best.position,y2:best.position,x1:from,x2:to};
    for(const [key,value] of Object.entries({...attributes,stroke:'#7eb5ff','stroke-width':1,'stroke-dasharray':'4 3','vector-effect':'non-scaling-stroke'})){
@@ -258,8 +261,11 @@ const InfographicStudio=(()=>{
   },true);
   container.addEventListener('pointermove',event=>{if(!drag)return;event.preventDefault();event.stopImmediatePropagation();const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(drag.root.getScreenCTM().inverse()),dx=point.x-drag.point.x,dy=point.y-drag.point.y,b=drag.block;
    if(drag.wordNode){drag.changes={dx,dy};drag.wordNode.setAttribute('transform','translate('+dx+' '+dy+') '+(drag.wordOriginal||''));return;}
-   drag.changes=drag.resize?{width:clamp(b.width+dx,80,804-b.x,b.width),height:clamp(b.height+dy,40,formats[api.project().infographic.format]-24-b.y,b.height)}:{x:clamp(b.x+dx,16,804-b.width,b.x),y:clamp(b.y+dy,16,formats[api.project().infographic.format]-24-b.height,b.y)};
-   if(!drag.resize){
+   if(drag.resize){
+    const limits={x:[80-b.width,804-b.x-b.width],y:[40-b.height,formats[api.project().infographic.format]-24-b.y-b.height]};
+    const edge=snapAlignment(drag.root,b,drag.targets,clamp(dx,...limits.x,0),clamp(dy,...limits.y,0),limits,event.shiftKey,{x:1,y:1});
+    drag.changes={width:b.width+edge.x,height:b.height+edge.y};
+   }else{
     const moving=drag.selected.length>1?drag.selected.map(item=>item.block):[b];
     const left=Math.min(...moving.map(item=>item.x)),top=Math.min(...moving.map(item=>item.y));
     const right=Math.max(...moving.map(item=>item.x+item.width)),bottom=Math.max(...moving.map(item=>item.y+item.height));
@@ -302,16 +308,21 @@ const InfographicStudio=(()=>{
   return normalize({format:'portrait',blocks});
  }
  function resultLayout(name,project){
-  if(['report','comparison'].includes(name)&&project.queryAudit?.compare&&project.queryAudit.operation==='sum'&&project.headers.length===3){
+  if(project.headers.length===3&&(name==='comparison'||name==='report'&&project.queryAudit?.compare&&project.queryAudit.operation==='sum')){
    const [,left,right]=project.headers;
    return normalize({format:'landscape',blocks:[
     block('headline','text',32,24,756,60,'Headline',{body:'{{title}}',fontSize:38}),
     block('subtitle','text',32,88,756,36,'Subtitle',{body:'{{subtitle}}',fontSize:16}),
-    block('left-total','metric',32,128,240,82,left,{series:1,stat:'sum',fontSize:32}),
-    block('right-total','metric',290,128,240,82,right,{series:2,stat:'sum',fontSize:32}),
-    block('paired-gap','metric',548,128,240,82,'First minus second · matched groups',
-     {series:1,secondarySeries:2,operation:'difference',stat:'sum',fontSize:32}),
-    block('comparison','chart',32,228,756,218,'Side-by-side comparison',{chartType:'bar',series:0,animateChart:true})
+    block('left-total','metric',32,128,174,92,left+' total',{series:1,stat:'sum',fontSize:30}),
+    block('right-total','metric',226,128,174,92,right+' total',{series:2,stat:'sum',fontSize:30}),
+    block('overall-gap','metric',420,128,174,92,'Overall gap · A − B',{
+     operation:'formula',formula:'SUM('+formulas.reference(left)+') - SUM('+formulas.reference(right)+')',
+     completeRows:false,fontSize:30,color:'#b5c6ff'}),
+    block('paired-gap','metric',614,128,174,92,'Matched gap · A − B',
+     {series:1,secondarySeries:2,operation:'difference',stat:'sum',fontSize:30,color:'#b5c6ff'}),
+    block('comparison','chart',32,234,756,176,'Comparison by category',{chartType:'bar',series:0,animateChart:true}),
+    block('coverage-note','text',40,416,740,40,'Coverage note',{
+     body:'Overall compares the two totals. Matched uses only categories with both values.',fontSize:15,color:'#bac3d5'})
    ]});
   }
   if(name!=='report'||project.rows.length!==1||project.headers.length!==2)return layout(name,project.headers);
