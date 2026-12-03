@@ -237,13 +237,13 @@ const InfographicStudio=(()=>{
    }else if(b.kind==='flow'){body='<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="14" fill="'+b.fill+'"/>'+text(b.title,b.x+18,b.y+26,b.width-36,17,color,650,30)+'<svg x="'+(b.x+8)+'" y="'+(b.y+42)+'" width="'+(b.width-16)+'" height="'+(b.height-50)+'" viewBox="0 0 '+(b.width-16)+' '+(b.height-50)+'">'+flow(project,b.width-16,b.height-50)+'</svg>';}
    else if(b.kind==='wordcloud'){
     body='<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="14" fill="'+b.fill+'"/>'+text(b.title,b.x+18,b.y+26,b.width-36,17,color,650,30);
-    const words=cloud(project,b);
+    const words=buildPlan?.wordLayouts?.get(b.id)??cloud(project,b);
     if(!words.length)body+=text('Add words and positive weights in the data editor',b.x+18,b.y+70,b.width-36,16,color,400,b.height-70);
     for(const word of words){let mark='<text class="markpoint info-word" data-info-word="'+word.index+'" tabindex="0" role="button" aria-label="'+esc(word.word+': '+number(word.weight))+'" data-chart-row="'+word.index+'" data-chart-series="'+(Math.max(1,b.series)-1)+'" x="'+word.x+'" y="'+word.y+'" text-anchor="middle" font-size="'+word.size+'" font-weight="'+b.fontWeight+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'" fill="'+word.color+'" transform="rotate('+word.rotation+' '+word.x+' '+word.y+')" style="cursor:grab"><title>'+esc(word.word+': '+number(word.weight))+'</title>'+esc(word.word)+'</text>';if(project.motion==='build'&&buildPlan&&buildMarkup)mark=buildMarkup(mark,buildPlan,'word:'+b.id+':'+word.index,{x:word.x-word.size*word.word.length*.3,y:word.y-word.size,width:word.size*word.word.length*.6,height:word.size*1.3,base:word.y},progress,animated,[.5,.5],Math.max(.5,Number(project.motionDuration)||1.5));body+=mark;}
    }
    else if(b.kind==='timeline'){
     const rows=project.rows.slice(0,12),gap=(b.height-48)/Math.max(1,rows.length);body=text(b.title,b.x+18,b.y+24,b.width-36,17,color,650,28)+'<path d="M'+(b.x+25)+' '+(b.y+48)+'V'+(b.y+b.height-12)+'" stroke="'+color+'" opacity=".25"/>';
-    rows.forEach((row,i)=>{const y=b.y+50+i*gap;body+='<circle class="markpoint" data-chart-row="'+i+'" cx="'+(b.x+25)+'" cy="'+y+'" r="5" fill="'+hex(project.color,'#849cff')+'"><title>'+esc(row[0]+': '+row.slice(1).map(number).join(' · '))+'</title></circle>'+text(row[0],b.x+44,y+4,b.width-60,13,color,600,20)+text(project.headers[Math.max(1,b.series)]+': '+number(row[Math.max(1,b.series)]),b.x+44,y+22,b.width-60,12,'#aaa',400,20);});
+    rows.forEach((row,i)=>{const y=b.y+50+i*gap;body+='<circle class="markpoint" tabindex="0" role="button" data-chart-row="'+i+'" cx="'+(b.x+25)+'" cy="'+y+'" r="5" fill="'+hex(project.color,'#849cff')+'"><title>'+esc(row[0]+': '+row.slice(1).map(number).join(' · '))+'</title></circle>'+text(row[0],b.x+44,y+4,b.width-60,13,color,600,20)+text(project.headers[Math.max(1,b.series)]+': '+number(row[Math.max(1,b.series)]),b.x+44,y+22,b.width-60,12,'#aaa',400,20);});
    }else if(b.kind==='image'){const asset=b.asset||(b.body==='reference'?project.referenceImage:'');body=asset&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(asset)?(b.body==='reference'&&!b.asset?'<svg x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" viewBox="'+[clamp(b.crop?.x,0,99,0),clamp(b.crop?.y,0,99,0),clamp(b.crop?.width,1,100,100),clamp(b.crop?.height,1,100,100)].join(' ')+'" preserveAspectRatio="xMidYMid slice"><image width="100" height="100" preserveAspectRatio="none" href="'+asset+'"/></svg>':'<image x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" href="'+asset+'" preserveAspectRatio="'+(b.imageFit==='contain'?'xMidYMid meet':'xMidYMid slice')+'"/>'):'<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="12" fill="'+b.fill+'"/>'+text('Add an image',b.x+20,b.y+35,b.width-40,18,'#aaa',400,40);}
    else body='<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="'+Math.min(20,b.height/2)+'" fill="'+b.fill+'"/>';
    let content='<g class="info-block" data-info-id="'+b.id+'" data-info-kind="'+b.kind+'" tabindex="0" role="group" aria-label="'+esc(b.title||b.kind)+'">'+body;
@@ -257,15 +257,45 @@ const InfographicStudio=(()=>{
   out+='<text data-info-filter-label="true" x="32" y="'+(height-18)+'" font-size="11" fill="#aaa"></text><text data-info-reset="true" tabindex="0" role="button" x="788" y="'+(height-18)+'" text-anchor="end" font-size="11" fill="#ddd" style="cursor:pointer" visibility="hidden">Reset selection</text></svg>';
   return out;
  }
+ function bindFilterControls(root,onSelect){
+  let lastMark=null,selected=null;
+  const marks=root.querySelectorAll('.markpoint[data-chart-row]');
+  const select=index=>{
+   selected=index===selected?null:index;
+   for(const mark of marks)if(mark.getAttribute('role')==='button'){
+    mark.setAttribute('aria-pressed',String(selected!==null&&Number(mark.dataset.chartRow)===selected));
+   }
+   onSelect(selected);
+  };
+  for(const mark of marks)if(mark.getAttribute('role')==='button')mark.setAttribute('aria-pressed','false');
+  const activate=event=>{
+   const reset=event.target.closest('[data-info-reset]');
+   const mark=event.target.closest('.markpoint[data-chart-row]');
+   const escape=event.type==='keydown'&&event.key==='Escape';
+   if(!escape&&!reset&&!mark)return;
+   if(event.type==='keydown'){
+    if(!escape&&!['Enter',' '].includes(event.key))return;
+    event.preventDefault();
+   }
+   if(escape||reset){
+    select(null);
+    if(reset&&event.type==='keydown')lastMark?.focus();
+   }else{
+    lastMark=mark;
+    select(Number(mark.dataset.chartRow));
+   }
+  };
+  root.addEventListener('click',activate);
+  root.addEventListener('keydown',activate);
+ }
  function interactions(root,project){
   if(!root||!project.infographic)return;
-  const doc=normalize(project.infographic);let selected=null;
-  function apply(index){selected=index;for(const mark of root.querySelectorAll('.markpoint[data-chart-row]'))mark.classList.toggle('info-muted',index!==null&&Number(mark.dataset.chartRow)!==index);
+  const doc=normalize(project.infographic);
+  function apply(index){for(const mark of root.querySelectorAll('.markpoint[data-chart-row]'))mark.classList.toggle('info-muted',index!==null&&Number(mark.dataset.chartRow)!==index);
    for(const node of root.querySelectorAll('[data-info-kpi]')){const block=doc.blocks.find(b=>b.id===node.dataset.infoKpi);if(block)node.textContent=index===null?node.dataset.fullValue:metricText(project,block,index);}
    root.querySelector('[data-info-reset]')?.setAttribute('visibility',index===null?'hidden':'visible');const label=root.querySelector('[data-info-filter-label]');if(label)label.textContent=index===null?'':'Selected: '+project.rows[index]?.[0];
   }
-  root.addEventListener('click',event=>{if(event.target.closest('[data-info-reset]')){apply(null);return;}const mark=event.target.closest('.markpoint[data-chart-row]');if(mark){const index=Number(mark.dataset.chartRow);apply(selected===index?null:index);}});
-  root.querySelector('[data-info-reset]')?.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();apply(null);}});
+  bindFilterControls(root,apply);
  }
  function bindEditor(container,api){
   let drag=null,lastWordTap=null;
@@ -320,8 +350,8 @@ const InfographicStudio=(()=>{
  }
  function exportRuntime(project){
   const doc=normalize(project.infographic),metrics=Object.fromEntries(doc.blocks.filter(b=>b.kind==='metric').map(b=>[b.id,project.rows.map((_,i)=>metricText(project,b,i))]));
-  const runtime=function(rows,metrics){const root=document.querySelector('svg[data-infographic]');if(!root)return;let selected=null;root.addEventListener('click',event=>{const reset=event.target.closest('[data-info-reset]'),mark=event.target.closest('.markpoint[data-chart-row]');if(!reset&&!mark)return;const index=reset?null:Number(mark.dataset.chartRow);selected=selected===index?null:index;for(const node of root.querySelectorAll('.markpoint[data-chart-row]'))node.classList.toggle('info-muted',selected!==null&&Number(node.dataset.chartRow)!==selected);for(const node of root.querySelectorAll('[data-info-kpi]'))node.textContent=selected===null?node.dataset.fullValue:metrics[node.dataset.infoKpi]?.[selected]||'—';root.querySelector('[data-info-reset]')?.setAttribute('visibility',selected===null?'hidden':'visible');const label=root.querySelector('[data-info-filter-label]');if(label)label.textContent=selected===null?'':'Selected: '+rows[selected][0];});};
-  return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+');</script>';
+  const runtime=function(rows,metrics,bindControls){const root=document.querySelector('svg[data-infographic]');if(!root)return;bindControls(root,selected=>{for(const node of root.querySelectorAll('.markpoint[data-chart-row]'))node.classList.toggle('info-muted',selected!==null&&Number(node.dataset.chartRow)!==selected);for(const node of root.querySelectorAll('[data-info-kpi]'))node.textContent=selected===null?node.dataset.fullValue:metrics[node.dataset.infoKpi]?.[selected]||'—';root.querySelector('[data-info-reset]')?.setAttribute('visibility',selected===null?'hidden':'visible');const label=root.querySelector('[data-info-filter-label]');if(label)label.textContent=selected===null?'':'Selected: '+rows[selected][0];});};
+  return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+');</script>';
  }
 
  return {normalize,metric,metricText,metricNotes,operations,formulas,number,render,flow,cloud,interactions,bindEditor,layout,presets,example,formats,kinds,charts,stats,exportRuntime};
@@ -1490,9 +1520,9 @@ function categoryDragBinding(project,index,editable){
 function barDragBinding(project,row,series,editable){
  return editable&&['bar','horizontal','combo'].includes(project.type)?' data-draggable-bar="true" tabindex="0" role="button" aria-label="Move bar '+escape(project.rows[row][0]+' · '+project.headers[series+1])+'"':'';
 }
-function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false){
+function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null){
  if(stateSnapshot.infographic){
-  const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{editable,animated,progress,buildPlan:chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup,categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
+  const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{editable,animated,progress,buildPlan:preparedBuildPlan||chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup,categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
   const end=markup.lastIndexOf('</svg>');
   return markup.slice(0,end)+'<g aria-label="Infographic overlays">'+chartOverlays(stateSnapshot,editable)+'</g>'+markup.slice(end);
  }
@@ -1564,7 +1594,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
   chartHeading(state,'title','font-size="27" font-weight="750"',editable)+
   chartHeading(state,'subtitle','fill="'+muted+'" font-size="14"',editable);
 
- const buildPlan=state._globalBuildPlan||chartBuildPlan(state);
+ const buildPlan=state._globalBuildPlan||preparedBuildPlan||chartBuildPlan(state);
  const motion=(animated||progress!==null)&&['build','reveal','fade','stagger'].includes(state.motion)&&!(state.motion==='build'&&!buildPlan.steps)?state.motion:'';
  const duration=Math.max(.5,Math.min(5,Number(state.motionDuration)||1.5));
  const key=motionKey(state);
@@ -3586,6 +3616,7 @@ async function exportVideo(){
  }
  const snapshot=state;
  const seconds=chartBuildDuration(snapshot);
+ const buildPlan=chartBuildPlan(snapshot);
  const canvas=document.createElement('canvas');
  canvas.width=820;canvas.height=chartHeight(snapshot);
  const context=canvas.getContext('2d');
@@ -3605,7 +3636,7 @@ async function exportVideo(){
  try{
   async function draw(progress){
    controller.signal.throwIfAborted();
-   const url=URL.createObjectURL(new Blob([svg(-1,snapshot,false,progress)],{type:'image/svg+xml'}));
+   const url=URL.createObjectURL(new Blob([svg(-1,snapshot,false,progress,false,buildPlan)],{type:'image/svg+xml'}));
    try{
     const image=new Image();
     image.src=url;

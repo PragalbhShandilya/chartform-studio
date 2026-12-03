@@ -24,9 +24,9 @@ const reopened=JSON.parse(JSON.stringify({
 reopened.infographic=I.normalize(reopened.infographic);
 assert.equal(I.metricText(reopened,reopened.infographic.blocks[0]),'24.33%');
 const card={dataset:{infoKpi:'margin',fullValue:'24.33%'},textContent:'24.33%'};
-let click;
+let click,keyDown;
 const root={
- addEventListener:(_,handler)=>{click=handler;},
+ addEventListener:(event,handler)=>{if(event==='click')click=handler;else if(event==='keydown')keyDown=handler;},
  querySelector:()=>null,
  querySelectorAll:selector=>selector==='[data-info-kpi]'?[card]:[]
 };
@@ -48,3 +48,11 @@ console.log('Saved formula and standalone HTML checks passed: full margin, row f
 const extreme={headers:['Row','Value'],rows:[['A',1e308],['B',1e308],['C',-1e308]]};
 assert.equal(F.evaluate('SUM([Value])',extreme).value,1e308);
 assert.equal(F.evaluate('SUM([Value])',{...extreme,rows:extreme.rows.slice(0,2)}).value,null);
+
+let prevented=false;
+const keyTarget={closest:selector=>selector.startsWith('.markpoint')?{dataset:{chartRow:'0'}}:null};
+keyDown({type:'keydown',key:'Enter',target:keyTarget,preventDefault:()=>{prevented=true;}});
+assert.equal(card.textContent,'30%');
+assert.equal(prevented,true);
+keyDown({type:'keydown',key:'Escape',target:keyTarget,preventDefault:()=>{}});
+assert.equal(card.textContent,'24.33%');
