@@ -20,8 +20,12 @@ function chartBuildPlan(project){
    }
   }
   else if(block.kind==='chart'&&block.animateChart&&chartBuildTypes.includes(block.chartType)){
-   const column=block.series?Math.min(project.headers.length-1,Math.max(1,block.series)):0;
-   const nested=chartBuildPlan({...project,infographic:null,type:block.chartType,headers:column?[project.headers[0],project.headers[column]]:project.headers,rows:column?project.rows.map(row=>[row[0],row[column]]):project.rows,motionElements:{},motionElementOrder:[]});
+   const infographic=typeof InfographicStudio!=='undefined'?InfographicStudio:require('./infographics.js');
+   const columns=infographic.panelColumns(project,block);
+   const nested=chartBuildPlan({...project,infographic:null,type:block.chartType,
+    headers:columns.length?[project.headers[0],...columns.map(i=>project.headers[i])]:project.headers,
+    rows:columns.length?project.rows.map(row=>[row[0],...columns.map(i=>row[i])]):project.rows,
+    motionElements:{},motionElementOrder:[]});
    for(const track of nested.tracks)add('panel:'+block.id+':'+track.key,(block.title||'Chart')+' · '+track.name,track.kind);
   }else add('block:'+block.id,block.title||block.kind,'block');
  }}
