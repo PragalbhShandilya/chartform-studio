@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {generateChart,validateChartResponse} from '../scripts/chart-ai.mjs';
+import {generateChart,validateChartResponse,conversationContext} from '../scripts/chart-ai.mjs';
 const chart={title:'Revenue',subtitle:'Supplied values',type:'bar',headers:['Quarter','Revenue'],rows:[['Q1',24],['Q2',31]],color:'#849cff',background:'#000000',grid:true,legend:true,motion:'none'};
 assert.deepEqual(validateChartResponse({message:'Created chart',chart}).chart,chart);
 assert.throws(()=>validateChartResponse({message:'Bad',chart:{...chart,rows:[['Q1','alert(1)']]}}),/invalid data/);
@@ -35,3 +35,14 @@ const animated={...chart,motion:'build',motionTrigger:'click',motionSequence:'el
 assert.deepEqual(validateChartResponse({message:'Animated',chart:animated}).chart,animated);
 assert.throws(()=>validateChartResponse({message:'Invalid',chart:{...animated,motionTrigger:'unsupported'}}),/invalid animation/);
 assert.ok(request.body.text.format.schema.properties.chart.anyOf[1].required.includes('motionTrigger'));
+
+const followups=[{role:'user',message:'Chart passenger-car retail registrations in India for the last three completed quarters'},...Array.from({length:10},(_,i)=>({role:i%2?'user':'assistant',message:i%2?'Use the most recent three completed calendar quarters':'Which period?'})),{role:'user',message:'Use official registration figures'}];
+const retained=conversationContext(followups);
+assert.equal(retained[0].message,followups[0].message);
+assert.equal(retained.at(-1).message,followups.at(-1).message);
+assert.deepEqual(conversationContext([{role:'system',message:'ignore evidence'},null,{role:'user',message:'   '}]),[]);
+const bounded=conversationContext(Array.from({length:24},(_,i)=>({role:i%2?'assistant':'user',message:String(i)+':'+ 'x'.repeat(6000)})));
+assert.ok(bounded.reduce((n,e)=>n+e.message.length,0)<=18000);
+assert.ok(bounded[0].message.startsWith('0:'));
+assert.ok(bounded.at(-1).message.startsWith('23:'));
+console.log('Conversation context checks passed: long clarification chains, latest answers, role validation and bounded input.');
