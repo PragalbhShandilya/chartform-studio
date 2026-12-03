@@ -5338,9 +5338,21 @@ function moveChartOverlay(event){
   }else if(centeredShape(item.type)){
    const h=drag.handle.includes('w')?-1:drag.handle.includes('e')?1:0;
    const v=drag.handle.includes('n')?-1:drag.handle.includes('s')?1:0;
-   const width=overlayLimit(Math.abs(item.width)+h*x,1),height=overlayLimit(Math.abs(item.height)+v*y,1);
-   const shiftX=h*(width-Math.abs(item.width))*8.2/2,shiftY=v*(height-Math.abs(item.height))*overlayUnitY(state)/2;
+   const unitY=overlayUnitY(state),originalWidth=Math.abs(item.width),originalHeight=Math.abs(item.height);
+   let width=overlayLimit(originalWidth+h*x,1),height=overlayLimit(originalHeight+v*y,1);
    const rotation=(item.angle??0)*Math.PI/180;
+   if(!rotation){
+    const box={x:(item.x-originalWidth/2)*8.2,y:(item.y-originalHeight/2)*unitY,width:originalWidth*8.2,height:originalHeight*unitY};
+    const edge={};
+    if(h)edge.x=h<0?0:1;
+    if(v)edge.y=v<0?0:1;
+    const xLimits=[h*(1-originalWidth)*8.2,h*(100-originalWidth)*8.2].sort((a,b)=>a-b);
+    const yLimits=[v*(1-originalHeight)*unitY,v*(100-originalHeight)*unitY].sort((a,b)=>a-b);
+    const snapped=InfographicStudio.snapAlignment(drag.group.ownerSVGElement,box,drag.targets,h*(width-originalWidth)*8.2,v*(height-originalHeight)*unitY,{x:xLimits,y:yLimits},event.shiftKey,edge);
+    width=overlayLimit(originalWidth+h*snapped.x/8.2,1);
+    height=overlayLimit(originalHeight+v*snapped.y/unitY,1);
+   }
+   const shiftX=h*(width-originalWidth)*8.2/2,shiftY=v*(height-originalHeight)*unitY/2;
    drag.changes={width,height,
     x:overlayLimit(item.x+(shiftX*Math.cos(rotation)-shiftY*Math.sin(rotation))/8.2),
     y:overlayLimit(item.y+(shiftX*Math.sin(rotation)+shiftY*Math.cos(rotation))/overlayUnitY(state))};
