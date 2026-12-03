@@ -29,3 +29,24 @@ console.log('Formula direction checks passed across financial and conversion col
 const motionResult={chart:{motion:'none',infographic:{blocks:[{kind:'chart',chartType:'bar',animateChart:false},{kind:'chart',chartType:'donut',animateChart:false}]}}};applyRequestedMotion(motionResult,'Create a financial infographic. Animate individual bars on click.');assert.equal(motionResult.chart.motion,'build');assert.equal(motionResult.chart.motionTrigger,'click');assert.equal(motionResult.chart.infographic.blocks[0].animateChart,true);assert.equal(motionResult.chart.infographic.blocks[1].animateChart,false);applyRequestedMotion(motionResult,"Don't animate the chart");assert.equal(motionResult.chart.motion,'none');
 const preserve={chart:{motion:'none'}};applyRequestedMotion(preserve,'Build an infographic with four metrics and a chart');assert.equal(preserve.chart.motion,'none');
 console.log('Requested animation checks passed: explicit enable, click trigger, mark support and disable.');
+const formulaBlock={...block,id:'margin',kind:'metric',operation:'formula',formula:'100 * SUM([Revenue] - [Cost] - [Opex]) / SUM([Revenue])',metricFormat:'percent',completeRows:true,primaryColumn:'',secondaryColumn:''};
+const formulaChart={...chart,headers:['Quarter','Revenue','Cost','Opex'],rows:[['Q1',100,60,10],['Q2',200,130,20],['Q3',0,5,2],['Q4',150,null,15]],infographic:{format:'portrait',blocks:[formulaBlock]}};
+assert.equal(validateChartResponse({message:'Built',chart:formulaChart}).chart.infographic.blocks[0].formula,formulaBlock.formula);
+assert.throws(()=>validateChartResponse({message:'Built',chart:{...formulaChart,infographic:{format:'portrait',blocks:[{...formulaBlock,formula:'73'}]}}}),/reference data columns/);
+assert.throws(()=>validateChartResponse({message:'Built',chart:{...formulaChart,infographic:{format:'portrait',blocks:[{...formulaBlock,formula:'SUM([Missing])'}]}}}),/unique numeric column/);
+assert.throws(()=>validateChartResponse({message:'Built',chart:{...formulaChart,infographic:{format:'portrait',blocks:[{...formulaBlock,formula:'[Revenue] - [Cost]'}]}}}),/aggregation/);
+console.log('AI metric formula checks passed: linked source references and rejection of static or invalid expressions.');
+
+const {default: studioInfographics}=await import('../infographics.js');
+const aiProject=validateChartResponse({message:'Built',chart:formulaChart}).chart;
+const aiMargin=studioInfographics.normalize(aiProject.infographic).blocks[0];
+const manualMargin={kind:'metric',operation:'formula',metricFormat:'percent',completeRows:true,
+ formula:'(SUM([Revenue]) - SUM([Cost]) - SUM([Opex])) / SUM([Revenue]) * 100'};
+for(const [rows,expected] of [
+ [formulaChart.rows,'24.33%'],
+ [formulaChart.rows.map((row,i)=>i===3?['Q4',150,90,15]:row),'26.22%']
+]){
+ assert.equal(studioInfographics.metricText({...aiProject,rows},aiMargin),expected);
+ assert.equal(studioInfographics.metricText({...formulaChart,rows},manualMargin),expected);
+}
+console.log('AI response and manual Studio formulas agree before and after repairing the missing cost.');
