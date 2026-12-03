@@ -44,12 +44,78 @@ if(typeof StudioRecovery==='undefined')globalThis.StudioRecovery=recoveryAPI;els
 }
 // END RECOVERY FALLBACK
 // BEGIN INFOGRAPHIC ENGINE
+// Shared, bounded arithmetic interpreter for editable metric formulas.
+const MetricFormulas=(()=>{
+ const functions=new Set(['SUM','AVG','AVERAGE','MIN','MAX','COUNT','FIRST','LAST','MEDIAN','ABS']);
+ const finite=value=>typeof value==='number'&&Number.isFinite(value);
+ function compile(source,headers){
+  if(typeof source!=='string'||!source.trim()||source.length>1000)throw Error('Enter a formula of up to 1,000 characters.');
+  const tokens=[];let position=0;
+  while(position<source.length){const rest=source.slice(position);if(/^\s/.test(rest)){position++;continue;}let match;
+   if(rest[0]==='['){let name='',i=1,closed=false;for(;i<rest.length;i++){if(rest[i]===']'){if(rest[i+1]===']'){name+=']';i++;continue;}closed=true;i++;break;}name+=rest[i];}if(!closed)throw Error('Close the column reference with ].');tokens.push({type:'column',value:name});position+=i;}
+   else if((match=rest.match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/i))){const value=Number(match[0]);if(!finite(value))throw Error('Use finite numbers.');tokens.push({type:'number',value});position+=match[0].length;}
+   else if((match=rest.match(/^[a-z]+/i))){tokens.push({type:'function',value:match[0].toUpperCase()});position+=match[0].length;}
+   else if('−–—×÷'.includes(rest[0])){tokens.push({type:({'−':'-','–':'-','—':'-','×':'*','÷':'/'})[rest[0]]});position++;}
+   else if('+-*/()'.includes(rest[0])){tokens.push({type:rest[0]});position++;}
+   else throw Error('Use numbers, [column names], +, −, ×, / and supported functions.');
+   if(tokens.length>256)throw Error('This formula is too long.');
+  }
+  let cursor=0,nodes=0;const references=new Map(),take=type=>tokens[cursor]?.type===type?(cursor++,true):false;
+  function node(value){if(++nodes>128)throw Error('Simplify this formula.');return value;}
+  function expression(min=0,depth=0){if(depth>24)throw Error('This formula is nested too deeply.');let left;const token=tokens[cursor++];if(!token)throw Error('Complete the formula.');
+   if(token.type==='number')left=node({type:'number',value:token.value});
+   else if(token.type==='column'){const key=token.value.trim().toLowerCase(),matches=headers.slice(1).map((name,i)=>({name,index:i+1})).filter(item=>item.name.trim().toLowerCase()===key);if(matches.length!==1)throw Error('Choose a unique numeric column named '+token.value+'.');const ref=matches[0];references.set(ref.index,ref.name);left=node({type:'column',index:ref.index});}
+   else if(token.type==='+'||token.type==='-')left=node({type:'unary',op:token.type,child:expression(3,depth+1)});
+   else if(token.type==='('){left=expression(0,depth+1);if(!take(')'))throw Error('Close the parenthesis.');}
+   else if(token.type==='function'){if(!functions.has(token.value))throw Error('Use SUM, AVG, MIN, MAX, COUNT, FIRST, LAST, MEDIAN or ABS.');if(!take('('))throw Error('Add ( after '+token.value+'.');const child=expression(0,depth+1);if(!take(')'))throw Error('Close the '+token.value+' function.');left=node({type:'function',name:token.value,child});}
+   else throw Error('Add a number, column or calculation here.');
+   while(cursor<tokens.length){const op=tokens[cursor].type,precedence=['+','-'].includes(op)?1:['*','/'].includes(op)?2:0;if(!precedence||precedence<min)break;cursor++;left=node({type:'binary',op,left,right:expression(precedence+1,depth+1)});}return left;
+  }
+  const ast=expression();if(cursor!==tokens.length)throw Error('Check the operators and parentheses.');
+  function vector(value){return value.type==='column'||value.type==='unary'&&vector(value.child)||value.type==='binary'&&(vector(value.left)||vector(value.right))||value.type==='function'&&value.name==='ABS'&&vector(value.child);}
+  if(vector(ast))throw Error('Use SUM or another aggregation around column values.');
+  return {ast,references:[...references].map(([index,name])=>({index,name}))};
+ }
+ function stableSum(values){let sum=0,correction=0;for(const value of values){const next=sum+value;correction+=Math.abs(sum)>=Math.abs(value)?sum-next+value:value-next+sum;sum=next;}const result=sum+correction;return finite(result)?result:null;}
+ function calculate(plan,rows,{completeRows=true}={}){
+  const mask=rows.map(row=>plan.references.every(ref=>finite(row?.[ref.index]))),used=mask.filter(Boolean).length;
+  const arithmetic=(op,a,b)=>{if(!finite(a)||!finite(b)||op==='/'&&b===0)return null;const value=op==='+'?a+b:op==='-'?a-b:op==='*'?a*b:a/b;return finite(value)?value:null;};
+  const map=(value,fn)=>Array.isArray(value)?value.map(fn):fn(value);
+  function run(ast){
+   if(ast.type==='number')return ast.value;
+   if(ast.type==='column')return rows.map((row,i)=>(!completeRows||mask[i])&&finite(row?.[ast.index])?row[ast.index]:null);
+   if(ast.type==='unary')return map(run(ast.child),value=>finite(value)?ast.op==='-'?-value:value:null);
+   if(ast.type==='binary'){const a=run(ast.left),b=run(ast.right);return Array.isArray(a)||Array.isArray(b)?rows.map((_,i)=>arithmetic(ast.op,Array.isArray(a)?a[i]:a,Array.isArray(b)?b[i]:b)):arithmetic(ast.op,a,b);}
+   const raw=run(ast.child);if(ast.name==='ABS')return map(raw,value=>finite(value)?Math.abs(value):null);
+   const ordered=Array.isArray(raw)?raw:[raw],values=ordered.filter(finite);
+   if(ast.name==='COUNT')return values.length;if(ast.name==='FIRST')return finite(ordered[0])?ordered[0]:null;if(ast.name==='LAST')return finite(ordered.at(-1))?ordered.at(-1):null;if(!values.length)return null;
+   if(ast.name==='SUM'){
+    const total=stableSum(values);
+    if(total!==null)return total;
+    const scale=values.reduce((max,value)=>Math.max(max,Math.abs(value)),0);
+    const normalized=stableSum(values.map(value=>value/scale));
+    const restored=normalized===null?null:normalized*scale;
+    return finite(restored)?restored:null;
+   }
+   if(ast.name==='MIN')return values.reduce((min,value)=>Math.min(min,value),Infinity);if(ast.name==='MAX')return values.reduce((max,value)=>Math.max(max,value),-Infinity);
+   if(ast.name==='MEDIAN'){const sorted=[...values].sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);return sorted.length%2?sorted[middle]:sorted[middle-1]/2+sorted[middle]/2;}
+   const scale=values.reduce((max,value)=>Math.max(max,Math.abs(value)),0);return scale?stableSum(values.map(v=>v/scale))/values.length*scale:0;
+  }
+  const value=run(plan.ast);return {value:finite(value)?value:null,used,total:rows.length,references:plan.references,completeRows};
+ }
+ function evaluate(source,project,options){try{return {...calculate(compile(source,project.headers),project.rows,options),error:null};}catch(error){return {value:null,used:0,total:project.rows.length,references:[],error:error.message};}}
+ const reference=name=>'['+String(name).replaceAll(']',']]')+']';
+ return {compile,calculate,evaluate,reference};
+})();
+if(typeof module!=='undefined'&&module.exports)module.exports=MetricFormulas;
+
 // Editable, data-bound infographic documents. No external assets or runtime dependencies.
 const InfographicStudio=(()=>{
+ const formulas=typeof MetricFormulas!=='undefined'?MetricFormulas:typeof require==='function'?require('./metric-formulas.js'):null;
  const kinds=['text','metric','chart','flow','timeline','wordcloud','image','shape'];
  const formats={portrait:1060,landscape:480,square:820};
  const charts=['line','step','area','bar','horizontal','stacked','normalized','donut','pie','radar','radarFilled','waterfall','lollipop','heatmap','scatter','bubble','histogram','box','funnel','treemap','candlestick','ohlc','combo'];
- const operations=['value','difference','addition','ratio','percentage'];
+ const operations=['value','difference','addition','ratio','percentage','formula'];
  const stats=['last','sum','average','minimum','maximum','count','change','growth'];
  const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
  const clamp=(v,min,max,fallback)=>Number.isFinite(Number(v))?Math.max(min,Math.min(max,Number(v))):fallback;
@@ -74,7 +140,7 @@ const InfographicStudio=(()=>{
   const blocks=value.blocks.slice(0,24).filter(b=>b&&kinds.includes(b.kind)).map((b,i)=>{
    let id=String(b.id||'block-'+i).replace(/[^a-z0-9_-]/gi,'').slice(0,40)||'block-'+i;if(seen.has(id))id+='-'+i;seen.add(id);
    const width=clamp(b.width,80,780,350),h=clamp(b.height,['chart','flow','timeline'].includes(b.kind)?80:b.kind==='metric'?40:20,height-40,180);
-   return {id,kind:b.kind,wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,10,88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:b.crop||{x:clamp(b.x/820*100,0,100,0),y:clamp(b.y/height*100,0,100,0),width:clamp(b.width/820*100,1,100,100),height:clamp(b.height/height*100,1,100,100)},imageFit:b.imageFit==='contain'?'contain':'cover'};
+   return {id,kind:b.kind,wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:b.metricFormat==='percent'?'percent':'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,10,88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:b.crop||{x:clamp(b.x/820*100,0,100,0),y:clamp(b.y/height*100,0,100,0),width:clamp(b.width/820*100,1,100,100),height:clamp(b.height/height*100,1,100,100)},imageFit:b.imageFit==='contain'?'contain':'cover'};
   });
   return {format,blocks};
  }
@@ -90,6 +156,7 @@ const InfographicStudio=(()=>{
  function orderedAggregate(values,stat){if(['last','change','growth'].includes(stat)&&(!Number.isFinite(values.at(-1))||stat!=='last'&&!Number.isFinite(values[0])))return null;return aggregate(values.filter(Number.isFinite),stat);}
  function metric(project,block,rowIndex=null){
   const rows=rowIndex===null?project.rows:[project.rows[rowIndex]],operation=operations.includes(block.operation)?block.operation:'value',column=Math.max(1,block.series),secondary=Math.max(1,block.secondarySeries||2);
+  if(operation==='formula')return formulas?.evaluate(block.formula,{...project,rows},{completeRows:block.completeRows!==false}).value??null;
   if(operation==='value')return orderedAggregate(rows.map(row=>row?.[column]),block.stat);
   const pairs=rows.map(row=>[row?.[column],row?.[secondary]]).filter(pair=>pair.every(Number.isFinite));
   if(operation==='ratio'||operation==='percentage'){
@@ -100,13 +167,13 @@ const InfographicStudio=(()=>{
   const values=rows.map(row=>Number.isFinite(row?.[column])&&Number.isFinite(row?.[secondary])?(operation==='difference'?row[column]-row[secondary]:row[column]+row[secondary]):null);if(values.some(v=>v!==null&&!Number.isFinite(v)))return null;return orderedAggregate(values,block.stat);
  }
  function metricNotes(project){
-  const notes=[],seen=new Set();for(const b of project.infographic?.blocks||[]){if(b.kind!=='metric')continue;const two=b.operation&&b.operation!=='value',columns=two?[Math.max(1,b.series),b.secondarySeries||2]:[Math.max(1,b.series)],complete=row=>columns.every(c=>Number.isFinite(row?.[c])),used=project.rows.filter(complete).length,total=project.rows.length,names=columns.map(c=>project.headers[c]||'missing column').join(' and ');let note='';
+  const notes=[],seen=new Set();for(const b of project.infographic?.blocks||[]){if(b.kind!=='metric')continue;if(b.operation==='formula'){const result=formulas?.evaluate(b.formula,project,{completeRows:b.completeRows!==false});if(result?.error)notes.push((b.title||'Metric')+' needs a valid formula: '+result.error);else if(result&&result.used<result.total)notes.push((b.title||'Metric')+(b.completeRows!==false?' uses '+result.used+' of '+result.total+' rows complete across '+result.references.map(r=>r.name).join(', ')+'.':' calculates each column from its available values.'));continue;}const two=b.operation&&b.operation!=='value',columns=two?[Math.max(1,b.series),b.secondarySeries||2]:[Math.max(1,b.series)],complete=row=>columns.every(c=>Number.isFinite(row?.[c])),used=project.rows.filter(complete).length,total=project.rows.length,names=columns.map(c=>project.headers[c]||'missing column').join(' and ');let note='';
    if(['last','change','growth'].includes(b.stat)&&!['ratio','percentage'].includes(b.operation)&&(!complete(project.rows.at(-1))||b.stat!=='last'&&!complete(project.rows[0])))note=(b.title||'Metric')+' is unavailable because an endpoint is missing '+names+'.';
    else if(used<total){const key=columns.join(':');if(seen.has(key))continue;seen.add(key);note=(b.title||'Metric')+' uses '+used+' of '+total+' rows with '+names+' values.';}
    if(note)notes.push(note);
   }return notes;
  }
- function metricText(project,block,rowIndex=null){const value=metric(project,block,rowIndex);return number(value)+(value!==null&&(block.operation==='percentage'||block.stat==='growth'&&!['ratio'].includes(block.operation))?'%':'');}
+ function metricText(project,block,rowIndex=null){const value=metric(project,block,rowIndex);return number(value)+(value!==null&&(block.operation==='formula'?block.metricFormat==='percent':block.operation==='percentage'||block.stat==='growth'&&!['ratio'].includes(block.operation))?'%':'');}
  const number=value=>Number.isFinite(value)?new Intl.NumberFormat('en',{maximumFractionDigits:2,notation:Math.abs(value)>=1000000?'compact':'standard'}).format(value):'—';
  function lines(text,width,size){
   const output=[];for(const paragraph of String(text).split('\n')){let line='';for(const word of paragraph.split(/\s+/)){if(line&&(line.length+word.length)*size*.52>width){output.push(line);line='';}line+=(line?' ':'')+word;}output.push(line);}return output;
@@ -257,7 +324,7 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+');</script>';
  }
 
- return {normalize,metric,metricText,metricNotes,operations,number,render,flow,cloud,interactions,bindEditor,layout,presets,example,formats,kinds,charts,stats,exportRuntime};
+ return {normalize,metric,metricText,metricNotes,operations,formulas,number,render,flow,cloud,interactions,bindEditor,layout,presets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
 
@@ -280,7 +347,8 @@ function stored(key,fallback){try{return JSON.parse(localStorage.getItem(key))??
 const recoveredStudio=StudioRecovery.readSession();
 const legacyReload=performance.getEntriesByType('navigation')[0]?.type==='reload';
 const recoveredProject=recoveredStudio?.project||(legacyReload?stored('chartform-project',null):null);
-let selectedInfoBlocks=new Set();
+let selectedInfoBlocks=new Set(Array.isArray(recoveredStudio?.ui?.infographicSelection)?recoveredStudio.ui.infographicSelection.filter(id=>typeof id==='string').slice(0,24):[]);
+const formulaDrafts=new Map(Object.entries(recoveredStudio?.ui?.formulaDrafts||{}).filter(([id,value])=>typeof value==='string'&&value.length<=1000));
 let editingInfoChart=recoveredStudio?.ui?.infographicEditing||null;
 let state=structuredClone(initial), templates=stored('chartform-templates',[]), points=[], imageUrl;
 let baseline=StudioRecovery.field(recoveredStudio,'baseline',legacyReload?stored('chartform-baseline',null):null);
@@ -2434,6 +2502,7 @@ function explainCreatedChart(project,provided){
 }
 async function chartAssistant(prompt,signal,progress=()=>{}){
  signal?.throwIfAborted();
+ if(hasFormulaDrafts())throw Error('Apply or discard pending formula edits before sending a chart request.');
  if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before sending a chart request.');
  if(/^(?:summari[sz]e|describe|explain) (?:this|the|my) chart[.!]?$/i.test(prompt))return summarize();
  if(/^undo(?: last (?:edit|change))?[.!]?$/i.test(prompt))return undo()?'Undid the last edit.':'There are no edits to undo.';
@@ -2484,7 +2553,7 @@ async function chartAssistant(prompt,signal,progress=()=>{}){
   const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,outputMode:$('aiOutputMode')?.value||'chart',chart:current,conversation:chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length).slice(-24)}),signal});
   if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Open-ended AI is not connected on this host yet. You can still use sample values and supported chart edits.');
   const result=await response.json();if(!response.ok)throw Error(result.error||'The AI request could not be completed.');
-  signal?.throwIfAborted();if(state!==before||hasWorkingDataDraft())throw Error('The chart changed during this request. Review your edits and try again.');
+  signal?.throwIfAborted();if(state!==before||hasWorkingDataDraft()||hasFormulaDrafts())throw Error('The chart changed during this request. Review your edits and try again.');
   if(result.chart){
    progress('Preparing the chart');
    const reuse=JSON.stringify(result.chart.rows)===JSON.stringify(state.rows)&&JSON.stringify(result.chart.headers)===JSON.stringify(state.headers);
@@ -2552,6 +2621,7 @@ function resetWorkingProject(){
  applyState(structuredClone(initial));
 }
 function savedProjects(){const projects=stored('chartform-saved-projects',[]);return Array.isArray(projects)?projects.filter(item=>item&&item.project&&Array.isArray(item.project.rows)):[];}
+function hasFormulaDrafts(){return state.infographic?.blocks.some(b=>formulaDrafts.has(b.id)&&formulaDrafts.get(b.id)!==b.formula)||false;}
 function hasWorkingDataDraft(){return persistedSheetDraft?.base===sheetBase}
 function saveNamedChart(project,name){
  const record={id:name,savedAt:new Date().toISOString(),project:{...project,projectName:name}};
@@ -2564,6 +2634,7 @@ function saveNamedChart(project,name){
  }
 }
 $('saveProject').onclick=()=>{
+ if(hasFormulaDrafts()){notice('Apply or discard formula edits before saving a project');return;}
  if(editingInfoChart&&!finishInfoChartEdit())return;
  if(hasWorkingDataDraft()){notice('Apply or discard data edits before saving a project');return}
  commitProjectName();
@@ -2574,6 +2645,7 @@ $('saveProject').onclick=()=>{
 const aiSaveProject=$('aiSaveProject');
 if(aiSaveProject){
  aiSaveProject.onclick=()=>{
+  if(hasFormulaDrafts()){$('aiStatus').textContent='Apply or discard formula edits before saving a project';return;}
   if(hasWorkingDataDraft()){
    $('aiStatus').textContent='Apply or discard data edits before saving a project';
    return;
@@ -2596,6 +2668,7 @@ if(aiSaveProject){
  };
 }
 function loadSavedProject(project){
+ if(hasFormulaDrafts()){notice('Apply or discard formula edits before opening a project');return;}formulaDrafts.clear();
  if(!recoverableProject(project)){notice('This saved project cannot be opened');return}
  undoStack.push(state);if(undoStack.length>40)undoStack.shift();persistedSheetDraft=null;
  const inAI=location.hash==='#ai';
@@ -3321,7 +3394,7 @@ $('newProjectForm').onsubmit=async event=>{
   if(request!==newProjectRequest||!$('newProjectDialog').open)return;
   assistantRequest?.abort();
   referenceRequest++;
-  selectedChartObjects.clear();
+  selectedChartObjects.clear();formulaDrafts.clear();selectedInfoBlocks.clear();
   update({...initial,...image,infographic:$('newProjectMode').value==='infographic'?InfographicStudio.layout($('newProjectLayout').value):null,projectName:name,title:name,subtitle:'',headers:['Category','Value'],rows:[['Add a category',null]],source:'Custom data',link:''});
   $('prompt').value='';
   $('newProjectDialog').close();
@@ -3364,7 +3437,7 @@ $('urlForm').onsubmit=async e=>{e.preventDefault();const url=$('url').value;if(!
 $('csvPick').onclick=()=>$('csvFile').click();
 $('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{useCsv(await f.text(),f.name)}catch(err){notice(err.message)}finally{e.target.value=''}};
 $('projectPick').onclick=()=>pickProjectFile($('newProjectDialog'));
-$('projectFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const original=state;try{if(hasWorkingDataDraft())throw Error('Apply or discard data edits before opening a project');const p=JSON.parse(await f.text());if(state!==original||hasWorkingDataDraft())throw Error('Review your current chart edits before opening this project');if(!Array.isArray(p.headers)||!Array.isArray(p.rows)||!chartTypes.includes(p.type)||!['color','background'].every(k=>/^#[0-9a-f]{6}$/i.test(p[k])))throw Error('Choose a Chartform project JSON.');const data=readCsv([p.headers,...p.rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'));const markers=Array.isArray(p.markers)?p.markers.filter(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<data.rows.length&&typeof m.note==='string').slice(0,500):[];update({...initial,...p,...data,markers,overlays:Array.isArray(p.overlays)?p.overlays.filter(item=>item&&overlayKinds.includes(item.type)&&colorHex(item.color)&&[item.x,item.y,item.width,item.height].every(Number.isFinite)).slice(0,50):[],link:typeof p.link==='string'?p.link:''});if(location.hash==='#ai'){
+$('projectFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const original=state;try{if(hasFormulaDrafts())throw Error('Apply or discard formula edits before opening a project');if(hasWorkingDataDraft())throw Error('Apply or discard data edits before opening a project');const p=JSON.parse(await f.text());if(state!==original||hasWorkingDataDraft()||hasFormulaDrafts())throw Error('Review your current chart edits before opening this project');if(!Array.isArray(p.headers)||!Array.isArray(p.rows)||!chartTypes.includes(p.type)||!['color','background'].every(k=>/^#[0-9a-f]{6}$/i.test(p[k])))throw Error('Choose a Chartform project JSON.');const data=readCsv([p.headers,...p.rows].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'));formulaDrafts.clear();const markers=Array.isArray(p.markers)?p.markers.filter(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<data.rows.length&&typeof m.note==='string').slice(0,500):[];update({...initial,...p,...data,markers,overlays:Array.isArray(p.overlays)?p.overlays.filter(item=>item&&overlayKinds.includes(item.type)&&colorHex(item.color)&&[item.x,item.y,item.width,item.height].every(Number.isFinite)).slice(0,50):[],link:typeof p.link==='string'?p.link:''});if(location.hash==='#ai'){
  aiHasResult=true;renderAIChart();persistStudioRecovery();$('aiStatus').textContent='Project opened';
 }else{selectStudioSection('preview');notice('Project opened.')}
 }catch(err){
@@ -3538,6 +3611,7 @@ async function exportVideo(){
     image.src=url;
     await image.decode();
     controller.signal.throwIfAborted();
+    context.clearRect(0,0,canvas.width,canvas.height);
     context.drawImage(image,0,0,canvas.width,canvas.height);
     $('videoExportProgress').value=Math.round(progress*100);
     $('videoExportMessage').textContent='Rendering '+Math.round(progress*100)+'% · '+seconds+' second animation';
@@ -3551,12 +3625,14 @@ async function exportVideo(){
   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
   const finished=new Promise(resolve=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType}));recorder.onerror=()=>resolve(null)});
   recorder.start();
-  const start=performance.now();
-  let progress=0;
-  while(progress<1){
-   await new Promise(resolve=>setTimeout(resolve,1000/fps));
-   progress=Math.min(1,(performance.now()-start)/(seconds*1000));
-   await draw(progress);
+  const frameCount=Math.max(1,Math.ceil(seconds*fps));
+  const frameInterval=1000/fps;
+  for(let frame=1;frame<=frameCount;frame++){
+   const frameStart=performance.now();
+   await draw(frame/frameCount);
+   // Slow rendering may extend playback, but every build remains in the recording.
+   const remaining=frameInterval-(performance.now()-frameStart);
+   if(remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));
   }
   await new Promise(resolve=>setTimeout(resolve,300));
   controller.signal.throwIfAborted();
@@ -3847,6 +3923,7 @@ exportDraftNotice.append(exportDraftMessage,exportDraftReturn);
 const exportHeading=$('exportHeading');
 (exportHeading.closest('.dialog-header')||exportHeading).after(exportDraftNotice);
 $('export').onclick=()=>{
+ if(hasFormulaDrafts()){notice('Apply or discard formula edits before exporting');return;}
  exportDraftNotice.hidden=!hasWorkingDataDraft();
  refreshExportPreview();
  $('exportStatus').textContent='';
@@ -5439,6 +5516,7 @@ function projectFromTemplate([purpose,type,title,color,overrides]){
  return {...initial,...templateGroups[purpose],...overrides,title,type,color,subtitle:'',source:'Illustrative dataset',link:'',sourceNote:''};
 }
 function openTemplateProject(project){
+ if(hasFormulaDrafts()){notice('Apply or discard formula edits before opening a template');return;}formulaDrafts.clear();
  selectedInfoBlocks.clear();
  update({...project,projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName});
  selectStudioSection(project.infographic?'infographicPanel':'data');
@@ -5570,7 +5648,7 @@ function initHomeScrollStory(){
   sequence.classList.toggle('scroll-still',reduced.matches);
   for(const feature of document.querySelectorAll('#homeView .home-story')){const bounds=feature.getBoundingClientRect();const value=still?1:Math.max(0,Math.min(1,(innerHeight-bounds.top)/(innerHeight*.8)));feature.style.setProperty('--feature-progress',value.toFixed(4));}
   const next=progress<.24?0:progress<.72?1:2;
-  if(next!==chapter){chapter=next;description.textContent=['Start with the numbers that matter','Charts and key figures come together','Every element is ready to edit in Studio'][next];chapters.forEach((item,i)=>{item.classList.toggle('is-current',i===next);if(i===next)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');});}
+  if(next!==chapter){chapter=next;description.textContent=['Start with a table','Build charts and calculate totals','Open in Studio to edit'][next];chapters.forEach((item,i)=>{item.classList.toggle('is-current',i===next);if(i===next)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');});}
  };
  const schedule=()=>{if(!queued){queued=true;requestAnimationFrame(render);}};
  addEventListener('scroll',schedule,{passive:true});addEventListener('resize',schedule,{passive:true});addEventListener('hashchange',schedule);document.addEventListener('chartform:home-motion',schedule);reduced.addEventListener('change',schedule);render();
@@ -6177,7 +6255,7 @@ document.addEventListener('drop',event=>{
 
 function persistStudioRecovery(){
  if(!studioRecoveryReady)return;
- const ui={infographicEditing:editingInfoChart,aiChatId,section:$('inspectorSection').value,zoom:$('zoom').value,datasetsCollapsed:$('studioView').classList.contains('datasets-collapsed'),inspectorCollapsed:$('studioView').classList.contains('inspector-collapsed'),focused:$('studioView').classList.contains('viewer-focused'),summaryOpen:$('dataSummary').open,comparisonOpen:$('pointCompare').open,activeCell:[...activeCell],sheetPage,chatOpen,prompt:$('prompt').value,aiPrompt:$('aiPrompt').value,floatingPrompt:$('floatingPrompt').value};
+ const ui={formulaDrafts:Object.fromEntries(formulaDrafts),infographicSelection:[...selectedInfoBlocks],infographicEditing:editingInfoChart,aiChatId,section:$('inspectorSection').value,zoom:$('zoom').value,datasetsCollapsed:$('studioView').classList.contains('datasets-collapsed'),inspectorCollapsed:$('studioView').classList.contains('inspector-collapsed'),focused:$('studioView').classList.contains('viewer-focused'),summaryOpen:$('dataSummary').open,comparisonOpen:$('pointCompare').open,activeCell:[...activeCell],sheetPage,chatOpen,prompt:$('prompt').value,aiPrompt:$('aiPrompt').value,floatingPrompt:$('floatingPrompt').value};
  const saved=StudioRecovery.writeSession({project:state,baseline,undo:undoStack,redo:redoStack,chatHistory,sheetDraft:persistedSheetDraft,aiHasResult,datasetPaths:datasetRestoring?recoveredStudio?.datasetPaths||[...datasetFiles.keys()]:[...datasetFiles.keys()],ui});
  recoveryStorageFailed=!saved;
  if(!saved){notice('Browser recovery storage is full. Save or export this project before refreshing')}
@@ -6344,11 +6422,11 @@ function changeInfoBlock(id,changes){
  if(!state.infographic)return;
  const document=InfographicStudio.normalize(state.infographic);
  const selected=selectedInfoBlocks.has(id)?selectedInfoBlocks:new Set([id]);
- const shared=Object.keys(changes).every(key=>['color','fill','fontSize','fontWeight','italic','underline','textAlign','highlight','series','stat','chartType','operation','secondarySeries'].includes(key));
+ const shared=Object.keys(changes).every(key=>['color','fill','fontSize','fontWeight','italic','underline','textAlign','highlight','series','stat','chartType','operation','secondarySeries','formula','completeRows','metricFormat'].includes(key));
  document.blocks=document.blocks.map(block=>block.id===id||shared&&selected.has(block.id)?{...block,...changes}:block);
  update({infographic:InfographicStudio.normalize(document)});
 }
-function removeInfoBlock(id){if(!state.infographic)return;const ids=selectedInfoBlocks.has(id)?selectedInfoBlocks:new Set([id]);update({infographic:{...state.infographic,blocks:state.infographic.blocks.filter(b=>!ids.has(b.id))}});selectedInfoBlocks.clear();syncInfographicControls();}
+function removeInfoBlock(id){if(!state.infographic)return;formulaDrafts.delete(id);const ids=selectedInfoBlocks.has(id)?selectedInfoBlocks:new Set([id]);update({infographic:{...state.infographic,blocks:state.infographic.blocks.filter(b=>!ids.has(b.id))}});selectedInfoBlocks.clear();syncInfographicControls();}
 function selectInfoBlock(id,multiple=false){
  if(!multiple)selectedInfoBlocks.clear();
  if(multiple&&selectedInfoBlocks.has(id))selectedInfoBlocks.delete(id);else selectedInfoBlocks.add(id);
@@ -6362,7 +6440,9 @@ function syncInfographicControls(){
  if($('infographicEditingBar'))$('infographicEditingBar').hidden=!editingInfoChart;
  const seriesField=$('infoSeries'),signature=JSON.stringify(state.headers);if(seriesField.dataset.headers!==signature){seriesField.dataset.headers=signature;seriesField.replaceChildren();const all=document.createElement('option');all.value=0;all.textContent='All series (charts)';seriesField.append(all);state.headers.slice(1).forEach((name,i)=>{const option=document.createElement('option');option.value=i+1;option.textContent=name;seriesField.append(option);});}
  const secondary=$('infoSecondarySeries');if(secondary.dataset.headers!==signature){secondary.dataset.headers=signature;secondary.replaceChildren(...state.headers.slice(1).map((name,i)=>{const option=document.createElement('option');option.value=i+1;option.textContent=name;return option;}));}
+ const columns=$('infoFormulaColumn');if(columns.dataset.headers!==signature){columns.dataset.headers=signature;columns.replaceChildren();const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Choose…';columns.append(placeholder);state.headers.slice(1).forEach(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;columns.append(option);});}
  const doc=InfographicStudio.normalize(state.infographic);
+ if(!editingInfoChart)for(const id of formulaDrafts.keys())if(!doc?.blocks.some(b=>b.id===id))formulaDrafts.delete(id);
  for(const id of selectedInfoBlocks)if(!doc?.blocks.some(b=>b.id===id))selectedInfoBlocks.delete(id);
  $('canvasMode').value=doc?'infographic':'chart';
  $('documentToolbar').hidden=!doc;
@@ -6378,13 +6458,14 @@ function syncInfographicControls(){
  for(const [field,id] of Object.entries({title:'infoTitle',body:'infoBody',fontSize:'infoFontSize',color:'infoColor',fill:'infoFill',x:'infoX',y:'infoY',width:'infoWidth',height:'infoHeight',series:'infoSeries',stat:'infoStat',operation:'infoOperation',secondarySeries:'infoSecondarySeries',chartType:'infoChartType'}))if(b&&document.activeElement!==$(id))$(id).value=b[field]??'';
  if($('infoAnimateMarks'))$('infoAnimateMarks').checked=!!b?.animateChart;
  $('infoKind').textContent=b?b.kind:'';for(const key of ['infoBold','infoItalic','infoUnderline'])if($(key))$(key).setAttribute('aria-pressed',String(key==='infoBold'?b?.fontWeight===700:key==='infoItalic'?!!b?.italic:!!b?.underline));if($('infoTextAlign'))$('infoTextAlign').value=b?.textAlign||'left';
- $('infoSecondaryField').hidden=!b||b.kind!=='metric'||b.operation==='value';$('infoStat').disabled=['ratio','percentage'].includes(b?.operation);$('infoSeries').querySelector('option[value="0"]').disabled=b?.kind!=='chart';
+ $('infoSecondaryField').hidden=!b||b.kind!=='metric'||['value','formula'].includes(b.operation);$('infoFormulaFields').hidden=b?.operation!=='formula';$('infoAggregationField').hidden=b?.operation==='formula';$('infoSeries').closest('label').hidden=!!b&&(['text','image','shape','flow'].includes(b.kind)||b.operation==='formula'&&b.kind==='metric');if(b){if(document.activeElement!==$('infoFormula'))$('infoFormula').value=formulaDrafts.get(b.id)??b.formula??'';$('infoCompleteRows').checked=b.completeRows!==false;$('infoMetricFormat').value=b.metricFormat||'number';if(b.operation==='formula')previewMetricFormula();}$('infoStat').disabled=['ratio','percentage'].includes(b?.operation);$('infoSeries').querySelector('option[value="0"]').disabled=b?.kind!=='chart';
  $('infoMetricFields').hidden=b?.kind!=='metric';$('infoChartFields').hidden=b?.kind!=='chart';$('infoImageFields').hidden=b?.kind!=='image';
  $('infoCloudFields').hidden=b?.kind!=='wordcloud';
  $('infoBodyField').hidden=!b||!['text','timeline','image'].includes(b.kind);
  $('infoDuplicate').disabled=$('infoDelete').disabled=!b;
 }
 function composeInfographic(name='report',useExample=false){
+ if(hasFormulaDrafts()){notice('Apply or discard formula edits before changing the layout');return;}
  selectedInfoBlocks.clear();
  if(useExample)update(InfographicStudio.example(name,initial));
  else update({infographic:InfographicStudio.layout(name,state.headers),projectName:state.projectName==='Untitled project'?'Untitled infographic':state.projectName});
@@ -6420,6 +6501,7 @@ function renderInfographicTemplates(){
  const filter=$('templateFilter').value,purposes={report:'compare',scorecard:'compare',flow:'parts',mix:'parts',comparison:'compare',timeline:'trend',poster:'compare',wordcloud:'distribution'};const terms=query.split(/\s+/).filter(Boolean);const container=$('infographicTemplateCards');container.replaceChildren();for(const [name] of InfographicStudio.presets){const card=infographicCard(name);card.hidden=!terms.every(term=>card.dataset.search.includes(term))||(filter!=='all'&&purposes[name]!==filter);container.append(card);}const count=[...$('templateCards').children,...container.children].filter(card=>!card.hidden).length;$('templateCount').textContent=count?count+' '+(count===1?'template':'templates'):'No matching templates.';
 }
 function editInfoChart(id){
+ if(hasFormulaDrafts()){notice('Apply or discard formula edits before opening a chart panel');return;}
  if(hasWorkingDataDraft()){notice('Apply or discard data edits before opening a chart panel.');return;}
  const block=state.infographic?.blocks.find(b=>b.id===id);if(block?.kind!=='chart')return;
  const column=block.series?Math.min(state.headers.length-1,Math.max(1,block.series)):0;
@@ -6483,6 +6565,18 @@ async function attachInfographicReference(file){
  try{setAIImage(await referenceFromFile(file,120000));if(location.hash!=='#ai'){location.hash='ai';showRoute();}if(!$('aiPrompt').value.trim())$('aiPrompt').value='Recreate this infographic as editable charts, text, metrics and images. Preserve the layout and flag estimates.';$('aiPrompt').focus();}catch(error){notice(error.message);}finally{aiImageLoading=false;setAITaskProgress('');}
 }
 
+function previewMetricFormula(){
+ const result=MetricFormulas.evaluate($('infoFormula').value,state,{completeRows:$('infoCompleteRows').checked});
+ const suffix=$('infoMetricFormat').value==='percent'&&result.value!==null?'%':'';
+ const value=result.value===null?'Unavailable':InfographicStudio.number(result.value)+suffix;
+ const coverage=result.completeRows&&result.references.length&&result.used<result.total
+  ? ' · '+result.used+' of '+result.total+' rows complete' : '';
+ $('infoDiscardFormula').hidden=!formulaDrafts.has($('infoBlockSelect').value);
+ $('infoFormulaStatus').textContent=result.error||'Preview: '+value+coverage;
+ $('infoApplyFormula').disabled=!!result.error;
+ return result;
+}
+
 function setupInfographicStudio(){
  const inspector=$('inspectorSection');
  const output=document.createElement('select');output.id='aiOutputMode';output.setAttribute('aria-label','AI output format');output.innerHTML='<option value="infographic">Infographic</option><option value="chart">Single chart</option>';$('aiForm').append(output);
@@ -6490,7 +6584,7 @@ function setupInfographicStudio(){
  const mode=document.createElement('label');mode.className='document-mode-picker';mode.innerHTML='<span>Canvas</span><select id="canvasMode"><option value="chart">Single chart</option><option value="infographic">Infographic</option></select>';
  inspector.closest('.pad').prepend(mode);
  const panel=document.createElement('div');panel.id='infographicPanel';panel.className='inspector-section';panel.hidden=true;
- panel.innerHTML='<label>Page format<select id="infoFormat"><option value="portrait">Portrait · 820 × 1060</option><option value="landscape">Landscape · 820 × 480</option><option value="square">Square · 820 × 820</option></select></label><label>Layout<select id="infoLayout"></select></label><button id="infoApplyLayout" type="button">Apply layout to current data</button><p id="infoSelectionHint" class="status"></p><label>Selected block<select id="infoBlockSelect"></select></label><div id="infoBlockFields"><span id="infoKind" class="eyebrow"></span><label>Block label<input id="infoTitle" maxlength="180"></label><label id="infoBodyField">Text<textarea id="infoBody" rows="4" maxlength="2000"></textarea></label><div class="info-two"><label>X<input id="infoX" type="number" step="1"></label><label>Y<input id="infoY" type="number" step="1"></label><label>Width<input id="infoWidth" type="number" min="80" step="1"></label><label>Height<input id="infoHeight" type="number" min="40" step="1"></label></div><div class="info-text-tools"><button id="infoBold" type="button" aria-label="Bold" aria-pressed="false"><b>B</b></button><button id="infoItalic" type="button" aria-label="Italic" aria-pressed="false"><i>I</i></button><button id="infoUnderline" type="button" aria-label="Underline" aria-pressed="false"><u>U</u></button><select id="infoTextAlign" aria-label="Text alignment"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></div><label>Highlight<input id="infoHighlight" type="color" value="#fff19a"></label><button id="infoClearHighlight" type="button">Clear highlight</button><div class="info-two"><label>Text size<input id="infoFontSize" type="number" min="10" max="88"></label><label>Text colour<input id="infoColor" type="color"></label><label>Background<input id="infoFill" type="color"></label><label>Data series<select id="infoSeries"></select></label></div><div id="infoMetricFields"><label>Calculation<select id="infoOperation"><option value="value">One column</option><option value="difference">Difference · A − B</option><option value="addition">Addition · A + B</option><option value="ratio">Ratio of totals · A ÷ B</option><option value="percentage">Percentage of totals · A ÷ B</option></select></label><label id="infoSecondaryField">Second column (B)<select id="infoSecondarySeries"></select></label><label>Aggregation<select id="infoStat"></select></label></div><div id="infoChartFields"><button id="infoEditChart" type="button">Open full chart editor</button><label>Chart type<select id="infoChartType"></select></label><label class="inline"><input id="infoAnimateMarks" type="checkbox">Animate individual chart marks</label></div><div id="infoCloudFields"><p class="status"></p><button id="infoResetCloud" type="button" title="Reset individual word positions, colours and sizes">Reset word layout</button></div><div id="infoImageFields"><button id="infoReplaceImage" type="button">Add or replace image</button><input id="infoImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>';
+ panel.innerHTML='<label>Page format<select id="infoFormat"><option value="portrait">Portrait · 820 × 1060</option><option value="landscape">Landscape · 820 × 480</option><option value="square">Square · 820 × 820</option></select></label><label>Layout<select id="infoLayout"></select></label><button id="infoApplyLayout" type="button">Apply layout to current data</button><p id="infoSelectionHint" class="status"></p><label>Selected block<select id="infoBlockSelect"></select></label><div id="infoBlockFields"><span id="infoKind" class="eyebrow"></span><label>Block label<input id="infoTitle" maxlength="180"></label><label id="infoBodyField">Text<textarea id="infoBody" rows="4" maxlength="2000"></textarea></label><div class="info-two"><label>X<input id="infoX" type="number" step="1"></label><label>Y<input id="infoY" type="number" step="1"></label><label>Width<input id="infoWidth" type="number" min="80" step="1"></label><label>Height<input id="infoHeight" type="number" min="40" step="1"></label></div><div class="info-text-tools"><button id="infoBold" type="button" aria-label="Bold" aria-pressed="false"><b>B</b></button><button id="infoItalic" type="button" aria-label="Italic" aria-pressed="false"><i>I</i></button><button id="infoUnderline" type="button" aria-label="Underline" aria-pressed="false"><u>U</u></button><select id="infoTextAlign" aria-label="Text alignment"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></div><label>Highlight<input id="infoHighlight" type="color" value="#fff19a"></label><button id="infoClearHighlight" type="button">Clear highlight</button><div class="info-two"><label>Text size<input id="infoFontSize" type="number" min="10" max="88"></label><label>Text colour<input id="infoColor" type="color"></label><label>Background<input id="infoFill" type="color"></label><label>Data series<select id="infoSeries"></select></label></div><div id="infoMetricFields"><label>Calculation<select id="infoOperation"><option value="value">One column</option><option value="difference">Difference · A − B</option><option value="addition">Addition · A + B</option><option value="ratio">Ratio of totals · A ÷ B</option><option value="percentage">Percentage of totals · A ÷ B</option><option value="formula">Formula</option></select></label><label id="infoSecondaryField">Second column (B)<select id="infoSecondarySeries"></select></label><label id="infoAggregationField">Aggregation<select id="infoStat"></select></label><div id="infoFormulaFields"><label>Formula<textarea id="infoFormula" rows="3" maxlength="1000" spellcheck="false" placeholder="SUM([Revenue]) − SUM([Cost])"></textarea></label><div class="info-two"><label>Insert column<select id="infoFormulaColumn"><option value="">Choose…</option></select></label><label>Suffix<select id="infoMetricFormat"><option value="number">None</option><option value="percent">%</option></select></label></div><label class="inline" title="Use the same complete rows across all columns referenced in this formula"><input id="infoCompleteRows" type="checkbox" checked>Use complete rows</label><div class="info-two"><button id="infoApplyFormula" type="button">Apply formula</button><button id="infoDiscardFormula" type="button" hidden>Discard draft</button></div><p id="infoFormulaStatus" class="status" role="status"></p></div></div><div id="infoChartFields"><button id="infoEditChart" type="button">Open full chart editor</button><label>Chart type<select id="infoChartType"></select></label><label class="inline"><input id="infoAnimateMarks" type="checkbox">Animate individual chart marks</label></div><div id="infoCloudFields"><p class="status"></p><button id="infoResetCloud" type="button" title="Reset individual word positions, colours and sizes">Reset word layout</button></div><div id="infoImageFields"><button id="infoReplaceImage" type="button">Add or replace image</button><input id="infoImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>';
  inspector.closest('.pad').append(panel);$('infoTitle').closest('label').after($('infoSeries').closest('label'),$('infoMetricFields'));
  const toolbar=document.createElement('div');toolbar.id='documentToolbar';toolbar.className='document-toolbar';toolbar.hidden=true;
  toolbar.innerHTML='<span class="document-toolbar-title">Infographic</span><select id="infoAddKind" aria-label="Block type"></select><button id="infoAddBlock" type="button">Add block</button><button id="infoDuplicate" type="button">Duplicate</button><button id="infoDelete" type="button">Remove</button><select id="infoAlign" aria-label="Position selected blocks"><option value="">Position…</option></select><button id="infoBringFront" type="button">Bring forward</button><button id="infoSendBack" type="button">Send backward</button>';
@@ -6509,7 +6603,16 @@ function setupInfographicStudio(){
  $('infoTextAlign').onchange=()=>changeInfoBlock($('infoBlockSelect').value,{textAlign:$('infoTextAlign').value});
  $('infoHighlight').oninput=()=>changeInfoBlock($('infoBlockSelect').value,{highlight:$('infoHighlight').value});
  $('infoClearHighlight').onclick=()=>changeInfoBlock($('infoBlockSelect').value,{highlight:null});
- $('infoOperation').onchange=()=>{const operation=$('infoOperation').value;changeInfoBlock($('infoBlockSelect').value,{operation,...(['ratio','percentage'].includes(operation)?{stat:'sum'}:{})});};
+ $('infoOperation').onchange=()=>{const operation=$('infoOperation').value,b=state.infographic.blocks.find(b=>b.id===$('infoBlockSelect').value);if(b.operation==='formula'&&operation!=='formula'&&formulaDrafts.has(b.id)&&formulaDrafts.get(b.id)!==b.formula){
+  $('infoOperation').value=b.operation;
+  $('infoFormulaStatus').textContent='Apply or discard the draft before changing the calculation.';
+  return;
+ }changeInfoBlock(b.id,{operation,...(operation==='formula'?{formula:b.formula||'SUM('+MetricFormulas.reference(state.headers[Math.max(1,b.series)]||state.headers[1])+')'}:{}),...(['ratio','percentage'].includes(operation)?{stat:'sum'}:{})});};
+ $('infoFormula').oninput=()=>{formulaDrafts.set($('infoBlockSelect').value,$('infoFormula').value);previewMetricFormula();persistStudioRecovery();};
+ $('infoCompleteRows').onchange=$('infoMetricFormat').onchange=()=>{const id=$('infoBlockSelect').value;changeInfoBlock(id,{completeRows:$('infoCompleteRows').checked,metricFormat:$('infoMetricFormat').value});previewMetricFormula();};
+ $('infoFormulaColumn').onchange=()=>{if(!$('infoFormulaColumn').value)return;const field=$('infoFormula'),reference=MetricFormulas.reference($('infoFormulaColumn').value);field.setRangeText(reference,field.selectionStart,field.selectionEnd,'end');field.focus();field.dispatchEvent(new Event('input'));$('infoFormulaColumn').value='';};
+ $('infoDiscardFormula').onclick=()=>{const id=$('infoBlockSelect').value,b=state.infographic.blocks.find(b=>b.id===id);formulaDrafts.delete(id);$('infoFormula').value=b?.formula||'';previewMetricFormula();persistStudioRecovery();};
+ $('infoApplyFormula').onclick=()=>{if(previewMetricFormula().error)return;const id=$('infoBlockSelect').value,text=$('infoFormula').value;formulaDrafts.delete(id);changeInfoBlock(id,{formula:text,operation:'formula',completeRows:$('infoCompleteRows').checked,metricFormat:$('infoMetricFormat').value});persistStudioRecovery();};
  $('infoResetCloud').onclick=()=>changeInfoBlock($('infoBlockSelect').value,{wordStyles:[]});
  $('infoEditChart').onclick=()=>editInfoChart($('infoBlockSelect').value);
  $('infoAnimateMarks').onchange=()=>changeInfoBlock($('infoBlockSelect').value,{animateChart:$('infoAnimateMarks').checked});
@@ -6530,6 +6633,7 @@ function setupInfographicStudio(){
  $('templateCards').before(templateSection);
  $('templateSearch').addEventListener('input',renderInfographicTemplates);renderInfographicTemplates();
  $('homeExampleCards').replaceChildren(...['report','flow','mix'].map(infographicCard));
+ if(state.infographic&&recoveredStudio?.ui?.section==='infographicPanel')selectStudioSection('infographicPanel');
  if(state.infographic&&inspector.value==='chartPanel')selectStudioSection('infographicPanel');
  syncInfographicControls();
 }
