@@ -36,6 +36,26 @@ async function load(send,path,text){await send('load',{path,file:{name:path,size
  const namedRows=worker();await load(namedRows,'rows.csv','Region,Rows\nNorth,1\nNorth,');
  assert.equal((await namedRows('query',{request:{operation:'count',measure:'Rows',group:'Region',countRows:false}})).rows[0][1],1);
  assert.equal((await namedRows('query',{request:{operation:'count',measure:'Rows',group:'Region',countRows:true}})).rows[0][1],2);
+ const regional=worker();
+ await load(regional,'actual.csv','Site,Amount\nA,70\nB,30\nC,40\nZ,10');
+ await load(regional,'target.csv','Site,Amount\nA,80\nB,40\nD,50');
+ await load(regional,'regions.csv','Site,Region\nA,North\nB,North\nC,West\nD,East');
+ const regionalRequest={operation:'sum',measure:'Amount',group:'Region',join:'Site'};
+ const app=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
+ const parser=app.slice(app.indexOf('function unquoteColumn('),app.indexOf('function datasetRevisionAppearance('));
+ const parsed=vm.runInNewContext(parser+'parseDatasetPrompt("compare sum Amount by Region joining on Site")',{chartTypes:['bar']});
+ const joined=await regional('query',{request:parsed});
+ assert.deepEqual(joined.rows,[['East',null,50],['North',100,120],['West',40,null]]);
+ assert.deepEqual([joined.audit.inputRows,joined.audit.usedRows,joined.audit.unmatched],[7,6,1]);
+ assert.deepEqual(joined.audit.groups,[['East',0,1],['North',2,2],['West',1,0]]);
+ for(const [i,path] of ['actual.csv','target.csv'].entries()){
+  const single=await regional('query',{request:{...regionalRequest,tableSources:[{path,table:0},{path:'regions.csv',table:0}]}});
+  assert.deepEqual(single.rows,joined.rows.filter(row=>row[i+1]!==null).map(row=>[row[0],row[i+1]]));
+ }
+ assert.deepEqual(joined.sourceTables.map(source=>source.path),['actual.csv','target.csv','regions.csv']);
+ await load(regional,'new-actual.csv','Site,Amount\nA,999');
+ const reused=await regional('query',{request:{...parsed,tableSources:joined.sourceTables}});
+ assert.deepEqual(reused.rows,joined.rows);
  const large=worker();
  const lines=['Region,Amount'];for(let i=0;i<80000;i++)lines.push((i%211?['North','South','East','West'][i%4]:'')+','+(i%97?i%100+1:'NA'));
  await load(large,'large.csv',lines.join('\n'));await load(large,'control.csv','Region,Amount\nNorth,10000');

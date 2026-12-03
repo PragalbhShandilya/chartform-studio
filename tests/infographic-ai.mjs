@@ -50,3 +50,20 @@ for(const [rows,expected] of [
  assert.equal(studioInfographics.metricText({...formulaChart,rows},manualMargin),expected);
 }
 console.log('AI response and manual Studio formulas agree before and after repairing the missing cost.');
+
+const wrongProfit={...formulaBlock,id:'profit',title:'Operating profit',operation:'difference',metricFormat:'number',primaryColumn:'Revenue',secondaryColumn:'Cost'};
+const repairedProfit=validateChartResponse(ensureRequestedBlocks({message:'Built',chart:{...formulaChart,infographic:{format:'portrait',blocks:[wrongProfit,formulaBlock]}}},'Build an infographic. Profit is Revenue minus Cost minus Opex.'));
+assert.equal(studioInfographics.metricText(repairedProfit.chart,repairedProfit.chart.infographic.blocks[0]),'73');
+assert.equal(studioInfographics.metricText(repairedProfit.chart,repairedProfit.chart.infographic.blocks[1]),'24.33%');
+
+const pairPanel={...formulaBlock,id:'pair',kind:'chart',operation:'value',chartType:'bar',series:0,animateChart:true,chartColumns:['Revenue','Cost']};
+const pairProject=validateChartResponse({message:'Built',chart:{...formulaChart,motion:'build',infographic:{format:'portrait',blocks:[pairPanel]}}}).chart;
+const motionEngine=(await import('../motion-build.js')).default;
+assert.deepEqual(pairProject.infographic.blocks[0].chartSeries,[1,2]);
+const pairPlan=motionEngine.chartBuildPlan(pairProject);
+assert.equal(pairPlan.tracks.length,7);
+let panelHeaders;
+const pairMarkup=studioInfographics.render(pairProject,mini=>{panelHeaders=mini.headers;return '<svg></svg>';});
+assert.deepEqual(panelHeaders,['Quarter','Revenue','Cost']);
+assert.doesNotMatch(pairMarkup,/>Opex</);
+assert.equal(pairProject.headers.at(-1),'Opex');

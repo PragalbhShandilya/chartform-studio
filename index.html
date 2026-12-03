@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=f1bd7e50d53b">
+<link rel="stylesheet" href="./styles.css?v=12c1e0b4e446">
 </head><body>
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
 <div class="dialog-header"><h2 id="datasetChartHeading">Create chart from datasets</h2><button id="closeDatasetChart" class="dialog-close" title="Close" type="button" aria-label="Close dataset chart">×</button></div>
@@ -63,15 +63,14 @@
 <button type="button" data-home-demo="comparison" aria-pressed="false">Compare</button>
 </div></div>
 <div class="home-demo-stage"><div id="introChart"></div></div>
-<div class="home-preview-footer"><span>Editable example</span><div><button id="homeMotionToggle" type="button" aria-pressed="false">Pause motion</button><button id="homeOpenExample" type="button">Edit in Studio</button></div></div>
 </section>
 </div>
 <ol class="scroll-chapters" aria-label="Infographic workflow"><li class="is-current">Bring the data</li><li>Build the picture</li><li>Make it yours</li></ol>
 <p class="scroll-cue">Scroll to compose <span aria-hidden="true">⌄</span></p>
 </div></section>
 <section class="home-section home-infographic-story" aria-labelledby="homeCompositionHeading">
-<div class="home-section-heading"><div><p class="home-kicker">Connected by design</p><h2 id="homeCompositionHeading">Change a value<br>and see it update</h2><p>Charts and key figures stay connected to the same data</p></div><button class="home-action" id="homeOpenComposition" type="button">Edit this infographic</button></div>
-<div class="home-composition-frame" data-motion-demo><div class="home-composition-toolbar"><span>Revenue mix</span><div class="home-live-data"><label for="homeSubscriptionValue">Subscriptions</label><input id="homeSubscriptionValue" type="number" min="0" max="10000" step="1" value="48" required><span class="home-live-caption">Sample data</span></div></div><p id="homeDataStatus" class="home-live-status" role="status" hidden></p><div id="homeComposition" aria-label="Revenue mix infographic preview"></div></div>
+<div class="home-section-heading"><div><p class="home-kicker">Connected by design</p><h2 id="homeCompositionHeading">Change a value<br>and see it update</h2><p>Charts and key figures stay connected to the same data</p></div></div>
+<div class="home-composition-frame" data-motion-demo><div class="home-composition-toolbar"><span>Revenue mix</span><div class="home-live-data" role="group" aria-label="Sample revenue values"><label for="homeSubscriptionValue">Subscriptions<input id="homeSubscriptionValue" data-revenue-index="0" type="number" min="0" max="10000" step="any" value="48" required aria-describedby="homeDataStatus"></label><label for="homeServiceValue">Services<input id="homeServiceValue" data-revenue-index="1" type="number" min="0" max="10000" step="any" value="24" required aria-describedby="homeDataStatus"></label><label for="homeProductValue">Products<input id="homeProductValue" data-revenue-index="2" type="number" min="0" max="10000" step="any" value="18" required aria-describedby="homeDataStatus"></label><label for="homeOtherValue">Other<input id="homeOtherValue" data-revenue-index="3" type="number" min="0" max="10000" step="any" value="10" required aria-describedby="homeDataStatus"></label></div></div><p id="homeDataStatus" class="home-live-status" role="status" hidden></p><div id="homeComposition" aria-label="Revenue mix infographic preview"></div></div>
 </section>
 <section class="home-section" aria-labelledby="examplesHeading">
 <div class="home-section-heading"><div><h2 id="examplesHeading">Start with a layout</h2><p>Choose a layout, replace the data and make it your own</p></div><a class="studio-home" href="#templates">Browse all templates</a></div>
@@ -105,7 +104,7 @@
 <details><summary>Can I bring data from a spreadsheet?</summary><p>Paste cells into the Data editor, or add CSV and Excel files from Datasets</p></details>
 <details><summary>Can I change a template after opening it?</summary><p>Every example opens in Studio with editable data and formatting</p></details>
 </section>
-<footer class="home-footer"><span>Chartform</span><nav aria-label="Footer navigation"><a href="#templates">Templates</a><a href="#studio">Open Studio</a></nav></footer>
+<footer class="home-footer"><span>Chartform</span><nav aria-label="Footer navigation"><button id="homeMotionToggle" type="button" aria-pressed="false">Pause motion</button><a href="#templates">Templates</a><a href="#studio">Open Studio</a></nav></footer>
 </main>
 </div>
 <div id="templatesView" hidden>
@@ -344,4 +343,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=2d9b2b38d092" defer></script><script src="./motion-build.js?v=5d2ce1ce7771" defer></script><script src="./statistics.js?v=2c9d9f56e54f" defer></script><script src="./app.js?v=85ad9f14ceec" defer></script></body></html>
+<script src="./category-layout.js?v=2d9b2b38d092" defer></script><script src="./motion-build.js?v=b7cadb2c35df" defer></script><script src="./statistics.js?v=2c9d9f56e54f" defer></script><script src="./app.js?v=5bdb65854cb6" defer></script></body></html>

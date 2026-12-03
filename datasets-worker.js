@@ -140,7 +140,7 @@ function runQuery({ operation, measure, group, join, compare, limit, tableSource
  const rowCount=operation==='count'&&(typeof countRows==='boolean'?countRows:!measure||/^rows?$/i.test(measure));
  const suitable = table => findColumn(table, group) >= 0 &&
   (rowCount || findColumn(table, measure) >= 0);
- let results = [], sources = [], unmatched = 0;
+ let results = [], sources = [], usedTables = [], unmatched = 0;
  const audit={countRows:rowCount,inputRows:0,usedRows:0,missingMeasure:0,missingGroup:0,unmatched:0,operation,measure,group,join:join||null,compare:Boolean(compare)};
  function contribute(groups,category,value){
   if(!category){audit.missingGroup++;return}
@@ -153,10 +153,20 @@ function runQuery({ operation, measure, group, join, compare, limit, tableSource
   const facts = tables.filter(table => findColumn(table, measure) >= 0 && findColumn(table, join) >= 0);
   const lookup = tables.filter(table => findColumn(table, group) >= 0 && findColumn(table, join) >= 0);
   const pairs = facts.flatMap(left => lookup.filter(right => right !== left).map(right => [left, right]));
-  if (pairs.length !== 1) throw Error('A join needs one matching pair of tables. Keep only the two sources you want to join.');
-  const [[left, right]] = pairs;
-  const leftJoin = findColumn(left, join), rightJoin = findColumn(right, join);
-  const measureIndex = findColumn(left, measure), groupIndex = findColumn(right, group);
+  let right, factTables;
+  if(compare){
+   const eligibleLookups=[...new Set(pairs.map(pair=>pair[1]))];
+   if(eligibleLookups.length!==1)throw Error('Choose one lookup table for the joined comparison.');
+   right=eligibleLookups[0];
+   factTables=pairs.map(pair=>pair[0]);
+   if(factTables.length<2||factTables.length>8)throw Error('A joined comparison requires 2–8 data tables and one lookup table.');
+  }else{
+   if(pairs.length!==1)throw Error('A join needs one matching pair of tables. Keep only the two sources you want to join.');
+   const [left,lookupTable]=pairs[0];
+   right=lookupTable;
+   factTables=[left];
+  }
+  const rightJoin=findColumn(right,join),groupIndex=findColumn(right,group);
   const categories = new Map();
   for (const row of right.rows) {
    const key = asText(row[rightJoin]);
@@ -164,19 +174,25 @@ function runQuery({ operation, measure, group, join, compare, limit, tableSource
    if (categories.has(key)) throw Error('The lookup column “' + join + '” contains a duplicate key: ' + key);
    categories.set(key, asText(row[groupIndex]));
   }
-  const grouped = new Map();
-  audit.inputRows=left.rows.length;
-  for (const row of left.rows) {
-   const key = asText(row[leftJoin]);
-   if (!categories.has(key)) { unmatched++; continue; }
-   contribute(grouped, categories.get(key), numericValue(row[measureIndex]));
+  for(const left of factTables){
+   const grouped=new Map();
+   const leftJoin=findColumn(left,join),measureIndex=findColumn(left,measure);
+   audit.inputRows+=left.rows.length;
+   for(const row of left.rows){
+    const key=asText(row[leftJoin]);
+    if(!categories.has(key)){unmatched++;continue;}
+    contribute(grouped,categories.get(key),numericValue(row[measureIndex]));
+   }
+   results.push({name:compare?left.name:measure,values:summarizeGroups(grouped,operation),counts:counts(grouped)});
   }
-  sources = [left.name, right.name];
-  results = [{ name: measure, values: summarizeGroups(grouped, operation), counts:counts(grouped) }];
+  usedTables=[...factTables,right];
+  sources=usedTables.map(table=>table.name);
+
  } else {
   const eligible = tables.filter(suitable);
   if (!eligible.length) throw Error('No loaded table has those column names. Ask “dataset columns” to see available fields.');
   if (compare && (eligible.length < 2 || eligible.length > 8)) throw Error('Side-by-side comparison requires 2–8 matching tables.');
+  usedTables=eligible;
   sources = eligible.map(table => table.name);
   const combined = new Map();
   for (const table of eligible) {
@@ -204,7 +220,9 @@ function runQuery({ operation, measure, group, join, compare, limit, tableSource
  audit.columns=[group,...results.map(result=>result.name)];
  audit.groups=rows.map(row=>[row[0],...results.map(result=>result.counts.get(row[0])||0)]);
  audit.sources=sources;
- return { headers: [group, ...results.map(result => result.name)], rows, sources, unmatched, omitted: categories.length - rows.length, audit };
+ const refs=new Map([...files].flatMap(([path,list])=>list.map((table,index)=>[table,{path,table:index}])));
+ const sourceTables=usedTables.map(table=>refs.get(table));
+ return { headers: [group, ...results.map(result => result.name)], rows, sources, sourceTables, unmatched, omitted: categories.length - rows.length, audit };
 }
 
 self.onmessage = async ({ data }) => {
