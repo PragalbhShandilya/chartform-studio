@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {validateChartResponse,validateInfographic,generateChart,ensureRequestedBlocks} from '../scripts/chart-ai.mjs';
+import {validateChartResponse,validateInfographic,generateChart,ensureRequestedBlocks,applyRequestedMotion} from '../scripts/chart-ai.mjs';
 const block={id:'headline',kind:'text',title:'Headline',body:'{{title}}',chartType:'bar',series:1,stat:'last',x:32,y:32,width:756,height:80,fontSize:40,animateChart:false,color:'#ffffff',fill:'#17191f'};
 const infographic={format:'portrait',blocks:[block]};
 const chart={title:'Report',subtitle:'Provided data',type:'bar',headers:['Region','Revenue'],rows:[['North',20]],color:'#849cff',background:'#000000',grid:true,legend:true,motion:'none',infographic};
@@ -14,3 +14,18 @@ console.log('Infographic AI boundary checks passed: composed layout, geometry, b
 
 const cloudResponse={chart:{infographic:{blocks:[{kind:'chart',title:'Word cloud',width:500,height:400,series:0,fontSize:18}]}}};ensureRequestedBlocks(cloudResponse,'Recreate an editable word cloud');assert.equal(cloudResponse.chart.infographic.blocks[0].kind,'wordcloud');assert.equal(cloudResponse.chart.infographic.blocks[0].series,1);
 const bounded=validateInfographic({...infographic,blocks:[{...block,x:700,y:1000,width:700,height:300}]});assert.ok(bounded.blocks[0].x+bounded.blocks[0].width<=804);assert.ok(bounded.blocks[0].y+bounded.blocks[0].height<=1036);
+const namedBlock={...block,id:'profit',kind:'metric',series:2,primaryColumn:'Revenue',secondaryColumn:'Cost',secondarySeries:1,operation:'difference',stat:'sum'};
+const bound=validateChartResponse({message:'Built',chart:{...chart,headers:['Region','Revenue','Cost'],rows:[['North',120,80]],infographic:{format:'portrait',blocks:[namedBlock]}}}).chart.infographic.blocks[0];
+assert.equal(bound.series,1);assert.equal(bound.secondarySeries,2);
+assert.throws(()=>validateChartResponse({message:'Built',chart:{...chart,infographic:{format:'portrait',blocks:[{...namedBlock,primaryColumn:'Invented'}]}}}),/unique data column/);
+assert.throws(()=>validateChartResponse({message:'Built',chart:{...chart,infographic:{format:'portrait',blocks:[{...block,kind:'metric',series:8}]}}}),/missing data column/);
+assert.throws(()=>validateInfographic({format:'portrait',blocks:[{...block,operation:'eval'}]}),/calculation/);
+console.log('Named column binding checks passed: authoritative header names, missing columns and unsupported calculations.');
+const reversed={...namedBlock,title:'Cost as % of Revenue',primaryColumn:'Revenue',secondaryColumn:'Cost',series:1,secondarySeries:2,operation:'percentage'};
+const repaired=validateChartResponse({message:'Wrong figure 150%',chart:{...chart,headers:['Region','Revenue','Cost'],rows:[['North',120,80]],infographic:{format:'portrait',blocks:[reversed]}}});assert.equal(repaired.chart.infographic.blocks[0].series,2);assert.equal(repaired.chart.infographic.blocks[0].secondarySeries,1);assert.deepEqual(repaired.calculationCorrections,[{id:'profit'}]);
+const otherNames=validateChartResponse({message:'Built',chart:{...chart,headers:['Group','Eligible','Converted'],rows:[['A',90,9]],infographic:{format:'portrait',blocks:[{...namedBlock,title:'Converted as a percentage of Eligible',primaryColumn:'Eligible',secondaryColumn:'Converted',operation:'value'}]}}});assert.equal(otherNames.chart.infographic.blocks[0].operation,'percentage');assert.equal(otherNames.chart.infographic.blocks[0].series,2);
+console.log('Formula direction checks passed across financial and conversion column names.');
+
+const motionResult={chart:{motion:'none',infographic:{blocks:[{kind:'chart',chartType:'bar',animateChart:false},{kind:'chart',chartType:'donut',animateChart:false}]}}};applyRequestedMotion(motionResult,'Create a financial infographic. Animate individual bars on click.');assert.equal(motionResult.chart.motion,'build');assert.equal(motionResult.chart.motionTrigger,'click');assert.equal(motionResult.chart.infographic.blocks[0].animateChart,true);assert.equal(motionResult.chart.infographic.blocks[1].animateChart,false);applyRequestedMotion(motionResult,"Don't animate the chart");assert.equal(motionResult.chart.motion,'none');
+const preserve={chart:{motion:'none'}};applyRequestedMotion(preserve,'Build an infographic with four metrics and a chart');assert.equal(preserve.chart.motion,'none');
+console.log('Requested animation checks passed: explicit enable, click trigger, mark support and disable.');
