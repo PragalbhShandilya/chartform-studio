@@ -1826,3 +1826,6 @@ select:disabled, button:disabled { cursor:not-allowed; }
 #homeView .home-story .build-demo .demo-cursor{display:none}
 #homeView .home-story .export-surfaces{background-color:rgb(calc(34 + var(--feature-progress,0)*187) calc(34 + var(--feature-progress,0)*187) calc(34 + var(--feature-progress,0)*187))}
 #homeView .home-story .export-sheet{color:rgb(calc(156 - var(--feature-progress,0)*120) calc(184 - var(--feature-progress,0)*111) calc(250 - var(--feature-progress,0)*102));transform:translateY(calc(var(--feature-progress,0)*-16px))}
+
+/* Keep nested chart artwork inside the infographic panel viewport. */
+#homeView #introChart .info-panel-chart svg,#homeView #homeComposition .info-panel-chart svg{overflow:hidden;shape-rendering:geometricPrecision}
