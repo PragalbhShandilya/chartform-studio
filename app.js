@@ -218,7 +218,7 @@ const InfographicStudio=(()=>{
  function render(project,renderChart,{editable=false,animated=false,progress=null,buildPlan=null,buildMarkup=null,categoryColor=null}={}){
   const doc=normalize(project.infographic);if(!doc)return '';
   const height=formats[doc.format],ink=project.background==='#ffffff'?'#151515':'#f5f5f5',font=({arial:'Arial,sans-serif',verdana:'Verdana,sans-serif',trebuchet:'Trebuchet MS,sans-serif',georgia:'Georgia,serif',times:'Times New Roman,serif',courier:'Courier New,monospace'})[project.chartFont]||'system-ui,sans-serif';
-  let out='<svg xmlns="http://www.w3.org/2000/svg" width="820" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+esc(project.title)+'" font-family="'+font+'" fill="'+ink+'" data-infographic="true"><style>.info-block{cursor:default}.info-panel-chart text{font-size:19px}.info-frame{fill:none;stroke:transparent;stroke-width:1.5}.info-handle{opacity:0}.info-block:hover>.info-frame,.info-block.info-selected>.info-frame{stroke:#a4b6ec;stroke-opacity:.7}.info-block:hover>.info-handle,.info-block.info-selected>.info-handle{opacity:1}.info-muted{opacity:.18}.markpoint{cursor:crosshair}.markpoint:hover{opacity:.7}</style>';
+  let out='<svg xmlns="http://www.w3.org/2000/svg" width="820" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+esc(project.title)+'" font-family="'+font+'" fill="'+ink+'" data-infographic="true"><style>.info-block{cursor:default}.info-panel-chart text{font-size:19px}.info-frame{fill:none;stroke:transparent;stroke-width:1.5}.info-handle{opacity:0}.info-block:hover>.info-frame,.info-block.info-selected>.info-frame{stroke:#a4b6ec;stroke-opacity:.7}.info-block:hover>.info-handle,.info-block.info-selected>.info-handle,.info-block:focus-within>.info-handle{opacity:1}.info-muted{opacity:.18}.markpoint{cursor:crosshair}.markpoint:hover{opacity:.7}</style>';
   if(!project.transparentBackground)out+='<rect width="820" height="'+height+'" fill="'+hex(project.background,'#080808')+'"/>';
   for(const b of doc.blocks){
    let body='',color=b.color;
@@ -252,7 +252,10 @@ const InfographicStudio=(()=>{
    }else if(b.kind==='image'){const asset=b.asset||(b.body==='reference'?project.referenceImage:'');body=asset&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(asset)?(b.body==='reference'&&!b.asset?'<svg x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" viewBox="'+[clamp(b.crop?.x,0,99,0),clamp(b.crop?.y,0,99,0),clamp(b.crop?.width,1,100,100),clamp(b.crop?.height,1,100,100)].join(' ')+'" preserveAspectRatio="xMidYMid slice"><image width="100" height="100" preserveAspectRatio="none" href="'+asset+'"/></svg>':'<image x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" href="'+asset+'" preserveAspectRatio="'+(b.imageFit==='contain'?'xMidYMid meet':'xMidYMid slice')+'"/>'):'<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="12" fill="'+b.fill+'"/>'+text('Add an image',b.x+20,b.y+35,b.width-40,18,'#aaa',400,40);}
    else body='<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="'+Math.min(20,b.height/2)+'" fill="'+b.fill+'"/>';
    let content='<g class="info-block" data-info-id="'+b.id+'" data-info-kind="'+b.kind+'" tabindex="0" role="group" aria-label="'+esc(b.title||b.kind)+'">'+body;
-   if(editable)content+='<rect class="info-frame" data-info-drag="'+b.id+'" x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="10" pointer-events="none"/><g class="info-handle" data-info-drag="'+b.id+'" style="cursor:grab"><rect x="'+b.x+'" y="'+b.y+'" width="24" height="18" rx="4" fill="#a4b6ec"/><text x="'+(b.x+5)+'" y="'+(b.y+13)+'" fill="#111" font-size="12">⠿</text></g><rect class="info-handle" data-info-resize="'+b.id+'" x="'+(b.x+b.width-10)+'" y="'+(b.y+b.height-10)+'" width="10" height="10" fill="#a4b6ec" style="cursor:nwse-resize"/>';
+   if(editable)content+='<rect class="info-frame" data-info-drag="'+b.id+'" x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="10" pointer-events="none"/><g class="info-handle" data-info-drag="'+b.id+'" style="cursor:grab"><rect x="'+b.x+'" y="'+b.y+'" width="24" height="18" rx="4" fill="#a4b6ec"/><text x="'+(b.x+5)+'" y="'+(b.y+13)+'" fill="#111" font-size="12">⠿</text></g><rect class="info-handle" data-info-resize="'+b.id+'" x="'+(b.x+b.width-16)+'" y="'+(b.y+b.height-16)+'" width="16" height="16" rx="3" fill="#a4b6ec" style="cursor:nwse-resize"/>';
+   if(editable&&b.kind==='chart'){
+    content+='<g class="info-handle info-edit-chart" data-info-edit-chart="'+b.id+'" tabindex="0" role="button" aria-label="Edit chart and bars" style="cursor:pointer"><rect x="'+(b.x+b.width-114)+'" y="'+(b.y+6)+'" width="106" height="24" rx="5" fill="#2a3245" stroke="#8da9dd"/><text x="'+(b.x+b.width-61)+'" y="'+(b.y+22)+'" text-anchor="middle" font-size="12" fill="#fff">Edit chart</text></g>';
+   }
    content+='</g>';
    if(b.kind!=='wordcloud'&&project.motion==='build'&&buildPlan&&buildMarkup)content=buildMarkup(content,buildPlan,'block:'+b.id,{x:b.x,y:b.y,width:b.width,height:b.height,base:b.y+b.height},progress,animated,[.5,.5],Math.max(.5,Number(project.motionDuration)||1.5));
    else if((project.motion==='fade'||project.motion==='stagger'||project.motion==='reveal')&&progress!==null)content='<g opacity="'+Math.max(0,Math.min(1,progress))+'">'+content+'</g>';
@@ -302,10 +305,58 @@ const InfographicStudio=(()=>{
   }
   bindFilterControls(root,apply);
  }
+ function snapAlignment(root,box,targets,dx,dy,limits={},disabled=false){
+  clearAlignment(root);
+  if(disabled)return {x:dx,y:dy};
+  const matrix=root.getScreenCTM();
+  if(!matrix)return {x:dx,y:dy};
+  const delta={x:dx,y:dy};
+  let guides=null;
+  for(const [axis,size,scale] of [['x','width',Math.hypot(matrix.a,matrix.b)],['y','height',Math.hypot(matrix.c,matrix.d)]]){
+   const padding=6/(scale||1);
+   let best=null;
+   for(const target of targets){
+    for(const fraction of [0,.5,1]){
+     const position=target[axis]+target[size]*fraction;
+     for(const anchor of [0,.5,1]){
+      const candidate=position-box[axis]-box[size]*anchor;
+      const distance=Math.abs(candidate-delta[axis]);
+      const [min,max]=limits[axis]||[-Infinity,Infinity];
+      if(candidate>=min&&candidate<=max&&distance<=padding&&(!best||distance<best.distance)){
+       best={candidate,distance,position,target};
+      }
+     }
+    }
+   }
+   if(!best)continue;
+   delta[axis]=best.candidate;
+   if(!guides){
+    guides=document.createElementNS('http://www.w3.org/2000/svg','g');
+    guides.setAttribute('data-alignment-guides','');
+    guides.setAttribute('pointer-events','none');
+    guides.setAttribute('aria-hidden','true');
+    root.append(guides);
+   }
+   const other=axis==='x'?'y':'x',extent=axis==='x'?'height':'width';
+   const from=Math.min(box[other]+delta[other],best.target[other])-14;
+   const to=Math.max(box[other]+delta[other]+box[extent],best.target[other]+best.target[extent])+14;
+   const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+   const attributes=axis==='x'?{x1:best.position,x2:best.position,y1:from,y2:to}:{y1:best.position,y2:best.position,x1:from,x2:to};
+   for(const [key,value] of Object.entries({...attributes,stroke:'#7eb5ff','stroke-width':1,'stroke-dasharray':'4 3','vector-effect':'non-scaling-stroke'})){
+    line.setAttribute(key,String(value));
+   }
+   guides.append(line);
+  }
+  return delta;
+ }
+ function clearAlignment(root){
+  root?.querySelector('[data-alignment-guides]')?.remove();
+ }
  function bindEditor(container,api){
   let drag=null,lastWordTap=null;
   container.addEventListener('pointerdown',event=>{
    if(!api.project().infographic||!event.target.closest('[data-info-id]'))return;
+   if(event.target.closest('[data-info-edit-chart]'))return;
    const group=event.target.closest('[data-info-id]'),id=group.dataset.infoId;if(!api.selection?.().has(id)||event.shiftKey||event.metaKey||event.ctrlKey)api.select(id,event.shiftKey||event.metaKey||event.ctrlKey);
    if(event.button!==0)return;
    const word=event.target.closest('[data-info-word]');
@@ -314,16 +365,34 @@ const InfographicStudio=(()=>{
    if(!handle&&!event.altKey)return;
    if(!word)event.preventDefault();event.stopImmediatePropagation();const root=container.querySelector(':scope > svg');
    const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(root.getScreenCTM().inverse()),blocks=normalize(api.project().infographic).blocks;
-   drag={point,root,group,wordNode:word,wordIndex:word?Number(word.dataset.infoWord):null,block:blocks.find(b=>b.id===id),id,resize:!!event.target.closest('[data-info-resize]'),pointer:event.pointerId,changes:null,selected:blocks.filter(b=>api.selection?.().has(b.id)).map(b=>({block:b,group:container.querySelector('[data-info-id="'+b.id+'"]')}))};if(word)drag.wordOriginal=word.getAttribute('transform')||'';container.setPointerCapture(event.pointerId);
+   drag={point,root,group,wordNode:word,wordIndex:word?Number(word.dataset.infoWord):null,block:blocks.find(b=>b.id===id),id,resize:!!event.target.closest('[data-info-resize]'),pointer:event.pointerId,changes:null,selected:blocks.filter(b=>api.selection?.().has(b.id)).map(b=>({block:b,group:container.querySelector('[data-info-id="'+b.id+'"]')}))};drag.targets=blocks.filter(b=>b.id!==id&&!drag.selected.some(item=>item.block.id===b.id));if(word)drag.wordOriginal=word.getAttribute('transform')||'';container.setPointerCapture(event.pointerId);
   },true);
   container.addEventListener('pointermove',event=>{if(!drag)return;event.preventDefault();event.stopImmediatePropagation();const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(drag.root.getScreenCTM().inverse()),dx=point.x-drag.point.x,dy=point.y-drag.point.y,b=drag.block;
    if(drag.wordNode){drag.changes={dx,dy};drag.wordNode.setAttribute('transform','translate('+dx+' '+dy+') '+(drag.wordOriginal||''));return;}
    drag.changes=drag.resize?{width:clamp(b.width+dx,80,804-b.x,b.width),height:clamp(b.height+dy,40,formats[api.project().infographic.format]-24-b.y,b.height)}:{x:clamp(b.x+dx,16,804-b.width,b.x),y:clamp(b.y+dy,16,formats[api.project().infographic.format]-24-b.height,b.y)};
+   if(!drag.resize){
+    const moving=drag.selected.length>1?drag.selected.map(item=>item.block):[b];
+    const left=Math.min(...moving.map(item=>item.x)),top=Math.min(...moving.map(item=>item.y));
+    const right=Math.max(...moving.map(item=>item.x+item.width)),bottom=Math.max(...moving.map(item=>item.y+item.height));
+    const height=formats[api.project().infographic.format];
+    const limits={x:[16-left,804-right],y:[16-top,height-24-bottom]};
+    const snapped=snapAlignment(drag.root,{x:left,y:top,width:right-left,height:bottom-top},drag.targets,
+     clamp(dx,...limits.x,0),clamp(dy,...limits.y,0),limits,event.shiftKey);
+    drag.changes={x:b.x+snapped.x,y:b.y+snapped.y};
+   }
    if(!drag.resize&&drag.selected.length>1){for(const item of drag.selected)item.group?.setAttribute('transform','translate('+(drag.changes.x-b.x)+' '+(drag.changes.y-b.y)+')');}
    drag.group.setAttribute('transform',drag.resize?'translate('+b.x+' '+b.y+') scale('+(drag.changes.width/b.width)+' '+(drag.changes.height/b.height)+') translate('+(-b.x)+' '+(-b.y)+')':'translate('+(drag.changes.x-b.x)+' '+(drag.changes.y-b.y)+')');
   },true);
-  for(const name of ['pointerup','pointercancel'])container.addEventListener(name,event=>{if(!drag)return;event.stopImmediatePropagation();const previous=drag;drag=null;if(container.hasPointerCapture(event.pointerId))container.releasePointerCapture(event.pointerId);previous.group.removeAttribute('transform');for(const item of previous.selected)item.group?.removeAttribute('transform');if(previous.wordNode){previous.wordNode.setAttribute('transform',previous.wordOriginal);if(name==='pointerup'&&previous.changes&&Math.abs(previous.changes.dx)+Math.abs(previous.changes.dy)>1){const word=String(api.project().rows[previous.wordIndex][0]),saved=previous.block.wordStyles.find(w=>w.word===word)||{word};api.change(previous.id,{wordStyles:[...previous.block.wordStyles.filter(w=>w.word!==word),{...saved,dx:(saved.dx||0)+previous.changes.dx,dy:(saved.dy||0)+previous.changes.dy}]});}return;}if(name==='pointerup'&&previous.changes){if(!previous.resize&&previous.selected.length>1)api.moveMany(previous.selected.map(item=>item.block.id),previous.changes.x-previous.block.x,previous.changes.y-previous.block.y);else api.change(previous.id,previous.changes);}},true);
+  for(const name of ['pointerup','pointercancel'])container.addEventListener(name,event=>{if(!drag)return;event.stopImmediatePropagation();const previous=drag;drag=null;clearAlignment(previous.root);if(container.hasPointerCapture(event.pointerId))container.releasePointerCapture(event.pointerId);previous.group.removeAttribute('transform');for(const item of previous.selected)item.group?.removeAttribute('transform');if(previous.wordNode){previous.wordNode.setAttribute('transform',previous.wordOriginal);if(name==='pointerup'&&previous.changes&&Math.abs(previous.changes.dx)+Math.abs(previous.changes.dy)>1){const word=String(api.project().rows[previous.wordIndex][0]),saved=previous.block.wordStyles.find(w=>w.word===word)||{word};api.change(previous.id,{wordStyles:[...previous.block.wordStyles.filter(w=>w.word!==word),{...saved,dx:(saved.dx||0)+previous.changes.dx,dy:(saved.dy||0)+previous.changes.dy}]});}return;}if(name==='pointerup'&&previous.changes){if(!previous.resize&&previous.selected.length>1)api.moveMany(previous.selected.map(item=>item.block.id),previous.changes.x-previous.block.x,previous.changes.y-previous.block.y);else api.change(previous.id,previous.changes);}},true);
   container.addEventListener('contextmenu',event=>{const block=event.target.closest('[data-info-id]');if(api.project().infographic&&block){event.preventDefault();event.stopImmediatePropagation();api.select(block.dataset.infoId,false);const word=event.target.closest('[data-info-word]');if(word&&api.editWord)api.editWord(block.dataset.infoId,Number(word.dataset.infoWord),event);else api.edit(block.dataset.infoId,event);}},true);
+  const openChart=event=>{
+   const button=event.target.closest('[data-info-edit-chart]');
+   if(!button||!api.project().infographic||event.type==='keydown'&&!['Enter',' '].includes(event.key))return;
+   event.preventDefault();event.stopImmediatePropagation();
+   api.editChart?.(button.dataset.infoEditChart);
+  };
+  container.addEventListener('click',openChart,true);
+  container.addEventListener('keydown',openChart,true);
   container.addEventListener('click',event=>{const word=event.target.closest('[data-info-word]'),group=event.target.closest('[data-info-id]');if(word&&group&&event.detail>=2&&api.editWord){event.preventDefault();event.stopImmediatePropagation();api.editWord(group.dataset.infoId,Number(word.dataset.infoWord),event);}},true);
   container.addEventListener('dblclick',event=>{const group=event.target.closest('[data-info-id]');if(!api.project().infographic||!group)return;const block=normalize(api.project().infographic).blocks.find(b=>b.id===group.dataset.infoId);const word=event.target.closest('[data-info-word]');if(word&&api.editWord){event.preventDefault();event.stopImmediatePropagation();api.editWord(block.id,Number(word.dataset.infoWord),event);return;}if(block.kind!=='text')return;event.preventDefault();event.stopImmediatePropagation();const bounds=group.getBoundingClientRect(),input=document.createElement('textarea');input.className='infographic-inline-text';input.value=block.body==='{{title}}'?api.project().title:block.body==='{{subtitle}}'?api.project().subtitle:block.body;Object.assign(input.style,{left:bounds.x+'px',top:bounds.y+'px',width:Math.max(160,bounds.width)+'px',height:Math.max(60,bounds.height)+'px',fontSize:Math.max(14,block.fontSize*bounds.width/block.width)+'px'});document.body.append(input);input.focus();input.select();let finished=false;const done=save=>{if(finished)return;finished=true;const value=input.value;input.remove();if(save){if(block.body==='{{title}}')api.update({title:value});else if(block.body==='{{subtitle}}')api.update({subtitle:value});else api.change(block.id,{body:value});}};input.onblur=()=>done(true);input.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();done(false);}else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();done(true);}};},true);
   container.addEventListener('keydown',event=>{const group=event.target.closest('[data-info-id]');if(!api.project().infographic||!group)return;const b=normalize(api.project().infographic).blocks.find(b=>b.id===group.dataset.infoId);const wordNode=event.target.closest('[data-info-word]');if(wordNode){const index=Number(wordNode.dataset.infoWord),word=String(api.project().rows[index][0]),saved=b.wordStyles.find(w=>w.word===word)||{word};if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();api.editWord?.(b.id,index,event);return;}if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Backspace'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const step=event.shiftKey?10:1;api.change(b.id,{wordStyles:[...b.wordStyles.filter(w=>w.word!==word),{...saved,dx:(saved.dx||0)+(event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0),dy:(saved.dy||0)+(event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0),hidden:['Delete','Backspace'].includes(event.key)}]});return;}}if(['Delete','Backspace'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();api.remove(b.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const step=event.shiftKey?10:1;const dx=event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0,dy=event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0;if(api.selection?.().size>1)api.moveMany([...api.selection()],dx,dy);else api.change(b.id,{x:b.x+dx,y:b.y+dy});}},true);
@@ -343,6 +412,26 @@ const InfographicStudio=(()=>{
   if(name==='blank')blocks=[];
   return normalize({format:'portrait',blocks});
  }
+ function resultLayout(name,project){
+  if(['report','comparison'].includes(name)&&project.queryAudit?.compare&&project.queryAudit.operation==='sum'&&project.headers.length===3){
+   const [,left,right]=project.headers;
+   return normalize({format:'landscape',blocks:[
+    block('headline','text',32,24,756,60,'Headline',{body:'{{title}}',fontSize:38}),
+    block('subtitle','text',32,88,756,36,'Subtitle',{body:'{{subtitle}}',fontSize:16}),
+    block('left-total','metric',32,128,240,82,left,{series:1,stat:'sum',fontSize:32}),
+    block('right-total','metric',290,128,240,82,right,{series:2,stat:'sum',fontSize:32}),
+    block('paired-gap','metric',548,128,240,82,'First minus second · matched groups',
+     {series:1,secondarySeries:2,operation:'difference',stat:'sum',fontSize:32}),
+    block('comparison','chart',32,228,756,218,'Side-by-side comparison',{chartType:'bar',series:0,animateChart:true})
+   ]});
+  }
+  if(name!=='report'||project.rows.length!==1||project.headers.length!==2)return layout(name,project.headers);
+  return normalize({format:'landscape',blocks:[
+   block('headline','text',32,32,756,84,'Headline',{body:'{{title}}',fontSize:48}),
+   block('subtitle','text',32,116,756,44,'Subtitle',{body:'{{subtitle}}',fontSize:18}),
+   block('result','metric',32,170,756,220,String(project.rows[0][0]),{series:1,stat:'last',fontSize:88})
+  ]});
+ }
  const presets=[['wordcloud','Word cloud','Editable words, weighted sizes and individual animation'],['report','Performance report','Headline, three metrics and connected charts'],['scorecard','Totals and ratios','Totals, difference and a pooled percentage'],['flow','Earnings flow','Revenue streams, costs and profit'],['mix','Revenue breakdown','Composition, ranking and context'],['comparison','Comparison brief','Two series with a shared scale and scorecard'],['timeline','Milestone story','A timeline beside the data'],['poster','Data poster','A single figure with supporting evidence']];
  function example(name,initial){
   const p={...initial,infographic:layout(name),projectName:'Untitled infographic',title:presets.find(p=>p[0]===name)?.[1]||'Performance report',subtitle:'',overlays:[],markers:[],motion:'none',source:'Illustrative dataset',sourceLinks:[],sourceRows:[],link:'',sourceNote:'',background:'#0b0d12',color:'#8ea7fa'};
@@ -359,7 +448,7 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+');</script>';
  }
 
- return {normalize,metric,metricText,metricNotes,panelColumns,operations,formulas,number,render,flow,cloud,interactions,bindEditor,layout,presets,example,formats,kinds,charts,stats,exportRuntime};
+ return {normalize,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,cloud,interactions,bindEditor,layout,resultLayout,presets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
 
@@ -1134,6 +1223,11 @@ function chartObjectBounds(key){
  const last=new DOMPoint(rect.right,rect.bottom).matrixTransform(inverse);
  return {x:first.x,y:first.y,width:last.x-first.x,height:last.y-first.y};
 }
+function alignmentTargets(excluded){
+ const keys=new Set([...chartExplorer.querySelectorAll('[data-overlay],[data-chart-element]')].map(chartObjectKey));
+ const charts=[...keys].filter(key=>key&&!excluded.includes(key)).map(chartObjectBounds).filter(Boolean);
+ return charts.concat(state.infographic?.blocks||[]);
+}
 function selectionItems(){
  return [...selectedChartObjects].map(key=>({key,node:chartObjectNode(key),box:chartObjectBounds(key)})).filter(item=>item.node&&item.box);
 }
@@ -1305,7 +1399,7 @@ function startMultipleObjectDrag(event){
  const inverse=root.getScreenCTM().inverse();
  const origin=new DOMPoint(event.clientX,event.clientY).matrixTransform(inverse);
  multipleObjectDrag={pointer:event.pointerId,items,origin,inverse,project:state,delta:null,
-  transforms:new Map(items.map(item=>[item.key,item.node.getAttribute('transform')||'']))};
+  root,targets:alignmentTargets(items.map(item=>item.key)),transforms:new Map(items.map(item=>[item.key,item.node.getAttribute('transform')||'']))};
  clearChartReadout();
  chartExplorer.setPointerCapture(event.pointerId);
  return true;
@@ -1317,16 +1411,18 @@ function moveMultipleObjects(event){
  const left=Math.min(...drag.items.map(item=>item.box.x)),right=Math.max(...drag.items.map(item=>item.box.x+item.box.width));
  const top=Math.min(...drag.items.map(item=>item.box.y)),bottom=Math.max(...drag.items.map(item=>item.box.y+item.box.height));
  const x=Math.max(Math.min(0,-left),Math.min(Math.max(0,820-right),point.x-drag.origin.x));
- const y=Math.max(Math.min(0,-top),Math.min(Math.max(0,480-bottom),point.y-drag.origin.y));
+ const y=Math.max(Math.min(0,-top),Math.min(Math.max(0,chartHeight(state)-bottom),point.y-drag.origin.y));
  if(!drag.delta&&Math.hypot(x,y)<2)return;
- drag.delta={x,y};
- for(const item of drag.items)item.node.setAttribute('transform','translate('+x+' '+y+') '+drag.transforms.get(item.key));
- chartExplorer.querySelectorAll('.multi-selection-frame').forEach(node=>node.setAttribute('transform','translate('+x+' '+y+')'));
+ drag.delta=InfographicStudio.snapAlignment(drag.root,{x:left,y:top,width:right-left,height:bottom-top},drag.targets,x,y,
+  {x:[Math.min(0,-left),Math.max(0,820-right)],y:[Math.min(0,-top),Math.max(0,chartHeight(state)-bottom)]},event.shiftKey);
+ for(const item of drag.items)item.node.setAttribute('transform','translate('+drag.delta.x+' '+drag.delta.y+') '+drag.transforms.get(item.key));
+ chartExplorer.querySelectorAll('.multi-selection-frame').forEach(node=>node.setAttribute('transform','translate('+drag.delta.x+' '+drag.delta.y+')'));
 }
 function finishMultipleObjects(event){
  const drag=multipleObjectDrag;
  if(!drag||event.pointerId!==drag.pointer)return;
  multipleObjectDrag=null;
+ InfographicStudio.clearAlignment(drag.root);
  for(const item of drag.items){
   if(drag.transforms.get(item.key))item.node.setAttribute('transform',drag.transforms.get(item.key));
   else item.node.removeAttribute('transform');
@@ -1369,7 +1465,8 @@ function startChartElementDrag(event,group){
  const key=group.dataset.chartElement,id=group.dataset.legendId;
  const transform=group.transform.baseVal.consolidate()?.matrix;
  const origin=key==='legend'?{x:transform?.e||0,y:transform?.f||0,width:Number(group.dataset.boxWidth)}:key==='note'?{x:Number(group.dataset.positionX),y:Number(group.dataset.positionY)}:elementPlacement(state,key);
- chartElementDrag={group,key,id,origin,pointer:event.pointerId,x:event.clientX,y:event.clientY,bounds,height:root.viewBox.baseVal.height,resize:!!event.target.dataset.legendHandle,changes:null};
+ const objectKey=chartObjectKey(group);
+ chartElementDrag={root,box:chartObjectBounds(objectKey),targets:alignmentTargets([objectKey]),group,key,id,origin,pointer:event.pointerId,x:event.clientX,y:event.clientY,bounds,height:root.viewBox.baseVal.height,resize:!!event.target.dataset.legendHandle,changes:null};
  group.focus({preventScroll:true});
  chartExplorer.setPointerCapture(event.pointerId);
 }
@@ -1387,8 +1484,12 @@ function moveChartElement(event){
   const replacement=[...layer.querySelectorAll('[data-legend-id]')].find(node=>node.dataset.legendId===drag.id);
   if(replacement){drag.group.innerHTML=replacement.innerHTML;drag.group.dataset.boxWidth=String(width);}
  }else{
+  const {origin}=drag;
+  const limits={x:[8-origin.x,(drag.key==='legend'?820-origin.width:780)-origin.x],y:[8-origin.y,drag.height-20-origin.y]};
+  const raw={x:clamp(dx,...limits.x),y:clamp(dy,...limits.y)};
+  const snapped=drag.box?InfographicStudio.snapAlignment(drag.root,drag.box,drag.targets,raw.x,raw.y,limits,event.shiftKey):raw;
   drag.changes={...state[drag.key==='legend'?'legendPositions':'elementPositions']?.[drag.key==='legend'?drag.id:drag.key],
-   x:clamp(drag.origin.x+dx,8,drag.key==='legend'?820-drag.origin.width:780),y:clamp(drag.origin.y+dy,8,460)};
+   x:origin.x+snapped.x,y:origin.y+snapped.y};
   if(drag.key!=='legend')drag.changes.anchor=drag.origin.anchor;
   if(drag.key==='legend')drag.group.setAttribute('transform','translate('+drag.changes.x+' '+drag.changes.y+')');
   else drag.group.setAttribute('transform','translate('+(drag.changes.x-drag.origin.x)+' '+(drag.changes.y-drag.origin.y)+')');
@@ -1398,6 +1499,7 @@ function finishChartElementDrag(event){
  const drag=chartElementDrag;
  if(!drag||event.pointerId!==drag.pointer)return;
  chartElementDrag=null;
+ InfographicStudio.clearAlignment(drag.root);
  if(event.type==='pointerup'&&drag.changes){
   if(drag.key==='note'){
    const index=Number(drag.group.dataset.noteIndex);
@@ -2188,6 +2290,29 @@ function updateAIDatasetStatus(){
  ).join(' · ');
 
 }
+async function waitForDatasetImports(signal,progress){
+ const pending=[...datasetFiles.values()].filter(entry=>entry.pending);
+ if(!pending.length)return;
+ const queue=datasetQueue;
+ const before=state;
+ progress('Waiting for dataset imports');
+ let abort;
+ try{
+  signal?.throwIfAborted();
+  if(signal){
+   const cancelled=new Promise((_,reject)=>{
+    abort=()=>reject(signal.reason);
+    signal.addEventListener('abort',abort,{once:true});
+   });
+   await Promise.race([queue,cancelled]);
+  }else await queue;
+ }finally{
+  if(abort)signal.removeEventListener('abort',abort);
+ }
+ signal?.throwIfAborted();
+ if(state!==before||hasWorkingDataDraft())throw Error('The chart changed during import. Review your edits and try again.');
+ if(pending.some(entry=>entry.importFailed))throw Error('A dataset could not be imported. Check the file status in Datasets and try again.');
+}
 function enqueueDatasets(selection,recoveryPaths=null,restoring=false){
  const files=Array.from(selection).filter(file=>/\.(csv|xlsx?)$/i.test(file.name)&&!file.name.startsWith('~$'));
  if(!files.length){
@@ -2217,7 +2342,7 @@ function enqueueDatasets(selection,recoveryPaths=null,restoring=false){
     const count=tables.reduce((sum,table)=>sum+table.count,0),importNotes=tables.flatMap(table=>table.notices||[]);
     entry.status=tables.length+' '+(tables.length===1?'table':'tables')+' · '+count.toLocaleString()+' rows'+(skipped?.length?' · Skipped '+skipped.join('; '):'');
     $('datasetStatus').textContent=path+' loaded'+(importNotes.length?' · '+importNotes.join(' '):'');
-   }catch(error){entry.status=error.message+(entry.tables?.length?' Previous import is still available.':'')}
+   }catch(error){entry.importFailed=true;entry.status=error.message+(entry.tables?.length?' Previous import is still available.':'')}
    finally{entry.pending=false;drawDatasetBin();updateAIDatasetStatus()}
   });
  }
@@ -2282,7 +2407,7 @@ async function chartFromDatasets(query,signal,saveRecipe=false,revise=false){
  const verb={sum:'Total',average:'Average',count:'Count',min:'Minimum',max:'Maximum'}[query.operation];
  const title=verb+(query.operation==='count'&&(typeof query.countRows==='boolean'?query.countRows:!query.measure||/^rows?$/i.test(query.measure))?'':' '+query.measure)+' by '+query.group;
  const subtitle=[query.join?'Joined on '+query.join:'',result.omitted?'Top '+result.rows.length+' of '+(result.rows.length+result.omitted)+' groups':''].filter(Boolean).join(' · ');
- update({...initial,...(revise?datasetRevisionAppearance(before):{}),projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName,title,subtitle,type:query.type,headers:result.headers,rows:result.rows,queryAudit:{...result.audit,displayedGroups:result.rows.length,omittedGroups:result.omitted,...(recipe?{recipe}:{})},source:'Uploaded datasets',link:'',sourceNote:''});
+ update({...initial,...(revise?{...datasetRevisionAppearance(before),infographic:before.infographic}:{}),projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName,title,subtitle,type:query.type,headers:result.headers,rows:result.rows,queryAudit:{...result.audit,displayedGroups:result.rows.length,omittedGroups:result.omitted,...(recipe?{recipe}:{})},source:'Uploaded datasets',link:'',sourceNote:''});
  const sourceNames=result.sources.slice(0,3).join(', ');
  const sourceNote=sourceNames?' I used '+sourceNames+(result.sources.length>3?' and '+(result.sources.length-3)+' other source tables':'')+'.':'';
  const groupCount=result.rows.length;
@@ -2324,6 +2449,7 @@ function refreshDatasetChartFields(){
  const factTables=join?tables.slice(0,-1):tables;
  const columns=factTables.length?factTables[0].columns.filter(name=>factTables.every(table=>table.columns.some(column=>column.toLowerCase()===name.toLowerCase()))):[];
  const groupColumns=join?tables.at(-1)?.columns||[]:columns;
+ if(join&&$('datasetChartOperation').value==='count')$('datasetChartOperation').value='sum';
  for(const [id,withRows] of [['datasetChartGroup',false],['datasetChartMeasure',$('datasetChartOperation').value==='count']]){
   const select=$(id),previous=select.value;select.replaceChildren();
   if(withRows){const option=document.createElement('option');option.value='rows';option.textContent='Rows';select.append(option)}
@@ -2331,9 +2457,14 @@ function refreshDatasetChartFields(){
   if([...select.options].some(option=>option.value===previous))select.value=previous;
   else if(id==='datasetChartMeasure'&&!withRows&&columns.length>1)select.value='column:'+columns[1];
  }
+ const combine=$('datasetChartCombine');
+ const countOption=$('datasetChartOperation').querySelector('option[value="count"]');
+ if(countOption)countOption.disabled=Boolean(join);
+ combine.disabled=Boolean(join);
+ if(join)combine.value=tables.length>2?'compare':'pool';
  $('datasetChartCombineField').hidden=tables.length<2;
  $('datasetChartRules').textContent=$('datasetChartOperation').value==='count'?'Choosing Rows counts all rows with a nonblank group. A selected column counts its nonblank cells, including text. Analysis details records the contributing rows and exclusions':'Blank groups are excluded; numeric calculations exclude blank or nonnumeric values. Analysis details records the contributing rows and exclusions';
- $('datasetChartScope').textContent=tables.length?tables.length+' '+(tables.length===1?'table':'tables')+' · '+tables.reduce((sum,table)=>sum+table.count,0).toLocaleString()+' source rows'+(tables.length>1?' · Only common columns are available':''):'No available source tables';
+ $('datasetChartScope').textContent=tables.length?tables.length+' '+(tables.length===1?'table':'tables')+' · '+factTables.reduce((sum,table)=>sum+table.count,0).toLocaleString()+(join?' data rows · Joined on '+join:' source rows'+(tables.length>1?' · Only common columns are available':'')):'No available source tables';
  let importNotes=$('datasetChartImportNotes');if(!importNotes){importNotes=document.createElement('p');importNotes.id='datasetChartImportNotes';importNotes.className='dataset-import-note';$('datasetChartScope').after(importNotes)}
  importNotes.textContent=[...new Set(tables.flatMap(table=>table.notices||[]))].join(' ');
  let sourceDetails=$('datasetChartSourceDetails');
@@ -2524,7 +2655,7 @@ async function assistant(prompt,signal,progress=()=>{}){
  if(/^(?:make|turn|convert|change|compose|create) (?:this|it|the chart|the data)(?: (?:to|into|as))? (?:an? )?(?:interactive )?(?:infographic|one[- ]pager)(?:[.!])?$/i.test(prompt.trim())){composeInfographic(layout);return 'I composed an editable infographic from the current data. The figures and charts are linked to the table; click a data mark to highlight it across the page.';}
  const before=state;
  const reply=await chartAssistant(prompt,signal,progress);
- if(wants&&state!==before&&!state.infographic){update({infographic:InfographicStudio.layout(layout)});return reply+' I arranged the data into an editable infographic.';}
+ if(wants&&state!==before&&!state.infographic){update({infographic:InfographicStudio.resultLayout(layout,state)});return reply+' I arranged the data into an editable infographic.';}
  return reply;
 }
 function explainCreatedChart(project,provided){
@@ -2577,6 +2708,7 @@ async function chartAssistant(prompt,signal,progress=()=>{}){
  }
  const query=parseDatasetPrompt(prompt);
  if(query){
+  await waitForDatasetImports(signal,progress);
   progress('Calculating from your spreadsheet');
   const types=[...$('datasetChartType').options].map(option=>option.value);
   if(query.join||!types.includes(query.type))return chartFromDatasets(query,signal);
@@ -5141,7 +5273,7 @@ function startChartOverlayDrag(event,group){
  selectChartOverlay(index);
  group.focus({preventScroll:true});
  const bounds=group.ownerSVGElement.getBoundingClientRect();
- overlayDrag={pointer:event.pointerId,index,item,bounds,group,startX:event.clientX,startY:event.clientY,resize:event.target.classList.contains('overlay-handle'),handle:event.target.dataset.handle||'end',changes:null};
+ overlayDrag={pointer:event.pointerId,index,item,bounds,group,box:chartObjectBounds('overlay:'+index),targets:alignmentTargets(['overlay:'+index]),startX:event.clientX,startY:event.clientY,resize:event.target.classList.contains('overlay-handle'),handle:event.target.dataset.handle||'end',changes:null};
  group.setPointerCapture(event.pointerId);
 }
 function moveChartOverlay(event){
@@ -5174,7 +5306,11 @@ function moveChartOverlay(event){
   }else drag.changes={width:overlayLimit(item.width+x,-100),height:overlayLimit(item.height+y,-100)};
   drag.group.innerHTML=chartOverlayMarkup({...item,...drag.changes},true);
  }else{
-  drag.changes={x:overlayLimit(item.x+x),y:overlayLimit(item.y+y)};
+  const unitY=overlayUnitY(state);
+  const raw={x:(overlayLimit(item.x+x)-item.x)*8.2,y:(overlayLimit(item.y+y)-item.y)*unitY};
+  const snapped=drag.box?InfographicStudio.snapAlignment(drag.group.ownerSVGElement,drag.box,drag.targets,raw.x,raw.y,
+   {x:[-item.x*8.2,(100-item.x)*8.2],y:[-item.y*unitY,(100-item.y)*unitY]},event.shiftKey):raw;
+  drag.changes={x:overlayLimit(item.x+snapped.x/8.2),y:overlayLimit(item.y+snapped.y/unitY)};
   drag.group.setAttribute('transform','translate('+((drag.changes.x-item.x)*8.2)+' '+((drag.changes.y-item.y)*overlayUnitY(state))+')');
  }
 }
@@ -5182,6 +5318,7 @@ function finishChartOverlayDrag(event){
  const drag=overlayDrag;
  if(!drag||event.pointerId!==drag.pointer)return;
  overlayDrag=null;
+ InfographicStudio.clearAlignment(drag.group.ownerSVGElement);
  if(drag.changes&&event.type==='pointerup')updateChartOverlay(drag.index,drag.changes);
  else if(drag.changes){drag.group.removeAttribute('transform');drag.group.innerHTML=chartOverlayMarkup(drag.item,true)}
 }
@@ -6716,7 +6853,7 @@ function setupInfographicStudio(){
  for(const [id,direction] of [['infoBringFront',1],['infoSendBack',-1]])$(id).onclick=()=>{const blocks=[...state.infographic.blocks],index=blocks.findIndex(b=>b.id===$('infoBlockSelect').value),target=Math.max(0,Math.min(blocks.length-1,index+direction));if(index<0)return;[blocks[index],blocks[target]]=[blocks[target],blocks[index]];update({infographic:{...state.infographic,blocks}});};
  $('infoReplaceImage').onclick=()=>$('infoImageFile').click();
  $('infoImageFile').onchange=async event=>{const file=event.target.files?.[0];if(!file)return;try{const {referenceImage:asset}=await referenceFromFile(file,120000);changeInfoBlock($('infoBlockSelect').value,{asset});}catch(error){notice(error.message);}event.target.value='';};
- InfographicStudio.bindEditor($('chart'),{project:()=>state,selection:()=>selectedInfoBlocks,moveMany:(ids,dx,dy)=>update({infographic:InfographicStudio.normalize({...state.infographic,blocks:state.infographic.blocks.map(b=>ids.includes(b.id)?{...b,x:b.x+dx,y:b.y+dy}:b)})}),select:selectInfoBlock,change:changeInfoBlock,remove:removeInfoBlock,update,edit:openInfoContext,editWord:openInfoWordContext});
+ InfographicStudio.bindEditor($('chart'),{project:()=>state,selection:()=>selectedInfoBlocks,moveMany:(ids,dx,dy)=>update({infographic:InfographicStudio.normalize({...state.infographic,blocks:state.infographic.blocks.map(b=>ids.includes(b.id)?{...b,x:b.x+dx,y:b.y+dy}:b)})}),select:selectInfoBlock,change:changeInfoBlock,remove:removeInfoBlock,update,edit:openInfoContext,editChart:editInfoChart,editWord:openInfoWordContext});
  const recreate=document.createElement('button');recreate.type='button';recreate.textContent='Recreate reference with AI';recreate.onclick=async()=>{if(!state.referenceImage){notice('Import a reference image first.');return;}try{const blob=await (await fetch(state.referenceImage)).blob();await attachInfographicReference(new File([blob],state.referenceName||'reference.webp',{type:blob.type}));$('aiPrompt').value='Recreate this infographic as editable charts, text, metrics and images. Preserve the layout and flag estimates.';}catch(error){notice(error.message);}};$('referencePanel').append(recreate);
  const templateSection=document.createElement('section');templateSection.className='infographic-template-section';templateSection.innerHTML='<div class="home-section-heading"><div><h2>Infographic layouts</h2><p>Editable blocks, linked charts and key figures</p></div></div><div id="infographicTemplateCards" class="template-grid"></div>';
  $('templateCards').before(templateSection);
