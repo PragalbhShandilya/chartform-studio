@@ -72,3 +72,9 @@ const crowdedPlaced=I.cloud(crowded,normalizedCloud);
 assert.ok(crowdedPlaced.length>0&&crowdedPlaced.length<crowded.rows.length);
 assert.deepEqual(M.chartBuildPlan(crowded).tracks.filter(t=>t.key.startsWith('word:')).map(t=>t.key),
  crowdedPlaced.map(w=>'word:'+crowdedBlock.id+':'+w.index));
+
+const actualTarget={headers:['Region','Actual','Target'],rows:[['East',null,50],['North',100,120],['West',40,null]],queryAudit:{compare:true,operation:'sum'}};
+const actualTargetLayout=I.resultLayout('comparison',actualTarget);
+assert.equal(actualTargetLayout.format,'landscape');
+assert.deepEqual(actualTargetLayout.blocks.filter(b=>b.kind==='metric').map(b=>I.metric(actualTarget,b)),[140,170,-20]);
+assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);

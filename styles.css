@@ -1833,3 +1833,5 @@ select:disabled, button:disabled { cursor:not-allowed; }
  #aiView #aiPrompt{grid-column:1 / -1}
  #aiView #aiUpload,#aiView #aiSend,#aiView #aiStop,#aiView #aiForm #aiOutputMode{grid-row:2}
 }
+
+#floatingPromptForm #floatingPrompt{padding-inline:14px;min-width:0}

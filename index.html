@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform Studio</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=12c1e0b4e446">
+<link rel="stylesheet" href="./styles.css?v=0477937ff60a">
 </head><body>
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
 <div class="dialog-header"><h2 id="datasetChartHeading">Create chart from datasets</h2><button id="closeDatasetChart" class="dialog-close" title="Close" type="button" aria-label="Close dataset chart">×</button></div>
@@ -33,7 +33,7 @@
 </details></div>
 <div id="homeView">
 <header class="top home-top">
-<div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chartform</div>
+<div class="brand">Chartform</div>
 <nav class="studio-nav" aria-label="Main navigation"><a href="#ai">Chartform AI</a><a class="studio-home" href="#templates">Templates</a><a class="studio-link" href="#studio">Open Studio</a></nav>
 </header>
 <main class="intro">
@@ -109,7 +109,7 @@
 </div>
 <div id="templatesView" hidden>
 <header class="top home-top">
-<a class="brand brand-home" href="#intro"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chartform</a>
+<a class="brand brand-home" href="#intro">Chartform</a>
 <nav class="studio-nav" aria-label="Main navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a class="studio-link" href="#studio">Open Studio</a></nav>
 </header>
 <main class="template-library">
@@ -147,7 +147,7 @@
 <button type="submit" class="primary">Save</button><p id="aiSaveStatus" role="status"></p></form></dialog>
 <dialog data-compact-close="true" id="savedProjectsDialog" aria-labelledby="savedProjectsTitle"><div class="dialog-header"><h2 id="savedProjectsTitle">Saved projects</h2><button id="closeSavedProjects" type="button" aria-label="Close saved projects">×</button></div><p>Keeps the latest save and four previous saves per project on this browser; export a project file for a portable copy</p><label>Find a project<input id="savedProjectSearch" type="search" placeholder="Project or chart title"></label><div id="savedProjectList"></div><button id="openProjectFile" type="button">Open project file</button></dialog>
 <div id="studioView" hidden>
-<header class="studio-brand-bar"><h1 id="studioHeading" class="visually-hidden" tabindex="-1">Chart Studio</h1><a href="#intro" aria-label="Chartform home"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chartform</a><nav aria-label="Studio navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><button id="openSavedProjects" type="button">Open project</button><button id="saveProject" type="button">Save project</button></nav></header>
+<header class="studio-brand-bar"><h1 id="studioHeading" class="visually-hidden" tabindex="-1">Chart Studio</h1><a href="#intro" aria-label="Chartform home">Chartform</a><nav aria-label="Studio navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><button id="openSavedProjects" type="button">Open project</button><button id="saveProject" type="button">Save project</button></nav></header>
 <main>
 <div class="workspace-heading"><button id="undoData" class="data-view-exit" aria-label="Undo last chart edit" aria-keyshortcuts="Control+Z Meta+Z" title="Undo last chart edit">↶</button><button id="redoData" class="data-view-exit" type="button" aria-label="Redo chart edit" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y" title="Redo chart edit">↷</button><div class="studio-nav"><a class="studio-home data-view-exit" href="#studio">Back to Studio</a></div></div>
 <nav class="mobile-workspace" aria-label="Workspace shortcuts">
@@ -166,7 +166,7 @@
 <div class="layout">
 <section class="card monitor" aria-label="Chart canvas">
 <div id="status" class="status studio-status" role="status"></div><button id="jumpToDataIssue" class="data-issue" type="button" hidden></button>
-<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage" data-file-drop="referenceFile"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div><form id="floatingPromptForm" class="floating-composer"><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false" aria-label="Open conversation" title="Conversation history">☰</button><label class="visually-hidden" for="floatingPrompt">Message chart assistant</label><input id="floatingPrompt" autocomplete="off" required placeholder="Ask to create or edit your chart…"><button id="floatingSend" type="submit" aria-label="Send chart request">↑</button></form></div><p id="chartInteractionHelp" class="visually-hidden">Drag marks to rearrange | Alt-drag to adjust values | Shift-drag lines to compare | Right-click to format</p><p id="chartKeyboardInstructions" class="visually-hidden">Arrow keys explore data marks. Alt+Left or Right reorders categories or distributions, or adjusts numeric X. Alt+Up or Down changes a value by 1; add Shift for 10. Histogram Alt+arrows changes bin count. Financial edits shift all four prices together. Undo restores edits.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><input id="referenceFile" type="file" accept="image/*" hidden><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><section id="webSourcesPanel" class="web-sources-panel" aria-label="Chart data sources" hidden><h3>Data sources</h3><div id="webSourceLinks"></div><p id="webSourceStatus"></p></section><div id="chartOverlayTools" class="chart-overlay-tools" hidden>
+<div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage" data-file-drop="referenceFile"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div><form id="floatingPromptForm" class="floating-composer"><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false" aria-label="Open conversation" title="Conversation history">☰</button><label class="visually-hidden" for="floatingPrompt">Message chart assistant</label><input id="floatingPrompt" autocomplete="off" required placeholder="Ask to create or edit your chart"><button id="floatingSend" type="submit" aria-label="Send chart request">↑</button></form></div><p id="chartInteractionHelp" class="visually-hidden">Drag marks to rearrange | Alt-drag to adjust values | Shift-drag lines to compare | Right-click to format</p><p id="chartKeyboardInstructions" class="visually-hidden">Arrow keys explore data marks. Alt+Left or Right reorders categories or distributions, or adjusts numeric X. Alt+Up or Down changes a value by 1; add Shift for 10. Histogram Alt+arrows changes bin count. Financial edits shift all four prices together. Undo restores edits.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><input id="referenceFile" type="file" accept="image/*" hidden><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><section id="webSourcesPanel" class="web-sources-panel" aria-label="Chart data sources" hidden><h3>Data sources</h3><div id="webSourceLinks"></div><p id="webSourceStatus"></p></section><div id="chartOverlayTools" class="chart-overlay-tools" hidden>
 <select id="overlayType" hidden aria-label="Overlay type"></select><button type="button" id="openShapePicker"><span id="shapePickerLabel">Insert shape</span></button>
 <button id="addChartOverlay" type="button" aria-pressed="false" hidden></button>
 <div id="selectedOverlayTools" class="chart-overlay-tools" hidden><label>Color<input id="overlayColor" type="color"></label><button id="removeOverlay" type="button">Remove</button></div>
@@ -343,4 +343,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=2d9b2b38d092" defer></script><script src="./motion-build.js?v=b7cadb2c35df" defer></script><script src="./statistics.js?v=2c9d9f56e54f" defer></script><script src="./app.js?v=5bdb65854cb6" defer></script></body></html>
+<script src="./category-layout.js?v=2d9b2b38d092" defer></script><script src="./motion-build.js?v=b7cadb2c35df" defer></script><script src="./statistics.js?v=2c9d9f56e54f" defer></script><script src="./app.js?v=7c69016b48a1" defer></script></body></html>
