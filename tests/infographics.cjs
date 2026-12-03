@@ -60,3 +60,15 @@ const customized=I.layout('scorecard',['Group','Orders','Returns']);assert.equal
 const p=I.example('scorecard',initial),calls=[];const rendered=I.render(p,()=>'<svg width="820" height="480" viewBox="0 0 820 480"></svg>',{categoryColor:(project,index,series)=>{calls.push([index,series]);return '#abcdef';}});assert.match(rendered,/viewBox="250 106 320 320"/);assert.deepEqual(calls,[[0,0],[1,0],[2,0],[3,0]]);assert.ok(rendered.includes('font-size="12"'));
 const many={...p,rows:Array.from({length:30},(_,i)=>['Category '+i,i+1,1])};assert.match(I.render(many,()=>'<svg width="820" height="480" viewBox="0 0 820 480"></svg>'),/more categories/);
 }
+
+const crowded=I.example('wordcloud',initial);
+crowded.rows=Array.from({length:80},(_,i)=>['Crowded word '+i,100-i]);
+crowded.motion='build';
+const crowdedBlock=crowded.infographic.blocks.find(b=>b.kind==='wordcloud');
+crowdedBlock.width=180;
+crowdedBlock.height=130;
+const normalizedCloud=I.normalize(crowded.infographic).blocks.find(b=>b.id===crowdedBlock.id);
+const crowdedPlaced=I.cloud(crowded,normalizedCloud);
+assert.ok(crowdedPlaced.length>0&&crowdedPlaced.length<crowded.rows.length);
+assert.deepEqual(M.chartBuildPlan(crowded).tracks.filter(t=>t.key.startsWith('word:')).map(t=>t.key),
+ crowdedPlaced.map(w=>'word:'+crowdedBlock.id+':'+w.index));

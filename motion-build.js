@@ -1,6 +1,6 @@
 const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo'];
 function chartBuildPlan(project){
- const tracks=[];
+ const tracks=[],wordLayouts=new Map();
  if(!project.infographic&&!chartBuildTypes.includes(project.type))return {tracks,steps:0};
  const add=(key,name,kind)=>{
   const saved=project.motionElements?.[key]||{};
@@ -9,7 +9,16 @@ function chartBuildPlan(project){
  };
  if(project.infographic){for(const block of project.infographic.blocks||[]){
   if(block.kind==='text'&&!String(block.body||'').replaceAll('{{title}}',project.title||'').replaceAll('{{subtitle}}',project.subtitle||'').trim())continue;
-  if(block.kind==='wordcloud'){project.rows.map((row,i)=>({row,i})).filter(({row})=>row[Math.max(1,block.series)]>0&&!block.wordStyles?.some(w=>w.word===String(row[0])&&w.hidden)).sort((a,b)=>b.row[Math.max(1,block.series)]-a.row[Math.max(1,block.series)]).slice(0,100).forEach(({row,i})=>add('word:'+block.id+':'+i,(block.title||'Words')+' · '+row[0],'block'));}
+  if(block.kind==='wordcloud'){
+   const infographic=typeof InfographicStudio!=='undefined'?InfographicStudio:require('./infographics.js');
+   const normalized=infographic.normalize(project.infographic).blocks.find(item=>item.id===block.id);
+   if(!normalized)continue;
+   const words=infographic.cloud(project,normalized);
+   wordLayouts.set(block.id,words);
+   for(const word of words){
+    add('word:'+block.id+':'+word.index,(block.title||'Words')+' · '+word.word,'block');
+   }
+  }
   else if(block.kind==='chart'&&block.animateChart&&chartBuildTypes.includes(block.chartType)){
    const column=block.series?Math.min(project.headers.length-1,Math.max(1,block.series)):0;
    const nested=chartBuildPlan({...project,infographic:null,type:block.chartType,headers:column?[project.headers[0],project.headers[column]]:project.headers,rows:column?project.rows.map(row=>[row[0],row[column]]):project.rows,motionElements:{},motionElementOrder:[]});
@@ -30,7 +39,7 @@ function chartBuildPlan(project){
  tracks.sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity));
  let step=0;
  for(const track of tracks){track.step=track.enabled?(project.motionSequence==='together'?0:step++):-1}
- return {tracks,steps:project.motionSequence==='together'?(tracks.some(t=>t.enabled)?1:0):step};
+ return {tracks,wordLayouts,steps:project.motionSequence==='together'?(tracks.some(t=>t.enabled)?1:0):step};
 }
 function chartBuildFraction(track,progress,steps,key=[.5,.5]){
  if(!track.enabled)return 1;
