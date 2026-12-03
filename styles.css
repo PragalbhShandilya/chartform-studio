@@ -1835,3 +1835,5 @@ select:disabled, button:disabled { cursor:not-allowed; }
 }
 
 #floatingPromptForm #floatingPrompt{padding-inline:14px;min-width:0}
+
+.export-preview figcaption{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
