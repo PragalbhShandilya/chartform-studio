@@ -2980,7 +2980,7 @@ if(aiDownloadProject)aiDownloadProject.onclick=()=>{
 };
 const aiDownloadHtml=$('aiDownloadHtml');
 if(aiDownloadHtml)aiDownloadHtml.onclick=()=>{
- download(exportHtml(state),'text/html;charset=utf-8','html');
+ download(exportHtml(state,chartTableView($('aiChartValueTable'))),'text/html;charset=utf-8','html');
 };
 function changeAIChartHistory(action,message){
  if(assistantRequest)return;
@@ -3927,34 +3927,50 @@ $('chartPurpose').onchange=drawChartGallery;
 function chartDataTable(project){
  const headings=project.headers.map((value,index)=>'<th scope="col"><button type="button" data-sort-column="'+index+'">'+escape(value)+'</button></th>').join('');
  const rows=project.rows.map(([category,...values])=>'<tr><th scope="row">'+escape(category)+'</th>'+
-  values.map(value=>'<td>'+escape(value??'')+'</td>').join('')+'</tr>').join('');
+  values.map(value=>value==null||value===''?'<td data-missing><span aria-label="Missing value" title="Missing value">—</span></td>':'<td>'+escape(value)+'</td>').join('')+'</tr>').join('');
  return '<table><caption>'+escape(project.title||'Chart data')+'</caption><thead><tr>'+headings+
   '</tr></thead><tbody>'+rows+'</tbody></table>';
 }
-function searchableChartData(project){
- return '<div data-chart-data-search><label>Find a category <input type="search" autocomplete="off"></label>'+
-  '<p data-match-count role="status"></p><div class="table-wrap">'+chartDataTable(project)+'</div></div>';
+function searchableChartData(project,view={}){
+ const available=value=>value!=null&&value!=='';
+ const count=project.rows.length;
+ const complete=project.rows.filter(row=>row.slice(1).every(available)).length;
+ const coverage=complete<count?'<details class="chart-coverage"><summary>Data coverage · '+complete+' of '+count+' categories complete</summary>'+
+  '<ul>'+project.headers.slice(1).map((name,index)=>{
+   const populated=project.rows.filter(row=>available(row[index+1])).length;
+   return '<li>'+escape(name)+': '+populated+' of '+count+' categories</li>';
+  }).join('')+'</ul></details>':'';
+ return '<div data-chart-data-search data-initial-query="'+escape(view.query||'')+'" data-initial-coverage="'+escape(view.coverage||'all')+'" data-initial-sort="'+(view.column??'')+'" data-initial-direction="'+escape(view.direction||'')+'">'+coverage+'<label>Find a category <input type="search" autocomplete="off"></label>'+
+  (coverage?'<label>Category coverage <select data-coverage-filter><option value="all">All categories</option><option value="complete">Complete categories</option><option value="missing">Categories with missing values</option></select></label>':'')+
+  '<p data-match-count role="status"></p><button type="button" data-download-visible>Download visible rows (CSV)</button><div class="table-wrap">'+chartDataTable(project)+'</div></div>';
 }
-function bindChartDataSearch(root){
+function bindChartDataSearch(root,encodeCsv){
  const input=root.querySelector('input'),count=root.querySelector('[data-match-count]');
  const rows=Array.from(root.querySelectorAll('tbody tr'));
+ const coverageFilter=root.querySelector('[data-coverage-filter]');
+ const downloadVisible=root.querySelector('[data-download-visible]');
+ const gaps=rows.map(row=>Boolean(row.querySelector('[data-missing]')));
  const normalize=value=>value.toLocaleLowerCase().normalize('NFD').replace(/\p{Mark}/gu,'');
  const categories=rows.map(row=>normalize(row.querySelector('th').textContent));
  const update=()=>{
   const words=normalize(input.value).trim().split(/\s+/).filter(Boolean);
+  const coverage=coverageFilter?.value||'all';
   let matches=0;
   rows.forEach((row,index)=>{
-   row.hidden=!words.every(word=>categories[index].includes(word));
+   const matchesCoverage=coverage==='all'||gaps[index]===(coverage==='missing');
+   row.hidden=!matchesCoverage||!words.every(word=>categories[index].includes(word));
    if(!row.hidden)matches++;
   });
-  count.textContent=words.length?matches+' of '+rows.length+' categories':rows.length+' categories';
+  downloadVisible.disabled=matches===0;
+  count.textContent=words.length||coverage!=='all'?matches+' of '+rows.length+' categories':rows.length+' categories';
  };
  const tableBody=root.querySelector('tbody');
  const headings=Array.from(root.querySelectorAll('[data-sort-column]'));
  const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
  const sort=(column,direction)=>{
   const ordered=rows.slice().sort((a,b)=>{
-   const left=a.cells[column].textContent.trim(),right=b.cells[column].textContent.trim();
+   const leftCell=a.cells[column],rightCell=b.cells[column];
+   const left=leftCell.hasAttribute('data-missing')?'':leftCell.textContent.trim(),right=rightCell.hasAttribute('data-missing')?'':rightCell.textContent.trim();
    if(!left||!right)return Number(!left)-Number(!right);
    const difference=column>0?Number(left)-Number(right):collator.compare(left,right);
    return direction==='ascending'?difference:-difference;
@@ -3970,15 +3986,46 @@ function bindChartDataSearch(root){
   const current=button.parentElement.getAttribute('aria-sort');
   sort(column,current==='ascending'?'descending':current==='descending'?'ascending':column?'descending':'ascending');
  }));
+ downloadVisible.addEventListener('click',()=>{
+  const columns=headings.map(button=>button.textContent);
+  const records=Array.from(tableBody.rows).filter(row=>!row.hidden).map(row=>
+   Array.from(row.cells,cell=>cell.hasAttribute('data-missing')?'':cell.textContent));
+  if(!records.length)return;
+  const url=URL.createObjectURL(new Blob([encodeCsv(columns,records)],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='chart-visible-rows.csv';
+  root.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ });
+ input.value=root.dataset.initialQuery||'';
+ if(coverageFilter)coverageFilter.value=root.dataset.initialCoverage||'all';
+ const {initialSort,initialDirection}=root.dataset;
+ if(initialSort&&headings[Number(initialSort)]&&['ascending','descending'].includes(initialDirection))sort(Number(initialSort),initialDirection);
  input.addEventListener('input',update);
+ coverageFilter?.addEventListener('change',update);
  update();
 }
+function chartTableView(container){
+ const sorted=container.querySelector('th[aria-sort]');
+ const column=sorted?.querySelector('[data-sort-column]')?.dataset.sortColumn;
+ return {
+  query:container.querySelector('input')?.value||'',
+  coverage:container.querySelector('[data-coverage-filter]')?.value||'all',
+  column:column===undefined?null:Number(column),
+  direction:sorted?.getAttribute('aria-sort')||''
+ };
+}
 function renderSearchableChartData(container,project){
- const query=container.querySelector('input')?.value||'';
- container.innerHTML=searchableChartData(project);
+ const view=chartTableView(container);
+ const coverageOpen=container.querySelector('.chart-coverage')?.open||false;
+ container.innerHTML=searchableChartData(project,view);
  const root=container.firstElementChild;
- root.querySelector('input').value=query;
- bindChartDataSearch(root);
+ const coverage=root.querySelector('.chart-coverage');
+ if(coverage)coverage.open=coverageOpen;
+ bindChartDataSearch(root,spreadsheetCsv);
 }
 let tableRows,tableHeaders,tableTitle;
 function renderChartValues(){
@@ -4126,7 +4173,7 @@ function exportAnalysisDetails(audit){
   '<div class="table-wrap"><table><caption>Contributing source rows</caption><thead><tr>'+
   headers+'</tr></thead><tbody>'+rows+'</tbody></table></div></details>';
 }
-function exportHtml(project){
+function exportHtml(project,view={}){
  const source=safeChartSources(project).length?escape(project.source||''):'';
  const clickBuild=project.motion==='build'&&project.motionTrigger==='click';
  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'+
@@ -4134,7 +4181,7 @@ function exportHtml(project){
   '#graphic{overflow:auto}#graphic>svg{display:block;max-width:100%;height:auto}#fullSize:checked~#graphic>svg{max-width:none}main>label{display:inline-block;margin:0 0 8px 4px}summary{cursor:pointer;padding:8px 0}.table-wrap{overflow:auto}'+
   'table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:center;padding:6px 10px;border-bottom:1px solid #bbb}'+
   'caption{text-align:center}[data-sort-column]{padding:2px 4px;background:transparent;border:0;color:inherit;text-decoration:underline;cursor:pointer}th[aria-sort=ascending] button:after{content:" ↑"}th[aria-sort=descending] button:after{content:" ↓"}.presentation-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{font:inherit;padding:8px 12px}</style><main><input id="fullSize" type="checkbox"><label for="fullSize">Show chart at full size</label><div id="graphic" tabindex="0" aria-label="Chart preview">'+svg(-1,project,!clickBuild,clickBuild?0:null)+'</div>'+(clickBuild?exportBuildControls(project):'')+(source?'<p>'+source+'</p>':'')+ safeChartSources(project).map(s=>'<p><a href="'+escape(s.url)+'">'+escape(s.title)+'</a></p>').join('')+
-  '<details><summary>View chart data</summary>'+searchableChartData(project)+'</details><script>('+bindChartDataSearch.toString()+')(document.querySelector("[data-chart-data-search]"))</script>'+exportAnalysisDetails(project.queryAudit)+(project.infographic?InfographicStudio.exportRuntime(project):'')+'</main></html>';
+  '<details'+(view.query||view.coverage&&view.coverage!=='all'||view.column!=null?' open':'')+'><summary>View chart data</summary>'+searchableChartData(project,view)+'</details><script>('+bindChartDataSearch.toString()+')(document.querySelector("[data-chart-data-search]"),'+spreadsheetCsv.toString()+')</script>'+exportAnalysisDetails(project.queryAudit)+(project.infographic?InfographicStudio.exportRuntime(project):'')+'</main></html>';
 }
 function chartPng(project){return svgPng(svg(-1,project))}
 function svgPng(markup){
@@ -4170,7 +4217,7 @@ function refreshExportPreview(){
  $('exportPreviewGraphic').innerHTML=markup;
  $('exportPreviewCaption').textContent=project.transparentBackground?'Transparent PNG / SVG preview · checkerboard is not exported':'Still image preview · chart background';
  for(const url of exportDownloadUrls)URL.revokeObjectURL(url);exportDownloadUrls=[];
- const payloads={svg:[markup,'image/svg+xml'], 'animated.svg':[animatedMarkup,'image/svg+xml'],html:[exportHtml(state),'text/html'],csv:[csvText(),'text/csv'],json:[JSON.stringify(state,null,2),'application/json']};
+ const payloads={svg:[markup,'image/svg+xml'], 'animated.svg':[animatedMarkup,'image/svg+xml'],html:[exportHtml(state,chartTableView($('chartValuesTable'))),'text/html'],csv:[csvText(),'text/csv'],json:[JSON.stringify(state,null,2),'application/json']};
  for(const link of document.querySelectorAll('a[data-export]')){
   const format=link.dataset.export,[content,type]=payloads[format];
   const url=URL.createObjectURL(new Blob([content],{type}));exportDownloadUrls.push(url);link.href=url;
@@ -4234,7 +4281,7 @@ document.querySelectorAll('button[data-export]').forEach(button=>button.onclick=
  if(format==='json')download(JSON.stringify(project,null,2),'application/json','json',project.projectName||project.title);
  if(format==='svg')download(svg(-1,project),'image/svg+xml','svg');
  if(format==='animated.svg')download(svg(-1,project,true),'image/svg+xml','animated.svg');
- if(format==='html')download(exportHtml(project),'text/html','html');
+ if(format==='html')download(exportHtml(project,chartTableView($('chartValuesTable'))),'text/html','html');
  if(format==='png'){
   try{download(await chartPng(project),'image/png','png',project.title)}
   catch{notice('PNG export failed. Try exporting as SVG.')}
