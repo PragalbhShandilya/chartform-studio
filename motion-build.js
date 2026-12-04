@@ -1,4 +1,4 @@
-const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo','pie','donut'];
+const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo','pie','donut','waterfall'];
 function chartBuildPlan(project){
  const tracks=[],wordLayouts=new Map();
  if(!project.infographic&&!chartBuildTypes.includes(project.type))return {tracks,steps:0};
@@ -22,7 +22,7 @@ function chartBuildPlan(project){
   else if(block.kind==='chart'&&block.animateChart&&chartBuildTypes.includes(block.chartType)){
    const infographic=typeof InfographicStudio!=='undefined'?InfographicStudio:require('./infographics.js');
    const columns=infographic.panelColumns(project,block);
-   const nested=chartBuildPlan({...project,infographic:null,type:block.chartType,
+   const nested=chartBuildPlan({...project,...block.chartOptions,infographic:null,type:block.chartType,
     headers:columns.length?[project.headers[0],...columns.map(i=>project.headers[i])]:project.headers,
     rows:columns.length?project.rows.map(row=>[row[0],...columns.map(i=>row[i])]):project.rows,
     motionElements:{},motionElementOrder:[]});
@@ -33,6 +33,12 @@ function chartBuildPlan(project){
   if(!project.rows.some(row=>row[1]<0))project.rows.forEach((row,index)=>{
    if(Number.isFinite(row[1])&&row[1]>0)add('slice:'+index,row[0],'slice');
   });
+ }
+ else if(project.type==='waterfall'){
+  project.rows.forEach((row,index)=>{
+   if(Number.isFinite(row[1]))add('bar:'+index+':0',row[0],'bar');
+  });
+  if(project.waterfallTotal&&project.rows.some(row=>Number.isFinite(row[1])))add('waterfall-total','Closing total','bar');
  }
  else if(['bar','horizontal','stacked','normalized','combo'].includes(project.type)){
   project.rows.forEach((row,i)=>{
