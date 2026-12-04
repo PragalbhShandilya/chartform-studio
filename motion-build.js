@@ -1,10 +1,10 @@
-const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo'];
+const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo','pie','donut'];
 function chartBuildPlan(project){
  const tracks=[],wordLayouts=new Map();
  if(!project.infographic&&!chartBuildTypes.includes(project.type))return {tracks,steps:0};
  const add=(key,name,kind)=>{
   const saved=project.motionElements?.[key]||{};
-  const allowed=kind==='block'?['fade','rise','draw']:kind==='bar'?['rise','fade']:['draw','fade'];
+  const allowed=kind==='block'?['fade','rise','draw']:kind==='bar'?['rise','fade']:kind==='slice'?['fade']:['draw','fade'];
   tracks.push({key,name,kind,enabled:saved.enabled!==false,effect:allowed.includes(saved.effect)?saved.effect:allowed[0]});
  };
  if(project.infographic){for(const block of project.infographic.blocks||[]){
@@ -29,6 +29,11 @@ function chartBuildPlan(project){
    for(const track of nested.tracks)add('panel:'+block.id+':'+track.key,(block.title||'Chart')+' · '+track.name,track.kind);
   }else add('block:'+block.id,block.title||block.kind,'block');
  }}
+ else if(['pie','donut'].includes(project.type)){
+  if(!project.rows.some(row=>row[1]<0))project.rows.forEach((row,index)=>{
+   if(Number.isFinite(row[1])&&row[1]>0)add('slice:'+index,row[0],'slice');
+  });
+ }
  else if(['bar','horizontal','stacked','normalized','combo'].includes(project.type)){
   project.rows.forEach((row,i)=>{
    if(project.type==='normalized'&&(row.slice(1).some(v=>v<0)||!row.slice(1).some(v=>v>0)))return;
