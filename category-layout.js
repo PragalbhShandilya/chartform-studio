@@ -97,3 +97,30 @@ function chartPointNudge(project,row,series,dx=0,dy=0){
  return {rows,pointColors:project.pointColors||{},markers:project.markers||[],motionElements:project.motionElements||{},motionElementOrder:project.motionElementOrder||[],sourceNote:''};
 }
 if(typeof module!=='undefined')module.exports.chartPointNudge=chartPointNudge;
+
+
+function categoryTickLines(value,capacity,maxLines=2){
+ let remaining=String(value).trim().replace(/\s+/g,' ');
+ const lines=[];
+ while(remaining.length>capacity&&lines.length<maxLines-1){
+  const space=remaining.lastIndexOf(' ',capacity);
+  const end=space>0?space:capacity;
+  lines.push(remaining.slice(0,end));
+  remaining=remaining.slice(end).trimStart();
+ }
+ if(remaining.length>capacity){
+  const tail=Math.floor((capacity-1)*.6);
+  remaining=remaining.slice(0,capacity-1-tail).trimEnd()+'…'+remaining.slice(-tail).trimStart();
+ }
+ lines.push(remaining);
+ return lines;
+}
+if(typeof module!=='undefined')module.exports.categoryTickLines=categoryTickLines;
+
+
+function categoryTickIndices(count,limit){
+ const ticks=Math.min(count,limit);
+ if(ticks<2)return count?[0]:[];
+ return Array.from({length:ticks},(_,index)=>Math.round(index*(count-1)/(ticks-1)));
+}
+if(typeof module!=='undefined')module.exports.categoryTickIndices=categoryTickIndices;
