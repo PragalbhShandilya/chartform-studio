@@ -1843,7 +1843,7 @@ select:disabled, button:disabled { cursor:not-allowed; }
 #aiView #aiChartActualSize:has(input:checked)+#aiChart>svg{width:820px;max-width:none}
 
 [data-chart-data-search] label{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
-[data-chart-data-search] input{min-width:0;width:min(100%,240px)}
+[data-chart-data-search] input[type=search]{min-width:0;width:min(100%,240px)}
 [data-chart-data-search] [data-match-count]{margin:6px 0;font-size:13px;color:var(--muted)}
 [data-chart-data-search] tr[hidden]{display:none}
 
