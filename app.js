@@ -527,11 +527,6 @@ function validBubble(row){
 function hasNumericScatter(project){
  return ['scatter','bubble'].includes(project.type)&&project.rows.every(row=>String(row[0]).trim()&&Number.isFinite(Number(row[0])));
 }
-function axisRange(lower,upper){
- if(lower===''||upper===''||lower==null||upper==null)return null;
- const min=Number(lower),max=Number(upper);
- return Number.isFinite(min)&&Number.isFinite(max)&&Number.isFinite(max-min)&&min<max?[min,max]:null;
-}
 const chartTextFields=['title','subtitle','xTitle','yTitle'];
 const styleKeys=['type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','showBases','baseCaption','legendPosition','showXAxis','showYAxis','waterfallTotal','heatmapLimit','scatterTrendline','scatterResiduals','histogramPercent','histogramMin','histogramMax','histogramBinCount'];
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -811,7 +806,7 @@ function syncElementMotion(){
  $('elementMotionControls').hidden=!building;
  $('previewElementBuild').disabled=$('presentElementBuild').disabled=!plan.steps;
  $('motionDurationLabel').textContent=building?'Time per element':'Duration';
- $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Set a separate effect and sequence position for each chart element':state.infographic?'Animate each infographic block with its own effect and order':'Choose a column, bar, stacked, line, step, area, combo, waterfall, pie, donut, heatmap or histogram chart for element builds';
+ $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Set a separate effect and sequence position for each chart element':state.infographic?'Animate each infographic block with its own effect and order':'Choose a column, bar, stacked, line, step, area, combo, waterfall, pie, donut, heatmap, histogram or box plot for element builds';
  $('elementMotionEstimate').textContent=plan.steps+' '+(state.motionSequence==='together'?'build':'steps')+' · '+chartBuildDuration(state)+' '+(chartBuildDuration(state)===1?'second':'seconds')+' total';
  const list=$('elementMotionList');list.replaceChildren();
  if(!building)return;
@@ -1678,7 +1673,10 @@ function singleChartDataProject(project){
  if(!project.infographic)return project;
  const charts=project.infographic.blocks.filter(block=>block.kind==='chart');
  if(charts.length!==1)return null;
- const block=charts[0],columns=InfographicStudio.panelColumns(project,block);
+ return chartDataForPanel(project,charts[0]);
+}
+function chartDataForPanel(project,block){
+ const columns=InfographicStudio.panelColumns(project,block);
  return {...project,...block.chartOptions,type:block.chartType,
   headers:columns.length?[project.headers[0],...columns.map(i=>project.headers[i])]:project.headers,
   rows:columns.length?project.rows.map(row=>[row[0],...columns.map(i=>row[i])]):project.rows};
@@ -1942,7 +1940,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
  body+='</g>'+clipEnd;
  return wrap(body);
 }
-function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bottom,color,num,short,label,muted,rule,delayAt,gridHorizontal,dataLabel}){
+function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bottom,color,num,short,label,muted,rule,delayAt,gridHorizontal,dataLabel,buildWrap}){
  let axes='',marks='';
  const caption=(x,y,text,anchor='middle')=>label(x,y,text,'font-size="12" fill="'+muted+'" text-anchor="'+anchor+'"');
  const hint=text=>({axes:caption(410,250,text),marks:''});
@@ -2029,9 +2027,18 @@ function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bo
  }
  const all=rows.flatMap(row=>row.slice(1)).filter(Number.isFinite);
  if(!all.length)return hint('Add numeric observations to show their distribution.');
- const min=Math.min(...all),max=Math.max(...all),scale=Math.max(1,Math.abs(min),Math.abs(max));
+ const range=axisRange(state.valueMin,state.valueMax);
+ const [min,max]=range??[Math.min(...all),Math.max(...all)];
+ const scale=Math.max(Math.abs(min),Math.abs(max))||1;
  const low=min/scale,high=max/scale;
- const y=value=>high===low?(top+bottom)/2:bottom-(value/scale-low)/(high-low)*(bottom-top);
+ const inside=value=>value>=min&&value<=max;
+ const y=value=>{
+  if(high===low)return (top+bottom)/2;
+  const position=Math.max(-10000,Math.min(10000,(value/scale-low)/(high-low)));
+  return bottom-position*(bottom-top);
+ };
+ const outside=range?all.filter(value=>!inside(value)).length:0;
+ if(outside)axes+=caption(right,top-10,outside+' '+(outside===1?'observation':'observations')+' outside the axis range','end');
  for(let i=0;i<=(min===max?0:5);i++){
   const t=i/5,value=min*(1-t)+max*t,py=y(value);
   if(gridHorizontal)axes+='<path d="M'+left+' '+py+'H'+right+'" stroke="'+rule+'"/>';
@@ -2039,31 +2046,33 @@ function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bo
  }
  const step=(right-left)/series;
  for(let j=0;j<series;j++){
-  const values=rows.map((row,index)=>({value:row[j+1],index})).filter(item=>Number.isFinite(item.value)).sort((a,b)=>a.value-b.value);
+  const stats=chartBoxStatistics(rows.map(row=>row[j+1]));
   const cx=left+step*(j+.5),w=Math.min(54,step*.55),fill=color(j);
-  axes+=caption(cx,456,short(headers[j+1],13));
-  if(!values.length)continue;
-  function quantile(p){
-   const i=(values.length-1)*p,a=Math.floor(i),t=i-a;
-   return values[a].value*(1-t)+values[Math.ceil(i)].value*t;
-  }
-  const q1=quantile(.25),median=quantile(.5),q3=quantile(.75),iqr=q3-q1;
-  const inliers=values.filter(item=>item.value>=q1-1.5*iqr&&item.value<=q3+1.5*iqr);
-  const bottomY=y(inliers[0].value),topY=y(inliers.at(-1).value);
-  dataLabel(median,headers[j+1],j,cx,y(median),{width:w,height:Math.abs(y(q1)-y(q3)),inside:true});
-  const summary=headers[j+1]+' · Q1 '+num(q1)+' · Median '+num(median)+' · Q3 '+num(q3);
-  marks+='<g class="markpoint" data-chart-series="'+j+'" data-chart-description="'+escape(summary)+'"'+delayAt(j,series)+'>'+title(summary)+
+  const name=headers[j+1];
+  axes+=caption(cx,451,short(name,13));
+  axes+=caption(cx,466,stats?'n = '+stats.count+(stats.outliers.length?' · '+stats.outliers.length+' flagged':''):'No values');
+  if(!stats)continue;
+  const {q1,median,q3,low,high}=stats;
+  const bottomY=y(low),topY=y(high);
+  if(inside(median))dataLabel(median,name,j,cx,y(median),{width:w,height:Math.abs(y(q1)-y(q3)),inside:true,buildKey:'box:'+j});
+  const summary=name+' · n = '+stats.count+' · Q1 '+num(q1)+' · Median '+num(median)+' · Q3 '+num(q3)+
+   ' · Whiskers '+num(low)+' to '+num(high)+' · '+stats.outliers.length+' flagged'+(stats.missing?' · '+stats.missing+' missing':'');
+  const box='<g class="markpoint" data-chart-series="'+j+'" data-chart-description="'+escape(summary)+'"'+delayAt(j,series)+'>'+title(summary)+
    '<path d="M'+cx+' '+topY+'V'+bottomY+' M'+(cx-w/3)+' '+topY+'H'+(cx+w/3)+' M'+(cx-w/3)+' '+bottomY+'H'+(cx+w/3)+'" stroke="'+fill+'" stroke-width="2"/>'+
    '<rect x="'+(cx-w/2)+'" y="'+y(q3)+'" width="'+w+'" height="'+Math.max(1,y(q1)-y(q3))+'" fill="'+fill+'" fill-opacity=".35" stroke="'+fill+'"/>'+
    '<path d="M'+(cx-w/2)+' '+y(median)+'H'+(cx+w/2)+'" stroke="'+fill+'" stroke-width="3"/></g>';
-  for(const item of values)if(item.value<inliers[0].value||item.value>inliers.at(-1).value){
-   marks+='<circle'+attr(item.index)+' data-chart-series="'+j+'" cx="'+cx+'" cy="'+y(item.value)+'" r="3.5" fill="'+fill+'">'+title(rows[item.index][0]+' · '+item.value)+'</circle>';
+  const visible=boxPlotVisibleParts(stats,range);
+  if(visible.box)marks+=buildWrap(box,'box:'+j);
+  let flagged='';
+  for(const item of visible.outliers){
+   flagged+='<circle'+attr(item.index)+' data-chart-series="'+j+'" cx="'+cx+'" cy="'+y(item.value)+'" r="3.5" fill="'+fill+'">'+title(rows[item.index][0]+' · '+name+': '+item.value+' · outside 1.5 × IQR fences')+'</circle>';
   }
+  if(flagged)marks+=buildWrap(flagged,'box-flags:'+j);
  }
  return {axes,marks};
 }
 function renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,xLabelY,x,fraction,tickValue,ticks,gridHorizontal,gridVertical,color,num,short,label,muted,rule,delayAt,focusIndex,dataLabel,buildWrap,buildPlan,editable}){
- if(['radar','radarFilled','treemap','funnel','box'].includes(type))return renderAdditionalChart({state,rows,headers,type,series,left,right,top,bottom,color,num,short,label,muted,rule,delayAt,gridHorizontal,dataLabel});
+ if(['radar','radarFilled','treemap','funnel','box'].includes(type))return renderAdditionalChart({state,rows,headers,type,series,left,right,top,bottom,color,num,short,label,muted,rule,delayAt,gridHorizontal,dataLabel,buildWrap});
  if(!['pie','donut','horizontal','histogram','heatmap','waterfall'].includes(type))return null;
  let axes='',marks='';
  const caption=(px,py,text,anchor='start')=>label(px,py,text,'font-size="11" fill="'+muted+'" text-anchor="'+anchor+'"');
@@ -4115,16 +4124,38 @@ function chartValuesWithDerivedColumns(project){
    return residual?[round(residual.fitted),round(residual.difference)]:[null,null];
   })])};
 }
-function histogramTable(project){
- const chart=singleChartDataProject(project);
+function distributionTable(table,{kind,note,unit,filename,downloadLabel}){
+ return '<details class="'+kind+'-table"><summary>'+escape(table.title)+'</summary><p>'+escape(note)+'</p>'+
+  '<div data-chart-data-search data-count-unit="'+unit+'" data-download-name="'+filename+'"><label>Find a '+unit+' <input type="search" autocomplete="off"></label><p data-match-count role="status"></p>'+
+  '<button type="button" data-download-visible>Download '+escape(downloadLabel??(unit==='series'?'summary':'bins'))+' (CSV)</button><div class="table-wrap">'+chartDataTable(table)+'</div></div></details>';
+}
+function chartDistributionTable(project){
+ const panels=project.infographic?.blocks.filter(block=>block.kind==='chart');
+ if(panels?.length>1)return panels.filter(block=>['box','histogram'].includes(block.chartType))
+  .map(block=>distributionTablesForChart(chartDataForPanel(project,block),(block.label||block.title||'Chart '+(panels.indexOf(block)+1))+' · ')).join('');
+ return distributionTablesForChart(singleChartDataProject(project));
+}
+function distributionTablesForChart(chart,prefix=''){
+ if(chart?.type==='box'){
+  const series=chart.headers.slice(1).map((name,index)=>({name,stats:chartBoxStatistics(chart.rows.map(row=>row[index+1]))}));
+  const table={title:prefix+'Box plot summary',headers:['Series','Count','Missing','Q1','Median','Q3','Lower whisker','Upper whisker','Flagged values'],
+   rows:series.map(({name,stats})=>stats?[name,stats.count,stats.missing,stats.q1,stats.median,stats.q3,stats.low,stats.high,stats.outliers.length]:
+    [name,0,chart.rows.length,null,null,null,null,null,0])};
+  const flagged={title:prefix+'Flagged observations',headers:[chart.headers[0],'Series','Value','Fence crossed','Source row'],
+   rows:series.flatMap(({name,stats})=>(stats?.outliers??[]).map(({index,value})=>[
+    chart.rows[index][0],name,value,value<stats.low?'Lower':'Upper',index+1
+   ]))};
+  return distributionTable(table,{kind:'box-summary',unit:'series',filename:'box-plot-summary.csv',note:'Whiskers end at the most extreme observations within 1.5 × IQR fences. The quartiles use linear interpolation.'})+
+   (flagged.rows.length?distributionTable(flagged,{kind:'box-outlier',unit:'observation',filename:'box-plot-flagged-observations.csv',downloadLabel:'flagged observations',
+    note:'Source row numbers count data rows from 1, excluding the header.'}):'');
+ }
  if(chart?.type!=='histogram')return '';
  const {bins,included,excluded}=histogramBins(chart,chart.rows.map(row=>row[1]).filter(Number.isFinite));
  if(!bins.length)return '';
- const table={title:'Histogram bins',headers:['Bin','Lower bound','Upper bound','Count','Share (%)'],
+ const table={title:prefix+'Histogram bins',headers:['Bin','Lower bound','Upper bound','Count','Share (%)'],
   rows:bins.map(({lower,upper,count},index)=>[String(index+1),lower,upper,count,included?Number((100*count/included).toPrecision(12)):null])};
- return '<details class="histogram-bin-table"><summary>Histogram bins</summary><p>'+included+' in range · '+excluded+' outside. Each bin includes its lower bound. The last bin also includes its upper bound.</p>'+
-  '<div data-chart-data-search><label>Find a bin <input type="search" autocomplete="off"></label><p data-match-count role="status"></p>'+
-  '<button type="button" data-download-visible>Download bins (CSV)</button><div class="table-wrap">'+chartDataTable(table)+'</div></div></details>';
+ return distributionTable(table,{kind:'histogram-bin',unit:'bin',filename:'histogram-bins.csv',
+  note:included+' in range · '+excluded+' outside. Each bin includes its lower bound. The last bin also includes its upper bound.'});
 }
 function searchableChartData(project,view={}){
  const available=value=>value!=null&&value!=='';
@@ -4137,7 +4168,7 @@ function searchableChartData(project,view={}){
   }).join('')+'</ul></details>':'';
  return '<div data-chart-data-search data-initial-query="'+escape(view.query||'')+'" data-initial-coverage="'+escape(view.coverage||'all')+'" data-initial-sort="'+(view.column??'')+'" data-initial-direction="'+escape(view.direction||'')+'">'+coverage+scatterFitSummary(project)+'<label>Find a category <input type="search" autocomplete="off"></label>'+
   (coverage?'<label>Category coverage <select data-coverage-filter><option value="all">All categories</option><option value="complete">Complete categories</option><option value="missing">Categories with missing values</option></select></label>':'')+
-  '<p data-match-count role="status"></p><button type="button" data-download-visible>Download visible rows (CSV)</button><div class="table-wrap">'+chartDataTable(chartValuesWithDerivedColumns(project))+'</div></div>'+histogramTable(project);
+  '<p data-match-count role="status"></p><button type="button" data-download-visible>Download visible rows (CSV)</button><div class="table-wrap">'+chartDataTable(chartValuesWithDerivedColumns(project))+'</div></div>'+chartDistributionTable(project);
 }
 function bindChartDataSearch(root,encodeCsv){
  const input=root.querySelector('input'),count=root.querySelector('[data-match-count]');
@@ -4157,7 +4188,8 @@ function bindChartDataSearch(root,encodeCsv){
    if(!row.hidden)matches++;
   });
   downloadVisible.disabled=matches===0;
-  count.textContent=words.length||coverage!=='all'?matches+' of '+rows.length+' categories':rows.length+' categories';
+  const unit=root.dataset.countUnit==='bin'?'bins':root.dataset.countUnit==='series'?'series':root.dataset.countUnit==='observation'?'observations':'categories';
+  count.textContent=(words.length||coverage!=='all'?matches+' of ':'')+rows.length+' '+unit;
  };
  const tableBody=root.querySelector('tbody');
  const headings=Array.from(root.querySelectorAll('[data-sort-column]'));
@@ -4189,7 +4221,7 @@ function bindChartDataSearch(root,encodeCsv){
   const url=URL.createObjectURL(new Blob([encodeCsv(columns,records)],{type:'text/csv;charset=utf-8'}));
   const link=document.createElement('a');
   link.href=url;
-  link.download='chart-visible-rows.csv';
+  link.download=root.dataset.downloadName||'chart-visible-rows.csv';
   root.append(link);
   link.click();
   link.remove();

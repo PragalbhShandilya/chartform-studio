@@ -10,3 +10,13 @@ const l=plan({...p,type:'line'});assert.deepEqual(l.tracks.map(t=>t.key),['line:
 assert.equal(plan({...p,type:'pie'}).steps,0);
 const half=markup('<rect/>',a,'bar:0:0',{axis:'y',base:200},1/6,false,[.5,.5],1);assert.ok(half.includes('translate(0 200) scale(1 0.5) translate(0 -200)'));
 console.log('Motion build checks passed: per-element order, disabled/static elements, sequencing, simultaneous builds and baseline growth.');
+
+const box={type:'box',headers:['Sample','Control','Variant','Empty'],rows:[[1,1,2,null],[2,2,3,null],[3,2,4,null],[4,3,5,null],[5,30,6,null],[6,null,7,null]]};
+const tracks=['box:0','box-flags:0','box:1'];
+assert.deepEqual(plan(box).tracks.map(track=>track.key),tracks);
+assert.equal(plan(box).tracks[1].effect,'fade');
+const panel={id:'distribution',kind:'chart',chartType:'box',title:'Response time',series:0,animateChart:true};
+assert.deepEqual(plan({...box,infographic:{blocks:[panel]}}).tracks.map(track=>track.key),tracks.map(key=>'panel:distribution:'+key));
+assert.deepEqual(plan({...box,infographic:{blocks:[{...panel,chartSeries:[2]}]}}).tracks.map(track=>track.key),['panel:distribution:box:0']);
+assert.deepEqual(plan({...box,valueMin:'0',valueMax:'8'}).tracks.map(track=>track.key),['box:0','box:1']);
+assert.deepEqual(plan({...box,valueMin:'25',valueMax:'35'}).tracks.map(track=>track.key),['box-flags:0']);

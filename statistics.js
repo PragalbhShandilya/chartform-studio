@@ -114,3 +114,32 @@ function histogramBins(project,observations){
  return {bins,included,excluded:observations.length-included,fixed:Boolean(range)};
 }
 if(typeof module!=='undefined')module.exports.histogramBins=histogramBins;
+
+
+function chartBoxStatistics(observations){
+ const values=observations.flatMap((value,index)=>Number.isFinite(value)?[{value,index}]:[]).sort((a,b)=>a.value-b.value);
+ if(!values.length)return null;
+ const {q1,median,q3}=chartSeriesStatistics(values.map(item=>item.value));
+ const scale=Math.max(1,Math.abs(q1),Math.abs(q3));
+ const iqr=q3/scale-q1/scale;
+ const lower=q1/scale-1.5*iqr,upper=q3/scale+1.5*iqr;
+ const inside=item=>item.value/scale>=lower&&item.value/scale<=upper;
+ const inliers=values.filter(inside);
+ return {q1,median,q3,low:inliers[0].value,high:inliers.at(-1).value,
+  count:values.length,missing:observations.length-values.length,outliers:values.filter(item=>!inside(item))};
+}
+if(typeof module!=='undefined')module.exports.chartBoxStatistics=chartBoxStatistics;
+
+function boxPlotVisibleParts(stats,range){
+ if(!range)return {box:true,outliers:stats.outliers};
+ const [min,max]=range;
+ return {box:stats.low<=max&&stats.high>=min,outliers:stats.outliers.filter(item=>item.value>=min&&item.value<=max)};
+}
+if(typeof module!=='undefined')module.exports.boxPlotVisibleParts=boxPlotVisibleParts;
+
+function axisRange(lower,upper){
+ if(lower===''||upper===''||lower==null||upper==null)return null;
+ const min=Number(lower),max=Number(upper);
+ return Number.isFinite(min)&&Number.isFinite(max)&&Number.isFinite(max-min)&&min<max?[min,max]:null;
+}
+if(typeof module!=='undefined')module.exports.axisRange=axisRange;
