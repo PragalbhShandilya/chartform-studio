@@ -70,7 +70,7 @@ function chartSeriesMove(project,from,to){
  const colors=order.map(i=>i===0?project.color:project.seriesColors?.[i]||defaults[(i-1)%defaults.length]);
  const changes={headers:[project.headers[0],...order.map(i=>project.headers[i+1])],rows:project.rows.map(row=>[row[0],...order.map(i=>row[i+1])]),color:colors[0],seriesColors:colors,pointColors:remap(project.pointColors,point),detachedLegends:remap(project.detachedLegends,point),hiddenLegends:(project.hiddenLegends||[]).map(legend),sourceLinks:project.sourceLinks||[],sourceRows:project.sourceRows||[],sourceRetrievedAt:project.sourceRetrievedAt||'',webDataEdited:!!project.webDataEdited};
  for(const key of ['legendNames','legendStyles','legendPositions'])changes[key]=remap(project[key],legend);
- const motion=key=>key.startsWith('bar:')?'bar:'+point(key.slice(4)):key.startsWith('series:')?'series:'+map(Number(key.slice(7))):key;
+ const motion=key=>key.startsWith('bar:')?'bar:'+point(key.slice(4)):key.startsWith('series:')?'series:'+map(Number(key.slice(7))):key.startsWith('heatmap:')?'heatmap:'+map(Number(key.slice(8))):key;
  changes.motionElements=remap(project.motionElements,motion);changes.motionElementOrder=(project.motionElementOrder||[]).map(motion);
  return changes;
 }

@@ -125,7 +125,7 @@ const InfographicStudio=(()=>{
   const output={};
   const objects=['textStyles','legendStyles','legendNames','hiddenLegends','legendPositions','elementPositions','overlays','markers','motionElements','motionElementOrder','dataBases','pointColors','seriesColors'];
   const booleans=['grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal'];
-  const strings=['xTitle','yTitle','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue'];
+  const strings=['xTitle','yTitle','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit'];
   for(const key of booleans)if(typeof value[key]==='boolean')output[key]=value[key];
   for(const key of strings)if(typeof value[key]==='string'||typeof value[key]==='number')output[key]=String(value[key]).slice(0,250);
   for(const key of ['color','background','gridColor'])if(/^#[a-f0-9]{6}$/i.test(value[key]||''))output[key]=value[key];
@@ -228,7 +228,7 @@ const InfographicStudio=(()=>{
     const columns=panelColumns(project,b),column=columns.length===1?columns[0]:null;
     const mini={...project,...b.chartOptions,infographic:null,title:'',subtitle:'',source:'',sourceNote:'',overlays:b.chartOptions?.overlays||[],markers:b.chartOptions?.markers||[],showBases:false,type:b.chartType,motion:'none',legend:false,textStyles:b.chartOptions?.textStyles||{},legendPositions:b.chartOptions?.legendPositions||{},elementPositions:b.chartOptions?.elementPositions||{},headers:columns.length?[project.headers[0],...columns.map(i=>project.headers[i])]:project.headers,rows:columns.length?project.rows.map(row=>[row[0],...columns.map(i=>row[i])]):project.rows,background:b.fill};
     const markBuild=b.animateChart&&project.motion==='build'&&buildPlan?.tracks.some(t=>t.key.startsWith('panel:'+b.id+':'));if(markBuild)Object.assign(mini,{motion:'build',motionDuration:project.motionDuration,_globalBuildPlan:buildPlan,_motionKeyPrefix:'panel:'+b.id+':'});
-    const categorical=['pie','donut','treemap','funnel'].includes(b.chartType),showLegend=b.chartOptions?.legend!==false,legendColumns=Math.max(1,Math.floor((b.width-36)/125)),legendRows=column===null&&showLegend&&!categorical?Math.ceil((mini.headers.length-1)/legendColumns):0,headerSpace=legendRows?40+16*legendRows:36;
+    const categorical=['pie','donut','treemap','funnel'].includes(b.chartType),showLegend=b.chartOptions?.legend!==false,legendColumns=Math.max(1,Math.floor((b.width-36)/125)),legendRows=column===null&&showLegend&&!categorical&&b.chartType!=='heatmap'?Math.ceil((mini.headers.length-1)/legendColumns):0,headerSpace=legendRows?40+16*legendRows:36;
     if(column&&!b.chartOptions?.color)mini.color=column===1?project.color:project.seriesColors?.[column-1]||['#009382','#e88b49','#dd5c8a','#3f8adc'][(column-2)%4];
     const round=['pie','donut'].includes(b.chartType)&&!b.chartOptions?.legendPosition&&!mini.overlays.length&&!mini.markers.length&&!Object.keys(b.chartOptions?.elementPositions||{}).length&&!Object.keys(b.chartOptions?.legendPositions||{}).length;
     const allCategoryEntries=round&&showLegend?project.rows.map((row,i)=>({id:'category:'+i,name:mini.legendNames?.['category:'+i]||row[0],index:i})).filter(entry=>!mini.hiddenLegends?.includes(entry.id)):[],roundColumns=Math.max(1,Math.floor((b.width-36)/110)),legendCapacity=Math.max(1,Math.min(12,Math.floor((b.height-48-Math.min(b.width-16,(b.height-48)*.6))/20)*roundColumns)),categoryEntries=allCategoryEntries.slice(0,Math.max(1,legendCapacity-(allCategoryEntries.length>legendCapacity?roundColumns:0))),moreCategories=allCategoryEntries.length-categoryEntries.length,roundLegendHeight=categoryEntries.length?Math.ceil(categoryEntries.length/roundColumns)*20+8+(moreCategories?20:0):0;
@@ -471,7 +471,7 @@ const chartNumberFormats=Object.fromEntries(['scientific','compact','standard'].
 const colors = ['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
 const initial = {
  infographic:null,comparisonFrom:null,comparisonTo:null,comparisonScale:'values',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,detachedLegends:{},queryAudit:null,referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
- waterfallTotal:false,dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'11',dataLabelDensity:'auto',showBases:false,baseCaption:'Base (n)',dataBases:[],
+ heatmapLimit:'',waterfallTotal:false,dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'11',dataLabelDensity:'auto',showBases:false,baseCaption:'Base (n)',dataBases:[],
  textStyles:{},legendStyles:{},elementPositions:{},legendPosition:'top',legendPositions:{},legendNames:{},hiddenLegends:[],showXAxis:true,showYAxis:true,
  xTitle:'',yTitle:'',valueMin:'',valueMax:'',xMin:'',xMax:'',chartFont:'system',gridHorizontal:true,gridVertical:true,seriesColors:{},pointColors:{},type:'line',color:'#849cff',background:'#000000',grid:true,points:true,legend:true,
  headers:['Quarter','Actual','Plan'],
@@ -532,7 +532,7 @@ function axisRange(lower,upper){
  return Number.isFinite(min)&&Number.isFinite(max)&&Number.isFinite(max-min)&&min<max?[min,max]:null;
 }
 const chartTextFields=['title','subtitle','xTitle','yTitle'];
-const styleKeys=['type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','showBases','baseCaption','legendPosition','showXAxis','showYAxis','waterfallTotal'];
+const styleKeys=['type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','showBases','baseCaption','legendPosition','showXAxis','showYAxis','waterfallTotal','heatmapLimit'];
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function notice(message){$('status').textContent=String(message).replace(/\.$/,'')}
 function workspaceLocation(target){
@@ -746,6 +746,7 @@ function render(){
  shareLabel.disabled=!['normalized','pie','donut'].includes(state.type);
  $('dataLabelContent').querySelector('option[value=runningTotal]').disabled=state.type!=='waterfall';
  $('waterfallTotalField').hidden=state.type!=='waterfall';
+ $('heatmapLimitField').hidden=state.type!=='heatmap';
  $('dimensions').textContent='820 × '+chartHeight(state);
  $('canvasBackground').value=state.background;
  const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.',radar:'Use 3–24 categories and nonnegative values.',radarFilled:'Use 3–24 categories and nonnegative values.',treemap:'Rectangle area represents the first numeric series.',funnel:'Stages follow the order of rows. Use nonnegative values.',box:'Each numeric series is summarized into quartiles and outliers.',candlestick:'Columns: Date, Open, High, Low, Close.',ohlc:'Columns: Date, Open, High, Low, Close.',bubble:'Columns: Numeric X, Y, and positive Size.',normalized:'Each nonnegative category is scaled to 100%.'};
@@ -805,7 +806,7 @@ function syncElementMotion(){
  $('elementMotionControls').hidden=!building;
  $('previewElementBuild').disabled=$('presentElementBuild').disabled=!plan.steps;
  $('motionDurationLabel').textContent=building?'Time per element':'Duration';
- $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Set a separate effect and sequence position for each chart element':state.infographic?'Animate each infographic block with its own effect and order':'Choose a column, bar, stacked, line, step, area, combo, waterfall, pie or donut chart for element builds';
+ $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Set a separate effect and sequence position for each chart element':state.infographic?'Animate each infographic block with its own effect and order':'Choose a column, bar, stacked, line, step, area, combo, waterfall, pie, donut or heatmap chart for element builds';
  $('elementMotionEstimate').textContent=plan.steps+' '+(state.motionSequence==='together'?'build':'steps')+' · '+chartBuildDuration(state)+' '+(chartBuildDuration(state)===1?'second':'seconds')+' total';
  const list=$('elementMotionList');list.replaceChildren();
  if(!building)return;
@@ -814,7 +815,7 @@ function syncElementMotion(){
   include.type='checkbox';include.checked=track.enabled;include.setAttribute('aria-label','Animate '+track.name);name.textContent=track.name;label.append(include,name);
   include.onchange=()=>update({motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],enabled:include.checked}}});
   const effect=document.createElement('select');effect.setAttribute('aria-label','Effect for '+track.name);
-  for(const [value,text] of track.kind==='block'?[['fade','Fade in'],['rise','Rise from base'],['draw','Reveal left to right']]:track.kind==='bar'?[['rise','Rise from baseline'],['fade','Fade in']]:track.kind==='slice'?[['fade','Fade in']]:[['draw','Draw from first point'],['fade','Fade in']]){const option=document.createElement('option');option.value=value;option.textContent=text;effect.append(option)}
+  for(const [value,text] of track.kind==='block'?[['fade','Fade in'],['rise','Rise from base'],['draw','Reveal left to right']]:track.kind==='bar'?[['rise','Rise from baseline'],['fade','Fade in']]:['slice','heatmap'].includes(track.kind)?[['fade','Fade in']]:[['draw','Draw from first point'],['fade','Fade in']]){const option=document.createElement('option');option.value=value;option.textContent=text;effect.append(option)}
   effect.value=track.effect;effect.onchange=()=>update({motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],effect:effect.value}}});
   const up=document.createElement('button'),down=document.createElement('button');up.type=down.type='button';up.textContent='↑';down.textContent='↓';
   up.setAttribute('aria-label','Move '+track.name+' earlier');down.setAttribute('aria-label','Move '+track.name+' later');up.disabled=index===0;down.disabled=index===plan.tracks.length-1;
@@ -1022,6 +1023,15 @@ function chartOverlays(project,editable){
  }).join('');
 }
 const chartLabelMetrics=document.createElement('canvas').getContext('2d');
+function heatmapLabelInk(fill,opacity,background){
+ const foreground=parseInt(fill.slice(1),16),backdrop=parseInt(background.slice(1),16);
+ const luminance=[16,8,0].reduce((total,shift,index)=>{
+  const channel=(((foreground>>shift)&255)*opacity+((backdrop>>shift)&255)*(1-opacity))/255;
+  const linear=channel<=.04045?channel/12.92:((channel+.055)/1.055)**2.4;
+  return total+linear*[.2126,.7152,.0722][index];
+ },0);
+ return luminance>Math.sqrt(.05*1.05)-.05?'#000000':'#ffffff';
+}
 function dataLabelLayer(project,records,animationClass='',animationAttrs='',buildLabel=null){
  if(!project.dataLabels)return '';
  const size=Math.max(9,Math.min(20,Number(project.dataLabelSize)||11));
@@ -1063,7 +1073,9 @@ function dataLabelLayer(project,records,animationClass='',animationAttrs='',buil
    const intersects=occupied.some(previous=>box.left<previous.right&&box.right>previous.left&&box.top<previous.bottom&&box.bottom>previous.top);
    if(project.dataLabelDensity!=='all'&&intersects)continue;
    occupied.push(box);
-   const labelMarkup='<text class="data-label" data-chart-edit="labels" x="'+x+'" y="'+y+'" text-anchor="middle" dominant-baseline="central" font-size="'+size+'" font-weight="600" fill="'+ink+'" stroke="'+(project.transparentBackground?'none':project.background)+'" stroke-width="3" stroke-linejoin="round" paint-order="stroke">'+escape(safeText)+'</text>';
+   const cellInk=choice==='center'?record.cellInk:null;
+   const outline=cellInk?(project.transparentBackground?(cellInk==='#000000'?'#ffffff':'#000000'):'none'):(project.transparentBackground?'none':project.background);
+   const labelMarkup='<text class="data-label" data-chart-edit="labels" x="'+x+'" y="'+y+'" text-anchor="middle" dominant-baseline="central" font-size="'+size+'" font-weight="600" fill="'+(cellInk||ink)+'" stroke="'+outline+'" stroke-width="3" stroke-linejoin="round" paint-order="stroke">'+escape(safeText)+'</text>';
    labels.push(buildLabel?buildLabel(labelMarkup,record):labelMarkup);
    break;
   }
@@ -1751,7 +1763,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
  let axisTitles=xTitle?label(xAxisCenter,456,short(xTitle,90),'data-chart-edit="xAxis" '+axisStyle):'';
  if(yTitle)axisTitles+=label(24,(top+bottom)/2,short(yTitle,48),'data-chart-edit="yAxis" '+axisStyle+' transform="rotate(-90 24 '+((top+bottom)/2)+')"');
  const credit=state.sourceNote&&state.sourceLinks?.length?label(34,473,short(state.sourceNote,112),'font-size="9" fill="'+muted+'"'):'';
- const wrap=content=>'<svg data-domain="'+[range?range[0]:autoMin*scale,range?range[1]:autoMax*scale].join(',')+'" data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+editableGridMarkup(content,rule,editable)+chartLegendLayer(state,editable)+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null)+axisTitles+credit+categoryBaseLayer(state,{left,top,right,bottom})+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable)+'</g></svg>';
+ const wrap=content=>'<svg data-domain="'+[range?range[0]:autoMin*scale,range?range[1]:autoMax*scale].join(',')+'" data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+editableGridMarkup(content,rule,editable)+(type==='heatmap'?'':chartLegendLayer(state,editable))+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null)+axisTitles+credit+categoryBaseLayer(state,{left,top,right,bottom})+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable)+'</g></svg>';
  const plotLeft=type==='horizontal'?145:left;
  const clipStart=range||xRange?'<svg x="'+plotLeft+'" y="'+top+'" width="'+(right-plotLeft)+'" height="'+(bottom-top)+'" viewBox="'+plotLeft+' '+top+' '+(right-plotLeft)+' '+(bottom-top)+'" style="overflow:hidden">':'';
  const clipEnd=clipStart?'</svg>':'';
@@ -2059,18 +2071,43 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
  if(type==='heatmap'){
   const cw=(right-left)/rows.length,rh=(bottom-top)/series;
   const values=rows.flatMap(row=>row.slice(1)).filter(v=>v!==null);
-  const lo=Math.min(...values),hi=Math.max(...values);
-  axes+=caption(left,top-8,'Intensity: '+num(lo)+' to '+num(hi)+' · blanks are unfilled');
+  if(!values.length)return {axes:caption(410,245,'Add numeric values to show the heatmap.','middle'),marks};
+  const lo=Math.min(...values),hi=Math.max(...values),maximum=Math.max(-lo,hi);
+  const requested=Number(state.heatmapLimit),fixed=Number.isFinite(requested)&&requested>0&&requested<=1e100;
+  const signed=lo<0||fixed,extent=fixed?requested:maximum;
+  const negative='#e26b7a',positive=state.color,neutral='#8b8b8b';
+  if(signed){
+   const stops=[[left,negative,num(-extent)],[left+100,neutral,'0'],[left+170,positive,'+'+num(extent)]];
+   for(const [sx,fill,value] of stops){
+    axes+='<rect x="'+sx+'" y="'+(top-21)+'" width="12" height="12" rx="2" fill="'+fill+'"/>';
+    axes+=caption(sx+17,top-11,value);
+   }
+   axes+=caption(right,top-11,maximum>extent?'Corner marks values beyond scale · blank is missing':'Blank cells are missing','end');
+  }else axes+=caption(left,top-8,'Intensity: '+num(lo)+' to '+num(hi)+' · blanks are unfilled');
+  const seriesMarks=Array(series).fill('');
   for(const [i,row] of rows.entries()){
    if(i%Math.ceil(rows.length/10)===0)axes+=caption(left+cw*(i+.5),xLabelY,short(row[0],12),'middle');
    row.slice(1).forEach((v,j)=>{
     if(v===null)return;
-    const intensity=hi===lo?1:.15+.85*(v-lo)/(hi-lo);
-    dataLabel(v,row[0],j,left+(i+.5)*cw,top+(j+.5)*rh,{width:cw,height:rh,inside:true});
-    marks+=rect(left+i*cw,top+j*rh,cw,rh,pointColor(state,i,j),delayAt(i)+' data-chart-row="'+i+'" data-chart-series="'+j+'"',row[0]+' · '+headers[j+1]+': '+v,' fill-opacity="'+intensity+'"'+(state.grid&&cw>2?' stroke="'+rule+'"':''));
+    const intensity=signed?.25+.75*Math.min(1,Math.abs(v)/extent):hi===lo?1:.15+.85*(v-lo)/(hi-lo);
+    const custom=state.pointColors?.[i+':'+j];
+    const fill=colorHex(custom)?custom:signed?(v<0?negative:v>0?positive:neutral):positive;
+    const cellX=left+i*cw,cellY=top+j*rh;
+    const ink=heatmapLabelInk(fill,intensity,state.background),outside=fixed&&Math.abs(v)>extent;
+    dataLabel(v,row[0],j,cellX+cw/2,cellY+rh/2,{width:cw,height:rh,inside:true,cellInk:ink,buildKey:'heatmap:'+j});
+    const name=row[0]+' · '+headers[j+1]+': '+v+(outside?' · beyond color scale':'');
+    seriesMarks[j]+=rect(cellX,cellY,cw,rh,fill,delayAt(i)+' data-chart-row="'+i+'" data-chart-series="'+j+'"',name,' fill-opacity="'+intensity+'"'+(state.grid&&cw>2?' stroke="'+rule+'"':''));
+    if(outside){
+     const edge=cellX+cw,inset=Math.min(11,cw/2,rh/2);
+     seriesMarks[j]+='<path data-heatmap-overflow="" pointer-events="none" d="M'+(edge-inset)+' '+cellY+'H'+edge+'V'+(cellY+inset)+'Z" fill="'+ink+'"/>';
+    }
    });
   }
-  for(let j=0;j<series;j++)axes+=caption(left-8,top+(j+.5)*rh+4,short(headers[j+1],10),'end');
+  for(let j=0;j<series;j++){
+   const key='heatmap:'+j;
+   axes+=buildWrap(caption(left-8,top+(j+.5)*rh+4,short(headers[j+1],10),'end'),key,{labelAt:.8});
+   marks+=buildWrap(seriesMarks[j],key);
+  }
   if(focusIndex>=0)marks+='<rect x="'+(left+cw*focusIndex)+'" y="'+top+'" width="'+cw+'" height="'+(bottom-top)+'" fill="none" stroke="'+state.color+'" stroke-width="2"/>';
   return {axes,marks};
  }
@@ -3707,6 +3744,7 @@ function normalizeStyle(value){
    const min=key==='motionKeyTime'?1:0,max=key==='motionKeyTime'?99:100;
    return item!==undefined&&item!==''&&Number.isInteger(number)&&number>=min&&number<=max?[[key,String(number)]]:[];
   }
+  if(key==='heatmapLimit')return item===''||Number(item)>0&&Number(item)<=1e100?[[key,String(item)]]:[];
   if(key==='seriesColors'){
    if(!item||typeof item!=='object'||Array.isArray(item))return [];
    return [[key,Object.fromEntries(Object.entries(item).filter(([index,color])=>/^[1-7]$/.test(index)&&colorHex(color)))]];

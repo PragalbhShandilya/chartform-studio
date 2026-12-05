@@ -1,10 +1,10 @@
-const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo','pie','donut','waterfall'];
+const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo','pie','donut','waterfall','heatmap'];
 function chartBuildPlan(project){
  const tracks=[],wordLayouts=new Map();
  if(!project.infographic&&!chartBuildTypes.includes(project.type))return {tracks,steps:0};
  const add=(key,name,kind)=>{
   const saved=project.motionElements?.[key]||{};
-  const allowed=kind==='block'?['fade','rise','draw']:kind==='bar'?['rise','fade']:kind==='slice'?['fade']:['draw','fade'];
+  const allowed=kind==='block'?['fade','rise','draw']:kind==='bar'?['rise','fade']:['slice','heatmap'].includes(kind)?['fade']:['draw','fade'];
   tracks.push({key,name,kind,enabled:saved.enabled!==false,effect:allowed.includes(saved.effect)?saved.effect:allowed[0]});
  };
  if(project.infographic){for(const block of project.infographic.blocks||[]){
@@ -32,6 +32,11 @@ function chartBuildPlan(project){
  else if(['pie','donut'].includes(project.type)){
   if(!project.rows.some(row=>row[1]<0))project.rows.forEach((row,index)=>{
    if(Number.isFinite(row[1])&&row[1]>0)add('slice:'+index,row[0],'slice');
+  });
+ }
+ else if(project.type==='heatmap'){
+  project.headers.slice(1).forEach((name,index)=>{
+   if(project.rows.some(row=>Number.isFinite(row[index+1])))add('heatmap:'+index,name,'heatmap');
   });
  }
  else if(project.type==='waterfall'){
