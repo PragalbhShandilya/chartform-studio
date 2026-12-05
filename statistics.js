@@ -62,3 +62,30 @@ function chartPointComparison(from,to,scale='values'){
  return {from:finite(Number.isFinite(from)?from*factor:NaN),to:finite(Number.isFinite(to)?to*factor:NaN),difference:finite(difference),relative:finite(relative),rate:scale==='percent'||scale==='fraction'};
 }
 if(typeof module!=='undefined')module.exports.chartPointComparison=chartPointComparison;
+
+
+function chartLinearFit(points){
+ if(points.length<2)return null;
+ const xValues=points.map(point=>point[0]);
+ const first=Math.min(...xValues),last=Math.max(...xValues);
+ if(first===last)return null;
+ const constant=points[0][1];
+ if(points.every(point=>point[1]===constant))return {first,last,start:constant,end:constant,count:points.length,slope:0,rSquared:null};
+ const span=last-first;
+ const xScale=Number.isFinite(span)?1:Math.max(Math.abs(first),Math.abs(last));
+ const unit=last/xScale-first/xScale;
+ const yScale=Math.max(1,...points.map(point=>Math.abs(point[1])));
+ const scaled=points.map(([x,y])=>[(x/xScale-first/xScale)/unit,y/yScale]);
+ const meanX=scaled.reduce((sum,p)=>sum+p[0],0)/scaled.length;
+ const meanY=scaled.reduce((sum,p)=>sum+p[1],0)/scaled.length;
+ const xx=scaled.reduce((sum,[x])=>sum+(x-meanX)**2,0);
+ const xy=scaled.reduce((sum,[x,y])=>sum+(x-meanX)*(y-meanY),0);
+ const slope=xy/xx;
+ const start=(meanY-slope*meanX)*yScale,end=(meanY+slope*(1-meanX))*yScale;
+ const yy=scaled.reduce((sum,[,y])=>sum+(y-meanY)**2,0);
+ const correlation=yy>0?(xy/Math.sqrt(xx))/Math.sqrt(yy):null;
+ const rate=(slope/unit)*(yScale/xScale);
+ return [start,end].every(Number.isFinite)?{first,last,start,end,count:points.length,
+  slope:Number.isFinite(rate)?rate:null,rSquared:correlation===null?null:Math.min(1,correlation**2)}:null;
+}
+if(typeof module!=='undefined')module.exports.chartLinearFit=chartLinearFit;
