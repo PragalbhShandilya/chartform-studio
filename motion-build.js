@@ -1,4 +1,4 @@
-const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo','pie','donut','waterfall','heatmap'];
+const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo','pie','donut','waterfall','heatmap','histogram'];
 function chartBuildPlan(project){
  const tracks=[],wordLayouts=new Map();
  if(!project.infographic&&!chartBuildTypes.includes(project.type))return {tracks,steps:0};
@@ -32,6 +32,13 @@ function chartBuildPlan(project){
  else if(['pie','donut'].includes(project.type)){
   if(!project.rows.some(row=>row[1]<0))project.rows.forEach((row,index)=>{
    if(Number.isFinite(row[1])&&row[1]>0)add('slice:'+index,row[0],'slice');
+  });
+ }
+ else if(project.type==='histogram'){
+  const calculateBins=typeof histogramBins==='function'?histogramBins:require('./statistics.js').histogramBins;
+  const {bins}=calculateBins(project,project.rows.map(row=>row[1]).filter(Number.isFinite));
+  bins.forEach(({lower,upper,count},index)=>{
+   if(count)add('histogram:'+index,'Bin '+(index+1)+' · '+lower+' to '+upper,'bar');
   });
  }
  else if(project.type==='heatmap'){

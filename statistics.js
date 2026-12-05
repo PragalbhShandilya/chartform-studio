@@ -89,3 +89,28 @@ function chartLinearFit(points){
   slope:Number.isFinite(rate)?rate:null,rSquared:correlation===null?null:Math.min(1,correlation**2)}:null;
 }
 if(typeof module!=='undefined')module.exports.chartLinearFit=chartLinearFit;
+
+function histogramBins(project,observations){
+ if(!observations.length)return {bins:[],included:0,excluded:0,fixed:false};
+ const lower=project.histogramMin,upper=project.histogramMax;
+ const min=Number(lower),max=Number(upper);
+ const range=lower!=null&&upper!=null&&lower!==''&&upper!==''&&Number.isFinite(max-min)&&min<max?[min,max]:null;
+ const [lo,hi]=range??[Math.min(...observations),Math.max(...observations)];
+ const configured=Number(project.histogramBinCount);
+ const count=lo===hi?1:Number.isInteger(configured)&&configured>0?Math.min(40,configured):Math.min(40,Math.ceil(Math.sqrt(observations.length)));
+ const edges=Array.from({length:count+1},(_,index)=>{
+  const share=index/count,span=hi-lo;
+  return Number.isFinite(span)?lo+span*share:lo*(1-share)+hi*share;
+ });
+ edges[count]=hi;
+ const bins=edges.slice(0,-1).map((lower,index)=>({lower,upper:edges[index+1],count:0}));
+ let included=0;
+ for(const value of observations){
+  if(value<lo||value>hi)continue;
+  const next=bins.findIndex(bin=>value<bin.upper);
+  bins[next<0?count-1:next].count++;
+  included++;
+ }
+ return {bins,included,excluded:observations.length-included,fixed:Boolean(range)};
+}
+if(typeof module!=='undefined')module.exports.histogramBins=histogramBins;

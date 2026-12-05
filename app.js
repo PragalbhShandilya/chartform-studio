@@ -124,8 +124,9 @@ const InfographicStudio=(()=>{
   if(!value||typeof value!=='object')return {};
   const output={};
   const objects=['textStyles','legendStyles','legendNames','hiddenLegends','legendPositions','elementPositions','overlays','markers','motionElements','motionElementOrder','dataBases','pointColors','seriesColors'];
-  const booleans=['grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals'];
-  const strings=['xTitle','yTitle','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit'];
+  const booleans=['grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals','histogramPercent'];
+  const strings=['xTitle','yTitle','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit','histogramMin','histogramMax'];
+  if(Number.isInteger(Number(value.histogramBinCount))&&Number(value.histogramBinCount)>0&&Number(value.histogramBinCount)<=40)output.histogramBinCount=Number(value.histogramBinCount);
   for(const key of booleans)if(typeof value[key]==='boolean')output[key]=value[key];
   for(const key of strings)if(typeof value[key]==='string'||typeof value[key]==='number')output[key]=String(value[key]).slice(0,250);
   for(const key of ['color','background','gridColor'])if(/^#[a-f0-9]{6}$/i.test(value[key]||''))output[key]=value[key];
@@ -471,7 +472,7 @@ const chartNumberFormats=Object.fromEntries(['scientific','compact','standard'].
 const colors = ['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
 const initial = {
  infographic:null,comparisonFrom:null,comparisonTo:null,comparisonScale:'values',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,detachedLegends:{},queryAudit:null,referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
- scatterTrendline:false,scatterResiduals:false,heatmapLimit:'',waterfallTotal:false,dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'11',dataLabelDensity:'auto',showBases:false,baseCaption:'Base (n)',dataBases:[],
+ histogramMin:'',histogramMax:'',histogramBinCount:'',histogramPercent:false,scatterTrendline:false,scatterResiduals:false,heatmapLimit:'',waterfallTotal:false,dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'11',dataLabelDensity:'auto',showBases:false,baseCaption:'Base (n)',dataBases:[],
  textStyles:{},legendStyles:{},elementPositions:{},legendPosition:'top',legendPositions:{},legendNames:{},hiddenLegends:[],showXAxis:true,showYAxis:true,
  xTitle:'',yTitle:'',valueMin:'',valueMax:'',xMin:'',xMax:'',chartFont:'system',gridHorizontal:true,gridVertical:true,seriesColors:{},pointColors:{},type:'line',color:'#849cff',background:'#000000',grid:true,points:true,legend:true,
  headers:['Quarter','Actual','Plan'],
@@ -532,7 +533,7 @@ function axisRange(lower,upper){
  return Number.isFinite(min)&&Number.isFinite(max)&&Number.isFinite(max-min)&&min<max?[min,max]:null;
 }
 const chartTextFields=['title','subtitle','xTitle','yTitle'];
-const styleKeys=['type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','showBases','baseCaption','legendPosition','showXAxis','showYAxis','waterfallTotal','heatmapLimit','scatterTrendline','scatterResiduals'];
+const styleKeys=['type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','showBases','baseCaption','legendPosition','showXAxis','showYAxis','waterfallTotal','heatmapLimit','scatterTrendline','scatterResiduals','histogramPercent','histogramMin','histogramMax','histogramBinCount'];
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function notice(message){$('status').textContent=String(message).replace(/\.$/,'')}
 function workspaceLocation(target){
@@ -749,6 +750,8 @@ function render(){
  $('heatmapLimitField').hidden=state.type!=='heatmap';
  $('scatterTrendlineField').hidden=state.type!=='scatter';
  $('scatterResidualsField').hidden=state.type!=='scatter'||!state.scatterTrendline;
+ $('histogramPercentField').hidden=state.type!=='histogram';
+ $('histogramBinFields').hidden=state.type!=='histogram';
  $('dimensions').textContent='820 × '+chartHeight(state);
  $('canvasBackground').value=state.background;
  const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.',radar:'Use 3–24 categories and nonnegative values.',radarFilled:'Use 3–24 categories and nonnegative values.',treemap:'Rectangle area represents the first numeric series.',funnel:'Stages follow the order of rows. Use nonnegative values.',box:'Each numeric series is summarized into quartiles and outliers.',candlestick:'Columns: Date, Open, High, Low, Close.',ohlc:'Columns: Date, Open, High, Low, Close.',bubble:'Columns: Numeric X, Y, and positive Size.',normalized:'Each nonnegative category is scaled to 100%.'};
@@ -808,7 +811,7 @@ function syncElementMotion(){
  $('elementMotionControls').hidden=!building;
  $('previewElementBuild').disabled=$('presentElementBuild').disabled=!plan.steps;
  $('motionDurationLabel').textContent=building?'Time per element':'Duration';
- $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Set a separate effect and sequence position for each chart element':state.infographic?'Animate each infographic block with its own effect and order':'Choose a column, bar, stacked, line, step, area, combo, waterfall, pie, donut or heatmap chart for element builds';
+ $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Set a separate effect and sequence position for each chart element':state.infographic?'Animate each infographic block with its own effect and order':'Choose a column, bar, stacked, line, step, area, combo, waterfall, pie, donut, heatmap or histogram chart for element builds';
  $('elementMotionEstimate').textContent=plan.steps+' '+(state.motionSequence==='together'?'build':'steps')+' · '+chartBuildDuration(state)+' '+(chartBuildDuration(state)===1?'second':'seconds')+' total';
  const list=$('elementMotionList');list.replaceChildren();
  if(!building)return;
@@ -1049,7 +1052,7 @@ function dataLabelLayer(project,records,animationClass='',animationAttrs='',buil
   const {value,category,series}=record;
   const share=project.dataLabelContent==='share'&&Number.isFinite(record.share);
   const cumulative=project.dataLabelContent==='runningTotal'&&Number.isFinite(record.runningTotal);
-  const formatted=chartNumberFormats.standard.format(share?record.share:cumulative?record.runningTotal:value)+(share?'%':'');
+  const formatted=chartNumberFormats.standard.format(share?record.share:cumulative?record.runningTotal:value)+(share||record.percentageValue?'%':'');
   const text=project.dataLabelContent==='category'?category:project.dataLabelContent==='categoryValue'?category+' · '+formatted:
    project.dataLabelContent==='seriesValue'?(project.headers[series+1]||'Value')+' · '+formatted:formatted;
   const safeText=String(text).slice(0,120);
@@ -1671,7 +1674,7 @@ function scatterFitDescription(fit){
  const rSquared=fit.rSquared===null?'undefined (constant Y)':fit.rSquared.toFixed(3);
  return fit.name+' · '+fit.count+' points · slope '+slope+' · R² '+rSquared;
 }
-function scatterDataProject(project){
+function singleChartDataProject(project){
  if(!project.infographic)return project;
  const charts=project.infographic.blocks.filter(block=>block.kind==='chart');
  if(charts.length!==1)return null;
@@ -1690,7 +1693,7 @@ function scatterResidual(fit,x,observed){
  return Number.isFinite(difference)?{fitted,difference}:null;
 }
 function scatterFitSummary(project){
- project=scatterDataProject(project);
+ project=singleChartDataProject(project);
  if(!project)return '';
  const fits=scatterTrendFits(project);
  return fits.length?'<details><summary>Linear fit details</summary><ul>'+
@@ -2177,16 +2180,25 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
  }
  const observations=rows.map(row=>row[1]).filter(v=>v!==null);
  if(!observations.length)return {axes:caption(410,245,'Add values to the first numeric series.','middle'),marks};
- let entries=[],low=0,high=0;
+ const percentHistogram=type==='histogram'&&state.histogramPercent;
+ let entries=[],low=0,high=0,histogramEmptyRange=false;
  if(type==='histogram'){
-  const lo=Math.min(...observations),hi=Math.max(...observations);
-  const bins=lo===hi?1:Math.max(1,Math.min(40,state.histogramBinCount||Math.ceil(Math.sqrt(observations.length))));
-  const size=(hi-lo)/bins;
-  const counts=Array(bins).fill(0);
-  for(const v of observations)counts[size?Math.min(bins-1,Math.floor((v-lo)/size)):0]++;
-  entries=counts.map((count,i)=>({from:0,to:count,name:size?num(lo+i*size)+'–'+num(lo+(i+1)*size):num(lo),fill:state.color}));
-  high=Math.max(...counts);
-  axes+=caption(left,top-8,'Frequency · '+headers[1]);
+  const {bins,included,excluded,fixed}=histogramBins(state,observations);
+  const percentLabel=fixed?'Share of observations in range':'Share of recorded observations';
+  const edges=[bins[0].lower,...bins.map(bin=>bin.upper)],distinctEdges=[...new Set(edges)];
+  const offset=new Set(distinctEdges.map(num)).size<distinctEdges.length?edges[0]:null;
+  const display=value=>offset===null?num(value):String(Number((value-offset).toPrecision(8)));
+  histogramEmptyRange=included===0;
+  entries=bins.map(({lower,upper,count},index)=>({
+   from:0,to:percentHistogram?(included?100*count/included:0):count,count,fill:state.color,
+   name:lower===upper?display(lower):display(lower)+'–'+display(upper),
+   interval:lower===upper?String(lower):'['+lower+', '+upper+(index===bins.length-1?']':')')
+  }));
+  high=percentHistogram?100:Math.max(1,...bins.map(bin=>bin.count));
+  axes+=caption(left,top-8,(percentHistogram?percentLabel:'Frequency')+' · '+headers[1]+' · n = '+included);
+  if(excluded)axes+=caption(right,top-8,excluded+' outside the bin range','end');
+  if(offset!==null)axes+=caption(right,top-22,'Bin offset: '+offset,'end');
+  if(histogramEmptyRange)axes+=caption((left+right)/2,(top+bottom)/2,'No observations in the selected bin range','middle');
  }else{
   let level=0;
   entries=rows.map((row,i)=>{
@@ -2208,14 +2220,15 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
  for(let i=0;i<=tickCount;i++){
   const v=low+i*(high-low||1)/tickCount,py=scale(v);
   if(gridHorizontal)axes+='<path d="M'+left+' '+py+'H'+right+'" stroke="'+rule+'"/>';
-  axes+=caption(left-8,py+4,num(v),'end');
+  axes+=caption(left-8,py+4,num(v)+(percentHistogram?'%':''),'end');
  }
  axes+='<path d="M'+left+' '+scale(0)+'H'+right+'" stroke="'+rule+'"/>';
- for(const [i,{from,to,name,fill,missing,closing}] of entries.entries()){
+ const histogramTicks=type==='histogram'?new Set(categoryTickIndices(entries.length,8)):null;
+ for(const [i,{from,to,name,fill,missing,closing,count,interval}] of entries.entries()){
   const width=type==='histogram'?step*.98:Math.min(60,step*.7),cx=left+step*(i+.5);
-  if(closing||i%Math.ceil(entries.length/9)===0)axes+=caption(cx,xLabelY,short(name,16),'middle');
+  if(histogramTicks?histogramTicks.has(i):closing||i%Math.ceil(entries.length/9)===0)axes+=caption(cx,xLabelY,short(name,16),'middle');
   if(type==='waterfall'&&i===focusIndex)axes+='<path d="M'+cx+' '+top+'V'+bottom+'" stroke="'+state.color+'" stroke-dasharray="4 4"/>';
-  if(!missing)dataLabel(to-from,name,0,cx,(scale(from)+scale(to))/2,{width,height:Math.abs(scale(from)-scale(to)),endX:cx,endY:scale(to),negative:to-from<0,runningTotal:type==='waterfall'?to:undefined,buildKey:closing?'waterfall-total':type==='waterfall'?'bar:'+i+':0':undefined});
+  if(!missing&&!histogramEmptyRange)dataLabel(to-from,name,0,cx,(scale(from)+scale(to))/2,{width,height:Math.abs(scale(from)-scale(to)),endX:cx,endY:scale(to),negative:to-from<0,percentageValue:percentHistogram,runningTotal:type==='waterfall'?to:undefined,buildKey:closing?'waterfall-total':type==='waterfall'?'bar:'+i+':0':type==='histogram'&&count>0?'histogram:'+i:undefined});
   if(type==='waterfall'){
    const previous=entries[i-1],level=scale(to),base=scale(from),key=closing?'waterfall-total':'bar:'+i+':0';
    if(previous&&!previous.missing&&!missing){
@@ -2229,7 +2242,10 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
    const markY=Math.min(scale(from),level),markHeight=Math.abs(scale(from)-level);
    const stepMarkup=rect(cx-width/2,markHeight?markY:markY-1,width,Math.max(2,markHeight),fill,delayAt(i,entries.length)+(closing?' data-waterfall-total=""':' data-chart-row="'+i+'"'),closing?name+' · '+num(to):name+' · change '+num(to-from)+' · running total '+num(to));
    marks+=buildWrap(stepMarkup,key,{axis:'y',base});
-  }else if(!missing)marks+=rect(cx-width/2,Math.min(scale(from),scale(to)),width,Math.abs(scale(from)-scale(to)),fill,delayAt(i,entries.length)+' data-histogram-bin="'+i+'"',name+' · '+num(to-from));
+  }else if(!missing){
+   const bar=rect(cx-width/2,Math.min(scale(from),scale(to)),width,Math.abs(scale(from)-scale(to)),fill,delayAt(i,entries.length)+' data-histogram-bin="'+i+'"',interval+' · '+count+' '+(count===1?'observation':'observations')+(percentHistogram&&!histogramEmptyRange?' · '+num(to)+'%':''));
+   marks+=buildWrap(bar,'histogram:'+i,{axis:'y',base:scale(0)});
+  }
  }
  return {axes,marks};
 }
@@ -3808,6 +3824,7 @@ function normalizeStyle(value){
    const min=key==='motionKeyTime'?1:0,max=key==='motionKeyTime'?99:100;
    return item!==undefined&&item!==''&&Number.isInteger(number)&&number>=min&&number<=max?[[key,String(number)]]:[];
   }
+  if(['histogramMin','histogramMax','histogramBinCount'].includes(key))return item===''||item!=null&&Number.isFinite(Number(item))?[[key,String(item)]]:[];
   if(key==='heatmapLimit')return item===''||Number(item)>0&&Number(item)<=1e100?[[key,String(item)]]:[];
   if(key==='seriesColors'){
    if(!item||typeof item!=='object'||Array.isArray(item))return [];
@@ -4087,7 +4104,7 @@ function chartValuesWithRunningBalance(project){
  };
 }
 function chartValuesWithDerivedColumns(project){
- const chart=scatterDataProject(project);
+ const chart=singleChartDataProject(project);
  const fits=chart?.scatterResiduals?scatterTrendFits(chart):[];
  if(!fits.length)return chartValuesWithRunningBalance(project);
  const round=value=>Number(value.toPrecision(12));
@@ -4097,6 +4114,17 @@ function chartValuesWithDerivedColumns(project){
    const residual=scatterResidual(fit,Number(observation[0]),observation[fit.index+1]);
    return residual?[round(residual.fitted),round(residual.difference)]:[null,null];
   })])};
+}
+function histogramTable(project){
+ const chart=singleChartDataProject(project);
+ if(chart?.type!=='histogram')return '';
+ const {bins,included,excluded}=histogramBins(chart,chart.rows.map(row=>row[1]).filter(Number.isFinite));
+ if(!bins.length)return '';
+ const table={title:'Histogram bins',headers:['Bin','Lower bound','Upper bound','Count','Share (%)'],
+  rows:bins.map(({lower,upper,count},index)=>[String(index+1),lower,upper,count,included?Number((100*count/included).toPrecision(12)):null])};
+ return '<details class="histogram-bin-table"><summary>Histogram bins</summary><p>'+included+' in range · '+excluded+' outside. Each bin includes its lower bound. The last bin also includes its upper bound.</p>'+
+  '<div data-chart-data-search><label>Find a bin <input type="search" autocomplete="off"></label><p data-match-count role="status"></p>'+
+  '<button type="button" data-download-visible>Download bins (CSV)</button><div class="table-wrap">'+chartDataTable(table)+'</div></div></details>';
 }
 function searchableChartData(project,view={}){
  const available=value=>value!=null&&value!=='';
@@ -4109,7 +4137,7 @@ function searchableChartData(project,view={}){
   }).join('')+'</ul></details>':'';
  return '<div data-chart-data-search data-initial-query="'+escape(view.query||'')+'" data-initial-coverage="'+escape(view.coverage||'all')+'" data-initial-sort="'+(view.column??'')+'" data-initial-direction="'+escape(view.direction||'')+'">'+coverage+scatterFitSummary(project)+'<label>Find a category <input type="search" autocomplete="off"></label>'+
   (coverage?'<label>Category coverage <select data-coverage-filter><option value="all">All categories</option><option value="complete">Complete categories</option><option value="missing">Categories with missing values</option></select></label>':'')+
-  '<p data-match-count role="status"></p><button type="button" data-download-visible>Download visible rows (CSV)</button><div class="table-wrap">'+chartDataTable(chartValuesWithDerivedColumns(project))+'</div></div>';
+  '<p data-match-count role="status"></p><button type="button" data-download-visible>Download visible rows (CSV)</button><div class="table-wrap">'+chartDataTable(chartValuesWithDerivedColumns(project))+'</div></div>'+histogramTable(project);
 }
 function bindChartDataSearch(root,encodeCsv){
  const input=root.querySelector('input'),count=root.querySelector('[data-match-count]');
@@ -4176,6 +4204,7 @@ function bindChartDataSearch(root,encodeCsv){
  update();
 }
 function chartTableView(container){
+ container=container.querySelector('[data-chart-data-search]')||container;
  const sorted=container.querySelector('th[aria-sort]');
  const column=sorted?.querySelector('[data-sort-column]')?.dataset.sortColumn;
  return {
@@ -4192,7 +4221,7 @@ function renderSearchableChartData(container,project){
  const root=container.firstElementChild;
  const coverage=root.querySelector('.chart-coverage');
  if(coverage)coverage.open=coverageOpen;
- bindChartDataSearch(root,spreadsheetCsv);
+ for(const table of container.querySelectorAll('[data-chart-data-search]'))bindChartDataSearch(table,spreadsheetCsv);
 }
 let tableRows,tableHeaders,tableTitle;
 function renderChartValues(){
@@ -4348,7 +4377,7 @@ function exportHtml(project,view={}){
   '#graphic{overflow:auto}#graphic>svg{display:block;max-width:100%;height:auto}#fullSize:checked~#graphic>svg{max-width:none}main>label{display:inline-block;margin:0 0 8px 4px}summary{cursor:pointer;padding:8px 0}.table-wrap{overflow:auto}'+
   'table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:center;padding:6px 10px;border-bottom:1px solid #bbb}'+
   'caption{text-align:center}[data-sort-column]{padding:2px 4px;background:transparent;border:0;color:inherit;text-decoration:underline;cursor:pointer}th[aria-sort=ascending] button:after{content:" ↑"}th[aria-sort=descending] button:after{content:" ↓"}.presentation-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{font:inherit;padding:8px 12px}</style><main><input id="fullSize" type="checkbox"><label for="fullSize">Show chart at full size</label><div id="graphic" tabindex="0" aria-label="Chart preview">'+svg(-1,project,!clickBuild,clickBuild?0:null)+'</div>'+(clickBuild?exportBuildControls(project):'')+(source?'<p>'+source+'</p>':'')+ safeChartSources(project).map(s=>'<p><a href="'+escape(s.url)+'">'+escape(s.title)+'</a></p>').join('')+
-  '<details'+(view.query||view.coverage&&view.coverage!=='all'||view.column!=null?' open':'')+'><summary>View chart data</summary>'+searchableChartData(project,view)+'</details><script>('+bindChartDataSearch.toString()+')(document.querySelector("[data-chart-data-search]"),'+spreadsheetCsv.toString()+')</script>'+exportAnalysisDetails(project.queryAudit)+(project.infographic?InfographicStudio.exportRuntime(project):'')+'</main></html>';
+  '<details'+(view.query||view.coverage&&view.coverage!=='all'||view.column!=null?' open':'')+'><summary>View chart data</summary>'+searchableChartData(project,view)+'</details><script>document.querySelectorAll("[data-chart-data-search]").forEach(root=>('+bindChartDataSearch.toString()+')(root,'+spreadsheetCsv.toString()+'))</script>'+exportAnalysisDetails(project.queryAudit)+(project.infographic?InfographicStudio.exportRuntime(project):'')+'</main></html>';
 }
 function chartPng(project){return svgPng(svg(-1,project))}
 function svgPng(markup){
@@ -4773,7 +4802,7 @@ function chartMarkKeyboard(event){
  if(node.matches('[data-draggable-bar]')&&horizontal){const count=state.rows.length,insertion=Math.max(0,Math.min(count,row+(direction>0?2:-1)));commitCategoryMove(row,series,insertion);focusChartMark('point:'+(state.rows.length>count?insertion:Math.max(0,Math.min(count-1,row+direction)))+':'+series);return true}
  const numericX=['scatter','bubble'].includes(type)&&state.rows.every(r=>String(r[0]).trim()&&Number.isFinite(Number(r[0])));
  if(type==='histogram'){
-  const count=state.histogramBinCount||Math.ceil(Math.sqrt(state.rows.filter(r=>Number.isFinite(r[1])).length));
+  const count=Number(state.histogramBinCount)||Math.ceil(Math.sqrt(state.rows.filter(r=>Number.isFinite(r[1])).length));
   changes={histogramBinCount:Math.max(1,Math.min(40,count+direction))};nextKey='bin:0';
  }else if(type==='box'){
   if(!horizontal){notice('Use Alt+Left or Alt+Right to reorder distributions');return true}
@@ -4811,7 +4840,7 @@ function moveChartMarkDrag(event){
  const [left,top,right,bottom]=d.root.dataset.plot.split(',').map(Number),type=d.project.type;
  d.point=p;d.dx=dx;d.dy=dy;
  if(type==='histogram'){
-  const current=d.project.histogramBinCount||Math.ceil(Math.sqrt(d.project.rows.filter(r=>Number.isFinite(r[1])).length));
+  const current=Number(d.project.histogramBinCount)||Math.ceil(Math.sqrt(d.project.rows.filter(r=>Number.isFinite(r[1])).length));
   d.bins=Math.max(1,Math.min(40,current+Math.round(dx/18)));d.message=d.bins+' bins · observations unchanged';
  }else if(type==='box'){
   d.target=Math.max(0,Math.min(d.project.headers.length-2,Math.floor((p.x-left)/(right-left)*(d.project.headers.length-1))));d.message='Move distribution to position '+(d.target+1);
