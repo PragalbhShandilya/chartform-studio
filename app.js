@@ -124,7 +124,7 @@ const InfographicStudio=(()=>{
   if(!value||typeof value!=='object')return {};
   const output={};
   const objects=['textStyles','legendStyles','legendNames','hiddenLegends','legendPositions','elementPositions','overlays','markers','motionElements','motionElementOrder','dataBases','pointColors','seriesColors'];
-  const booleans=['grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal'];
+  const booleans=['grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals'];
   const strings=['xTitle','yTitle','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit'];
   for(const key of booleans)if(typeof value[key]==='boolean')output[key]=value[key];
   for(const key of strings)if(typeof value[key]==='string'||typeof value[key]==='number')output[key]=String(value[key]).slice(0,250);
@@ -471,7 +471,7 @@ const chartNumberFormats=Object.fromEntries(['scientific','compact','standard'].
 const colors = ['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
 const initial = {
  infographic:null,comparisonFrom:null,comparisonTo:null,comparisonScale:'values',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,detachedLegends:{},queryAudit:null,referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
- heatmapLimit:'',waterfallTotal:false,dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'11',dataLabelDensity:'auto',showBases:false,baseCaption:'Base (n)',dataBases:[],
+ scatterTrendline:false,scatterResiduals:false,heatmapLimit:'',waterfallTotal:false,dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'11',dataLabelDensity:'auto',showBases:false,baseCaption:'Base (n)',dataBases:[],
  textStyles:{},legendStyles:{},elementPositions:{},legendPosition:'top',legendPositions:{},legendNames:{},hiddenLegends:[],showXAxis:true,showYAxis:true,
  xTitle:'',yTitle:'',valueMin:'',valueMax:'',xMin:'',xMax:'',chartFont:'system',gridHorizontal:true,gridVertical:true,seriesColors:{},pointColors:{},type:'line',color:'#849cff',background:'#000000',grid:true,points:true,legend:true,
  headers:['Quarter','Actual','Plan'],
@@ -532,7 +532,7 @@ function axisRange(lower,upper){
  return Number.isFinite(min)&&Number.isFinite(max)&&Number.isFinite(max-min)&&min<max?[min,max]:null;
 }
 const chartTextFields=['title','subtitle','xTitle','yTitle'];
-const styleKeys=['type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','showBases','baseCaption','legendPosition','showXAxis','showYAxis','waterfallTotal','heatmapLimit'];
+const styleKeys=['type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','showBases','baseCaption','legendPosition','showXAxis','showYAxis','waterfallTotal','heatmapLimit','scatterTrendline','scatterResiduals'];
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function notice(message){$('status').textContent=String(message).replace(/\.$/,'')}
 function workspaceLocation(target){
@@ -747,6 +747,8 @@ function render(){
  $('dataLabelContent').querySelector('option[value=runningTotal]').disabled=state.type!=='waterfall';
  $('waterfallTotalField').hidden=state.type!=='waterfall';
  $('heatmapLimitField').hidden=state.type!=='heatmap';
+ $('scatterTrendlineField').hidden=state.type!=='scatter';
+ $('scatterResidualsField').hidden=state.type!=='scatter'||!state.scatterTrendline;
  $('dimensions').textContent='820 × '+chartHeight(state);
  $('canvasBackground').value=state.background;
  const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.',radar:'Use 3–24 categories and nonnegative values.',radarFilled:'Use 3–24 categories and nonnegative values.',treemap:'Rectangle area represents the first numeric series.',funnel:'Stages follow the order of rows. Use nonnegative values.',box:'Each numeric series is summarized into quartiles and outliers.',candlestick:'Columns: Date, Open, High, Low, Close.',ohlc:'Columns: Date, Open, High, Low, Close.',bubble:'Columns: Numeric X, Y, and positive Size.',normalized:'Each nonnegative category is scaled to 100%.'};
@@ -1656,6 +1658,44 @@ function categoryDragBinding(project,index,editable){
 function barDragBinding(project,row,series,editable){
  return editable&&['bar','horizontal','combo'].includes(project.type)?' data-draggable-bar="true" tabindex="0" role="button" aria-label="Move bar '+escape(project.rows[row][0]+' · '+project.headers[series+1])+'"':'';
 }
+function scatterTrendFits(project){
+ if(!project.scatterTrendline||project.type!=='scatter'||!hasNumericScatter(project))return [];
+ return project.headers.slice(1).flatMap((name,index)=>{
+  const points=project.rows.flatMap(row=>Number.isFinite(row[index+1])?[[Number(row[0]),row[index+1]]]:[]);
+  const fit=chartLinearFit(points);
+  return fit?[{...fit,name,index}]:[];
+ });
+}
+function scatterFitDescription(fit){
+ const slope=fit.slope===null?'unavailable':String(Number(fit.slope.toPrecision(5)));
+ const rSquared=fit.rSquared===null?'undefined (constant Y)':fit.rSquared.toFixed(3);
+ return fit.name+' · '+fit.count+' points · slope '+slope+' · R² '+rSquared;
+}
+function scatterDataProject(project){
+ if(!project.infographic)return project;
+ const charts=project.infographic.blocks.filter(block=>block.kind==='chart');
+ if(charts.length!==1)return null;
+ const block=charts[0],columns=InfographicStudio.panelColumns(project,block);
+ return {...project,...block.chartOptions,type:block.chartType,
+  headers:columns.length?[project.headers[0],...columns.map(i=>project.headers[i])]:project.headers,
+  rows:columns.length?project.rows.map(row=>[row[0],...columns.map(i=>row[i])]):project.rows};
+}
+function scatterResidual(fit,x,observed){
+ if(!Number.isFinite(observed))return null;
+ const unit=Number.isFinite(fit.last-fit.first)?1:Math.max(Math.abs(fit.first),Math.abs(fit.last));
+ const share=(x/unit-fit.first/unit)/(fit.last/unit-fit.first/unit);
+ const expected=fit.start+(fit.end-fit.start)*share;
+ const fitted=Number.isFinite(expected)?expected:fit.start*(1-share)+fit.end*share;
+ const difference=observed-fitted;
+ return Number.isFinite(difference)?{fitted,difference}:null;
+}
+function scatterFitSummary(project){
+ project=scatterDataProject(project);
+ if(!project)return '';
+ const fits=scatterTrendFits(project);
+ return fits.length?'<details><summary>Linear fit details</summary><ul>'+
+  fits.map(fit=>'<li>'+escape(scatterFitDescription(fit))+'</li>').join('')+'</ul></details>':'';
+}
 function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null){
  if(stateSnapshot.infographic){
   const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{editable,animated,progress,buildPlan:preparedBuildPlan||chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup,categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
@@ -1711,7 +1751,8 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
   return Math.max(-Number.MAX_VALUE,Math.min(Number.MAX_VALUE,(autoMin+unit*index)*scale));
  };
  const xScale=Number.isFinite(xMax-xMin)?1:Math.max(Math.abs(xMin),Math.abs(xMax));
- const step=(right-left)/rows.length,x=i=>numericX?left+(right-left)*(xMax===xMin?.5:Math.max(-10000,Math.min(10000,(xs[i]/xScale-xMin/xScale)/(xMax/xScale-xMin/xScale)))):left+step*(i+.5);
+ const numericPosition=value=>left+(right-left)*(xMax===xMin?.5:Math.max(-10000,Math.min(10000,(value/xScale-xMin/xScale)/(xMax/xScale-xMin/xScale))));
+ const step=(right-left)/rows.length,x=i=>numericX?numericPosition(xs[i]):left+step*(i+.5);
  const color=i=>seriesColor(state,i);
  const num=value=>{
   const magnitude=Math.abs(value);
@@ -1780,17 +1821,24 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
  if(fraction(0)>=0&&fraction(0)<=1)body+='<path d="M'+left+' '+y(0)+'H'+right+'" stroke="'+rule+'"/>';
  const tickIndices=categoryTickIndices(rows.length,10);
  const stride=Math.max(1,Math.floor((rows.length-1)/Math.max(1,tickIndices.length-1)));
- function xTick(px,text,index){
+ function xTick(px,text,index,full=null){
   if(gridVertical)body+='<path d="M'+px+' '+top+'V'+bottom+'" stroke="'+rule+'" stroke-dasharray="2 3"/>';
   const capacity=Math.max(5,Math.min(36,Math.floor(Math.min(step*stride,2*(px-24),2*(806-px))/6.5)-1));
-  const parts=index===undefined?null:categoryTickLines(text,capacity);
-  body+=label(px,xLabelY-(parts?.length>1?6:0),text,'text-anchor="middle" font-size="11" fill="'+muted+'"'+categoryDragBinding(state,index,editable),parts);
+  const parts=full===null?(index===undefined?null:categoryTickLines(text,capacity)):[text];
+  body+=label(px,xLabelY-(parts?.length>1?6:0),full??text,'text-anchor="middle" font-size="11" fill="'+muted+'"'+categoryDragBinding(state,index,editable),parts);
  }
  if(numericX){
-  const intervals=xMin===xMax?0:5;
-  for(let i=0;i<=intervals;i++){
-   const fraction=intervals?i/intervals:.5;
-   xTick(left+(right-left)*fraction,num(xMin*(1-fraction)+xMax*fraction));
+  const intervals=xMin===xMax?0:5,span=xMax-xMin;
+  const ticks=Array.from({length:intervals+1},(_,i)=>{
+   const portion=intervals?i/intervals:.5;
+   const value=Number.isFinite(span)?xMin+span*portion:xMin*(1-portion)+xMax*portion;
+   return {portion,value,label:num(value)};
+  });
+  const relative=intervals&&Number.isFinite(span)&&new Set(ticks.map(t=>t.label)).size<ticks.length;
+  if(relative)body+=label(right,124,'X offset: '+String(xMin),'text-anchor="end" fill="'+muted+'" font-size="11"');
+  for(const tick of ticks){
+   const display=relative?String(Number((span*tick.portion).toPrecision(6))):tick.label;
+   xTick(left+(right-left)*tick.portion,display,undefined,relative?String(tick.value):null);
   }
  }else{
   for(const index of tickIndices)xTick(x(index),rows[index][0],index);
@@ -1804,6 +1852,22 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
   for(const [index,incomplete] of partialShares.entries()){
    if(incomplete)body+='<text data-partial-composition="true" x="'+x(index)+'" y="'+(top-3)+'" text-anchor="middle" font-size="13" font-weight="700" fill="'+ink+'"><title>'+escape(rows[index][0]+': one or more components are missing')+'</title>†</text>';
   }
+ }
+ if(type==='scatter'&&state.scatterTrendline){
+  const fits=scatterTrendFits(state);
+  const trends=fits.map(fit=>
+   '<path data-scatter-trend="" d="M'+numericPosition(fit.first)+' '+y(fit.start)+'L'+numericPosition(fit.last)+' '+y(fit.end)+'" fill="none" stroke="'+color(fit.index)+'" stroke-width="2" stroke-dasharray="6 4"><title>'+escape(scatterFitDescription(fit))+'</title></path>'
+  ).join('');
+  const residuals=state.scatterResiduals?fits.flatMap(fit=>rows.flatMap((row,i)=>{
+   const observed=row[fit.index+1],residual=scatterResidual(fit,xs[i],observed);
+   if(!residual||Math.abs(y(observed)-y(residual.fitted))<.5)return [];
+   const {fitted:expected,difference}=residual;
+   const detail=fit.name+' · '+row[0]+' · fitted '+Number(expected.toPrecision(6))+' · residual '+Number(difference.toPrecision(6));
+   return '<path data-scatter-residual="" d="M'+x(i)+' '+y(expected)+'V'+y(observed)+'" stroke="'+color(fit.index)+'" stroke-width="2" stroke-opacity=".65"><title>'+escape(detail)+'</title></path>';
+  })).join(''):'';
+  if(trends)body+=label(left,124,state.scatterResiduals?'Dashed lines: linear fits · stems: residuals':'Dashed lines show linear fits','fill="'+muted+'" font-size="11"')+
+   '<svg x="'+left+'" y="'+top+'" width="'+(right-left)+'" height="'+(bottom-top)+'" viewBox="'+left+' '+top+' '+(right-left)+' '+(bottom-top)+'" style="overflow:hidden">'+residuals+trends+'</svg>';
+  else body+=label(left,124,'A linear fit needs two distinct numeric X values','fill="'+muted+'" font-size="11"');
  }
  body+=clipStart+seriesStart;
  if(financial||bubble){
@@ -3024,7 +3088,7 @@ function aiChartValuesTable(){
 }
 const aiDownloadValues=$('aiDownloadValues');
 if(aiDownloadValues)aiDownloadValues.onclick=()=>{
- const table=chartValuesWithRunningBalance(aiChartValuesTable());
+ const table=chartValuesWithDerivedColumns(aiChartValuesTable());
  const records=table.rows.map(row=>table.headers.map((_,index)=>row[index]));
  download(spreadsheetCsv(table.headers,records),'text/csv;charset=utf-8','csv');
 };
@@ -4022,6 +4086,18 @@ function chartValuesWithRunningBalance(project){
   })
  };
 }
+function chartValuesWithDerivedColumns(project){
+ const chart=scatterDataProject(project);
+ const fits=chart?.scatterResiduals?scatterTrendFits(chart):[];
+ if(!fits.length)return chartValuesWithRunningBalance(project);
+ const round=value=>Number(value.toPrecision(12));
+ return {...project,headers:[...project.headers,...fits.flatMap(fit=>[fit.name+' · fitted',fit.name+' · residual'])],
+  rows:project.rows.map((row,index)=>[...row,...fits.flatMap(fit=>{
+   const observation=chart.rows[index];
+   const residual=scatterResidual(fit,Number(observation[0]),observation[fit.index+1]);
+   return residual?[round(residual.fitted),round(residual.difference)]:[null,null];
+  })])};
+}
 function searchableChartData(project,view={}){
  const available=value=>value!=null&&value!=='';
  const count=project.rows.length;
@@ -4031,9 +4107,9 @@ function searchableChartData(project,view={}){
    const populated=project.rows.filter(row=>available(row[index+1])).length;
    return '<li>'+escape(name)+': '+populated+' of '+count+' categories</li>';
   }).join('')+'</ul></details>':'';
- return '<div data-chart-data-search data-initial-query="'+escape(view.query||'')+'" data-initial-coverage="'+escape(view.coverage||'all')+'" data-initial-sort="'+(view.column??'')+'" data-initial-direction="'+escape(view.direction||'')+'">'+coverage+'<label>Find a category <input type="search" autocomplete="off"></label>'+
+ return '<div data-chart-data-search data-initial-query="'+escape(view.query||'')+'" data-initial-coverage="'+escape(view.coverage||'all')+'" data-initial-sort="'+(view.column??'')+'" data-initial-direction="'+escape(view.direction||'')+'">'+coverage+scatterFitSummary(project)+'<label>Find a category <input type="search" autocomplete="off"></label>'+
   (coverage?'<label>Category coverage <select data-coverage-filter><option value="all">All categories</option><option value="complete">Complete categories</option><option value="missing">Categories with missing values</option></select></label>':'')+
-  '<p data-match-count role="status"></p><button type="button" data-download-visible>Download visible rows (CSV)</button><div class="table-wrap">'+chartDataTable(chartValuesWithRunningBalance(project))+'</div></div>';
+  '<p data-match-count role="status"></p><button type="button" data-download-visible>Download visible rows (CSV)</button><div class="table-wrap">'+chartDataTable(chartValuesWithDerivedColumns(project))+'</div></div>';
 }
 function bindChartDataSearch(root,encodeCsv){
  const input=root.querySelector('input'),count=root.querySelector('[data-match-count]');
