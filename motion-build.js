@@ -1,10 +1,10 @@
-const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo','pie','donut','waterfall','heatmap','histogram'];
+const chartBuildTypes=['bar','horizontal','stacked','normalized','line','step','area','combo','pie','donut','waterfall','heatmap','histogram','box'];
 function chartBuildPlan(project){
  const tracks=[],wordLayouts=new Map();
  if(!project.infographic&&!chartBuildTypes.includes(project.type))return {tracks,steps:0};
  const add=(key,name,kind)=>{
   const saved=project.motionElements?.[key]||{};
-  const allowed=kind==='block'?['fade','rise','draw']:kind==='bar'?['rise','fade']:['slice','heatmap'].includes(kind)?['fade']:['draw','fade'];
+  const allowed=kind==='block'?['fade','rise','draw']:kind==='bar'?['rise','fade']:['slice','heatmap','box'].includes(kind)?['fade']:['draw','fade'];
   tracks.push({key,name,kind,enabled:saved.enabled!==false,effect:allowed.includes(saved.effect)?saved.effect:allowed[0]});
  };
  if(project.infographic){for(const block of project.infographic.blocks||[]){
@@ -39,6 +39,19 @@ function chartBuildPlan(project){
   const {bins}=calculateBins(project,project.rows.map(row=>row[1]).filter(Number.isFinite));
   bins.forEach(({lower,upper,count},index)=>{
    if(count)add('histogram:'+index,'Bin '+(index+1)+' · '+lower+' to '+upper,'bar');
+  });
+ }
+ else if(project.type==='box'){
+  const calculate=typeof chartBoxStatistics==='function'?chartBoxStatistics:require('./statistics.js').chartBoxStatistics;
+  const visibleParts=typeof boxPlotVisibleParts==='function'?boxPlotVisibleParts:require('./statistics.js').boxPlotVisibleParts;
+  const readRange=typeof axisRange==='function'?axisRange:require('./statistics.js').axisRange;
+  const range=readRange(project.valueMin,project.valueMax);
+  project.headers.slice(1).forEach((name,index)=>{
+   const stats=calculate(project.rows.map(row=>row[index+1]));
+   if(!stats)return;
+   const visible=visibleParts(stats,range);
+   if(visible.box)add('box:'+index,name+' · Box and whiskers','box');
+   if(visible.outliers.length)add('box-flags:'+index,name+' · Flagged observations','box');
   });
  }
  else if(project.type==='heatmap'){
