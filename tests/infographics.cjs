@@ -22,14 +22,45 @@ const cloudProject=I.example('wordcloud',{headers:['Word','Weight'],rows:[]});
 const cloudBlock=cloudProject.infographic.blocks.find(b=>b.kind==='wordcloud');
 const words=I.cloud(cloudProject,cloudBlock);
 assert.equal(words.length,12);
-assert.equal(words[0].word,'Revenue');
+assert.equal(words[0].word,'Onboarding');
 assert.ok(words[0].size>words.at(-1).size);
-const styled=I.normalize({...cloudProject.infographic,blocks:[{...cloudBlock,wordStyles:[{word:'Revenue',dx:20,dy:10,color:'#ff0000',size:0,rotation:20},{word:'Growth',hidden:true}]}]}).blocks[0];
+const styled=I.normalize({...cloudProject.infographic,blocks:[{...cloudBlock,wordStyles:[{word:'Onboarding',dx:20,dy:10,color:'#ff0000',size:0,rotation:20},{word:'Setup',hidden:true}]}]}).blocks[0];
 assert.equal(styled.wordStyles[0].size,0);
-assert.equal(I.cloud(cloudProject,styled).some(w=>w.word==='Growth'),false);
+assert.equal(I.cloud(cloudProject,styled).some(w=>w.word==='Setup'),false);
 assert.equal(I.cloud(cloudProject,styled)[0].color,'#ff0000');
 assert.equal(I.cloud({...cloudProject,rows:[['Zero',0],['Missing',null],['Negative',-2]]},cloudBlock).length,0);
 console.log('Word cloud checks passed: packing, weights, per-word styles, hidden words and missing values.');
+{
+const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
+const filterCode=app.slice(app.indexOf('function templateKeywords('),app.indexOf('function updateTemplateSearch('));
+const cardCode=app.slice(app.indexOf('function infographicCard('),app.indexOf('function editInfoChart('));
+const section={};
+const controls={
+ templateFilter:{value:'distribution'},templateFormat:{value:'infographic'},templateSearch:{value:'survey frequency'},
+ templateCards:{children:[{dataset:{purpose:'distribution',search:'histogram frequency'}}]},
+ infographicTemplateCards:{children:[],append(card){this.children.push(card)},closest:()=>section},
+ templateCount:{classList:{toggle(name,active){this[name]=active}}},clearTemplateFilters:{}
+};
+const element=()=>({dataset:{},setAttribute(){},append(){},innerHTML:''});
+vm.runInNewContext(filterCode+cardCode+'renderInfographicTemplates();',{
+ $:id=>controls[id],document:{createElement:element},InfographicStudio:I,initial,svg:()=>'<svg/>'
+});
+const shown=()=>controls.infographicTemplateCards.children.filter(card=>!card.hidden);
+assert.equal(shown().length,1);
+assert.match(shown()[0].dataset.search,/word cloud.*product feedback/);
+assert.equal(controls.templateCount.textContent,'1 infographic');
+assert.ok(controls.templateCards.children[0].hidden);
+assert.equal(section.hidden,false);
+controls.templateSearch.value='product feedback';
+vm.runInNewContext(filterCode+'filterTemplateLibrary();',{$:id=>controls[id]});
+assert.equal(shown().length,1);
+controls.templateFormat.value='chart';
+vm.runInNewContext(filterCode+'filterTemplateLibrary();',{$:id=>controls[id]});
+assert.equal(shown().length,0);
+assert.equal(section.hidden,true);
+assert.equal(controls.templateCount.classList['is-empty'],true);
+console.log('Gallery filtering passed: word cloud discovery, format exclusion and empty state.');
+}
 {
 const finance={headers:['Region','Revenue','Cost'],rows:[['North',120,80],['South',90,60],['West',150,95],['East',110,75]]};
 const profit={series:1,secondarySeries:2,operation:'difference',stat:'sum'};
