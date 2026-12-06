@@ -2193,7 +2193,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   return {axes,marks};
  }
  const observations=rows.map(row=>row[1]).filter(v=>v!==null);
- if(!observations.length)return {axes:caption(410,245,'Add values to the first numeric series.','middle'),marks};
+ if(type==='histogram'&&!observations.length)return {axes:caption(410,245,'Add values to the first numeric series.','middle'),marks};
  const percentHistogram=type==='histogram'&&state.histogramPercent;
  let entries=[],low=0,high=0,histogramEmptyRange=false;
  if(type==='histogram'){
