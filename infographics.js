@@ -70,10 +70,15 @@ const InfographicStudio=(()=>{
  }
  function text(text,x,y,width,size,color,weight=400,height=Infinity){while(size>10&&lines(text,width,size).length*size*1.3>height)size=Math.max(10,size-1);return lines(text,width,size).slice(0,Math.max(1,Math.floor(height/(size*1.3)))).map((line,i)=>'<text x="'+x+'" y="'+(y+i*size*1.3)+'" font-size="'+size+'" fill="'+color+'" font-weight="'+weight+'">'+esc(line)+'</text>').join('');}
  function cloud(project,b){
-  const series=Math.max(1,b.series),items=project.rows.map((row,index)=>({word:String(row[0]),weight:row[series],index})).filter(w=>w.word&&Number.isFinite(w.weight)&&w.weight>0).sort((a,b)=>b.weight-a.weight).slice(0,100),max=items[0]?.weight||1,placed=[];
+  const series=Math.max(1,b.series),styles=new Map();
+  for(const style of b.wordStyles||[])if(!styles.has(style.word))styles.set(style.word,style);
+  const items=project.rows.map((row,index)=>({word:String(row[0]??''),weight:row[series],index}))
+   .filter(item=>item.word.trim()&&Number.isFinite(item.weight)&&item.weight>0&&!styles.get(item.word)?.hidden)
+   .sort((a,b)=>b.weight-a.weight).slice(0,100);
+  const max=items[0]?.weight||1,placed=[];
   const innerWidth=Math.max(40,b.width-32),innerHeight=Math.max(30,b.height-52);
   for(const item of items){
-   const style=b.wordStyles?.find(w=>w.word===item.word)||{};if(style.hidden)continue;
+   const style=styles.get(item.word)||{};
    let size=style.size||Math.max(12,b.fontSize*(.3+.7*Math.sqrt(item.weight/max))),found=null;
    for(let shrink=0;shrink<9&&!found;shrink++,size*=.85){const w=item.word.length*size*.58+10,h=size*1.15+6;for(let t=0;t<2400;t++){const angle=t*.42,r=Math.sqrt(t/2400),x=innerWidth/2+Math.cos(angle)*r*innerWidth*.7,y=innerHeight/2+Math.sin(angle)*r*innerHeight*.7;const box={x:x-w/2,y:y-h/2,w,h};if(box.x<0||box.y<0||box.x+w>innerWidth||box.y+h>innerHeight||placed.some(p=>box.x<p.x+p.w&&box.x+w>p.x&&box.y<p.y+p.h&&box.y+h>p.y))continue;found={...box,size};break;}if(found)break;}
    if(!found)continue;placed.push(found);item.x=b.x+16+found.x+found.w/2+(style.dx||0);item.y=b.y+40+found.y+found.h*.73+(style.dy||0);item.size=found.size;item.color=style.color||b.color;item.rotation=style.rotation||0;
@@ -297,10 +302,30 @@ const InfographicStudio=(()=>{
   container.addEventListener('keydown',event=>{const group=event.target.closest('[data-info-id]');if(!api.project().infographic||!group)return;const b=normalize(api.project().infographic).blocks.find(b=>b.id===group.dataset.infoId);const wordNode=event.target.closest('[data-info-word]');if(wordNode){const index=Number(wordNode.dataset.infoWord),word=String(api.project().rows[index][0]),saved=b.wordStyles.find(w=>w.word===word)||{word};if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();api.editWord?.(b.id,index,event);return;}if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Backspace'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const step=event.shiftKey?10:1;api.change(b.id,{wordStyles:[...b.wordStyles.filter(w=>w.word!==word),{...saved,dx:(saved.dx||0)+(event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0),dy:(saved.dy||0)+(event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0),hidden:['Delete','Backspace'].includes(event.key)}]});return;}}if(['Delete','Backspace'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();api.remove(b.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const step=event.shiftKey?10:1;const dx=event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0,dy=event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0;if(api.selection?.().size>1)api.moveMany([...api.selection()],dx,dy);else api.change(b.id,{x:b.x+dx,y:b.y+dy});}},true);
  }
  const block=(id,kind,x,y,width,height,title='',extra={})=>({id,kind,x,y,width,height,title,...extra});
- function layout(name='report',headers=['Category','Revenue','Cost']){
+ function layout(name='report',headers=['Category','Revenue','Cost'],baseColumn=1){
   const head=block('headline','text',32,30,756,90,'Headline',{body:'{{title}}',fontSize:42}),sub=block('subtitle','text',32,124,756,54,'Subtitle',{body:'{{subtitle}}',fontSize:17,color:'#b5bac5'});
   const metrics=[block('metric-a','metric',32,190,240,112,'Latest value',{series:1,stat:'last'}),block('metric-b','metric',290,190,240,112,'Average',{series:1,stat:'average'}),block('metric-c','metric',548,190,240,112,'Highest value',{series:1,stat:'maximum',fontSize:42})];
   let blocks=[head,sub,...metrics,block('trend','chart',32,326,756,350,'Trend',{chartType:'line',series:0}),block('comparison','chart',32,698,368,278,'Compare categories',{chartType:'bar',series:1}),block('context','text',426,714,350,230,'Context',{body:'',fontSize:21})];
+  if(name==='conversion'){
+   const columns=headers.slice(1).map((_,i)=>i+1);
+   if(columns.includes(baseColumn))columns.unshift(...columns.splice(columns.indexOf(baseColumn),1));
+   const stages=columns.map(i=>headers[i]),entered=stages[0]||'Volume';
+   // Keep the first steps and the outcome on a single slide. All stages remain in the chart.
+   const featured=stages.length>4?[...stages.slice(0,3),stages.at(-1)]:stages;
+   const gap=12,width=(756-gap*(featured.length-1))/Math.max(1,featured.length);
+   const cards=featured.map((stage,index)=>{
+    const x=32+index*(width+gap);
+    if(index===0)return block('volume','metric',x,98,width,96,entered,{series:columns[0],stat:'sum',fontSize:38});
+    return block('rate-'+index,'metric',x,98,width,96,stage+' / '+entered,{
+     operation:'formula',formula:'100 * SUM('+formulas.reference(stage)+') / SUM('+formulas.reference(entered)+')',
+     completeRows:true,metricFormat:'percent',fontSize:38
+    });
+   });
+   return normalize({format:'landscape',blocks:[
+    {...head,y:18,height:46,fontSize:36},{...sub,y:62,height:30,fontSize:16},...cards,
+    block('cohorts','chart',32,208,756,248,'Stage counts by cohort',{chartType:'bar',chartSeries:columns,animateChart:true})
+   ]});
+  }
   if(name==='margin'){
    const revenue=formulas.reference(headers[1]||'Revenue'),cost=formulas.reference(headers[2]||'Cost');
    const profit='SUM('+revenue+' - '+cost+')';
@@ -345,9 +370,14 @@ const InfographicStudio=(()=>{
    block('result','metric',32,170,756,220,String(project.rows[0][0]),{series:1,stat:'last',fontSize:88})
   ]});
  }
- const presets=[['margin','Quarterly gross margin','Gross profit, pooled margin and quarterly revenue and cost'],['wordcloud','Word cloud','Editable words, weighted sizes and individual animation'],['report','Performance report','Headline, three metrics and connected charts'],['scorecard','Totals and ratios','Totals, difference and a pooled percentage'],['flow','Earnings flow','Revenue streams, costs and profit'],['mix','Revenue breakdown','Composition, ranking and context'],['comparison','Comparison brief','Two series with a shared scale and scorecard'],['timeline','Milestone story','A timeline beside the data'],['poster','Data poster','A single figure with supporting evidence']];
+ const presets=[['conversion','Pipeline conversion review','Cohort stage counts and pooled conversion rates'],['margin','Quarterly gross margin','Gross profit, pooled margin and quarterly revenue and cost'],['wordcloud','Word cloud','Editable words, weighted sizes and individual animation'],['report','Performance report','Headline, three metrics and connected charts'],['scorecard','Totals and ratios','Totals, difference and a pooled percentage'],['flow','Earnings flow','Revenue streams, costs and profit'],['mix','Revenue breakdown','Composition, ranking and context'],['comparison','Comparison brief','Two series with a shared scale and scorecard'],['timeline','Milestone story','A timeline beside the data'],['poster','Data poster','A single figure with supporting evidence']];
  function example(name,initial){
   const p={...initial,infographic:layout(name),projectName:'Untitled infographic',title:presets.find(p=>p[0]===name)?.[1]||'Performance report',subtitle:'',overlays:[],markers:[],motion:'none',source:'Illustrative dataset',sourceLinks:[],sourceRows:[],link:'',sourceNote:'',background:'#0b0d12',color:'#8ea7fa'};
+  if(name==='conversion'){
+   const headers=['Cohort','Leads','Qualified','Won'];
+   Object.assign(p,{headers,rows:[['Jan',400,160,40],['Feb',200,100,30],['Mar',100,65,25]],infographic:layout(name,headers),
+    subtitle:'Acquisition cohorts · illustrative counts',motion:'build',motionTrigger:'click'});
+  }
   if(name==='margin')Object.assign(p,{headers:['Quarter','Revenue','Cost'],rows:[['Q1',100,80],['Q2',200,130],['Q3',150,90],['Q4',50,40]],subtitle:'Quarterly revenue and cost · illustrative figures',motion:'build',motionTrigger:'click'});
   if(name==='scorecard')Object.assign(p,{headers:['Region','Revenue','Cost'],rows:[['North',120,80],['South',90,60],['West',150,95],['East',110,75]]});
   if(name==='wordcloud'){

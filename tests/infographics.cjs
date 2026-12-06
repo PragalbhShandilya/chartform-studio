@@ -2,6 +2,11 @@ const assert=require('node:assert/strict'),vm=require('node:vm');
 const I=require('../infographics.js'),M=require('../motion-build.js');
 const initial={title:'Revenue',subtitle:'Illustrative data',headers:['Quarter','Actual','Plan'],rows:[['Q1',24,27],['Q2',31,31],['Q3',29,34],['Q4',42,38]],type:'line',color:'#849cff',background:'#000000',motion:'none'};
 for(const [name] of I.presets){const p=I.example(name,initial),copy=JSON.stringify(p);const markup=I.render(p,()=>'<svg width="820" height="480" viewBox="0 0 820 480"></svg>');assert.ok(markup.startsWith('<svg'));assert.ok(markup.includes('data-infographic="true"'));assert.equal(JSON.stringify(p),copy);assert.ok(!/NaN|Infinity|undefined/.test(markup));}
+const pipeline={...initial,headers:['Cohort','Entered','Screened','Interviewed','Offered','Hired'],rows:[['A',100,80,50,20,10],['B',50,40,10,5,2]]};
+const review=I.resultLayout('conversion',pipeline),metrics=review.blocks.filter(b=>b.kind==='metric');
+assert.deepEqual(metrics.map(b=>I.metric(pipeline,b)),[150,80,40,8]);
+assert.deepEqual(I.panelColumns(pipeline,review.blocks.find(b=>b.kind==='chart')),[1,2,3,4,5]);
+assert.equal(I.resultLayout('conversion',{...pipeline,headers:['Cohort','Entered']}).blocks.filter(b=>b.kind==='metric').length,1);
 const mix=I.example('mix',initial);assert.equal(I.metric(mix,mix.infographic.blocks.find(b=>b.id==='metric-a')),100);
 const flow=I.example('flow',initial);assert.equal(I.metric(flow,flow.infographic.blocks.find(b=>b.id==='revenue')),100);assert.equal(I.metric(flow,flow.infographic.blocks.find(b=>b.id==='profit')),35);
 const flows=I.flow(flow,740,410);assert.equal((flows.match(/info-flow-link/g)||[]).length,6);assert.ok(!flows.includes('do not reconcile'));
@@ -28,6 +33,11 @@ const styled=I.normalize({...cloudProject.infographic,blocks:[{...cloudBlock,wor
 assert.equal(styled.wordStyles[0].size,0);
 assert.equal(I.cloud(cloudProject,styled).some(w=>w.word==='Setup'),false);
 assert.equal(I.cloud(cloudProject,styled)[0].color,'#ff0000');
+const withoutLeader={...cloudBlock,wordStyles:[{word:'Onboarding',hidden:true}]};
+const visibleWords=I.cloud(cloudProject,withoutLeader);
+assert.equal(visibleWords[0].word,'Setup');
+assert.equal(visibleWords[0].size,words[0].size);
+assert.deepEqual(visibleWords.map(w=>[w.word,w.x,w.y,w.size]),I.cloud({...cloudProject,rows:cloudProject.rows.slice(1)},cloudBlock).map(w=>[w.word,w.x,w.y,w.size]));
 assert.equal(I.cloud({...cloudProject,rows:[['Zero',0],['Missing',null],['Negative',-2]]},cloudBlock).length,0);
 console.log('Word cloud checks passed: packing, weights, per-word styles, hidden words and missing values.');
 {
