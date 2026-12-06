@@ -1856,3 +1856,323 @@ th[aria-sort=descending] [data-sort-column]::after{content:" ↓"}
 :where(nav a,summary,button):focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .intro-composer:focus-within,#aiView form:has(#aiPrompt:focus-visible){outline:2px solid #bbb;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){html:focus-within{scroll-behavior:auto}.skip-workspace{transition:none}}
+
+.template-results{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.template-results button{font-size:inherit}.library-controls{flex-wrap:wrap}
+
+#buildStepStatus{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}#previousBuildElement,#nextBuildElement{min-height:32px}#nextBuildElement:enabled{background:var(--accent-fill);color:var(--accent-ink)}
+
+#motionFrame,#buildPresentationDialog .data-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .75rem}
+#motionFrame[hidden]{display:none}
+#motionFrame button,#playMotion,#buildPresentationDialog button,#elementMotionControls .data-actions button{min-height:44px;max-width:100%;white-space:normal}
+#motionFrame button:disabled,#playMotion:disabled,#buildPresentationDialog button:disabled{border-style:dashed;opacity:.68}
+:is(#motionFrame,#buildPresentationDialog,#animationPanel) :is(button,input,select,summary,[tabindex]):focus-visible,#playMotion:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+#motionScrub,#buildPresentationDialog input[type=range]{min-height:44px;max-width:100%;accent-color:var(--text)}
+#motionPosition,#motionTiming input,#motionDuration,#elementMotionEstimate{font-variant-numeric:tabular-nums}
+#buildStepStatus,#presentationBuildStatus{flex:1 1 14rem;min-width:0;max-width:65ch;line-height:1.5;font-size:.875rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+:is(#buildStepStatus,#presentationBuildStatus) strong{color:var(--text);font-weight:750}
+#motionTiming .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr));align-items:end;gap:.65rem}
+#animationPanel :is(label,select,input,fieldset,li){min-width:0;max-width:100%;box-sizing:border-box}
+#motionTiming input{width:100%;text-align:end}
+#elementMotionList li>div{flex-wrap:wrap}
+#elementMotionList select{flex:1 1 6rem}
+#motionTiming .motion-graph-axis{stroke:var(--muted);stroke-width:1}
+#motionCurve{stroke:var(--text)}
+#motionKeyDot{fill:var(--text);stroke:var(--surface);stroke-width:1.2}
+#motionTimingStatus:not(:empty),#elementMotionEstimate{margin-block:.65rem;line-height:1.5}
+#buildPresentationDialog .data-actions{background:var(--surface);color:var(--text);padding:.75rem;border:1px solid var(--border);border-radius:6px}
+#buildPresentationDialog{padding-left:max(1rem,env(safe-area-inset-left));padding-right:max(1rem,env(safe-area-inset-right));padding-bottom:max(1rem,env(safe-area-inset-bottom));padding-top:max(1rem,env(safe-area-inset-top));box-sizing:border-box}
+#buildPresentationDialog .data-actions label{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;max-width:100%;margin:0}
+@media(prefers-reduced-motion:reduce){:is(#buildPresentationDialog,#animationPanel,#motionFrame) *,#playMotion{animation:none!important;transition:none!important}}
+@media(forced-colors:active){#motionKeyDot{fill:Highlight;stroke:Canvas}#motionCurve,.motion-graph-axis{stroke:CanvasText}#motionFrame button:disabled,#buildPresentationDialog button:disabled{color:GrayText;opacity:1}:is(#motionFrame,#buildPresentationDialog,#animationPanel) :focus-visible,#playMotion:focus-visible{outline-color:Highlight}}
+
+/* Shared modal layout for chart and infographic workflows. */
+dialog:modal {
+  box-sizing: border-box;
+  max-inline-size: calc(100% - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right)));
+  max-block-size: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog:modal::backdrop { background: rgb(6 7 9 / 76%); }
+dialog :is(h2, .drop-status, .status, .file-name, [id$="Uploads"]) { overflow-wrap: anywhere; }
+dialog :is(.dialog-header, .comparison-header, .dataset-view-header) {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+dialog :is(.dialog-header, .comparison-header, .dataset-view-header) h2 { min-inline-size: 0; margin-block: 0; }
+dialog .dialog-close, dialog :is(.comparison-header,.dataset-view-header) button[id^="close"] {
+  min-width: 40px; min-height: 40px; flex-shrink: 0; align-self: center;
+}
+dialog :is(button,input,select,textarea,a):focus-visible {
+  outline: 2px solid currentColor; outline-offset: 2px;
+}
+dialog :is(input,select,textarea) { min-inline-size: 0; max-inline-size: 100%; box-sizing: border-box; }
+dialog .drop-status:not(:empty), dialog .status:not(:empty) { margin-block: .65rem; line-height: 1.45; }
+#referenceLargePreview { display: block; margin-inline: auto; max-inline-size: 100%; max-block-size: 72dvh; object-fit: contain; }
+#comparisonPreview :is(svg,img) { display: block; max-inline-size: 100%; height: auto; margin-inline: auto; }
+#styleNameForm { display: grid; gap: 12px; }
+#styleNameForm label { display: grid; gap: 6px; }
+#styleSaveStatus:empty { display: none; }
+dialog .data-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+dialog .data-actions button { text-align: center; line-height: 1.25; white-space: normal; }
+dialog button:disabled { opacity: .72; cursor: default; }
+dialog input::file-selector-button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: .4em .75em; margin-inline-end: .65em; }
+@media (max-width: 520px) {
+  dialog:modal:not(#aiChatDrawer):not(#datasetViewer):not(#buildPresentationDialog) { padding: clamp(12px, 4vw, 20px); }
+  dialog .data-actions button { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog:modal, dialog:modal::backdrop { animation: none; transition: none; }
+}
+@media (forced-colors: active) {
+  dialog button:disabled { color: GrayText; opacity: 1; }
+  :is(dialog, [popover]) :is([data-action="remove"], button[aria-label^="Remove" i], [id^="remove" i], .danger, .danger-action, .danger-text) { border: 2px dashed ButtonText; }
+  dialog:modal { border: 2px solid CanvasText; }
+}
+
+/* Template gallery */
+#templatesView .template-library{padding-inline:clamp(12px,4vw,64px)}
+#templatesView .library-header{gap:clamp(16px,4vw,40px)}
+#templatesView .library-controls{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:10px 12px;
+ width:min(100%,28rem);
+ min-width:0;
+}
+#templatesView .library-controls label{min-width:0}
+#templatesView .library-controls label:first-child{grid-column:1/-1}
+#templatesView .library-controls :is(input,select){
+ min-width:0;
+ max-width:100%;
+ min-height:44px;
+}
+#templatesView .library-controls select{padding-inline:10px 22px}
+#templatesView .library-controls select:has(option:not([value="all"]):checked){border-color:var(--accent-fill)}
+#templatesView :is(.library-controls input,.library-controls select,.template-card,.template-results button,.recreate-template button):focus-visible{
+ outline:2px solid var(--accent-fill);
+ outline-offset:3px;
+}
+#templatesView .recreate-template{flex-wrap:wrap;gap:16px;padding:clamp(12px,3vw,24px)}
+#templatesView :is(.recreate-template button,.template-results button){min-height:44px;max-width:100%;white-space:normal}
+#templatesView .template-results{min-height:52px;margin-block:12px}
+#templatesView .template-count{margin:0;overflow-wrap:anywhere}
+#templatesView .template-results:has(.template-count.is-empty){
+ padding:12px 0 20px;
+}
+#templatesView .template-grid{
+ grid-template-columns:repeat(auto-fill,minmax(min(17rem,100%),1fr));
+ gap:clamp(10px,2vw,20px);
+}
+#templatesView .template-card{
+ min-width:0;
+ grid-template-rows:auto auto 1fr;
+ align-content:start;
+ row-gap:6px;
+ padding:10px 10px 16px;
+ transform:none;
+}
+#templatesView .template-card :is(strong,small,span:last-child){
+ margin:0;
+ padding:0 6px;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
+#templatesView .template-card strong{line-height:1.3}
+#templatesView .template-card :is(small,span:last-child){line-height:1.45;text-wrap:pretty}
+#templatesView .template-graphic{
+ display:block;
+ position:relative;
+ min-width:0;
+ padding:6px;
+ margin:0 0 6px;
+ aspect-ratio:16/10;
+ height:auto;
+}
+#templatesView .template-graphic>svg{
+ position:absolute;
+ inset:6px;
+ width:calc(100% - 12px);
+ height:calc(100% - 12px);
+ pointer-events:none;
+}
+#templatesView .template-card:hover{background:var(--surface);border-color:var(--border)}
+#templatesView .template-card:hover .template-graphic{transform:none}
+#templatesView .template-card:focus-visible{border-color:var(--accent-fill)}
+@media(hover:hover) and (pointer:fine){
+ #templatesView .template-card:hover{border-color:var(--accent-fill)}
+}
+@media(prefers-reduced-motion:no-preference){
+ #templatesView .template-card,
+ #templatesView .template-card .template-graphic{transition:border-color .16s ease,transform .16s ease}
+ #templatesView .template-card:focus-visible .template-graphic{transform:scale(1.015)}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ #templatesView .template-card:hover .template-graphic{transform:scale(1.015)}
+}
+@media(prefers-reduced-motion:reduce){
+ #templatesView .template-card,
+ #templatesView .template-card .template-graphic{transition:none}
+}
+@media(max-width:380px){
+ #templatesView .library-controls{grid-template-columns:minmax(0,1fr)}
+}
+@media(forced-colors:active){
+ #templatesView .template-graphic{border:1px solid CanvasText}
+ #templatesView .template-graphic>svg{forced-color-adjust:none}
+ #templatesView .library-controls select:has(option:not([value="all"]):checked){border:2px solid Highlight}
+ #templatesView :is(.library-controls input,.library-controls select,.template-card,.template-results button,.recreate-template button):focus-visible{outline-color:Highlight}
+}
+
+/* Data editor, statistics and comparison. */
+#dataSummary thead th,
+#analysisDetails thead th,
+.summary-comparison-panel .chart-values thead th {
+  background: var(--raised);
+  color: var(--text);
+  border-block-end: 2px solid var(--highlight-border);
+  vertical-align: bottom;
+}
+#dataSummary tbody th { text-align: start; }
+#dataSummary :is(thead th, tbody th),
+#analysisDetails :is(th, td),
+.summary-comparison-panel .chart-values th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#dataSummary tbody th { min-inline-size: 8ch; max-inline-size: 24ch; }
+#dataSummary td,
+#analysisDetails td,
+#pointCompare td {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+#pointCompare.point-comparison-section .point-compare-controls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+  max-inline-size: 38rem;
+}
+#pointCompare .point-compare-controls label { min-inline-size: 0; margin: 0; }
+#pointCompare .point-compare-controls label:last-child { max-inline-size: 24rem; }
+#pointCompare .point-compare-controls select {
+  min-inline-size: 0;
+  min-block-size: 40px;
+  text-overflow: ellipsis;
+}
+#pointCompareCaption {
+  caption-side: top;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+#pointCompare table { min-inline-size: min(100%, 330px); }
+#pointCompare td { overflow-wrap: anywhere; }
+#downloadPointComparison { min-block-size: 40px; }
+#studioView .dataset-file-label strong {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#analysisDetails :is(p, th, td),
+#dataQuality p,
+#datasetStatus,
+#sheetStatus,
+#comparisonStatus { overflow-wrap: anywhere; line-height: 1.5; }
+#dataQualityIssues { gap: 8px; }
+#dataQualityIssues button {
+  min-block-size: 40px;
+  padding-block: 8px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#analysisDetails #analysisCounts, #sheetPageStatus, #datasetPage {
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+#sheetPaging:not([hidden]) { gap: 8px 12px; }
+#studioView #sheetPaging button, #studioView #sheetPaging input,
+#datasetViewer :is(#datasetPrevious, #datasetNext) {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
+#sheetPageStatus, #datasetPage { white-space: normal; line-height: 1.35; }
+#sheetJumpForm { align-items: end; flex-wrap: wrap; gap: 8px; }
+#sheetJumpForm label { line-height: 1.3; }
+#sheetJumpRow { inline-size: 9ch; font-variant-numeric: tabular-nums; }
+:is(#data, #datasetViewer, #rowEditor, #dataSummary, #pointCompare) :is(button, input, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+#data #sheet input:focus-visible { outline-offset: -2px; }
+#data #sheet td.selected-cell input:focus-visible { outline-color: var(--text); }
+#rowEditorForm, #rowEditorFields { display: grid; gap: 12px; min-inline-size: 0; }
+#rowEditorForm label { margin: 0; gap: 4px; overflow-wrap: anywhere; }
+#rowEditorForm > .data-actions { margin-block-start: 0; }
+#rowEditorForm :is(input, select) { min-inline-size: 0; }
+#sheetStatus:not(:empty) {
+  padding: 8px 10px;
+  border-inline-start: 2px solid var(--highlight-border);
+  background: var(--control);
+}
+#comparisonDialog #comparisonPreview > svg {
+  inline-size: auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  max-block-size: 68dvh;
+}
+#comparisonDialog .data-actions { align-items: stretch; justify-content: flex-end; }
+#comparisonDialog .data-actions button { min-block-size: 44px; }
+#comparisonStatus:empty { display: none; }
+@media (max-width: 650px) {
+  #studioView.full-data > main > .workspace-heading {
+    block-size: auto;
+    flex-wrap: wrap;
+    padding-block: 8px;
+    gap: 8px;
+  }
+  #studioView.full-data .workspace-heading :is(.actions, .data-view-exit) { flex-wrap: wrap; }
+  #studioView.full-data .workspace-heading .actions { margin-inline-start: 0; }
+  #studioView.full-data #data .data-actions > button { min-block-size: 44px; }
+  #pointCompare .point-compare-controls select { min-block-size: 44px; }
+}
+@media (forced-colors: active) {
+  #data #sheet td.selected-cell input {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  #data #sheet td.selected-cell input:focus-visible { outline-color: HighlightText; }
+}
+@media print {
+  #studioView:not([hidden]), #studioView > main,
+  #studioView.full-data > main, #studioView .summary-comparison-panel,
+  #studioView .bottom-editor, #studioView .bottom-editor .sheet-scroll,
+  #studioView.full-data .bottom-editor .sheet-scroll,
+  #datasetViewer[open], #datasetTable,
+  .summary-comparison-panel .chart-values-table, #dataSummary .summary-scroll,
+  #analysisDetails .summary-scroll {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  #studioView :is(#sheet, #chartValues table, #pointCompare table, #dataSummary table, #analysisDetails table),
+  #datasetTable table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+    color: #000;
+    background: #fff;
+    font-size: 9pt;
+  }
+  #studioView :is(#sheet, #chartValues table, #pointCompare table, #dataSummary table, #analysisDetails table) :is(th, td, input, caption),
+  #datasetTable :is(th, td, th button) {
+    position: static;
+    border-color: #777;
+    color: #000;
+    background: #fff;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #studioView #sheet input { width: 100%; }
+  #studioView :is(#sheet, #chartValues table, #pointCompare table, #dataSummary table, #analysisDetails table) tr,
+  #datasetTable tr { break-inside: avoid; }
+}

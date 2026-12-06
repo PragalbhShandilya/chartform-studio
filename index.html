@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=fe14286708eb">
+<link rel="stylesheet" href="./styles.css?v=2af5612546c3">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
@@ -115,13 +115,14 @@
 </header>
 <main class="template-library">
 <div class="library-header">
-<div><h1 id="templatesHeading" tabindex="-1">Infographic templates</h1><p>Start with a composed page or a single chart</p></div>
-<div class="library-controls"><label>Search templates<input id="templateSearch" type="search" placeholder="Search by name or chart type"></label>
-<label>Chart purpose<select id="templateFilter">
+<div><h1 id="templatesHeading" tabindex="-1">Templates</h1><p>Start with a composed page or a single chart</p></div>
+<div class="library-controls"><label>Search templates<input id="templateSearch" type="search" placeholder="Search by chart, topic or purpose"></label>
+<label>Format<select id="templateFormat"><option value="all">All formats</option><option value="chart">Chart</option><option value="infographic">Infographic</option></select></label>
+<label>Purpose<select id="templateFilter">
 <option value="all">All templates</option><option value="compare">Comparison</option><option value="trend">Trends</option><option value="parts">Parts of a whole</option><option value="distribution">Distribution</option><option value="relationship">Relationships</option>
 </select></label></div>
 </div>
-<section class="recreate-template" data-file-drop="aiChartImageFile"><div><h2>Have an infographic to recreate?</h2><p>Upload a reference to recreate its charts, text and layout as editable blocks</p></div><button id="templateImageUpload" class="primary" type="button">Upload a reference image</button></section><div class="library-note"><span>Compare, track, explore</span><p>Choose an editable example and replace its sample data in Studio</p></div><p id="templateCount" class="template-count" role="status"></p>
+<section class="recreate-template" data-file-drop="aiChartImageFile"><div><h2>Have an infographic to recreate?</h2><p>Upload a reference to recreate its charts, text and layout as editable blocks</p></div><button id="templateImageUpload" class="primary" type="button">Upload a reference image</button></section><div class="library-note"><span>Compare, track, explore</span><p>Choose an editable example and replace its sample data in Studio</p></div><div class="template-results"><p id="templateCount" class="template-count" role="status"></p><button id="clearTemplateFilters" type="button" hidden>Clear filters</button></div>
 <div id="templateCards" class="template-grid"></div>
 </main></div>
 <div id="aiView" hidden><header class="top home-top"><a class="brand brand-home" href="#intro">Chartform</a><nav class="studio-nav" aria-label="AI navigation"><a href="#intro">Home</a><a href="#templates">Templates</a><button id="aiOpenProject" type="button">Open project</button><a href="#studio" class="studio-link">Edit in Studio</a></nav></header><main class="ai-workspace"><section class="ai-conversation"><div class="ai-workspace-tools"><button id="aiOpenChats" type="button" class="ai-nav-icon" aria-label="Open recent chats" title="Recent chats">☰</button><button id="aiShowResult" type="button" hidden>Chart</button></div><h1 id="aiHeading" class="visually-hidden" tabindex="-1">Chartform AI</h1><div class="ai-intro-motion" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><div class="ai-chat-card"><div class="ai-chat-box"><div id="aiMessages" role="log" aria-label="Chartform AI conversation"></div><div id="aiProgress" class="ai-task-progress" role="status" hidden><span class="ai-progress-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="aiProgressLabel"></span></div></div><form id="aiForm"><label for="aiPrompt" class="visually-hidden">What would you like to create or change?</label><textarea id="aiPrompt" rows="1" required maxlength="6000" placeholder="Ask for a chart or add your data…"></textarea><div class="ai-composer-actions">
@@ -179,7 +180,7 @@
 <div id="overlayHighlightTools" class="chart-overlay-tools" hidden><label>Highlight<input id="overlayHighlight" type="color" value="#fff083"></label><button id="clearOverlayHighlight" type="button">Clear highlight</button></div>
 </div>
 <p>Drag to move or resize, double-click to edit text, or right-click to format</p>
-</div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output><button id="nextBuildElement" type="button" hidden>Next element</button><span id="buildStepStatus" role="status"></span><button id="finishMotion" type="button" disabled>Show full chart</button></div></div>
+</div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output><button id="previousBuildElement" type="button" hidden>Previous step</button><button id="nextBuildElement" type="button" hidden>Next step</button><span id="buildStepStatus" role="status"></span><button id="finishMotion" type="button" disabled>Show full chart</button></div></div>
 </section>
 <aside class="card data-dock" aria-label="Data tools">
 <div class="panel-caption"><h2>Datasets</h2></div>
@@ -345,4 +346,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=d3d7fa55fba4" defer></script><script src="./motion-build.js?v=03370b7f2d66" defer></script><script src="./statistics.js?v=c6d264d7f4a0" defer></script><script src="./app.js?v=0a2e7cb25649" defer></script></body></html>
+<script src="./category-layout.js?v=d3d7fa55fba4" defer></script><script src="./motion-build.js?v=03370b7f2d66" defer></script><script src="./statistics.js?v=c6d264d7f4a0" defer></script><script src="./app.js?v=df82fc27b5a5" defer></script></body></html>
