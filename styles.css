@@ -1850,3 +1850,9 @@ select:disabled, button:disabled { cursor:not-allowed; }
 [data-sort-column]{padding:3px 5px;border:0;background:transparent;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 th[aria-sort=ascending] [data-sort-column]::after{content:" ↑"}
 th[aria-sort=descending] [data-sort-column]::after{content:" ↓"}
+
+.skip-workspace{position:fixed;top:8px;left:12px;z-index:10000;padding:10px 16px;background:#fff;color:#111;border-radius:8px;transform:translateY(calc(-100% - 16px))}
+.skip-workspace:focus{transform:none;outline:2px solid #111;box-shadow:0 0 0 4px #fff}
+:where(nav a,summary,button):focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.intro-composer:focus-within,#aiView form:has(#aiPrompt:focus-visible){outline:2px solid #bbb;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){html:focus-within{scroll-behavior:auto}.skip-workspace{transition:none}}

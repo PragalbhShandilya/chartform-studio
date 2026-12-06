@@ -20,3 +20,9 @@ assert.deepEqual(plan({...box,infographic:{blocks:[panel]}}).tracks.map(track=>t
 assert.deepEqual(plan({...box,infographic:{blocks:[{...panel,chartSeries:[2]}]}}).tracks.map(track=>track.key),['panel:distribution:box:0']);
 assert.deepEqual(plan({...box,valueMin:'0',valueMax:'8'}).tracks.map(track=>track.key),['box:0','box:1']);
 assert.deepEqual(plan({...box,valueMin:'25',valueMax:'35'}).tracks.map(track=>track.key),['box-flags:0']);
+const bridge={type:'waterfall',headers:['Step','Change'],rows:[['Hiring',18],['Tools',null],['Savings',-11]],waterfallOpening:'100',waterfallTotal:true};
+const bridgeKeys=['waterfall-opening','bar:0:0','bar:2:0','waterfall-total'];
+assert.deepEqual(plan(bridge).tracks.map(track=>track.key),bridgeKeys);
+assert.deepEqual(plan({...bridge,waterfallOpening:''}).tracks.map(track=>track.key),bridgeKeys.slice(1));
+const bridgePanel={id:'budget',kind:'chart',title:'Budget',chartType:'waterfall',animateChart:true,chartOptions:{waterfallOpening:'200'}};
+assert.deepEqual(plan({...bridge,waterfallOpening:'',infographic:{blocks:[bridgePanel]}}).tracks.map(track=>track.key),bridgeKeys.map(key=>'panel:budget:'+key));

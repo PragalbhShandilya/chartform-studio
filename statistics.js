@@ -143,3 +143,9 @@ function axisRange(lower,upper){
  return Number.isFinite(min)&&Number.isFinite(max)&&Number.isFinite(max-min)&&min<max?[min,max]:null;
 }
 if(typeof module!=='undefined')module.exports.axisRange=axisRange;
+
+function waterfallOpeningValue(project){
+ const value=project.waterfallOpening;
+ return value!==null&&value!==undefined&&String(value).trim()&&Number.isFinite(Number(value))?Number(value):null;
+}
+if(typeof module!=='undefined')module.exports.waterfallOpeningValue=waterfallOpeningValue;
