@@ -55,7 +55,11 @@ const MetricFormulas=(()=>{
    if(ast.name==='MEDIAN'){const sorted=[...values].sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);return sorted.length%2?sorted[middle]:sorted[middle-1]/2+sorted[middle]/2;}
    const scale=values.reduce((max,value)=>Math.max(max,Math.abs(value)),0);return scale?stableSum(values.map(v=>v/scale))/values.length*scale:0;
   }
-  const value=run(plan.ast);return {value:finite(value)?value:null,used,total:rows.length,references:plan.references,completeRows};
+  const {ast}=plan;
+  const hasBase=ast.type==='binary'&&ast.op==='/'&&ast.right.type==='function'&&ast.right.name==='SUM'&&ast.right.child.type==='column';
+  const base=hasBase?run(ast.right):undefined;
+  const value=hasBase?arithmetic('/',run(ast.left),base):run(ast);
+  return {value:finite(value)?value:null,base,used,total:rows.length,references:plan.references,completeRows};
  }
  function evaluate(source,project,options){try{return {...calculate(compile(source,project.headers),project.rows,options),error:null};}catch(error){return {value:null,used:0,total:project.rows.length,references:[],error:error.message};}}
  const reference=name=>'['+String(name).replaceAll(']',']]')+']';
