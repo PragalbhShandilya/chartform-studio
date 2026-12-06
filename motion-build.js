@@ -60,10 +60,13 @@ function chartBuildPlan(project){
   });
  }
  else if(project.type==='waterfall'){
+  const readOpening=typeof waterfallOpeningValue==='function'?waterfallOpeningValue:require('./statistics.js').waterfallOpeningValue;
+  const hasOpening=readOpening(project)!==null;
+  if(hasOpening)add('waterfall-opening','Opening balance','bar');
   project.rows.forEach((row,index)=>{
    if(Number.isFinite(row[1]))add('bar:'+index+':0',row[0],'bar');
   });
-  if(project.waterfallTotal&&project.rows.some(row=>Number.isFinite(row[1])))add('waterfall-total','Closing total','bar');
+  if(project.waterfallTotal&&(hasOpening||project.rows.some(row=>Number.isFinite(row[1]))))add('waterfall-total','Closing total','bar');
  }
  else if(['bar','horizontal','stacked','normalized','combo'].includes(project.type)){
   project.rows.forEach((row,i)=>{

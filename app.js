@@ -125,7 +125,7 @@ const InfographicStudio=(()=>{
   const output={};
   const objects=['textStyles','legendStyles','legendNames','hiddenLegends','legendPositions','elementPositions','overlays','markers','motionElements','motionElementOrder','dataBases','pointColors','seriesColors'];
   const booleans=['grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals','histogramPercent'];
-  const strings=['xTitle','yTitle','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit','histogramMin','histogramMax'];
+  const strings=['xTitle','yTitle','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit','histogramMin','histogramMax','waterfallOpening'];
   if(Number.isInteger(Number(value.histogramBinCount))&&Number(value.histogramBinCount)>0&&Number(value.histogramBinCount)<=40)output.histogramBinCount=Number(value.histogramBinCount);
   for(const key of booleans)if(typeof value[key]==='boolean')output[key]=value[key];
   for(const key of strings)if(typeof value[key]==='string'||typeof value[key]==='number')output[key]=String(value[key]).slice(0,250);
@@ -472,7 +472,7 @@ const chartNumberFormats=Object.fromEntries(['scientific','compact','standard'].
 const colors = ['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
 const initial = {
  infographic:null,comparisonFrom:null,comparisonTo:null,comparisonScale:'values',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,detachedLegends:{},queryAudit:null,referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
- histogramMin:'',histogramMax:'',histogramBinCount:'',histogramPercent:false,scatterTrendline:false,scatterResiduals:false,heatmapLimit:'',waterfallTotal:false,dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'11',dataLabelDensity:'auto',showBases:false,baseCaption:'Base (n)',dataBases:[],
+ histogramMin:'',histogramMax:'',histogramBinCount:'',histogramPercent:false,scatterTrendline:false,scatterResiduals:false,heatmapLimit:'',waterfallTotal:false,waterfallOpening:'',dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'11',dataLabelDensity:'auto',showBases:false,baseCaption:'Base (n)',dataBases:[],
  textStyles:{},legendStyles:{},elementPositions:{},legendPosition:'top',legendPositions:{},legendNames:{},hiddenLegends:[],showXAxis:true,showYAxis:true,
  xTitle:'',yTitle:'',valueMin:'',valueMax:'',xMin:'',xMax:'',chartFont:'system',gridHorizontal:true,gridVertical:true,seriesColors:{},pointColors:{},type:'line',color:'#849cff',background:'#000000',grid:true,points:true,legend:true,
  headers:['Quarter','Actual','Plan'],
@@ -528,7 +528,7 @@ function hasNumericScatter(project){
  return ['scatter','bubble'].includes(project.type)&&project.rows.every(row=>String(row[0]).trim()&&Number.isFinite(Number(row[0])));
 }
 const chartTextFields=['title','subtitle','xTitle','yTitle'];
-const styleKeys=['type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','showBases','baseCaption','legendPosition','showXAxis','showYAxis','waterfallTotal','heatmapLimit','scatterTrendline','scatterResiduals','histogramPercent','histogramMin','histogramMax','histogramBinCount'];
+const styleKeys=['type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','showBases','baseCaption','legendPosition','showXAxis','showYAxis','waterfallTotal','waterfallOpening','heatmapLimit','scatterTrendline','scatterResiduals','histogramPercent','histogramMin','histogramMax','histogramBinCount'];
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function notice(message){$('status').textContent=String(message).replace(/\.$/,'')}
 function workspaceLocation(target){
@@ -742,6 +742,7 @@ function render(){
  shareLabel.disabled=!['normalized','pie','donut'].includes(state.type);
  $('dataLabelContent').querySelector('option[value=runningTotal]').disabled=state.type!=='waterfall';
  $('waterfallTotalField').hidden=state.type!=='waterfall';
+ $('waterfallOpeningField').hidden=state.type!=='waterfall';
  $('heatmapLimitField').hidden=state.type!=='heatmap';
  $('scatterTrendlineField').hidden=state.type!=='scatter';
  $('scatterResidualsField').hidden=state.type!=='scatter'||!state.scatterTrendline;
@@ -1710,7 +1711,11 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
  const yTitle=hasAxes?String(state.yTitle??'').trim():'';
  const labelRecords=[];
  const dataLabel=(value,category,series,x,y,box={})=>{if(state.dataLabels&&Number.isFinite(value))labelRecords.push({value,category,series,x,y,...box})};
- const series=headers.length-1,width=820,height=state.showBases?552:480,left=yTitle?100:76,right=type==='waterfall'&&state.waterfallTotal?left+(780-left)*rows.length/(rows.length+1):780,top=132,bottom=xTitle?413:433;
+ const opening=type==='waterfall'&&waterfallOpeningValue(state)!==null;
+ const extraWaterfallSteps=type==='waterfall'?Number(opening)+Number(Boolean(state.waterfallTotal)):0;
+ const series=headers.length-1,width=820,height=state.showBases?552:480,plotLeftEdge=yTitle?100:76;
+ const plotSpan=(780-plotLeftEdge)*rows.length/(rows.length+extraWaterfallSteps);
+ const left=plotLeftEdge+(opening?plotSpan/rows.length:0),right=plotLeftEdge+plotSpan+(opening?plotSpan/rows.length:0),top=132,bottom=xTitle?413:433;
  const xLabelY=bottom+23;
  const normalized=type==='normalized',stacked=type==='stacked'||normalized;
  const shares=normalized?rows.map(row=>{
@@ -1809,7 +1814,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
  const plotLeft=type==='horizontal'?145:left;
  const clipStart=range||xRange?'<svg x="'+plotLeft+'" y="'+top+'" width="'+(right-plotLeft)+'" height="'+(bottom-top)+'" viewBox="'+plotLeft+' '+top+' '+(right-plotLeft)+' '+(bottom-top)+'" style="overflow:hidden">':'';
  const clipEnd=clipStart?'</svg>':'';
- const special=renderSpecialChart({state,rows,headers,type,series,left,right:type==='waterfall'?780:right,top,bottom,xLabelY,x,fraction,tickValue,ticks,gridHorizontal,gridVertical,color,num,short,label,muted,rule,delayAt,focusIndex,dataLabel,buildWrap,buildPlan,editable});
+ const special=renderSpecialChart({state,rows,headers,type,series,left:type==='waterfall'?plotLeftEdge:left,right:type==='waterfall'?780:right,top,bottom,xLabelY,x,fraction,tickValue,ticks,gridHorizontal,gridVertical,color,num,short,label,muted,rule,delayAt,focusIndex,dataLabel,buildWrap,buildPlan,editable});
  if(special)return wrap(body+special.axes+clipStart+seriesStart+special.marks+'</g>'+clipEnd);
  if(financial||bubble){
   if(!validRows.length||bubble&&!numericX){
@@ -2209,15 +2214,22 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   if(offset!==null)axes+=caption(right,top-22,'Bin offset: '+offset,'end');
   if(histogramEmptyRange)axes+=caption((left+right)/2,(top+bottom)/2,'No observations in the selected bin range','middle');
  }else{
-  let level=0;
-  entries=rows.map((row,i)=>{
-   const from=level;
-   level+=row[1]||0;
-   low=Math.min(low,level);
-   high=Math.max(high,level);
-   return {from,to:level,name:row[0],fill:colorHex(state.pointColors?.[i+':0'])?pointColor(state,i,0):row[1]<0?'#bd5164':state.color,missing:row[1]===null};
+  const opening=waterfallOpeningValue(state);
+  const balances=waterfallBalances(rows,opening);
+  if(balances.some(({to})=>!Number.isFinite(to)))return {axes:caption((left+right)/2,(top+bottom)/2,'Running total exceeds the supported numeric range','middle'),marks};
+  const level=balances.at(-1)?.to??0;
+  entries=balances.map((entry,i)=>{
+   low=Math.min(low,entry.to);
+   high=Math.max(high,entry.to);
+   return {...entry,fill:colorHex(state.pointColors?.[i+':0'])?pointColor(state,i,0):entry.value<0?'#bd5164':state.color};
   });
+  if(opening!==null){
+   low=Math.min(low,opening);
+   high=Math.max(high,opening);
+   entries.unshift({from:0,to:opening,name:'Opening balance',fill:muted,opening:true});
+  }
   const gaps=entries.filter(entry=>entry.missing).length;
+  if(opening===null&&gaps===balances.length)return {axes:caption((left+right)/2,(top+bottom)/2,'No recorded changes','middle'),marks};
   if(state.waterfallTotal)entries.push({from:0,to:level,name:gaps?'Recorded total':'Closing total',fill:muted,closing:true});
   axes+=caption(left,top-8,(gaps?'Running total of recorded changes':'Running total')+' · '+headers[1]);
   if(gaps)axes+=caption(right,top-8,gaps+' missing '+(gaps===1?'step':'steps')+' · excluded from total','end');
@@ -2233,13 +2245,16 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
  }
  axes+='<path d="M'+left+' '+scale(0)+'H'+right+'" stroke="'+rule+'"/>';
  const histogramTicks=type==='histogram'?new Set(categoryTickIndices(entries.length,8)):null;
- for(const [i,{from,to,name,fill,missing,closing,count,interval}] of entries.entries()){
+ for(const [i,{from,to,name,fill,missing,opening,closing,count,interval}] of entries.entries()){
   const width=type==='histogram'?step*.98:Math.min(60,step*.7),cx=left+step*(i+.5);
-  if(histogramTicks?histogramTicks.has(i):closing||i%Math.ceil(entries.length/9)===0)axes+=caption(cx,xLabelY,short(name,16),'middle');
-  if(type==='waterfall'&&i===focusIndex)axes+='<path d="M'+cx+' '+top+'V'+bottom+'" stroke="'+state.color+'" stroke-dasharray="4 4"/>';
-  if(!missing&&!histogramEmptyRange)dataLabel(to-from,name,0,cx,(scale(from)+scale(to))/2,{width,height:Math.abs(scale(from)-scale(to)),endX:cx,endY:scale(to),negative:to-from<0,percentageValue:percentHistogram,runningTotal:type==='waterfall'?to:undefined,buildKey:closing?'waterfall-total':type==='waterfall'?'bar:'+i+':0':type==='histogram'&&count>0?'histogram:'+i:undefined});
+  const rowIndex=i-(entries[0]?.opening?1:0);
+  const balanceMark=opening||closing;
+  const waterfallKey=opening?'waterfall-opening':closing?'waterfall-total':'bar:'+rowIndex+':0';
+  if(histogramTicks?histogramTicks.has(i):balanceMark||i%Math.ceil(entries.length/9)===0)axes+=caption(cx,xLabelY,short(name,16),'middle');
+  if(type==='waterfall'&&!balanceMark&&rowIndex===focusIndex)axes+='<path d="M'+cx+' '+top+'V'+bottom+'" stroke="'+state.color+'" stroke-dasharray="4 4"/>';
+  if(!missing&&!histogramEmptyRange)dataLabel(to-from,name,0,cx,(scale(from)+scale(to))/2,{width,height:Math.abs(scale(from)-scale(to)),endX:cx,endY:scale(to),negative:to-from<0,percentageValue:percentHistogram,runningTotal:type==='waterfall'?to:undefined,buildKey:type==='waterfall'?waterfallKey:type==='histogram'&&count>0?'histogram:'+i:undefined});
   if(type==='waterfall'){
-   const previous=entries[i-1],level=scale(to),base=scale(from),key=closing?'waterfall-total':'bar:'+i+':0';
+   const previous=entries[i-1],level=scale(to),base=scale(from),key=waterfallKey;
    if(previous&&!previous.missing&&!missing){
     const connector='<path d="M'+(cx-step+width/2)+' '+(closing?level:base)+'H'+(cx-width/2)+'" stroke="'+rule+'"/>';
     axes+=buildWrap(connector,key,{labelAt:.8});
@@ -2249,7 +2264,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
     continue;
    }
    const markY=Math.min(scale(from),level),markHeight=Math.abs(scale(from)-level);
-   const stepMarkup=rect(cx-width/2,markHeight?markY:markY-1,width,Math.max(2,markHeight),fill,delayAt(i,entries.length)+(closing?' data-waterfall-total=""':' data-chart-row="'+i+'"'),closing?name+' · '+num(to):name+' · change '+num(to-from)+' · running total '+num(to));
+   const stepMarkup=rect(cx-width/2,markHeight?markY:markY-1,width,Math.max(2,markHeight),fill,delayAt(i,entries.length)+(opening?' data-waterfall-opening=""':closing?' data-waterfall-total=""':' data-chart-row="'+rowIndex+'"'),balanceMark?name+' · '+num(to):name+' · change '+num(to-from)+' · running total '+num(to));
    marks+=buildWrap(stepMarkup,key,{axis:'y',base});
   }else if(!missing){
    const bar=rect(cx-width/2,Math.min(scale(from),scale(to)),width,Math.abs(scale(from)-scale(to)),fill,delayAt(i,entries.length)+' data-histogram-bin="'+i+'"',interval+' · '+count+' '+(count===1?'observation':'observations')+(percentHistogram&&!histogramEmptyRange?' · '+num(to)+'%':''));
@@ -2954,6 +2969,11 @@ function showRoute(focus=false){
  $('studioView').classList.toggle('full-data',fullData);
  if(fullData){setChatOpen(false);selectStudioSection('data');}
  const inTemplates=location.hash==='#templates';
+ const page=fullData?['Data editor','dataHeading']:inStudio?['Studio','chart']:inAI?['Chartform AI','aiPrompt']:inTemplates?['Templates','templateSearch']:['Home','introPrompt'];
+ document.title=page[0]==='Chartform AI'?'Chartform AI':page[0]+' · Chartform';
+ const skip=$('skipWorkspace');
+ skip.textContent=fullData?'Skip to data editor':inStudio?'Skip to chart':inAI?'Skip to prompt':inTemplates?'Skip to template search':'Skip to prompt';
+ skip.onclick=()=>$(page[1]).focus();
  $('studioView').hidden=!inStudio;
  $('templatesView').hidden=!inTemplates;
  $('homeView').hidden=inStudio||inTemplates||inAI;
@@ -3833,7 +3853,7 @@ function normalizeStyle(value){
    const min=key==='motionKeyTime'?1:0,max=key==='motionKeyTime'?99:100;
    return item!==undefined&&item!==''&&Number.isInteger(number)&&number>=min&&number<=max?[[key,String(number)]]:[];
   }
-  if(['histogramMin','histogramMax','histogramBinCount'].includes(key))return item===''||item!=null&&Number.isFinite(Number(item))?[[key,String(item)]]:[];
+  if(['histogramMin','histogramMax','histogramBinCount','waterfallOpening'].includes(key))return item===''||item!=null&&Number.isFinite(Number(item))?[[key,String(item)]]:[];
   if(key==='heatmapLimit')return item===''||Number(item)>0&&Number(item)<=1e100?[[key,String(item)]]:[];
   if(key==='seriesColors'){
    if(!item||typeof item!=='object'||Array.isArray(item))return [];
@@ -4089,10 +4109,20 @@ $('browseCharts').onclick=()=>{
 $('chartPurpose').onchange=drawChartGallery;
 function chartDataTable(project){
  const headings=project.headers.map((value,index)=>'<th scope="col"><button type="button" data-sort-column="'+index+'">'+escape(value)+'</button></th>').join('');
- const rows=project.rows.map(([category,...values])=>'<tr><th scope="row">'+escape(category)+'</th>'+
-  values.map(value=>value==null||value===''?'<td data-missing><span aria-label="Missing value" title="Missing value">—</span></td>':'<td>'+escape(value)+'</td>').join('')+'</tr>').join('');
+ const row=([category,...values])=>'<tr><th scope="row">'+escape(category)+'</th>'+
+  values.map(value=>value==null||value===''?'<td data-missing><span aria-label="Missing value" title="Missing value">—</span></td>':'<td>'+escape(value)+'</td>').join('')+'</tr>';
+ const rows=project.rows.map(row).join('');
+ const footer=project.footer?'<tfoot>'+row(project.footer)+'</tfoot>':'';
  return '<table><caption>'+escape(project.title||'Chart data')+'</caption><thead><tr>'+headings+
-  '</tr></thead><tbody>'+rows+'</tbody></table>';
+  '</tr></thead><tbody>'+rows+'</tbody>'+footer+'</table>';
+}
+function waterfallBalances(rows,opening){
+ let balance=opening??0;
+ return rows.map(([name,value])=>{
+  const from=balance,missing=!Number.isFinite(value);
+  if(!missing)balance+=value;
+  return {name,from,to:balance,value:missing?null:value,missing};
+ });
 }
 function chartValuesWithRunningBalance(project){
  const charts=project.infographic?.blocks.filter(block=>block.kind==='chart');
@@ -4102,15 +4132,9 @@ function chartValuesWithRunningBalance(project){
  const hasGaps=values.some(value=>!Number.isFinite(value));
  const base=hasGaps?'Recorded running total':'Running total';
  const header=project.headers.includes(base)?base+' ('+project.headers[column]+')':base;
- let balance=0;
- return {
-  ...project,headers:[...project.headers,header],
-  rows:project.rows.map((row,index)=>{
-   const value=values[index];
-   if(Number.isFinite(value))balance+=value;
-   return [...row,Number.isFinite(value)&&Number.isFinite(balance)?balance:null];
-  })
- };
+ const balances=waterfallBalances(project.rows.map((row,index)=>[row[0],values[index]]),waterfallOpeningValue(charts?chartDataForPanel(project,charts[0]):project));
+ return {...project,headers:[...project.headers,header],
+  rows:project.rows.map((row,index)=>[...row,!balances[index].missing&&Number.isFinite(balances[index].to)?balances[index].to:null])};
 }
 function chartValuesWithDerivedColumns(project){
  const chart=singleChartDataProject(project);
@@ -4124,18 +4148,40 @@ function chartValuesWithDerivedColumns(project){
    return residual?[round(residual.fitted),round(residual.difference)]:[null,null];
   })])};
 }
-function distributionTable(table,{kind,note,unit,filename,downloadLabel}){
+function distributionTable(table,{kind,note,unit,filename,downloadLabel,filter}){
+ const filterMarkup=filter?'<label>'+escape(filter.label)+' <select data-detail-filter data-filter-column="'+filter.column+'"><option value="">'+escape(filter.all)+'</option>'+
+  filter.options.map(option=>'<option>'+escape(option)+'</option>').join('')+'</select></label>':'';
  return '<details class="'+kind+'-table"><summary>'+escape(table.title)+'</summary><p>'+escape(note)+'</p>'+
-  '<div data-chart-data-search data-count-unit="'+unit+'" data-download-name="'+filename+'"><label>Find a '+unit+' <input type="search" autocomplete="off"></label><p data-match-count role="status"></p>'+
+  '<div data-chart-data-search data-count-unit="'+unit+'" data-download-name="'+filename+'"><label>Find a '+unit+' <input type="search" autocomplete="off"></label>'+filterMarkup+'<p data-match-count role="status"></p>'+
   '<button type="button" data-download-visible>Download '+escape(downloadLabel??(unit==='series'?'summary':'bins'))+' (CSV)</button><div class="table-wrap">'+chartDataTable(table)+'</div></div></details>';
 }
 function chartDistributionTable(project){
  const panels=project.infographic?.blocks.filter(block=>block.kind==='chart');
- if(panels?.length>1)return panels.filter(block=>['box','histogram'].includes(block.chartType))
-  .map(block=>distributionTablesForChart(chartDataForPanel(project,block),(block.label||block.title||'Chart '+(panels.indexOf(block)+1))+' · ')).join('');
+ if(panels?.length>1)return panels.map((block,index)=>{
+  if(!['box','histogram','waterfall'].includes(block.chartType))return '';
+  const panel=block.title||'Chart '+(index+1);
+  const slug=panel.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
+  return distributionTablesForChart(chartDataForPanel(project,block),panel+' · ',['panel',index+1,slug].filter(Boolean).join('-')+'-');
+ }).join('');
  return distributionTablesForChart(singleChartDataProject(project));
 }
-function distributionTablesForChart(chart,prefix=''){
+function distributionTablesForChart(chart,prefix='',filePrefix=''){
+ if(chart?.type==='waterfall'){
+  const opening=waterfallOpeningValue(chart);
+  const balances=waterfallBalances(chart.rows,opening);
+  const missing=balances.filter(step=>step.missing).length;
+  const hasBalance=opening!==null||missing<balances.length;
+  const closing=hasBalance?(balances.at(-1)?.to??opening):null;
+  const finite=value=>Number.isFinite(value)?value:null;
+  const table={title:prefix+'Waterfall reconciliation',headers:[chart.headers[0],chart.headers[1],'Balance before','Balance after','Status'],
+   rows:balances.map(({name,value,from,to,missing})=>[name,value,hasBalance?finite(from):null,hasBalance?finite(to):null,
+    missing?'Missing change':!Number.isFinite(to)?'Balance overflow':value===0?'Zero change':value>0?'Increase':'Decrease']),
+   footer:[missing?'Recorded closing balance':'Closing balance',null,null,finite(closing),missing+' missing '+(missing===1?'change':'changes')]};
+  const note=(opening===null?'':'Opening balance: '+opening+' · ')+(missing?'Recorded closing balance: ':'Closing balance: ')+(finite(closing)??'Unavailable')+
+   (missing?' · '+missing+' missing '+(missing===1?'change':'changes')+(hasBalance?'. The balance carries forward across missing rows.':'.'):'');
+  return distributionTable(table,{kind:'waterfall-reconciliation',unit:'step',filename:filePrefix+'waterfall-reconciliation.csv',downloadLabel:'reconciliation',note,
+   filter:{label:'Change status',all:'All statuses',column:4,options:['Increase','Decrease','Zero change','Missing change',...(hasBalance&&!Number.isFinite(closing)?['Balance overflow']:[])]}});
+ }
  if(chart?.type==='box'){
   const series=chart.headers.slice(1).map((name,index)=>({name,stats:chartBoxStatistics(chart.rows.map(row=>row[index+1]))}));
   const table={title:prefix+'Box plot summary',headers:['Series','Count','Missing','Q1','Median','Q3','Lower whisker','Upper whisker','Flagged values'],
@@ -4145,16 +4191,16 @@ function distributionTablesForChart(chart,prefix=''){
    rows:series.flatMap(({name,stats})=>(stats?.outliers??[]).map(({index,value})=>[
     chart.rows[index][0],name,value,value<stats.low?'Lower':'Upper',index+1
    ]))};
-  return distributionTable(table,{kind:'box-summary',unit:'series',filename:'box-plot-summary.csv',note:'Whiskers end at the most extreme observations within 1.5 × IQR fences. The quartiles use linear interpolation.'})+
-   (flagged.rows.length?distributionTable(flagged,{kind:'box-outlier',unit:'observation',filename:'box-plot-flagged-observations.csv',downloadLabel:'flagged observations',
-    note:'Source row numbers count data rows from 1, excluding the header.'}):'');
+  return distributionTable(table,{kind:'box-summary',unit:'series',filename:filePrefix+'box-plot-summary.csv',note:'Whiskers end at the most extreme observations within 1.5 × IQR fences. The quartiles use linear interpolation.'})+
+   (flagged.rows.length?distributionTable(flagged,{kind:'box-outlier',unit:'observation',filename:filePrefix+'box-plot-flagged-observations.csv',downloadLabel:'flagged observations',
+    note:'Source row numbers count data rows from 1, excluding the header.',filter:{label:'Fence crossed',all:'Either fence',column:3,options:['Lower','Upper']}}):'');
  }
  if(chart?.type!=='histogram')return '';
  const {bins,included,excluded}=histogramBins(chart,chart.rows.map(row=>row[1]).filter(Number.isFinite));
  if(!bins.length)return '';
  const table={title:prefix+'Histogram bins',headers:['Bin','Lower bound','Upper bound','Count','Share (%)'],
   rows:bins.map(({lower,upper,count},index)=>[String(index+1),lower,upper,count,included?Number((100*count/included).toPrecision(12)):null])};
- return distributionTable(table,{kind:'histogram-bin',unit:'bin',filename:'histogram-bins.csv',
+ return distributionTable(table,{kind:'histogram-bin',unit:'bin',filename:filePrefix+'histogram-bins.csv',
   note:included+' in range · '+excluded+' outside. Each bin includes its lower bound. The last bin also includes its upper bound.'});
 }
 function searchableChartData(project,view={}){
@@ -4175,23 +4221,29 @@ function bindChartDataSearch(root,encodeCsv){
  const rows=Array.from(root.querySelectorAll('tbody tr'));
  const coverageFilter=root.querySelector('[data-coverage-filter]');
  const downloadVisible=root.querySelector('[data-download-visible]');
+ const detailFilter=root.querySelector('[data-detail-filter]');
+ const filterColumn=Number(detailFilter?.dataset.filterColumn);
  const gaps=rows.map(row=>Boolean(row.querySelector('[data-missing]')));
  const normalize=value=>value.toLocaleLowerCase().normalize('NFD').replace(/\p{Mark}/gu,'');
  const categories=rows.map(row=>normalize(row.querySelector('th').textContent));
  const update=()=>{
   const words=normalize(input.value).trim().split(/\s+/).filter(Boolean);
   const coverage=coverageFilter?.value||'all';
+  const detail=detailFilter?.value||'';
   let matches=0;
   rows.forEach((row,index)=>{
    const matchesCoverage=coverage==='all'||gaps[index]===(coverage==='missing');
-   row.hidden=!matchesCoverage||!words.every(word=>categories[index].includes(word));
+   const matchesDetail=!detail||row.cells[filterColumn]?.textContent===detail;
+   row.hidden=!matchesCoverage||!matchesDetail||!words.every(word=>categories[index].includes(word));
    if(!row.hidden)matches++;
   });
   downloadVisible.disabled=matches===0;
-  const unit=root.dataset.countUnit==='bin'?'bins':root.dataset.countUnit==='series'?'series':root.dataset.countUnit==='observation'?'observations':'categories';
-  count.textContent=(words.length||coverage!=='all'?matches+' of ':'')+rows.length+' '+unit;
+  if(footer)footer.hidden=matches!==rows.length;
+  const unit=root.dataset.countUnit==='bin'?'bins':root.dataset.countUnit==='series'?'series':root.dataset.countUnit==='observation'?'observations':root.dataset.countUnit==='step'?'steps':'categories';
+  count.textContent=(words.length||coverage!=='all'||detail?matches+' of ':'')+rows.length+' '+unit;
  };
  const tableBody=root.querySelector('tbody');
+ const footer=root.querySelector('tfoot');
  const headings=Array.from(root.querySelectorAll('[data-sort-column]'));
  const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
  const sort=(column,direction)=>{
@@ -4199,7 +4251,8 @@ function bindChartDataSearch(root,encodeCsv){
    const leftCell=a.cells[column],rightCell=b.cells[column];
    const left=leftCell.hasAttribute('data-missing')?'':leftCell.textContent.trim(),right=rightCell.hasAttribute('data-missing')?'':rightCell.textContent.trim();
    if(!left||!right)return Number(!left)-Number(!right);
-   const difference=column>0?Number(left)-Number(right):collator.compare(left,right);
+   const numeric=column>0&&Number.isFinite(Number(left))&&Number.isFinite(Number(right));
+   const difference=numeric?Number(left)-Number(right):collator.compare(left,right);
    return direction==='ascending'?difference:-difference;
   });
   tableBody.append(...ordered);
@@ -4215,9 +4268,10 @@ function bindChartDataSearch(root,encodeCsv){
  }));
  downloadVisible.addEventListener('click',()=>{
   const columns=headings.map(button=>button.textContent);
-  const records=Array.from(tableBody.rows).filter(row=>!row.hidden).map(row=>
-   Array.from(row.cells,cell=>cell.hasAttribute('data-missing')?'':cell.textContent));
-  if(!records.length)return;
+  const visibleRows=Array.from(tableBody.rows).filter(row=>!row.hidden);
+  if(!visibleRows.length)return;
+  if(footer&&visibleRows.length===tableBody.rows.length)visibleRows.push(...footer.rows);
+  const records=visibleRows.map(row=>Array.from(row.cells,cell=>cell.hasAttribute('data-missing')?'':cell.textContent));
   const url=URL.createObjectURL(new Blob([encodeCsv(columns,records)],{type:'text/csv;charset=utf-8'}));
   const link=document.createElement('a');
   link.href=url;
@@ -4233,6 +4287,7 @@ function bindChartDataSearch(root,encodeCsv){
  if(initialSort&&headings[Number(initialSort)]&&['ascending','descending'].includes(initialDirection))sort(Number(initialSort),initialDirection);
  input.addEventListener('input',update);
  coverageFilter?.addEventListener('change',update);
+ detailFilter?.addEventListener('change',update);
  update();
 }
 function chartTableView(container){
