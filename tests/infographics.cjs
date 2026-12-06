@@ -7,6 +7,65 @@ const review=I.resultLayout('conversion',pipeline),metrics=review.blocks.filter(
 assert.deepEqual(metrics.map(b=>I.metric(pipeline,b)),[150,80,40,8]);
 assert.deepEqual(I.panelColumns(pipeline,review.blocks.find(b=>b.kind==='chart')),[1,2,3,4,5]);
 assert.equal(I.resultLayout('conversion',{...pipeline,headers:['Cohort','Entered']}).blocks.filter(b=>b.kind==='metric').length,1);
+const downstream=I.layout('conversion',pipeline.headers,3);
+assert.deepEqual(downstream.blocks.filter(b=>b.kind==='metric').map(b=>b.title),['Interviewed','Offered / Interviewed','Hired / Interviewed']);
+assert.equal(I.metric(pipeline,downstream.blocks.find(b=>b.id==='volume')),60);
+assert.deepEqual(I.panelColumns(pipeline,downstream.blocks.find(b=>b.kind==='chart')),[1,2,3,4,5]);
+const renderRate=(doc,rows,id)=>I.render({...pipeline,rows,infographic:doc},()=>'<svg/>')
+ .split('data-info-id="'+id+'"')[1].split('</g>')[0];
+const completeRate=renderRate(review,pipeline.rows,'rate-1');
+assert.match(completeRate,/data-full-value="80%"/);
+assert.match(completeRate,/>Overall base: 150</);
+assert.doesNotMatch(completeRate,/of 2 cohorts/);
+const partialRows=[pipeline.rows[0],['B',50,null,10,5,2]];
+const partialRate=renderRate(review,partialRows,'rate-1');
+assert.match(partialRate,/data-full-value="80%"/);
+assert.match(partialRate,/>Overall base: 100</);
+assert.match(partialRate,/>1 of 2 cohorts</);
+assert.match(renderRate(review,partialRows,'rate-2'),/>Overall base: 150</);
+assert.match(renderRate(downstream,pipeline.rows,'rate-1'),/>Overall base: 60</);
+assert.match(renderRate(review,[['A',0,0]],'rate-1'),/>Overall base: 0</);
+// Exercise the same cohort transitions through the Studio and serialized HTML runtime.
+for(const exported of [false,true]){
+ const project={...pipeline,rows:[...partialRows,['Zero',0,0],['C',25,10]],infographic:review};
+ const rendered=renderRate(review,project.rows,'rate-1');
+ const readText=attribute=>rendered.match(new RegExp(attribute+'="[^"]*" data-full-value="([^"]*)"'))[1];
+ const element=value=>({textContent:value,dataset:{fullValue:value}});
+ const base=element(readText('data-info-base')),coverage=element(readText('data-info-coverage'));
+ const kpi=element(readText('data-info-kpi'));
+ kpi.dataset.infoKpi='rate-1';
+ kpi.parentElement={querySelector:selector=>selector==='[data-info-base]'?base:coverage};
+ const label=element(''),reset={setAttribute(name,value){this[name]=value;}},listeners={};
+ const marks=project.rows.map((_,index)=>({
+  dataset:{chartRow:String(index)},classList:{toggle(){}},getAttribute:()=>null
+ }));
+ const root={
+  addEventListener:(name,callback)=>{listeners[name]=callback;},
+  querySelectorAll:selector=>selector==='[data-info-kpi]'?[kpi]:marks,
+  querySelector:selector=>selector==='[data-info-reset]'?reset:label
+ };
+ if(exported)vm.runInNewContext(I.exportRuntime(project).slice(8,-9),{document:{querySelector:()=>root}});
+ else I.interactions(root,project);
+ const click=index=>listeners.click({target:{closest:selector=>selector==='[data-info-reset]'?(index===null?reset:null):marks[index]}});
+ const check=(value,baseText,coverageText,status)=>assert.deepEqual(
+  [kpi.textContent,base.textContent,coverage.textContent,label.textContent],
+  [value,baseText,coverageText,status]
+ );
+ check('72%','Overall base: 125','3 of 4 cohorts','');
+ click(0);
+ check('80%','Selected base: 100','','Selected: A');
+ click(1);
+ check('—','Selected base: —','0 of 1 cohort','Selected: B');
+ click(2);
+ check('—','Selected base: 0','','Selected: Zero');
+ click(null);
+ check('72%','Overall base: 125','3 of 4 cohorts','');
+ assert.equal(reset.visibility,'hidden');
+ click(3);
+ check('40%','Selected base: 25','','Selected: C');
+ click(3);
+ check('72%','Overall base: 125','3 of 4 cohorts','');
+}
 const mix=I.example('mix',initial);assert.equal(I.metric(mix,mix.infographic.blocks.find(b=>b.id==='metric-a')),100);
 const flow=I.example('flow',initial);assert.equal(I.metric(flow,flow.infographic.blocks.find(b=>b.id==='revenue')),100);assert.equal(I.metric(flow,flow.infographic.blocks.find(b=>b.id==='profit')),35);
 const flows=I.flow(flow,740,410);assert.equal((flows.match(/info-flow-link/g)||[]).length,6);assert.ok(!flows.includes('do not reconcile'));
@@ -14,6 +73,28 @@ assert.match(I.flow({...flow,rows:[...flow.rows,['Net income',1,null,null,null,n
 assert.match(I.flow({...flow,rows:[['Same',1]],headers:['Source','Same']},740,410),/self-loops/);
 assert.match(I.flow({...flow,rows:[['Products',-1,null,null,null,null]]},740,410),/nonnegative/);
 const broken=structuredClone(flow);broken.rows[2][2]=30;assert.match(I.flow(broken,740,410),/do not reconcile/);
+assert.equal(flow.motion,'build');
+assert.equal(flow.motionTrigger,'click');
+assert.equal(flow.motionSequence,'elements');
+const flowPlan=M.chartBuildPlan(flow),flowTracks=flowPlan.tracks.filter(track=>track.key.startsWith('flow:'));
+assert.deepEqual(flowTracks.map(track=>track.name),['Products → Revenue','Services → Revenue','Revenue → Cost of revenue','Revenue → Gross profit','Gross profit → Operating costs','Gross profit → Net income']);
+assert.equal(new Set(flowTracks.map(track=>track.step)).size,6);
+const flowBlock=flow.infographic.blocks.find(block=>block.kind==='flow');
+assert.ok(!flowPlan.tracks.some(track=>track.key==='block:'+flowBlock.id));
+const renderFlow=(project,plan,progress,animated=false)=>I.render(project,()=>'<svg/>',{progress,animated,buildPlan:plan,buildMarkup:M.chartBuildMarkup});
+const flowWipes=markup=>[...markup.matchAll(/class="build-wipe"[^>]* width="([^"]*)"/g)].map(match=>Number(match[1]));
+assert.ok(flowWipes(renderFlow(flow,flowPlan,0)).every(width=>width===0));
+assert.deepEqual(flowWipes(renderFlow(flow,flowPlan,(flowTracks[0].step+1)/flowPlan.steps)).map(width=>width>0),[true,false,false,false,false,false]);
+assert.equal(flowWipes(renderFlow(flow,flowPlan,null)).filter(width=>width>0).length,6);
+assert.equal((renderFlow(flow,flowPlan,null,true).match(/animation-name:cf-build-draw/g)||[]).length,6);
+assert.match(renderFlow(broken,M.chartBuildPlan(broken),0),/do not reconcile/);
+const cyclic={...flow,rows:[...flow.rows,['Net income',1,null,null,null,null]]};
+assert.ok(!M.chartBuildPlan(cyclic).tracks.some(track=>track.key.startsWith('flow:')));
+const customizedFlow={...flow,motionElementOrder:[flowTracks[1].key],motionElements:{[flowTracks[0].key]:{enabled:false},[flowTracks[1].key]:{effect:'fade'}}};
+const customizedPlan=M.chartBuildPlan(customizedFlow);
+assert.equal(customizedPlan.tracks[0].key,flowTracks[1].key);
+assert.match(renderFlow(customizedFlow,customizedPlan,0),new RegExp('data-build-key="'+flowTracks[1].key+'" data-build-effect="fade" opacity="0"'));
+assert.ok(!renderFlow(customizedFlow,customizedPlan,0).includes('data-build-key="'+flowTracks[0].key+'"'));
 const rate={...initial,rows:[['A',0],['B',10]]};assert.equal(I.metric(rate,{series:1,stat:'growth'}),null);rate.rows[0][1]=-5;assert.equal(I.metric(rate,{series:1,stat:'growth'}),null);
 assert.equal(I.metric({...initial,rows:[['A',null]]},{series:1,stat:'average'}),null);
 const malicious=I.normalize({format:'portrait',blocks:[{id:'<img>',kind:'text',body:'<script>alert(1)</script>',x:-100,y:Infinity,width:900,height:5000,color:'url(evil)',chartOptions:{color:'" onload="alert(1)',unknown:'bad',grid:false}}]});

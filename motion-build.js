@@ -19,6 +19,11 @@ function chartBuildPlan(project){
     add('word:'+block.id+':'+word.index,(block.title||'Words')+' · '+word.word,'block');
    }
   }
+  else if(block.kind==='flow'){
+   const infographic=typeof InfographicStudio!=='undefined'?InfographicStudio:require('./infographics.js');
+   const {edges=[]}=infographic.flowData(project);
+   for(const edge of edges)add(infographic.flowKey(block.id,edge),edge.source+' → '+edge.target,'line');
+  }
   else if(block.kind==='chart'&&block.animateChart&&chartBuildTypes.includes(block.chartType)){
    const infographic=typeof InfographicStudio!=='undefined'?InfographicStudio:require('./infographics.js');
    const columns=infographic.panelColumns(project,block);
