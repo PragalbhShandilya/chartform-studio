@@ -335,10 +335,16 @@ console.log('Word cloud checks passed: packing, weights, per-word styles, hidden
 const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 const filterCode=app.slice(app.indexOf('function templateKeywords('),app.indexOf('function updateTemplateSearch('));
 const cardCode=app.slice(app.indexOf('function infographicCard('),app.indexOf('function editInfoChart('));
-const section={};
+const section={},chartSection={};
+const formats=['all','chart','infographic'].map(value=>({
+ value,get checked(){return value===selectedFormat},set checked(active){if(active)selectedFormat=value}
+}));
+let selectedFormat='infographic';
 const controls={
- templateFilter:{value:'distribution'},templateFormat:{value:'infographic'},templateSearch:{value:'survey frequency'},
- templateCards:{children:[{dataset:{purpose:'distribution',search:'histogram frequency'}}]},
+ templateFilter:{value:'distribution'},
+ templateFormat:{querySelector:()=>formats.find(format=>format.checked),querySelectorAll:()=>formats},
+ templateSearch:{value:'survey frequency'},
+ templateCards:{children:[{dataset:{purpose:'distribution',search:'histogram frequency'}}],closest:()=>chartSection},
  infographicTemplateCards:{children:[],append(card){this.children.push(card)},closest:()=>section},
  templateCount:{classList:{toggle(name,active){this[name]=active}}},clearTemplateFilters:{}
 };
@@ -351,15 +357,19 @@ assert.equal(shown().length,1);
 assert.match(shown()[0].dataset.search,/word cloud.*product feedback/);
 assert.equal(controls.templateCount.textContent,'1 infographic');
 assert.ok(controls.templateCards.children[0].hidden);
+assert.ok(chartSection.hidden);
 assert.equal(section.hidden,false);
 controls.templateSearch.value='product feedback';
 vm.runInNewContext(filterCode+'filterTemplateLibrary();',{$:id=>controls[id]});
 assert.equal(shown().length,1);
-controls.templateFormat.value='chart';
-vm.runInNewContext(filterCode+'filterTemplateLibrary();',{$:id=>controls[id]});
+vm.runInNewContext(filterCode+"selectTemplateFormat('chart');filterTemplateLibrary();",{$:id=>controls[id]});
+assert.equal(selectedFormat,'chart');
 assert.equal(shown().length,0);
 assert.equal(section.hidden,true);
 assert.equal(controls.templateCount.classList['is-empty'],true);
+vm.runInNewContext(filterCode+"selectTemplateFormat('invalid');filterTemplateLibrary();",{$:id=>controls[id]});
+assert.equal(selectedFormat,'all');
+assert.equal(shown().length,1);
 console.log('Gallery filtering passed: word cloud discovery, format exclusion and empty state.');
 }
 {
