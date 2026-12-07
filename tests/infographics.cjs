@@ -336,13 +336,9 @@ const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'.
 const filterCode=app.slice(app.indexOf('function templateKeywords('),app.indexOf('function updateTemplateSearch('));
 const cardCode=app.slice(app.indexOf('function infographicCard('),app.indexOf('function editInfoChart('));
 const section={},chartSection={};
-const formats=['all','chart','infographic'].map(value=>({
- value,get checked(){return value===selectedFormat},set checked(active){if(active)selectedFormat=value}
-}));
-let selectedFormat='infographic';
 const controls={
  templateFilter:{value:'distribution'},
- templateFormat:{querySelector:()=>formats.find(format=>format.checked),querySelectorAll:()=>formats},
+ templateFormat:{value:'infographic'},
  templateSearch:{value:'survey frequency'},
  templateCards:{children:[{dataset:{purpose:'distribution',search:'histogram frequency'}}],closest:()=>chartSection},
  infographicTemplateCards:{children:[],append(card){this.children.push(card)},closest:()=>section},
@@ -363,12 +359,12 @@ controls.templateSearch.value='product feedback';
 vm.runInNewContext(filterCode+'filterTemplateLibrary();',{$:id=>controls[id]});
 assert.equal(shown().length,1);
 vm.runInNewContext(filterCode+"selectTemplateFormat('chart');filterTemplateLibrary();",{$:id=>controls[id]});
-assert.equal(selectedFormat,'chart');
+assert.equal(controls.templateFormat.value,'chart');
 assert.equal(shown().length,0);
 assert.equal(section.hidden,true);
 assert.equal(controls.templateCount.classList['is-empty'],true);
 vm.runInNewContext(filterCode+"selectTemplateFormat('invalid');filterTemplateLibrary();",{$:id=>controls[id]});
-assert.equal(selectedFormat,'all');
+assert.equal(controls.templateFormat.value,'all');
 assert.equal(shown().length,1);
 console.log('Gallery filtering passed: word cloud discovery, format exclusion and empty state.');
 }

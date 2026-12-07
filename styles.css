@@ -951,30 +951,28 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 /* The project belongs to the whole workspace, above all three panels. */
 #studioView>main>.canvas-heading{display:flex;align-items:center;gap:20px;flex-wrap:wrap;flex-shrink:0;min-height:58px;padding:10px 18px;background:#151515;border-bottom:1px solid #333;border-top:1px solid #292929}
 #studioView>main>.canvas-heading #projectName{flex:1 1 160px;width:auto;min-width:100px;max-width:360px;font-size:14px;padding:7px 8px}
-.project-insert-tools{display:flex;align-items:center;gap:6px;padding-left:18px;border-left:1px solid #383838}
 #studioView>main>.canvas-heading .monitor-tools{flex-wrap:wrap;margin-left:auto;gap:8px}
 #studioView>main>.selection-tools{flex-shrink:0;margin:0;border-bottom:1px solid #333;padding:10px 18px;background:#1a1a1a}
 #studioView .panel-caption{padding:18px 16px 8px;background:transparent;border:0;min-height:0;height:auto}
 #studioView .panel-caption h2{font-size:12px;line-height:1.4;color:#aaa;font-weight:600;letter-spacing:.02em;margin:0}
 #studioView.full-data>main>.canvas-heading,#studioView.full-data>main>.selection-tools{display:none}
-@media(max-width:900px){#studioView>main>.canvas-heading{gap:10px;padding:10px 12px}.project-insert-tools{padding-left:10px}#studioView>main>.canvas-heading .monitor-tools{margin-left:0;flex:1 1 100%}}
-@media(max-width:610px){#studioView>main>.canvas-heading #projectName{max-width:none}.project-insert-tools{padding-left:0;border:0;flex-wrap:wrap}#studioView>main>.canvas-heading .monitor-tools{gap:6px}}
+@media(max-width:900px){#studioView>main>.canvas-heading{gap:10px;padding:10px 12px}#studioView>main>.canvas-heading .monitor-tools{margin-left:0;flex:1 1 100%}}
+@media(max-width:610px){#studioView>main>.canvas-heading #projectName{max-width:none}#studioView>main>.canvas-heading .monitor-tools{gap:6px}}
 
 #studioView:not(.full-data)>main>.workspace-heading{display:none}
 #studioView>main>.canvas-heading{min-height:64px;padding:12px 20px;gap:16px;background:#111;border-top:0}
 #studioView .canvas-heading #studioHeading{font-size:12px;margin:0;padding-right:20px;border-right:1px solid #333;white-space:nowrap}
 #studioView .canvas-heading #studioHeading a{color:#aaa;text-decoration:none}#studioView .canvas-heading #studioHeading a:hover{color:#fff}
 #studioView>main>.canvas-heading #projectName{max-width:none;flex:1 1 180px;font-size:14px;font-weight:500}
-#studioView .canvas-heading .project-insert-tools{border-left:0;padding-left:0;gap:4px}
-#studioView .canvas-heading .project-insert-tools button,#viewOptionsButton{background:transparent;border-color:transparent;color:#bbb;padding:8px 10px;white-space:nowrap}
-#studioView .canvas-heading .project-insert-tools button:hover,#viewOptionsButton:hover{color:#fff;background:#242424}
+#viewOptionsButton{background:transparent;border-color:transparent;color:#bbb;padding:8px 10px;white-space:nowrap}
+#viewOptionsButton:hover{color:#fff;background:#242424}
 #studioView .canvas-heading .actions{display:flex;align-items:center;gap:8px;border-left:1px solid #333;padding-left:16px}
 #studioView .canvas-heading #undoData{display:none}
 .canvas-view-options{width:300px;padding:20px;background:#171717;color:#eee;border:1px solid #3a3a3a;border-radius:14px;box-shadow:0 16px 50px #0009;margin:80px 20px auto auto}
 .canvas-view-options h2{font-size:15px;margin:0 0 18px}.canvas-view-options .monitor-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0}.canvas-view-options .canvas-background{font-size:12px;display:flex;align-items:center;gap:8px}.canvas-view-options .fit-label{display:block}.canvas-view-options #zoom{min-width:75px}
-@media(max-width:900px){#studioView>main>.canvas-heading{gap:10px;padding:12px}#studioView .canvas-heading #studioHeading{padding-right:10px}#studioView .canvas-heading .project-insert-tools{order:5;flex-basis:100%;border-top:1px solid #292929;padding-top:8px}#studioView .canvas-heading .actions{padding-left:8px}#studioView>main>.canvas-heading #projectName{min-width:90px;flex-basis:90px}}
+@media(max-width:900px){#studioView>main>.canvas-heading{gap:10px;padding:12px}#studioView .canvas-heading #studioHeading{padding-right:10px}#studioView .canvas-heading .actions{padding-left:8px}#studioView>main>.canvas-heading #projectName{min-width:90px;flex-basis:90px}}
 #studioView.full-data>main>.canvas-heading{display:flex}
-#studioView.full-data .canvas-heading .project-insert-tools,#studioView.full-data #viewOptionsButton{display:none}
+#studioView.full-data #insertActionsButton,#studioView.full-data #viewOptionsButton{display:none}
 .shape-search-label{display:block;font-size:12px;color:#bbb;margin:18px 0 8px}.shape-search-label input{display:block;width:100%;font-size:15px;min-height:42px;margin-top:8px}.shape-search-status{font-size:12px;color:#999;margin:10px 0 0}
 #shapeGallery button[hidden],#shapeGallery section[hidden]{display:none!important}
 #shapeGallery button:focus-visible{outline:2px solid #b9c9ef;outline-offset:2px}
@@ -987,16 +985,14 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 #studioView .fcp-project-toolbar #projectName{width:100%;min-width:0;margin:0;padding:7px;text-align:center;font-size:12px;font-weight:600;color:#ddd;letter-spacing:.01em;background:#151515;border:1px solid #303030;border-radius:6px}
 #studioView .fcp-project-toolbar button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:6px 8px;font-size:11px;font-weight:500;border:1px solid #3a3a3a;border-radius:5px;background:#2a2a2a;color:#d7d7d7;box-shadow:0 1px 1px #0004;white-space:nowrap}
 #studioView .fcp-project-toolbar button:hover{background:#383838;color:#fff;border-color:#555}#studioView .fcp-project-toolbar button.primary{background:#e8e8eb;color:#111;border-color:#e8e8eb}
-#studioView .fcp-project-toolbar .project-insert-tools{display:flex;gap:2px;border-left:1px solid #404040;padding:0 0 0 10px;flex-basis:auto;order:0}
-.workspace-panel-toggles{display:flex;gap:2px;padding:0 10px;border-left:1px solid #404040;border-right:1px solid #404040}
-#studioView .fcp-project-toolbar .workspace-panel-toggles button[aria-pressed=true]{background:#414141;color:#fff;border-color:#606060;box-shadow:inset 0 1px #ffffff0a}
-#studioView.full-data .fcp-project-toolbar .project-insert-tools,#studioView.full-data .workspace-panel-toggles{display:none}
+.workspace-panel-toggles{display:flex;flex-wrap:wrap;gap:8px;padding-top:12px;margin-top:12px;border-top:1px solid var(--border)}
+.canvas-view-options .workspace-panel-toggles button[aria-pressed=true]{background:#414141;color:#fff;border-color:#606060;box-shadow:inset 0 1px #ffffff0a}
 @media(min-width:1101px){
  #studioView:not(.full-data):not(.viewer-focused) .layout{grid-template-columns:var(--datasets-width,280px) minmax(0,1fr) var(--inspector-width,280px)}
  #studioView.datasets-collapsed{--datasets-width:0px}#studioView.inspector-collapsed{--inspector-width:0px}
  #studioView.datasets-collapsed .layout>.data-dock,#studioView.inspector-collapsed .layout>.right-dock{display:none}
 }
-@media(max-width:1100px){.workspace-panel-toggles{display:none}#studioView>main>.fcp-project-toolbar{grid-template-columns:minmax(0,1fr) minmax(130px,220px) auto;gap:8px}#studioView .fcp-project-toolbar .project-insert-tools button span{display:none}#studioView .fcp-project-toolbar .project-insert-tools{padding-left:7px}}
+@media(max-width:1100px){.workspace-panel-toggles{display:none}#studioView>main>.fcp-project-toolbar{grid-template-columns:minmax(0,1fr) minmax(130px,220px) auto;gap:8px}}
 @media(max-width:650px){#studioView>main>.fcp-project-toolbar{grid-template-columns:1fr auto;padding:8px 10px;gap:10px}#studioView .fcp-project-toolbar #projectName{grid-column:1/-1;grid-row:1}#studioView .fcp-project-toolbar .toolbar-left{grid-column:1;grid-row:2}#studioView .fcp-project-toolbar .toolbar-right{grid-column:2;grid-row:2}#studioView .fcp-project-toolbar .toolbar-left,#studioView .fcp-project-toolbar .toolbar-right{gap:6px}}
 #studioView .studio-brand-bar{position:sticky;top:0;z-index:30}
 #studioView>main>.fcp-project-toolbar{position:sticky;top:44px;z-index:25}
@@ -1656,8 +1652,6 @@ select:disabled, button:disabled { cursor:not-allowed; }
 @media(max-width:380px) { #exports .export-format-groups .stack:has(> .export-option-hint) { grid-template-columns:1fr; } }
 
 @media(max-width:650px) {
- #studioView .fcp-project-toolbar .project-insert-tools { flex-wrap:nowrap; gap:4px; }
- #studioView .fcp-project-toolbar .project-insert-tools button { width:36px; min-width:36px; padding:8px; }
  #studioView .fcp-project-toolbar #viewOptionsButton { width:36px; min-width:36px; padding:8px; }
  #studioView .fcp-project-toolbar #viewOptionsButton span { display:none; }
  #studioView .fcp-project-toolbar .toolbar-left { min-width:0; }
@@ -2658,7 +2652,7 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 #studioView .studio-brand-bar nav a:hover { color:var(--blue); }
 #studioView > main > .canvas-heading { background:var(--surface); }
 #studioView .fcp-project-toolbar button { border-color:var(--border); }
-#studioView .fcp-project-toolbar .workspace-panel-toggles button[aria-pressed=true] {
+.canvas-view-options .workspace-panel-toggles button[aria-pressed=true] {
   background:var(--active); border-color:var(--highlight-border); color:var(--selected-ink);
 }
 #exports .export-format-groups .stack > :is(button, a.export-download) {
@@ -2712,72 +2706,6 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
-
-/* Native radios keep the segmented format filter keyboard-operable. */
-#templatesView .library-controls {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-}
-#templatesView .template-formats {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-#templatesView #templateFormat {
-  display: inline-grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: 100%;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--pill);
-  background: var(--raised);
-}
-#templatesView #templateFormat label {
-  position: relative;
-  grid-column: auto;
-  display: block;
-}
-#templatesView #templateFormat input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-#templatesView #templateFormat span {
-  display: grid;
-  place-items: center;
-  min-height: 44px;
-  padding-inline: clamp(7px, 2vw, 20px);
-  border: 1px solid transparent;
-  border-radius: var(--pill);
-  color: var(--ink);
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 620;
-}
-#templatesView #templateFormat span:hover { background: var(--hover); }
-#templatesView #templateFormat input:checked + span {
-  background: var(--accent-fill);
-  color: var(--accent-ink);
-}
-#templatesView #templateFormat input:focus-visible + span {
-  outline: 2px solid var(--blue);
-  outline-offset: 2px;
-}
-@media (max-width: 650px) {
-  #templatesView .library-controls { grid-template-columns: minmax(0, 1fr); }
-}
-@media (forced-colors: active) {
-  #templatesView #templateFormat input:checked + span { border-color: Highlight; }
-  #templatesView #templateFormat input:focus-visible + span { outline-color: Highlight; }
-}
-
 
 /* Editorial type and rules shared across the product. */
 :where(.home-top, .studio-brand-bar) .appearance-select {
@@ -2879,14 +2807,13 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 }
 #studioView :is(.section-head, #timelinePanel > summary) { background: var(--raised); }
 #studioView :is(.workspace-heading h1, .chart-interaction-help, .fcp-project-toolbar #projectName) { color: var(--text); }
-#studioView .canvas-heading :is(.project-insert-tools button, #viewOptionsButton) { color: var(--muted); }
-#studioView .canvas-heading :is(.project-insert-tools button, #viewOptionsButton):hover {
+#studioView .canvas-heading #viewOptionsButton { color: var(--muted); }
+#studioView .canvas-heading #viewOptionsButton:hover {
   background: var(--hover);
   color: var(--text);
 }
 #studioView .fcp-project-toolbar button:not(.primary, .output-action):hover { color: var(--text); }
-#studioView .fcp-project-toolbar :is(.project-insert-tools, .workspace-panel-toggles),
-#studioView .canvas-heading :is(.project-insert-tools, .actions) { border-color: var(--border); }
+#studioView .canvas-heading .actions { border-color: var(--border); }
 #studioView #pointCompare.point-comparison-section, .summary-comparison-panel { background: var(--surface); }
 button.input-action, #studioView button.input-action {
   background: var(--raised);
@@ -2935,3 +2862,65 @@ button.input-action:hover, #studioView button.input-action:hover {
   #studioView .studio-brand-bar { position: static; }
   #studioView > main > .fcp-project-toolbar { top: 0; }
 }
+
+#templatesView .library-controls {
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 720px) {
+  #templatesView .library-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #templatesView .library-controls label:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 380px) {
+  #templatesView .library-controls { grid-template-columns: minmax(0, 1fr); }
+}
+.action-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(224px, calc(100vw - 24px));
+  max-height: min(240px, 55dvh, var(--action-space, 100vh));
+  overflow: auto;
+  padding: 6px;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 34px #0004;
+}
+#studioView .action-popover button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 9px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+}
+#studioView .action-popover button:hover { background: var(--hover); }
+#studioView .canvas-view-options .workspace-panel-toggles button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#sheetStructureButton { margin: 8px 0; }
+#homeView .home-examples { margin-top: 18px; }
+#homeView .home-examples summary { width: fit-content; }
+#homeView .home-examples .data-actions { gap: 8px; }
+#homeView .home-examples .home-action {
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  margin-top: 0;
+  border-color: var(--border);
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: none;
+  font-size: 14px;
+}
+#homeView .home-examples .home-action:hover { background: var(--hover); }
