@@ -329,9 +329,24 @@ const InfographicStudio=(()=>{
     const legacyNote=variance&&b.title==='Variance calculation'&&/^Variance = .+ − .+ for categories with both values\.$/.test(b.body);
     const coverage=b.body.includes('{{budgetCoverage}}')||legacyNote?budgetCoverage(project,variance||b):null;
     description=coverage?.detail||'';
-    const content=legacyNote?coverage.text:b.body.replace(/\{\{(title|subtitle|budgetDriver|budgetCoverage|scatterCorrelation|clinicWaitSpread|leadingMode)\}\}/g,(_,key)=>{
+    const content=legacyNote?coverage.text:b.body.replace(/\{\{(title|subtitle|budgetDriver|budgetCoverage|scatterCorrelation|clinicWaitSpread|leadingMode|trailPeak)\}\}/g,(_,key)=>{
      if(key==='budgetDriver')return budgetDriverText(project,b);
      if(key==='budgetCoverage')return coverage.text;
+     if(key==='trailPeak'){
+      let maximum=0,ties=0;
+      const leaders=[];
+      for(const row of project.rows){
+       for(let column=1;column<project.headers.length;column++){
+        const value=row[column];
+        if(!Number.isFinite(value)||value<=0||value<maximum)continue;
+        if(value>maximum){maximum=value;leaders.length=0;ties=0;}
+        if(leaders.length<2)leaders.push(project.headers[column]+' in '+row[0]);
+        ties++;
+       }
+      }
+      if(!ties)return 'No positive trail entries recorded.';
+      return (ties>1?'Joint peak: ':'Peak: ')+leaders.join(' and ')+(ties>2?' + '+(ties-2)+' more':'')+' · '+number(maximum)+' entries'+(ties>1?' each':'');
+     }
      if(key==='leadingMode'){
       const rows=project.rows.filter(row=>Number.isFinite(row[b.series]));
       if(rows.some(row=>row[b.series]<0))return 'Trip counts must be nonnegative.';
@@ -734,10 +749,11 @@ const InfographicStudio=(()=>{
    format:'landscape',subtitle:'Park counters · monthly trail entries',color:'#a6b5ff',
    headers:['Month','Ridge','Creek','Meadow'],rows:[['Mar',120,264,151],['Apr',206,310,178],['May',358,401,256],['Jun',489,380,305],['Jul',466,302,377]],
    blocks:()=>[
-    galleryChart('matrix',32,104,530,346,'Trail entries by month','heatmap',0),
     galleryMetric('ridge',578,104,210,'Ridge total',1,'sum'),
     galleryMetric('creek',578,220,210,'Creek total',2,'sum'),
-    galleryMetric('meadow',578,336,210,'Meadow total',3,'sum')
+    galleryMetric('meadow',578,336,210,'Meadow total',3,'sum'),
+    {...galleryChart('matrix',32,104,530,332,'Trail entries by month','heatmap',0),chartSeries:[1,2,3],animateChart:true},
+    block('peak-trail','text',40,446,520,34,'Busiest trail and month',{body:'{{trailPeak}}',fontSize:15,fontWeight:700})
    ]
   },
   {
@@ -800,7 +816,7 @@ const InfographicStudio=(()=>{
   const gallery=galleryLayouts.find(item=>item.id===name);
   if(gallery){
    const {title,subtitle,color,format,headers,rows,blocks}=gallery;
-   return {...p,...(['fundraising-run','clinic-wait-times','service-reliability','commuter-modes'].includes(name)?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
+   return {...p,...(['fundraising-run','clinic-wait-times','service-reliability','commuter-modes','trail-visits'].includes(name)?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
     format,blocks:[
      block('headline','text',32,18,756,50,'Headline',{body:'{{title}}',fontSize:36}),
      block('subtitle','text',32,68,756,30,'Subtitle',{body:'{{subtitle}}',fontSize:16,color:'#b5bac5'}),

@@ -157,6 +157,10 @@ assert.match(I.render({...reliability,rows:[['Jan',2,10],['Feb',8,null]]},()=>'<
 const commuter=I.example('commuter-modes',initial);
 assert.match(I.render(commuter,()=>'<svg/>'),/Leading mode: Rail.*39\.25%/);
 assert.match(I.render({...commuter,rows:[['Rail',2],['Bus',2],['Walk',null]]},()=>'<svg/>'),/Joint leaders: Rail,.*Bus/);
+const trails=I.example('trail-visits',initial);
+assert.match(I.render(trails,()=>'<svg/>'),/Peak: Ridge in Jun · 489 entries/);
+assert.match(I.render({...trails,rows:[['Mar',10,null,10]]},()=>'<svg/>'),/Joint peak: Ridge in Mar and Meadow in Mar · 10 entries each/);
+assert.match(I.render({...trails,rows:[['Mar',10,10,10]]},()=>'<svg/>'),/Ridge in Mar and Creek in Mar \+ 1 more/);
 const pipeline={...initial,headers:['Cohort','Entered','Screened','Interviewed','Offered','Hired'],rows:[['A',100,80,50,20,10],['B',50,40,10,5,2]]};
 const review=I.resultLayout('conversion',pipeline),metrics=review.blocks.filter(b=>b.kind==='metric');
 assert.deepEqual(metrics.map(b=>I.metric(pipeline,b)),[150,80,40,8]);
