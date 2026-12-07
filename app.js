@@ -3625,6 +3625,27 @@ function renderSavedProjects(){
  if(!list.children.length){const empty=document.createElement('p');empty.textContent=query?'No saved projects match your search':'Use Save project to keep your first chart on this browser';list.append(empty);}
 }
 $('savedProjectSearch')?.addEventListener('input',renderSavedProjects);
+window.addEventListener('hashchange',()=>{
+ for(const popover of document.querySelectorAll('.action-popover:popover-open, #canvasViewOptions:popover-open'))popover.hidePopover();
+});
+for(const id of ['projectActions','insertActions','sheetStructure']){
+ const popover=$(id),trigger=$(id+'Button');
+ popover.addEventListener('beforetoggle',event=>{
+  if(event.newState!=='open')return;
+  const anchor=trigger.getBoundingClientRect();
+  const width=Math.min(224,window.innerWidth-24);
+  const left=id==='projectActions'?anchor.right-width:anchor.left;
+  popover.style.left=Math.min(Math.max(12,left),window.innerWidth-width-12)+'px';
+  const roomBelow=window.innerHeight-anchor.bottom;
+  const above=roomBelow<248&&anchor.top>roomBelow;
+  popover.style.top=above?'auto':anchor.bottom+8+'px';
+  popover.style.bottom=above?window.innerHeight-anchor.top+8+'px':'auto';
+  popover.style.setProperty('--action-space',Math.max(52,(above?anchor.top:roomBelow)-20)+'px');
+ });
+ popover.addEventListener('click',event=>{
+  if(event.target.closest('button'))popover.hidePopover();
+ },true);
+}
 $('openSavedProjects').onclick=openSavedProjects;
 if($('aiOpenProject'))$('aiOpenProject').onclick=openSavedProjects;
 $('closeSavedProjects').onclick=()=>$('savedProjectsDialog').close();
@@ -6931,11 +6952,9 @@ function templateKeywords(type){
  return terms[type]||'';
 }
 function selectTemplateFormat(value){
- const choices=[...$('templateFormat').querySelectorAll('input')];
- const choice=choices.find(input=>input.value===value)||choices[0];
- choice.checked=true;
+ $('templateFormat').value=['chart','infographic'].includes(value)?value:'all';
 }
-function activeTemplateFormat(){return $('templateFormat').querySelector(':checked').value;}
+function activeTemplateFormat(){return $('templateFormat').value;}
 function filterTemplateLibrary(){
  const purpose=$('templateFilter').value,format=activeTemplateFormat();
  const terms=$('templateSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
