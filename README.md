@@ -8,7 +8,7 @@ Start from the intro page or open the [studio directly](https://pragalbhshandily
 
 ## What you can do
 
-- Browse 23 editable [chart templates](https://pragalbhshandilya.github.io/chartform-studio/#templates).
+- Browse 48 editable [chart templates](https://pragalbhshandilya.github.io/chartform-studio/#templates).
 - Inspect values with the pointer or arrow keys. Tab into data marks; arrows explore, Alt+arrows edit or reorder, and Shift increases numeric edits to ten units. Shift-drag line charts to compare points.
 - Set series and individual point colors in the Inspector’s Format section.
 
@@ -22,7 +22,7 @@ Start from the intro page or open the [studio directly](https://pragalbhshandily
 
 In Studio, choose **Datasets** in the left dock, then add CSV, XLSX, or XLS files with Select files. Chartform reads files in the browser and stores uploaded file bytes locally for refresh recovery in that tab. Use the file’s three-dot menu → Create chart to choose a source, group, calculation and chart type; select all tables explicitly to pool or compare them. The 25 MB file, 250,000 row per table, and 4 million total cell limits apply to this workflow. Export the resulting chart project to retain its data after closing the tab.
 
-Chat supports commands such as `sum Sales by Region`, `compare sum Sales by Region`, and `sum Revenue by Region joining on Customer ID`. Ask `dataset columns` to see the loaded fields. The chart assistant uses rule-based commands and Chat keeps the latest 150 messages in browser storage. Refreshing restores the working chart, annotations, animation settings, conversation, unapplied spreadsheet cells, workspace controls and uploaded files. Returning Home or Templates starts a fresh chart. Use Save project to keep a browser-local snapshot, then Open project to load it. Saving an existing name retains the latest save and four earlier saves; expand Previous saves to restore one. Apply or discard pending data edits before saving or opening a project. Saved styles use browser storage. Export a project file to keep a portable copy. Data requests require a network connection. CSV URLs must allow browser access from the studio.
+Chat supports commands such as `sum Sales by Region`, `compare sum Sales by Region`, and `sum Revenue by Region joining on Customer ID`. Ask `dataset columns` to see the loaded fields. Use `start from template Reservoir levels over time` to open a gallery template with editable sample data. The chart assistant uses rule-based commands and Chat keeps the latest 150 messages in browser storage. Refreshing restores the working chart, annotations, animation settings, conversation, unapplied spreadsheet cells, workspace controls and uploaded files. Returning Home or Templates starts a fresh chart. Use Save project to keep a browser-local snapshot, then Open project to load it. Saving an existing name retains the latest save and four earlier saves; expand Previous saves to restore one. Apply or discard pending data edits before saving or opening a project. Saved styles use browser storage. Export a project file to keep a portable copy. Data requests require a network connection. CSV URLs must allow browser access from the studio.
 
 ## Run locally
 
@@ -51,7 +51,7 @@ Chartform AI can research public figures with web search and ask for missing sco
 
 ## Editable infographics
 
-Infographic documents combine native text, calculated metrics, linked chart panels, financial flows, timelines, images, word clouds and shapes. Eight starting layouts are available in Templates. Move blocks with their handles, resize from a corner, Shift-select blocks for shared formatting, or right-click for properties. Chart panels open the existing chart editor and return their data, formatting and annotations to the document. Working documents and an in-progress panel edit recover after refresh.
+Infographic documents combine native text, calculated metrics, linked chart panels, financial flows, timelines, images, word clouds and shapes. Twenty-two infographic templates are available in Templates. Move blocks with their handles, resize from a corner, Shift-select blocks for shared formatting, or right-click for properties. Chart panels open the existing chart editor and return their data, formatting and annotations to the document. Working documents and an in-progress panel edit recover after refresh.
 
 Word clouds take words from the category column and positive weights from a selected numeric series. Drag words independently; right-click to edit text, weight, size, colour and angle. Changes to labels and weights update the shared table. Reset word layout restores automatic packing. Up to 100 positive-weight rows are considered, highest weights first; very small panels may fit fewer words. Zero, negative and missing weights are excluded. Manual font sizes and rotation prioritise author control and may overlap neighbouring words.
 

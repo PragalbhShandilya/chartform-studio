@@ -64,6 +64,30 @@ function chartPointComparison(from,to,scale='values'){
 if(typeof module!=='undefined')module.exports.chartPointComparison=chartPointComparison;
 
 
+function chartNormalizeRange(first,last){
+ const scale=Number.isFinite(last-first)?1:Math.max(Math.abs(first),Math.abs(last));
+ const start=first/scale,unit=last/scale-start;
+ return {scale,unit,normalize:value=>(value/scale-start)/unit};
+}
+
+function chartPearsonCorrelation(points){
+ if(points.length<2)return null;
+ const xs=points.map(point=>point[0]),ys=points.map(point=>point[1]);
+ const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+ if(minX===maxX||minY===maxY)return null;
+ const x=xs.map(chartNormalizeRange(minX,maxX).normalize);
+ const y=ys.map(chartNormalizeRange(minY,maxY).normalize);
+ const meanX=x.reduce((sum,value)=>sum+value,0)/x.length;
+ const meanY=y.reduce((sum,value)=>sum+value,0)/y.length;
+ let xx=0,xy=0,yy=0;
+ for(let i=0;i<x.length;i++){
+  const dx=x[i]-meanX,dy=y[i]-meanY;
+  xx+=dx*dx;xy+=dx*dy;yy+=dy*dy;
+ }
+ return Math.max(-1,Math.min(1,xy/Math.sqrt(xx)/Math.sqrt(yy)));
+}
+if(typeof module!=='undefined')module.exports.chartPearsonCorrelation=chartPearsonCorrelation;
+
 function chartLinearFit(points){
  if(points.length<2)return null;
  const xValues=points.map(point=>point[0]);
@@ -71,11 +95,9 @@ function chartLinearFit(points){
  if(first===last)return null;
  const constant=points[0][1];
  if(points.every(point=>point[1]===constant))return {first,last,start:constant,end:constant,count:points.length,slope:0,rSquared:null};
- const span=last-first;
- const xScale=Number.isFinite(span)?1:Math.max(Math.abs(first),Math.abs(last));
- const unit=last/xScale-first/xScale;
+ const {scale:xScale,unit,normalize}=chartNormalizeRange(first,last);
  const yScale=Math.max(1,...points.map(point=>Math.abs(point[1])));
- const scaled=points.map(([x,y])=>[(x/xScale-first/xScale)/unit,y/yScale]);
+ const scaled=points.map(([x,y])=>[normalize(x),y/yScale]);
  const meanX=scaled.reduce((sum,p)=>sum+p[0],0)/scaled.length;
  const meanY=scaled.reduce((sum,p)=>sum+p[1],0)/scaled.length;
  const xx=scaled.reduce((sum,[x])=>sum+(x-meanX)**2,0);

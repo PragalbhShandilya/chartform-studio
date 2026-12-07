@@ -1,6 +1,7 @@
 // Editable, data-bound infographic documents. No external assets or runtime dependencies.
 const InfographicStudio=(()=>{
  const formulas=typeof MetricFormulas!=='undefined'?MetricFormulas:typeof require==='function'?require('./metric-formulas.js'):null;
+ const pearson=typeof chartPearsonCorrelation==='function'?chartPearsonCorrelation:typeof require==='function'?require('./statistics.js').chartPearsonCorrelation:null;
  const kinds=['text','metric','chart','flow','timeline','wordcloud','image','shape'];
  const formats={portrait:1060,landscape:480,square:820};
  const charts=['line','step','area','bar','horizontal','stacked','normalized','donut','pie','radar','radarFilled','waterfall','lollipop','heatmap','scatter','bubble','histogram','box','funnel','treemap','candlestick','ohlc','combo'];
@@ -30,7 +31,7 @@ const InfographicStudio=(()=>{
   const blocks=value.blocks.slice(0,24).filter(b=>b&&kinds.includes(b.kind)).map((b,i)=>{
    let id=String(b.id||'block-'+i).replace(/[^a-z0-9_-]/gi,'').slice(0,40)||'block-'+i;if(seen.has(id))id+='-'+i;seen.add(id);
    const width=clamp(b.width,80,780,350),h=clamp(b.height,['chart','flow','timeline'].includes(b.kind)?80:b.kind==='metric'?40:20,height-40,180);
-   return {id,kind:b.kind,wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:b.metricFormat==='percent'?'percent':'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,10,88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:b.crop||{x:clamp(b.x/820*100,0,100,0),y:clamp(b.y/height*100,0,100,0),width:clamp(b.width/820*100,1,100,100),height:clamp(b.height/height*100,1,100,100)},imageFit:b.imageFit==='contain'?'contain':'cover'};
+   return {id,kind:b.kind,wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,10,88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:b.crop||{x:clamp(b.x/820*100,0,100,0),y:clamp(b.y/height*100,0,100,0),width:clamp(b.width/820*100,1,100,100),height:clamp(b.height/height*100,1,100,100)},imageFit:b.imageFit==='contain'?'contain':'cover'};
   });
   return {format,blocks};
  }
@@ -63,12 +64,74 @@ const InfographicStudio=(()=>{
    if(note)notes.push(note);
   }return notes;
  }
- function metricText(project,block,rowIndex=null){const value=metric(project,block,rowIndex);return number(value)+(value!==null&&(block.operation==='formula'?block.metricFormat==='percent':block.operation==='percentage'||block.stat==='growth'&&!['ratio'].includes(block.operation))?'%':'');}
- const number=value=>Number.isFinite(value)?new Intl.NumberFormat('en',{maximumFractionDigits:2,notation:Math.abs(value)>=1000000?'compact':'standard'}).format(value):'—';
+ function metricText(project,block,rowIndex=null){const value=metric(project,block,rowIndex);return number(value,block.metricFormat==='signed')+(value!==null&&(block.operation==='formula'?block.metricFormat==='percent':block.operation==='percentage'||block.stat==='growth'&&!['ratio'].includes(block.operation))?'%':'');}
+ const number=(value,signed=false)=>Number.isFinite(value)?new Intl.NumberFormat('en',{maximumFractionDigits:2,notation:Math.abs(value)>=1000000?'compact':'standard',signDisplay:signed?'exceptZero':'auto'}).format(value):'—';
+ function scatterCorrelationText(project,block){
+  const points=[];
+  for(const row of project.rows){
+   const rawX=row?.[0],y=row?.[Math.max(1,block.series)];
+   const x=(typeof rawX==='string'&&rawX.trim()||typeof rawX==='number')?Number(rawX):NaN;
+   if(Number.isFinite(x)&&Number.isFinite(y))points.push([x,y]);
+  }
+  const correlation=pearson?.(points)??null;
+  const count=points.length;
+  const estimate=correlation===null?'Undefined':(Math.abs(correlation)<.0005?0:correlation).toFixed(3);
+  let reason='';
+  if(correlation===null){
+   if(count<2)reason=' (needs two pairs)';
+   else {
+    const constantX=points.every(([x])=>x===points[0][0]);
+    const constantY=points.every(([,y])=>y===points[0][1]);
+    reason=constantX&&constantY?' (constant X and Y)':constantX?' (constant X values)':constantY?' (constant Y values)':' (numerical limit)';
+   }
+  }
+  return 'Pearson r = '+estimate+reason+'\n'+count+' paired '+(count===1?'observation':'observations');
+ }
+ function budgetDriverText(project,block){
+  const actual=Math.max(1,block.series),budget=block.secondarySeries;
+  let largest=0,matched=false;
+  const leaders=[];
+  for(const row of project.rows){
+   if(!Number.isFinite(row[actual])||!Number.isFinite(row[budget]))continue;
+   matched=true;
+   const difference=row[actual]-row[budget];
+   if(!Number.isFinite(difference))return 'Largest positive variance unavailable';
+   if(difference<=0||difference<largest)continue;
+   if(difference>largest){largest=difference;leaders.length=0;}
+   leaders.push(row[0]);
+  }
+  if(!leaders.length)return matched?'No positive variance':'No categories with both values';
+  const formatted=largest<.005?'+'+largest.toPrecision(2):number(largest,true);
+  const names=leaders.slice(0,2).join(', ')+(leaders.length>2?' and '+(leaders.length-2)+' more':'');
+  return 'Largest positive variance: '+names+' ('+formatted+(leaders.length>1?' each':'')+')';
+ }
+ function budgetCoverage(project,block){
+  const actual=Math.max(1,block.series),budget=block.secondarySeries;
+  const actualName=project.headers[actual]||'Actual',budgetName=project.headers[budget]||'Budget';
+  const groups=[{label:'actual',name:actualName,rows:[]},{label:'budget',name:budgetName,rows:[]},{label:'both',name:'both values',rows:[]}];
+  let paired=0;
+  project.rows.forEach((row,index)=>{
+   const hasActual=Number.isFinite(row?.[actual]),hasBudget=Number.isFinite(row?.[budget]);
+   if(hasActual&&hasBudget){paired++;return;}
+   const group=groups[hasActual?1:hasBudget?0:2];
+   group.rows.push(String(row?.[0]??'').trim().replace(/\s+/g,' ')||'Row '+(index+1));
+  });
+  const total=project.rows.length;
+  if(paired===total)return {text:'Variance = '+actualName+' − '+budgetName+' for categories with both values.'};
+  const missing=groups.filter(group=>group.rows.length);
+  const coverage='Variance uses '+paired+' of '+total+' categories.';
+  const compact=missing.map(({label,rows})=>{
+   const name=Array.from(rows[0]);
+   const first=name.length>15?name.slice(0,14).join('')+'…':name.join('');
+   return label+' ('+first+(rows.length>1?' +'+(rows.length-1):'')+')';
+  }).join(' · ');
+  const detail=missing.map(({name,rows})=>'Missing '+name+': '+rows.join(', ')).join('. ');
+  return {text:coverage+' Missing '+compact,detail:coverage+' '+detail+'.'};
+ }
  function metricDisplay(project,block,rowIndex=null){
   const scope=rowIndex===null?project:{...project,rows:project.rows.slice(rowIndex,rowIndex+1)};
   const result=block.operation==='formula'?formulas.evaluate(block.formula,scope,{completeRows:block.completeRows}):null;
-  const value=result?number(result.value)+(result.value!==null&&block.metricFormat==='percent'?'%':''):metricText(project,block,rowIndex);
+  const value=result?number(result.value,block.metricFormat==='signed')+(result.value!==null&&block.metricFormat==='percent'?'%':''):metricText(project,block,rowIndex);
   const showBase=result?.base!==undefined&&block.completeRows&&block.metricFormat==='percent'&&/^rate-[1-3]$/.test(block.id);
   const base=showBase?(rowIndex===null?'Overall base: ':'Selected base: ')+number(result.base):'';
   const partial=result&&!result.error&&block.completeRows&&result.used<result.total;
@@ -142,8 +205,21 @@ const InfographicStudio=(()=>{
   let out='<svg xmlns="http://www.w3.org/2000/svg" width="820" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+esc(project.title)+'" font-family="'+font+'" fill="'+ink+'" data-infographic="true"><style>.info-block{cursor:default}.info-frame{fill:none;stroke:transparent;stroke-width:1.5}.info-handle{opacity:0}.info-block:hover>.info-frame,.info-block.info-selected>.info-frame{stroke:#a4b6ec;stroke-opacity:.7}.info-block:hover>.info-handle,.info-block.info-selected>.info-handle,.info-block:focus-within>.info-handle{opacity:1}.info-muted{opacity:.18}.markpoint{cursor:crosshair}.markpoint:hover{opacity:.7}</style>';
   if(!project.transparentBackground)out+='<rect width="820" height="'+height+'" fill="'+hex(project.background,'#080808')+'"/>';
   for(const b of doc.blocks){
-   let body='',color=b.color;
-   if(b.kind==='text'){const content=b.body.replaceAll('{{title}}',project.title).replaceAll('{{subtitle}}',project.subtitle);const tx=b.textAlign==='center'?b.x+b.width/2:b.textAlign==='right'?b.x+b.width-8:b.x+8;body=(b.highlight?'<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" fill="'+b.highlight+'" fill-opacity=".35"/>':'')+'<g text-anchor="'+(b.textAlign==='center'?'middle':b.textAlign==='right'?'end':'start')+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'">'+text(content,tx,b.y+Math.min(b.fontSize,b.height*.7),b.width-16,Math.min(b.fontSize,b.height*.7),color,b.fontWeight,b.height)+'</g>';}
+   let body='',color=b.color,description='';
+   if(b.kind==='text'){
+    const variance=b.id==='budget-note'?doc.blocks.find(block=>block.id==='variance'&&block.kind==='metric'&&block.operation==='difference'):null;
+    const legacyNote=variance&&b.title==='Variance calculation'&&/^Variance = .+ − .+ for categories with both values\.$/.test(b.body);
+    const coverage=b.body.includes('{{budgetCoverage}}')||legacyNote?budgetCoverage(project,variance||b):null;
+    description=coverage?.detail||'';
+    const content=legacyNote?coverage.text:b.body.replace(/\{\{(title|subtitle|budgetDriver|budgetCoverage|scatterCorrelation)\}\}/g,(_,key)=>{
+     if(key==='budgetDriver')return budgetDriverText(project,b);
+     if(key==='budgetCoverage')return coverage.text;
+     if(key==='scatterCorrelation')return scatterCorrelationText(project,b);
+     return project[key];
+    });
+    const tx=b.textAlign==='center'?b.x+b.width/2:b.textAlign==='right'?b.x+b.width-8:b.x+8;
+    body=(b.highlight?'<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" fill="'+b.highlight+'" fill-opacity=".35"/>':'')+'<g text-anchor="'+(b.textAlign==='center'?'middle':b.textAlign==='right'?'end':'start')+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'">'+text(content,tx,b.y+Math.min(b.fontSize,b.height*.7),b.width-16,Math.min(b.fontSize,b.height*.7),color,b.fontWeight,b.height)+'</g>';
+   }
    else if(b.kind==='metric'){
     const {value,base,coverage}=metricDisplay(project,b);
     const noteCount=base?2:coverage?1:0;
@@ -187,7 +263,7 @@ const InfographicStudio=(()=>{
     rows.forEach((row,i)=>{const y=b.y+50+i*gap;body+='<circle class="markpoint" tabindex="0" role="button" data-chart-row="'+i+'" cx="'+(b.x+25)+'" cy="'+y+'" r="5" fill="'+hex(project.color,'#849cff')+'"><title>'+esc(row[0]+': '+row.slice(1).map(number).join(' · '))+'</title></circle>'+text(row[0],b.x+44,y+4,b.width-60,13,color,600,20)+text(project.headers[Math.max(1,b.series)]+': '+number(row[Math.max(1,b.series)]),b.x+44,y+22,b.width-60,12,'#aaa',400,20);});
    }else if(b.kind==='image'){const asset=b.asset||(b.body==='reference'?project.referenceImage:'');body=asset&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(asset)?(b.body==='reference'&&!b.asset?'<svg x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" viewBox="'+[clamp(b.crop?.x,0,99,0),clamp(b.crop?.y,0,99,0),clamp(b.crop?.width,1,100,100),clamp(b.crop?.height,1,100,100)].join(' ')+'" preserveAspectRatio="xMidYMid slice"><image width="100" height="100" preserveAspectRatio="none" href="'+asset+'"/></svg>':'<image x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" href="'+asset+'" preserveAspectRatio="'+(b.imageFit==='contain'?'xMidYMid meet':'xMidYMid slice')+'"/>'):'<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="12" fill="'+b.fill+'"/>'+text('Add an image',b.x+20,b.y+35,b.width-40,18,'#aaa',400,40);}
    else body='<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="'+Math.min(20,b.height/2)+'" fill="'+b.fill+'"/>';
-   let content='<g class="info-block" data-info-id="'+b.id+'" data-info-kind="'+b.kind+'" tabindex="0" role="group" aria-label="'+esc(b.title||b.kind)+'">'+body;
+   let content='<g class="info-block" data-info-id="'+b.id+'" data-info-kind="'+b.kind+'" tabindex="0" role="group" aria-label="'+esc(description||b.title||b.kind)+'">'+(description?'<title>'+esc(description)+'</title>':'')+body;
    if(editable)content+='<rect class="info-frame" data-info-drag="'+b.id+'" x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="10" pointer-events="none"/><g class="info-handle" data-info-drag="'+b.id+'" style="cursor:grab"><rect x="'+b.x+'" y="'+b.y+'" width="24" height="18" rx="4" fill="#a4b6ec"/><text x="'+(b.x+5)+'" y="'+(b.y+13)+'" fill="#111" font-size="12">⠿</text></g><rect class="info-handle" data-info-resize="'+b.id+'" x="'+(b.x+b.width-16)+'" y="'+(b.y+b.height-16)+'" width="16" height="16" rx="3" fill="#a4b6ec" style="cursor:nwse-resize"/>';
    if(editable&&b.kind==='chart'){
     content+='<g class="info-handle info-edit-chart" data-info-edit-chart="'+b.id+'" tabindex="0" role="button" aria-label="Edit chart and bars" style="cursor:pointer"><rect x="'+(b.x+b.width-114)+'" y="'+(b.y+6)+'" width="106" height="24" rx="5" fill="#2a3245" stroke="#8da9dd"/><text x="'+(b.x+b.width-61)+'" y="'+(b.y+22)+'" text-anchor="middle" font-size="12" fill="#fff">Edit chart</text></g>';
@@ -378,6 +454,31 @@ const InfographicStudio=(()=>{
     block('cohorts','chart',32,208,756,248,'Stage counts by cohort',{chartType:'bar',chartSeries:columns,animateChart:true})
    ]});
   }
+  if(name==='budget'){
+   const findColumn=pattern=>headers.findIndex((name,i)=>i>0&&pattern.test(name.trim()));
+   const actualMatch=findColumn(/^actuals?\b/i),budgetMatch=findColumn(/^(?:budget|plan|target)\b/i);
+   const actual=actualMatch>0?actualMatch:budgetMatch===1?2:1;
+   const budget=budgetMatch>0?budgetMatch:actual===1?2:1;
+   const actualName=headers[actual]||'Actual',budgetName=headers[budget]||'Budget';
+   const actualColor='#94b7ff',budgetColor='#6de0c3',varianceColor='#ffc998',panelFill='#171e2c';
+   return normalize({format:'landscape',blocks:[
+    {...head,y:16,height:48,fontSize:37},{...sub,y:64,height:28,fontSize:16},
+    block('actual','metric',32,102,240,84,actualName,{series:actual,stat:'sum',color:actualColor,fill:panelFill}),
+    block('budget','metric',290,102,240,84,budgetName,{series:budget,stat:'sum',color:budgetColor,fill:panelFill}),
+    block('variance','metric',548,102,240,84,'Variance',{series:actual,secondarySeries:budget,operation:'difference',stat:'sum',metricFormat:'signed',color:varianceColor,fill:panelFill}),
+    block('budget-comparison','chart',32,198,756,198,'Spending by category',{
+     chartType:'bar',chartSeries:[actual,budget],animateChart:true,fill:panelFill,chartOptions:{
+      color:actualColor,seriesColors:{1:budgetColor},legend:true,grid:true,gridVertical:false
+     }
+    }),
+    block('budget-driver','text',32,402,756,30,'Largest positive variance',{
+     body:'{{budgetDriver}}',series:actual,secondarySeries:budget,fontSize:17,fontWeight:700,color:varianceColor
+    }),
+    block('budget-note','text',32,432,756,24,'Variance calculation',{
+     body:'{{budgetCoverage}}',series:actual,secondarySeries:budget,fontSize:14,color:'#b5bac5'
+    })
+   ]});
+  }
   if(name==='margin'){
    const revenue=formulas.reference(headers[1]||'Revenue'),cost=formulas.reference(headers[2]||'Cost');
    const profit='SUM('+revenue+' - '+cost+')';
@@ -422,9 +523,152 @@ const InfographicStudio=(()=>{
    block('result','metric',32,170,756,220,String(project.rows[0][0]),{series:1,stat:'last',fontSize:88})
   ]});
  }
- const presets=[['conversion','Pipeline conversion review','Cohort stage counts and pooled conversion rates'],['margin','Quarterly gross margin','Gross profit, pooled margin and quarterly revenue and cost'],['wordcloud','Word cloud','Editable words, weighted sizes and individual animation'],['report','Performance report','Headline, three metrics and connected charts'],['scorecard','Totals and ratios','Totals, difference and a pooled percentage'],['flow','Earnings flow','Revenue streams, costs and profit'],['mix','Revenue breakdown','Composition, ranking and context'],['comparison','Comparison brief','Two series with a shared scale and scorecard'],['timeline','Milestone story','A timeline beside the data'],['poster','Data poster','A single figure with supporting evidence']];
+ const presets=[['budget','Budget variance review','Actual spending, budget and variance by category'],['conversion','Pipeline conversion review','Cohort stage counts and pooled conversion rates'],['margin','Quarterly gross margin','Gross profit, pooled margin and quarterly revenue and cost'],['wordcloud','Word cloud','Editable words, weighted sizes and individual animation'],['report','Performance report','Headline, three metrics and connected charts'],['scorecard','Totals and ratios','Totals, difference and a pooled percentage'],['flow','Earnings flow','Revenue streams, costs and profit'],['mix','Revenue breakdown','Composition, ranking and context'],['comparison','Comparison brief','Two series with a shared scale and scorecard'],['timeline','Milestone story','A timeline beside the data'],['poster','Data poster','A single figure with supporting evidence']];
+ const galleryMetric=(id,x,y,width,title,series,stat,extra={})=>block(id,'metric',x,y,width,98,title,{series,stat,fontSize:38,fill:'#1b2230',...extra});
+ const galleryChart=(id,x,y,width,height,title,chartType,series,chartOptions={})=>block(id,'chart',x,y,width,height,title,{chartType,series,chartOptions,fill:'#151b27'});
+ const galleryNote=(id,x,y,width,height,body)=>block(id,'text',x,y,width,height,'Interpretation',{body,fontSize:20,color:'#cbd3e5'});
+ const galleryLayouts=[
+  {
+   id:'service-reliability',title:'Service reliability dashboard',description:'Incident volume and monthly recovery time',purpose:'trend',
+   format:'landscape',subtitle:'Platform operations · monthly service trends',color:'#92beff',
+   headers:['Month','Incidents','Recovery minutes'],rows:[['Jan',14,48],['Feb',9,41],['Mar',12,36],['Apr',6,38],['May',8,29]],
+   blocks:()=>[
+    galleryMetric('incidents',32,104,246,'Total incidents',1,'sum'),
+    galleryMetric('latest',288,104,246,'Latest recovery (min)',2,'last'),
+    galleryMetric('peak',544,104,244,'Peak recovery (min)',2,'maximum'),
+    galleryChart('volume',32,214,370,240,'Incidents by month','bar',1,{legend:false}),
+    galleryChart('recovery',418,214,370,240,'Recovery minutes by month','line',2,{legend:false})
+   ]
+  },
+  {
+   id:'commuter-modes',title:'Commuter mode split',description:'Share of trips and counts by mode',purpose:'parts',
+   format:'square',subtitle:'Travel survey · one main mode per respondent',color:'#94d6a7',
+   headers:['Mode','Trips'],rows:[['Rail',365],['Bus',218],['Car',174],['Bike',97],['Walk',76]],
+   blocks:()=>[
+    galleryChart('share',32,106,756,410,'Share of reported trips','donut',1),
+    galleryMetric('trips',32,538,244,'Reported trips',1,'sum'),
+    galleryChart('counts',294,538,494,254,'Trip counts by mode','horizontal',1,{legend:false}),
+    galleryNote('scope',32,662,244,118,'Each trip is assigned to a single mode.')
+   ]
+  },
+  {
+   id:'clinic-wait-times',title:'Clinic wait time profile',description:'Wait-time distribution and extremes',purpose:'distribution',
+   format:'portrait',subtitle:'Check-in to first contact · minutes per visit',color:'#faa985',
+   headers:['Visit','Wait minutes'],rows:[3,5,5,7,8,8,9,11,13,15,16,17,19,22,31,42].map((wait,i)=>['Visit '+(i+1),wait]),
+   blocks:()=>[
+    galleryChart('histogram',32,114,756,360,'Wait time frequency','histogram',1,{histogramBinCount:7,legend:false}),
+    galleryMetric('average',32,498,370,'Average wait (min)',1,'average'),
+    galleryMetric('longest',418,498,370,'Longest wait (min)',1,'maximum'),
+    galleryChart('range',32,620,756,314,'Median, quartiles and outliers','box',1,{legend:false}),
+    galleryNote('scope',32,954,756,56,'Both charts summarize the same set of visits.')
+   ]
+  },
+  {
+   id:'solar-weather',title:'Solar output and sunlight',description:'Scatterplot, trendline and Pearson correlation',purpose:'relationship',
+   format:'square',subtitle:'One solar array · daily observations',color:'#f5c47e',
+   headers:['Sunlight hours','Energy (kWh)'],rows:[['1.5',9],['2',13],['3.1',20],['3.6',18],['4.4',29],['5',31],['6.2',38],['7',43]],
+   blocks:()=>[
+    galleryChart('relationship',32,112,756,438,'Energy generated vs. sunlight','scatter',1,{scatterTrendline:true,xTitle:'Sunlight hours',yTitle:'Energy (kWh)',legend:false}),
+    galleryMetric('average',32,572,370,'Daily average (kWh)',1,'average'),
+    block('correlation','text',418,583,370,75,'Correlation and paired count',{body:'{{scatterCorrelation}}',series:1,fontSize:17,color:'#cbd3e5'}),
+    galleryNote('scope',32,688,756,88,'Each dot represents one day. The dashed line shows the linear fit for these observations.')
+   ]
+  },
+  {
+   id:'fundraising-run',title:'Fundraising campaign progress',description:'Weekly fundraising and progress toward the goal',purpose:'trend',
+   format:'square',subtitle:'Community campaign · cumulative amounts',color:'#75ddbf',
+   headers:['Week','Raised','Goal'],rows:[['Week 1',4800,25000],['Week 2',9200,25000],['Week 3',15050,25000],['Week 4',20110,25000],['Week 5',23850,25000]],
+   blocks:()=>[
+    galleryMetric('raised',32,110,370,'Raised to date',1,'last'),
+    galleryMetric('goal',418,110,370,'Campaign goal',2,'last'),
+    galleryChart('track',32,232,756,420,'Cumulative giving and goal','line',0,{points:true}),
+    galleryNote('scope',32,674,756,96,'The goal stays fixed across the five campaign weeks.')
+   ]
+  },
+  {
+   id:'trail-visits',title:'Trail visitor patterns',description:'Seasonal totals and trail-by-month demand',purpose:'relationship',
+   format:'landscape',subtitle:'Park counters · monthly trail entries',color:'#a6b5ff',
+   headers:['Month','Ridge','Creek','Meadow'],rows:[['Mar',120,264,151],['Apr',206,310,178],['May',358,401,256],['Jun',489,380,305],['Jul',466,302,377]],
+   blocks:()=>[
+    galleryChart('matrix',32,104,530,346,'Trail entries by month','heatmap',0),
+    galleryMetric('ridge',578,104,210,'Ridge total',1,'sum'),
+    galleryMetric('creek',578,220,210,'Creek total',2,'sum'),
+    galleryMetric('meadow',578,336,210,'Meadow total',3,'sum')
+   ]
+  },
+  {
+   id:'food-rescue',title:'Food rescue impact',description:'Collection totals and distribution by source',purpose:'parts',
+   format:'portrait',subtitle:'Food rescue network · kilograms collected',color:'#c4dc86',
+   headers:['Source','Kilograms'],rows:[['Supermarkets',670],['Restaurants',220],['Farms',485],['Bakeries',192],['Events',131]],
+   blocks:()=>[
+    {...galleryMetric('total',32,112,756,'Kilograms recovered',1,'sum'),height:150,fontSize:68},
+    galleryChart('sources',32,284,756,580,'Weight by source','treemap',1),
+    galleryNote('scope',32,886,756,120,'Rectangle size reflects kilograms collected from each source.')
+   ]
+  },
+  {
+   id:'program-intake',title:'Training program intake',description:'Application funnel with an enrollment conversion rate',purpose:'compare',
+   format:'landscape',subtitle:'One training cohort · applicants through enrollment',color:'#c7a9f7',
+   headers:['Stage','People'],rows:[['Applied',480],['Eligible',282],['Invited',171],['Accepted',126],['Enrolled',93]],
+   blocks:()=>[
+    galleryChart('stages',32,106,518,344,'People at each stage','funnel',1,{dataLabels:true}),
+    galleryMetric('applied',566,106,222,'Applicants',1,'maximum'),
+    galleryMetric('enrolled',566,222,222,'Enrolled',1,'last'),
+    galleryMetric('conversion',566,338,222,'Applicant enrollment',1,'last',{
+     operation:'formula',formula:'100 * LAST([People]) / FIRST([People])',metricFormat:'percent'
+    })
+   ]
+  },
+  {
+   id:'library-expansion',title:'Library expansion milestones',description:'A branch-opening timeline and running service capacity',purpose:'trend',
+   format:'portrait',subtitle:'Expansion program · staffed desks after each opening',color:'#a1bfff',
+   headers:['Milestone','Staffed desks'],rows:[['Apr · Pilot opens',4],['Jun · West branch',10],['Sep · River branch',18],['Nov · East branch',26],['Feb · Central wing',40]],
+   blocks:()=>[
+    block('schedule','timeline',32,118,360,620,'Opening sequence',{series:1,fill:'#151b27'}),
+    galleryChart('capacity',410,118,378,420,'Staffed desks over time','step',1,{legend:false,showXAxis:false}),
+    galleryMetric('current',410,562,378,'Staffed desks at latest opening',1,'last'),
+    galleryNote('scope',32,770,756,170,'Each point is the total across all branches after the named opening.')
+   ]
+  },
+  {
+   id:'energy-balance',title:'Building energy balance',description:'A consumption bridge from opening baseline to final total',purpose:'compare',
+   format:'square',subtitle:'Retrofit program · annualized changes in MWh',color:'#85dbbc',
+   headers:['Retrofit change','MWh'],rows:[['Lighting',-36],['HVAC controls',-24],['Extended hours',17],['Insulation',-18],['New equipment',9]],
+   blocks:()=>[
+    galleryMetric('net',32,110,756,'Net annual change (MWh)',1,'sum',{metricFormat:'signed'}),
+    galleryChart('bridge',32,232,756,430,'From baseline to revised consumption','waterfall',1,{waterfallOpening:'240',waterfallTotal:true,legend:false}),
+    galleryNote('scope',32,682,756,94,'The bridge starts at a baseline of 240 MWh. Negative changes lower the annual total.')
+   ]
+  },
+  {
+   id:'staff-feedback',title:'Staff feedback themes',description:'A weighted word cloud beside a ranked count chart',purpose:'distribution',
+   format:'square',subtitle:'Open-ended survey · coded mentions',color:'#c8adf2',
+   headers:['Theme','Mentions'],rows:[['Flexibility',73],['Training',59],['Mentoring',48],['Feedback',43],['Planning',32],['Focus',27],['Mobility',19],['Resources',17]],
+   blocks:()=>[
+    block('themes','wordcloud',32,104,756,344,'Feedback themes',{series:1,fontSize:73,fill:'#222039',color:'#e1cdfd'}),
+    galleryChart('counts',32,470,756,322,'Mentions by theme','horizontal',1,{legend:false})
+   ]
+  }
+ ];
+ const galleryPresets=[...presets,...galleryLayouts.map(({id,title,description,purpose})=>[id,title,description,purpose])];
  function example(name,initial){
   const p={...initial,infographic:layout(name),projectName:'Untitled infographic',title:presets.find(p=>p[0]===name)?.[1]||'Performance report',subtitle:'',overlays:[],markers:[],motion:'none',source:'Illustrative dataset',sourceLinks:[],sourceRows:[],link:'',sourceNote:'',background:'#0b0d12',color:'#8ea7fa'};
+  const gallery=galleryLayouts.find(item=>item.id===name);
+  if(gallery){
+   const {title,subtitle,color,format,headers,rows,blocks}=gallery;
+   return {...p,title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
+    format,blocks:[
+     block('headline','text',32,18,756,50,'Headline',{body:'{{title}}',fontSize:36}),
+     block('subtitle','text',32,68,756,30,'Subtitle',{body:'{{subtitle}}',fontSize:16,color:'#b5bac5'}),
+     ...blocks()
+    ]
+   })};
+  }
+  if(name==='budget'){
+   const headers=['Department','Actual','Budget'];
+   Object.assign(p,{headers,rows:[['Operations',145,130],['Marketing',98,110],['Product',122,100],['Support',84,90],['Facilities',58,65]],
+    infographic:layout(name,headers),subtitle:'Q2 operating expenses · illustrative figures in $000s',motion:'build',motionTrigger:'click',motionSequence:'elements'});
+  }
   if(name==='conversion'){
    const headers=['Cohort','Leads','Qualified','Won'];
    Object.assign(p,{headers,rows:[['Jan',400,160,40],['Feb',200,100,30],['Mar',100,65,25]],infographic:layout(name,headers),
@@ -463,6 +707,6 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+','+updateFilter.toString()+');</script>';
  }
 
- return {normalize,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,example,formats,kinds,charts,stats,exportRuntime};
+ return {normalize,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;

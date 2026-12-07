@@ -1,7 +1,106 @@
 const assert=require('node:assert/strict'),vm=require('node:vm');
 const I=require('../infographics.js'),M=require('../motion-build.js');
 const initial={title:'Revenue',subtitle:'Illustrative data',headers:['Quarter','Actual','Plan'],rows:[['Q1',24,27],['Q2',31,31],['Q3',29,34],['Q4',42,38]],type:'line',color:'#849cff',background:'#000000',motion:'none'};
-for(const [name] of I.presets){const p=I.example(name,initial),copy=JSON.stringify(p);const markup=I.render(p,()=>'<svg width="820" height="480" viewBox="0 0 820 480"></svg>');assert.ok(markup.startsWith('<svg'));assert.ok(markup.includes('data-infographic="true"'));assert.equal(JSON.stringify(p),copy);assert.ok(!/NaN|Infinity|undefined/.test(markup));}
+for(const [name] of I.galleryPresets){const p=I.example(name,initial),copy=JSON.stringify(p);const markup=I.render(p,()=>'<svg width="820" height="480" viewBox="0 0 820 480"></svg>');assert.ok(markup.startsWith('<svg'));assert.ok(markup.includes('data-infographic="true"'));assert.equal(JSON.stringify(p),copy);assert.ok(!/NaN|Infinity|undefined/.test(markup));}
+{
+const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
+const catalog=app.slice(app.indexOf('const templateGroups='),app.indexOf('function openTemplateProject('));
+let opened=null;
+const fixture={
+ InfographicStudio:I,initial,editingInfoChart:null,
+ hasFormulaDrafts:()=>false,hasWorkingDataDraft:()=>false,
+ openTemplateProject:project=>{opened=project;}
+};
+const context=vm.createContext(fixture);
+vm.runInContext(catalog,context);
+const chartNames=vm.runInContext('templateEntries.map(entry=>entry[2])',context);
+assert.equal(chartNames.length,48);
+assert.equal(I.galleryPresets.length,22);
+assert.equal(new Set([...chartNames,...I.galleryPresets.map(entry=>entry[1])].map(name=>name.toLowerCase())).size,70);
+for(const name of I.galleryPresets.slice(I.presets.length).map(entry=>entry[0])){
+ const project=I.example(name,initial);
+ assert.ok(project.rows.every(row=>row.length===project.headers.length));
+ for(const metric of project.infographic.blocks.filter(block=>block.kind==='metric'))assert.ok(Number.isFinite(I.metric(project,metric)),name);
+}
+assert.match(vm.runInContext('startGalleryTemplate("  “reservoir levels over time”  ")',context),/Opened/);
+assert.equal(opened.title,'Reservoir levels over time');
+assert.equal(opened.type,'line');
+assert.match(vm.runInContext('startGalleryTemplate("Solar output and sunlight")',context),/Opened/);
+assert.equal(opened.title,'Solar output and sunlight');
+assert.equal(opened.infographic.blocks.find(block=>block.kind==='chart').chartType,'scatter');
+const selected=opened;
+assert.match(vm.runInContext('startGalleryTemplate("missing name")',context),/couldn’t find/);
+fixture.hasWorkingDataDraft=()=>true;
+assert.match(vm.runInContext('startGalleryTemplate("Solar output and sunlight")',context),/pending spreadsheet/);
+assert.equal(opened,selected);
+console.log('Gallery catalog and local assistant checks passed: 48 charts, 22 infographics, bound metrics and draft protection.');
+}
+
+{
+const solar=I.example('solar-weather',initial);
+const render=project=>I.render(project,()=>'<svg/>');
+assert.match(render(solar),/>Pearson r = 0\.989<.*>8 paired observations</);
+const edited=JSON.parse(JSON.stringify(solar));
+edited.rows=[['0',9],['1',6],['2',3],['',15],['bad',12],['4',null]];
+assert.match(render(edited),/>Pearson r = -1\.000<.*>3 paired observations</);
+assert.match(render({...edited,rows:[['1',2],['2',2]]}),/Undefined \(constant Y values\)/);
+assert.match(render({...edited,rows:[['1',0],['',17]]}),/Undefined \(needs two pairs\)<.*>1 paired observation</);
+edited.infographic.blocks.find(b=>b.id==='correlation').body='Field notes';
+assert.match(render(edited),/>Field notes</);
+assert.doesNotMatch(render(edited),/Pearson r/);
+}
+
+const budget=I.example('budget',initial);
+const actualBlock=budget.infographic.blocks.find(b=>b.id==='actual');
+const budgetBlock=budget.infographic.blocks.find(b=>b.id==='budget');
+const varianceBlock=budget.infographic.blocks.find(b=>b.id==='variance');
+const budgetChart=budget.infographic.blocks.find(b=>b.id==='budget-comparison');
+assert.deepEqual([budget.motion,budget.motionTrigger,budget.motionSequence],['build','click','elements']);
+assert.deepEqual([budgetChart.chartType,budgetChart.animateChart,I.panelColumns(budget,budgetChart)],['bar',true,[1,2]]);
+const budgetTracks=M.chartBuildPlan(budget).tracks.filter(track=>track.key.startsWith('panel:budget-comparison:'));
+assert.equal(budgetTracks.length,budget.rows.length*2);
+assert.ok(budgetTracks.every(track=>track.enabled&&track.kind==='bar'));
+assert.deepEqual([actualBlock,budgetBlock,varianceBlock].map(b=>I.metricText(budget,b)),['507','495','+12']);
+assert.equal(I.metricText(budget,varianceBlock,1),'-12');
+const budgetWithMissingValues={...budget,rows:[...budget.rows,['Actual only',90,null],['Budget only',null,100]]};
+assert.deepEqual([actualBlock,budgetBlock,varianceBlock].map(b=>I.metricText(budgetWithMissingValues,b)),['597','595','+12']);
+assert.equal(I.metricText(budgetWithMissingValues,varianceBlock,5),'—');
+assert.ok(I.metricNotes(budgetWithMissingValues).some(note=>note.startsWith('Variance uses 5 of 7')));
+const activeBudget={...initial,headers:['Team','Budget','Forecast','Actuals'],rows:[['Support',120,150,134]]};
+const activeBudgetLayout=I.resultLayout('budget',activeBudget);
+assert.deepEqual(activeBudgetLayout.blocks.filter(b=>b.kind==='metric').map(b=>I.metricText(activeBudget,b)),['134','120','+14']);
+assert.deepEqual(I.panelColumns(activeBudget,activeBudgetLayout.blocks.find(b=>b.kind==='chart')),[3,1]);
+assert.match(I.render(budget,()=>'<svg/>'),/data-info-kpi="variance" data-full-value="\+12"/);
+const renderDriver=project=>I.render(project,()=>'<svg/>').split('data-info-id="budget-driver"')[1].split('</g>')[0];
+assert.match(renderDriver(budget),/>Largest positive variance: Product \(\+22\)</);
+assert.match(renderDriver(budgetWithMissingValues),/>Largest positive variance: Product \(\+22\)</);
+assert.match(renderDriver({...activeBudget,infographic:activeBudgetLayout}),/>Largest positive variance: Support \(\+14\)</);
+const reopenedBudget=JSON.parse(JSON.stringify(budget));
+reopenedBudget.rows[0][1]=169;
+assert.match(renderDriver(reopenedBudget),/>Largest positive variance: Operations \(\+39\)</);
+assert.match(renderDriver({...budget,rows:[['Operations',152,130],['Product',122,100]]}),/>Largest positive variance: Operations, Product \(\+22 each\)</);
+assert.match(renderDriver({...budget,rows:[['Below',4,10],['Even',10,10]]}),/>No positive variance</);
+assert.match(renderDriver({...budget,rows:[['Missing',100,null]]}),/>No categories with both values</);
+assert.match(renderDriver({...budget,rows:[['<script>{{subtitle}}</script>',11,10]]}),/&lt;script&gt;\{\{subtitle\}\}&lt;\/script&gt;/);
+const renderCoverage=project=>I.render(project,()=>'<svg/>').split('data-info-id="budget-note"')[1].split('</g>')[0];
+assert.match(renderCoverage(budget),/>Variance = Actual − Budget for categories with both values\.</);
+assert.match(renderCoverage(budgetWithMissingValues),/>Variance uses 5 of 7 categories\. Missing actual \(Budget only\) · budget \(Actual only\)</);
+const incompleteBudget={...activeBudget,infographic:activeBudgetLayout,rows:[
+ ['Paired zero',0,15,0],['No actual',120,80,null],['<More actual>',0,80,undefined],
+ ['<No budget>',null,80,20],['',null,80,null]
+]};
+const incompleteCoverage=renderCoverage(incompleteBudget);
+assert.match(incompleteCoverage,/>Variance uses 1 of 5 categories\. Missing actual \(No actual \+1\) · budget \(&lt;No budget&gt;\) · both \(Row 5\)</);
+assert.match(incompleteCoverage,/<title>Variance uses 1 of 5 categories\. Missing Actuals: No actual, &lt;More actual&gt;\. Missing Budget: &lt;No budget&gt;\. Missing both values: Row 5\.<\/title>/);
+assert.match(renderCoverage({...incompleteBudget,rows:[['Extremely long department name',null,80,20]]}),
+ />Variance uses 0 of 1 categories\. Missing budget \(Extremely long…\)</);
+const legacyBudget=JSON.parse(JSON.stringify(budgetWithMissingValues));
+Object.assign(legacyBudget.infographic.blocks.find(b=>b.id==='budget-note'),{
+ body:'Variance = Actual − Budget for categories with both values.',series:1,secondarySeries:2
+});
+assert.equal(renderCoverage(legacyBudget),renderCoverage(budgetWithMissingValues));
+legacyBudget.infographic.blocks.find(b=>b.id==='budget-note').body='Reviewed with Finance';
+assert.match(renderCoverage(legacyBudget),/>Reviewed with Finance</);
 const pipeline={...initial,headers:['Cohort','Entered','Screened','Interviewed','Offered','Hired'],rows:[['A',100,80,50,20,10],['B',50,40,10,5,2]]};
 const review=I.resultLayout('conversion',pipeline),metrics=review.blocks.filter(b=>b.kind==='metric');
 assert.deepEqual(metrics.map(b=>I.metric(pipeline,b)),[150,80,40,8]);
