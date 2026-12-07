@@ -3,6 +3,20 @@ const I=require('../infographics.js'),M=require('../motion-build.js');
 const initial={title:'Revenue',subtitle:'Illustrative data',headers:['Quarter','Actual','Plan'],rows:[['Q1',24,27],['Q2',31,31],['Q3',29,34],['Q4',42,38]],type:'line',color:'#849cff',background:'#000000',motion:'none'};
 for(const [name] of I.galleryPresets){const p=I.example(name,initial),copy=JSON.stringify(p);const markup=I.render(p,()=>'<svg width="820" height="480" viewBox="0 0 820 480"></svg>');assert.ok(markup.startsWith('<svg'));assert.ok(markup.includes('data-infographic="true"'));assert.equal(JSON.stringify(p),copy);assert.ok(!/NaN|Infinity|undefined/.test(markup));}
 {
+ const story=I.example('timeline',initial);
+ const {timeline,trend,latest,notes}=Object.fromEntries(story.infographic.blocks.map(block=>[block.id,block]));
+ assert.ok(trend.width>timeline.width*1.8);
+ assert.equal(trend.y,timeline.y);
+ assert.equal(trend.x-(timeline.x+timeline.width),latest.y-(trend.y+trend.height));
+ assert.equal(notes.y-(latest.y+latest.height),latest.y-(trend.y+trend.height));
+ for(const panel of [latest,notes]){
+  assert.equal(panel.x,trend.x);
+  assert.equal(panel.x+panel.width,trend.x+trend.width);
+ }
+ assert.equal(notes.y+notes.height,timeline.y+timeline.height);
+ assert.deepEqual(story.rows,initial.rows);
+}
+{
 const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 const catalog=app.slice(app.indexOf('const templateGroups='),app.indexOf('function openTemplateProject('));
 let opened=null;
@@ -310,6 +324,13 @@ assert.equal(I.metric({...initial,rows:[['A',null]]},{series:1,stat:'average'}),
 const malicious=I.normalize({format:'portrait',blocks:[{id:'<img>',kind:'text',body:'<script>alert(1)</script>',x:-100,y:Infinity,width:900,height:5000,color:'url(evil)',chartOptions:{color:'" onload="alert(1)',unknown:'bad',grid:false}}]});
 assert.equal(malicious.blocks[0].color,'#f5f5f5');assert.equal(malicious.blocks[0].chartOptions.color,undefined);assert.equal(malicious.blocks[0].chartOptions.grid,false);assert.ok(malicious.blocks[0].x>=16);assert.ok(malicious.blocks[0].width<=780);
 const text=I.render({...initial,infographic:malicious},()=>'<svg/>');assert.ok(!text.includes('<script>alert'));assert.ok(text.includes('&lt;script&gt;'));
+const transparentProject={...initial,background:'#162738',infographic:I.layout('scorecard')};
+const canvasBackdrop=/<\/style><rect width="820" height="\d+" fill="#162738"\/>/;
+const opaqueCanvas=I.render(transparentProject,()=>'<svg/>');
+const transparentCanvas=I.render({...transparentProject,transparentBackground:true},()=>'<svg/>');
+assert.match(opaqueCanvas,canvasBackdrop);
+assert.doesNotMatch(transparentCanvas,canvasBackdrop);
+assert.match(transparentCanvas,/data-info-id=/);
 const doc=I.example('report',initial);doc.motion='build';doc.infographic.blocks.find(b=>b.id==='trend').animateChart=true;const plan=M.chartBuildPlan(doc);assert.ok(plan.tracks.some(t=>t.key==='panel:trend:line:0'));assert.ok(plan.tracks.some(t=>t.key==='panel:trend:line:1'));assert.equal(plan.steps,7);assert.ok(!plan.tracks.some(t=>t.key==='block:subtitle'||t.key==='block:context'));
 const disabled={...doc,motionElements:{'panel:trend:line:0':{enabled:false}}};assert.equal(M.chartBuildPlan(disabled).steps,6);
 const nasty={...doc,rows:[['</script><img onerror=evil>',1,2]]};const runtime=I.exportRuntime(nasty);assert.ok(!runtime.includes('</script><img'));let listener,label={textContent:'',setAttribute(){}};vm.runInNewContext(runtime.slice(8,-9),{document:{querySelector:()=>({addEventListener:(name,callback)=>listener=callback,querySelectorAll:()=>[],querySelector:()=>label})}});listener({target:{closest:selector=>selector.includes('data-info-reset')?null:{dataset:{chartRow:'0'}}}});assert.equal(label.textContent,'Selected: '+nasty.rows[0][0]);

@@ -677,7 +677,11 @@ const InfographicStudio=(()=>{
   if(name==='comparison')blocks=[head,sub,block('score-a','metric',32,190,368,120,'First series average',{series:1,stat:'average'}),block('score-b','metric',420,190,368,120,'Second series average',{series:2,stat:'average'}),block('compare','chart',32,336,756,340,'Side-by-side comparison',{chartType:'bar',series:0}),block('profile','chart',32,700,368,290,'Profile',{chartType:'radar',series:0}),block('notes','text',426,714,350,250,'Notes',{body:'',fontSize:21})];
   if(name==='mix')blocks=[head,sub,{...metrics[0],title:'Total',stat:'sum'},{...metrics[1],title:'Largest category',stat:'maximum'},{...metrics[2],title:'Categories',stat:'count'},block('mix','chart',32,326,368,350,'Share of total',{chartType:'donut',series:1}),block('rank','chart',420,326,368,350,'Category ranking',{chartType:'horizontal',series:1}),block('explain','text',40,716,730,200,'Explanation',{body:'',fontSize:26})];
   if(name==='flow')blocks=[head,sub,block('revenue','metric',32,190,240,112,'Revenue',{series:1,stat:'sum'}),block('cost','metric',290,190,240,112,'Cost of revenue',{series:2,stat:'sum'}),block('profit','metric',548,190,240,112,'Net income',{series:5,stat:'sum'}),block('money-flow','flow',32,326,756,460,'How revenue becomes profit'),block('flow-notes','text',40,822,730,154,'Notes',{body:'Flow widths represent monetary values. Intermediate totals are shown once at each stage, not added together.',fontSize:23})];
-  if(name==='timeline')blocks=[head,sub,block('timeline','timeline',32,190,368,790,'Milestones',{series:1}),block('trend','chart',420,190,368,350,'Progress over time',{chartType:'line',series:1}),block('latest','metric',420,564,368,120,'Latest value',{stat:'last'}),block('notes','text',428,718,350,240,'Notes',{body:'',fontSize:23})];
+  if(name==='timeline')blocks=[head,sub,
+   block('timeline','timeline',32,190,248,790,'Milestones',{series:1}),
+   block('trend','chart',304,190,484,284,'Progress over time',{chartType:'line',series:1}),
+   block('latest','metric',304,498,484,120,'Latest value',{stat:'last'}),
+   block('notes','text',304,642,484,338,'Notes',{body:'',fontSize:23})];
   if(name==='poster')blocks=[{...head,fontSize:58,height:150},{...sub,y:196},block('hero-value','metric',32,276,756,180,'Featured value',{series:1,stat:'last',fontSize:88}),block('hero-chart','chart',32,480,756,390,'The data behind the headline',{chartType:'bar',series:1}),block('note','text',40,904,730,110,'Source note',{body:'',fontSize:20})];
   if(name==='wordcloud')blocks=[head,sub,block('words','wordcloud',32,200,756,650,'Words by weight',{series:1,fontSize:76}),block('note','text',40,880,730,100,'Notes',{body:'',fontSize:23})];
   if(name==='blank')blocks=[];
@@ -918,7 +922,7 @@ const initial = {
  infographic:null,comparisonFrom:null,comparisonTo:null,comparisonScale:'values',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,detachedLegends:{},queryAudit:null,referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
  histogramMin:'',histogramMax:'',histogramBinCount:'',histogramPercent:false,scatterTrendline:false,scatterResiduals:false,heatmapLimit:'',waterfallTotal:false,waterfallOpening:'',dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'11',dataLabelDensity:'auto',showBases:false,baseCaption:'Base (n)',dataBases:[],
  textStyles:{},legendStyles:{},elementPositions:{},legendPosition:'top',legendPositions:{},legendNames:{},hiddenLegends:[],showXAxis:true,showYAxis:true,
- xTitle:'',yTitle:'',valueMin:'',valueMax:'',xMin:'',xMax:'',chartFont:'system',gridHorizontal:true,gridVertical:true,seriesColors:{},pointColors:{},type:'line',color:'#849cff',background:'#000000',grid:true,points:true,legend:true,
+ xTitle:'',yTitle:'',valueMin:'',valueMax:'',xMin:'',xMax:'',chartFont:'system',gridHorizontal:true,gridVertical:true,seriesColors:{},pointColors:{},type:'line',color:'#849cff',background:'#000000',transparentBackground:false,grid:true,points:true,legend:true,
  headers:['Quarter','Actual','Plan'],
  rows:[['Q1 ’24',24,27],['Q2 ’24',31,31],['Q3 ’24',29,34],['Q4 ’24',42,38],['Q1 ’25',39,41],['Q2 ’25',46,44],['Q3 ’25',53,47],['Q4 ’25',58,51]],
  motion:'none',motionTrigger:'automatic',motionSequence:'elements',motionElements:{},motionElementOrder:[], motionDuration:'1.5',motionKeyTime:'50',motionKeyValue:'50', markers:[],overlays:[], source:'Illustrative dataset'
@@ -1236,6 +1240,8 @@ function render(){
  $('histogramBinFields').hidden=state.type!=='histogram';
  $('dimensions').textContent='820 × '+chartHeight(state);
  $('canvasBackground').value=state.background;
+ $('canvasTransparent').checked=state.transparentBackground===true;
+ $('chart').classList.toggle('transparent-canvas',state.transparentBackground===true);
  const hints={pie:'First numeric series · nonnegative values',donut:'First numeric series · nonnegative values',histogram:'First numeric series · equal-width bins',waterfall:'First numeric series · values are changes',combo:'First series is shown as columns, remaining series as lines.',scatter:'Numeric first-column values use a continuous X-axis.',heatmap:'Categories are columns, numeric series are rows.',radar:'Use 3–24 categories and nonnegative values.',radarFilled:'Use 3–24 categories and nonnegative values.',treemap:'Rectangle area represents the first numeric series.',funnel:'Stages follow the order of rows. Use nonnegative values.',box:'Each numeric series is summarized into quartiles and outliers.',candlestick:'Columns: Date, Open, High, Low, Close.',ohlc:'Columns: Date, Open, High, Low, Close.',bubble:'Columns: Numeric X, Y, and positive Size.',normalized:'Each nonnegative category is scaled to 100%.'};
  syncColorControls();
  syncBaseControls();
@@ -4592,7 +4598,7 @@ function normalizeProjectFileSlide(project){
  const data=projectFileData(project);
  const markers=Array.isArray(project.markers)?project.markers.filter(marker=>Number.isInteger(marker?.index)&&marker.index>=0&&marker.index<data.rows.length&&typeof marker.note==='string').slice(0,500):[];
  const overlays=Array.isArray(project.overlays)?project.overlays.filter(item=>item&&overlayKinds.includes(item.type)&&colorHex(item.color)&&[item.x,item.y,item.width,item.height].every(Number.isFinite)).slice(0,50):[];
- return {...project,...data,markers,overlays,link:typeof project.link==='string'?project.link:''};
+ return {...project,...data,markers,overlays,transparentBackground:project.transparentBackground===true,link:typeof project.link==='string'?project.link:''};
 }
 $('projectFile').onchange=async event=>{
  const input=event.target,file=input.files[0],original=state;
@@ -5281,9 +5287,8 @@ function svgPng(markup,scale=2){
   image.src=source;
  });
 }
-$('transparentExport').checked=stored('chartform-transparent-export',false)===true;
-$('transparentExport').onchange=()=>{try{localStorage.setItem('chartform-transparent-export',JSON.stringify($('transparentExport').checked))}catch{};refreshExportPreview();};
-function exportAppearance(project){return $('transparentExport').checked?{...project,transparentBackground:true}:project}
+$('transparentExport').onchange=refreshExportPreview;
+function exportAppearance(project){return {...project,transparentBackground:$('transparentExport').checked}}
 let exportDownloadUrls=[];
 function refreshExportPreview(){
  const project=exportAppearance(state),markup=svg(-1,project),animatedMarkup=svg(-1,project,true);
@@ -5318,6 +5323,7 @@ const exportHeading=$('exportHeading');
 $('export').onclick=()=>{
  if(hasFormulaDrafts()){notice('Apply or discard formula edits before exporting');return;}
  exportDraftNotice.hidden=!hasWorkingDataDraft();
+ $('transparentExport').checked=state.transparentBackground===true;
  refreshExportPreview();
  $('exportStatus').textContent='';
  $('exports').showModal();
@@ -6264,6 +6270,7 @@ for(const [id,section] of [['toggleDatasets','datasets'],['toggleInspector','ins
 }
 $('zoom').onchange=fitChartCanvas;
 $('canvasBackground').oninput=event=>update({background:event.target.value});
+$('canvasTransparent').onchange=event=>update({transparentBackground:event.target.checked});
 const chartSizeObserver=new ResizeObserver(fitChartCanvas);
 chartSizeObserver.observe($('stage'));
 
