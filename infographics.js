@@ -691,7 +691,7 @@ const InfographicStudio=(()=>{
    format:'landscape',subtitle:'One training cohort · applicants through enrollment',color:'#c7a9f7',
    headers:['Stage','People'],rows:[['Applied',480],['Eligible',282],['Invited',171],['Accepted',126],['Enrolled',93]],
    blocks:()=>[
-    galleryChart('stages',32,106,518,246,'People at each stage','funnel',1,{dataLabels:true,legend:false}),
+    {...galleryChart('stages',32,106,518,246,'People at each stage','funnel',1,{dataLabels:true,legend:false}),animateChart:true},
     galleryMetric('applied',566,106,222,'Applicants',1,'last',{operation:'formula',formula:'FIRST([People])',completeRows:false}),
     galleryMetric('enrolled',566,222,222,'Enrolled',1,'last'),
     galleryMetric('conversion',566,338,222,'Applicant enrollment',1,'last',{
