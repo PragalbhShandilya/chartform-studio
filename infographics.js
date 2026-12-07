@@ -7,6 +7,7 @@ const InfographicStudio=(()=>{
  const charts=['line','step','area','bar','horizontal','stacked','normalized','donut','pie','radar','radarFilled','waterfall','lollipop','heatmap','scatter','bubble','histogram','box','funnel','treemap','candlestick','ohlc','combo'];
  const operations=['value','difference','addition','ratio','percentage','formula'];
  const stats=['last','sum','average','minimum','maximum','count','change','growth'];
+ const solarAverageTitle='Daily average (kWh)';
  const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
  const clamp=(v,min,max,fallback)=>Number.isFinite(Number(v))?Math.max(min,Math.min(max,Number(v))):fallback;
  const hex=(v,fallback)=>/^#[a-f0-9]{6}$/i.test(v||'')?v:fallback;
@@ -85,7 +86,7 @@ const InfographicStudio=(()=>{
     reason=constantX&&constantY?' (constant X and Y)':constantX?' (constant X values)':constantY?' (constant Y values)':' (numerical limit)';
    }
   }
-  return 'Pearson r = '+estimate+reason+'\n'+count+' paired '+(count===1?'observation':'observations');
+  return 'Pearson r = '+estimate+reason+'\n'+count+' paired '+(count===1?'observation':'observations')+' · full sample';
  }
  function budgetDriverText(project,block){
   const actual=Math.max(1,block.series),budget=block.secondarySeries;
@@ -202,7 +203,7 @@ const InfographicStudio=(()=>{
  function render(project,renderChart,{editable=false,animated=false,progress=null,buildPlan=null,buildMarkup=null,buildEasing=[.5,.5],categoryColor=null}={}){
   const doc=normalize(project.infographic);if(!doc)return '';
   const height=formats[doc.format],ink=project.background==='#ffffff'?'#151515':'#f5f5f5',font=({arial:'Arial,sans-serif',verdana:'Verdana,sans-serif',trebuchet:'Trebuchet MS,sans-serif',georgia:'Georgia,serif',times:'Times New Roman,serif',courier:'Courier New,monospace'})[project.chartFont]||'system-ui,sans-serif';
-  let out='<svg xmlns="http://www.w3.org/2000/svg" width="820" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+esc(project.title)+'" font-family="'+font+'" fill="'+ink+'" data-infographic="true"><style>.info-block{cursor:default}.info-frame{fill:none;stroke:transparent;stroke-width:1.5}.info-handle{opacity:0}.info-block:hover>.info-frame,.info-block.info-selected>.info-frame{stroke:#a4b6ec;stroke-opacity:.7}.info-block:hover>.info-handle,.info-block.info-selected>.info-handle,.info-block:focus-within>.info-handle{opacity:1}.info-muted{opacity:.18}.markpoint{cursor:crosshair}.markpoint:hover{opacity:.7}</style>';
+  let out='<svg xmlns="http://www.w3.org/2000/svg" width="820" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+esc(project.title)+'" font-family="'+font+'" fill="'+ink+'" data-infographic="true"><style>.info-block{cursor:default}.info-frame{fill:none;stroke:transparent;stroke-width:1.5}.info-handle{opacity:0}.info-block:hover>.info-frame,.info-block.info-selected>.info-frame{stroke:#a4b6ec;stroke-opacity:.7}.info-block:hover>.info-handle,.info-block.info-selected>.info-handle,.info-block:focus-within>.info-handle{opacity:1}.info-muted{opacity:.18}[data-info-title-scope="overall"]>.info-title-selected,[data-info-title-scope="selected"]>.info-title-overall{display:none}.markpoint{cursor:crosshair}.markpoint:hover{opacity:.7}</style>';
   if(!project.transparentBackground)out+='<rect width="820" height="'+height+'" fill="'+hex(project.background,'#080808')+'"/>';
   for(const b of doc.blocks){
    let body='',color=b.color,description='';
@@ -223,7 +224,10 @@ const InfographicStudio=(()=>{
    else if(b.kind==='metric'){
     const {value,base,coverage}=metricDisplay(project,b);
     const noteCount=base?2:coverage?1:0;
-    body='<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="14" fill="'+b.fill+'"/>'+text(b.title,b.x+18,b.y+Math.min(26,b.height*.26),b.width-36,Math.max(9,Math.min(13,b.height*.18)),color,500,Math.max(30,b.height*.38))+'<text data-info-kpi="'+b.id+'" data-full-value="'+esc(value)+'" x="'+(b.x+18)+'" y="'+(b.y+b.height*(noteCount===2?.64:noteCount?.70:.84))+'" font-size="'+Math.min(b.fontSize,b.height*.46)+'" font-weight="700" fill="'+color+'">'+esc(value)+'</text>';
+    const titleMarkup=title=>text(title,b.x+18,b.y+Math.min(26,b.height*.26),b.width-36,Math.max(9,Math.min(13,b.height*.18)),color,500,Math.max(30,b.height*.38));
+    const solarAverage=b.id==='average'&&b.title===solarAverageTitle&&b.operation==='value'&&b.stat==='average'&&b.series===1;
+    const title=solarAverage?'<g data-info-title-scope="overall"><g class="info-title-overall">'+titleMarkup(b.title)+'</g><g class="info-title-selected">'+titleMarkup('Selected day (kWh)')+'</g></g>':titleMarkup(b.title);
+    body='<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="14" fill="'+b.fill+'"/>'+title+'<text data-info-kpi="'+b.id+'" data-full-value="'+esc(value)+'" x="'+(b.x+18)+'" y="'+(b.y+b.height*(noteCount===2?.64:noteCount?.70:.84))+'" font-size="'+Math.min(b.fontSize,b.height*.46)+'" font-weight="700" fill="'+color+'">'+esc(value)+'</text>';
     if(base){
      const attrs=' x="'+(b.x+18)+'" font-size="'+Math.min(12,b.height*.14)+'" fill="'+color+'"';
      body+='<text data-info-base="true" data-full-value="'+esc(base)+'" y="'+(b.y+b.height*.78)+'"'+attrs+'>'+esc(base)+'</text>';
@@ -314,6 +318,8 @@ const InfographicStudio=(()=>{
    const selected=index===null?null:display(node.dataset.infoKpi,index);
    node.textContent=index===null?node.dataset.fullValue:selected?.value??'—';
    if(!node.parentElement)continue;
+   const title=node.parentElement.querySelector('[data-info-title-scope]');
+   title?.setAttribute('data-info-title-scope',index===null?'overall':'selected');
    const base=node.parentElement.querySelector('[data-info-base]');
    const coverage=node.parentElement.querySelector('[data-info-coverage]');
    if(base)base.textContent=index===null?base.dataset.fullValue:selected?.base??'';
@@ -569,9 +575,9 @@ const InfographicStudio=(()=>{
    headers:['Sunlight hours','Energy (kWh)'],rows:[['1.5',9],['2',13],['3.1',20],['3.6',18],['4.4',29],['5',31],['6.2',38],['7',43]],
    blocks:()=>[
     galleryChart('relationship',32,112,756,438,'Energy generated vs. sunlight','scatter',1,{scatterTrendline:true,xTitle:'Sunlight hours',yTitle:'Energy (kWh)',legend:false}),
-    galleryMetric('average',32,572,370,'Daily average (kWh)',1,'average'),
+    galleryMetric('average',32,572,370,solarAverageTitle,1,'average'),
     block('correlation','text',418,583,370,75,'Correlation and paired count',{body:'{{scatterCorrelation}}',series:1,fontSize:17,color:'#cbd3e5'}),
-    galleryNote('scope',32,688,756,88,'Each dot represents one day. The dashed line shows the linear fit for these observations.')
+    galleryNote('scope',32,688,756,88,'Each dot represents one day. The dashed fit and correlation summarize all paired days, even when a single day is selected.')
    ]
   },
   {
@@ -579,10 +585,12 @@ const InfographicStudio=(()=>{
    format:'square',subtitle:'Community campaign · cumulative amounts',color:'#75ddbf',
    headers:['Week','Raised','Goal'],rows:[['Week 1',4800,25000],['Week 2',9200,25000],['Week 3',15050,25000],['Week 4',20110,25000],['Week 5',23850,25000]],
    blocks:()=>[
-    galleryMetric('raised',32,110,370,'Raised to date',1,'last'),
-    galleryMetric('goal',418,110,370,'Campaign goal',2,'last'),
-    galleryChart('track',32,232,756,420,'Cumulative giving and goal','line',0,{points:true}),
-    galleryNote('scope',32,674,756,96,'The goal stays fixed across the five campaign weeks.')
+    block('raised','metric',32,110,180,98,'Raised to date',{series:1,stat:'last',fontSize:34}),
+    block('goal','metric',224,110,180,98,'Campaign goal',{series:2,stat:'last',fontSize:34}),
+    block('goal-progress','metric',416,110,180,98,'Goal reached',{operation:'formula',formula:'100 * (LAST([Raised]) / LAST([Goal]))',metricFormat:'percent',completeRows:false,fontSize:34}),
+    block('goal-gap','metric',608,110,180,98,'Gap to goal',{operation:'formula',formula:'LAST([Goal]) - LAST([Raised])',metricFormat:'signed',completeRows:false,fontSize:32}),
+    {...galleryChart('track',32,232,756,420,'Cumulative giving and goal','line',0,{points:true}),animateChart:true},
+    galleryNote('scope',32,674,756,96,'Progress and gap use figures for the same week. A negative gap means the goal was exceeded.')
    ]
   },
   {
@@ -656,7 +664,7 @@ const InfographicStudio=(()=>{
   const gallery=galleryLayouts.find(item=>item.id===name);
   if(gallery){
    const {title,subtitle,color,format,headers,rows,blocks}=gallery;
-   return {...p,title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
+   return {...p,...(name==='fundraising-run'?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
     format,blocks:[
      block('headline','text',32,18,756,50,'Headline',{body:'{{title}}',fontSize:36}),
      block('subtitle','text',32,68,756,30,'Subtitle',{body:'{{subtitle}}',fontSize:16,color:'#b5bac5'}),
