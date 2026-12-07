@@ -909,6 +909,32 @@ if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
 
 // END INFOGRAPHIC ENGINE
 const $ = id => document.getElementById(id);
+
+// System leaves the root scheme to the browser so OS changes apply immediately.
+{
+ const appearanceKey = 'chartform-appearance';
+ const root = document.documentElement;
+ const selectors = document.querySelectorAll('.appearance-select');
+ function applyAppearance(value) {
+  const preference = value === 'light' || value === 'dark' ? value : 'system';
+  if (preference === 'system') delete root.dataset.appearance;
+  else root.dataset.appearance = preference;
+  for (const select of selectors) select.value = preference;
+ }
+ applyAppearance(root.dataset.appearance);
+ for (const select of selectors) {
+  select.addEventListener('change', () => {
+   applyAppearance(select.value);
+   try { localStorage.setItem(appearanceKey, select.value); } catch {}
+  });
+ }
+ window.addEventListener('storage', event => {
+  if (event.key === appearanceKey || event.key === null) {
+   if (event.storageArea === localStorage) applyAppearance(event.newValue);
+  }
+ });
+}
+
 const chartNumberFormats=Object.fromEntries(['scientific','compact','standard'].map(notation=>[
  notation,new Intl.NumberFormat(undefined,{notation,maximumSignificantDigits:4})
 ]));

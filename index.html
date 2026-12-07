@@ -1,7 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=af379eac88cd">
+<script>
+try {
+ const appearance = localStorage.getItem('chartform-appearance');
+ if (appearance === 'light' || appearance === 'dark') document.documentElement.dataset.appearance = appearance;
+} catch {}
+</script>
+<link rel="stylesheet" href="./styles.css?v=59636bf16452">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
@@ -35,7 +41,7 @@
 <div id="homeView">
 <header class="top home-top">
 <div class="brand">Chartform</div>
-<nav class="studio-nav" aria-label="Main navigation"><a href="#ai">Chartform AI</a><a class="studio-home" href="#templates">Templates</a><a class="studio-link" href="#studio">Open Studio</a></nav>
+<nav class="studio-nav" aria-label="Main navigation"><a href="#ai">Chartform AI</a><a class="studio-home" href="#templates">Templates</a><a class="studio-link" href="#studio">Open Studio</a><select class="appearance-select" aria-label="Appearance" title="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></nav>
 </header>
 <main class="intro">
 <section class="home-hero" aria-labelledby="homeHeading">
@@ -124,7 +130,7 @@
 <div id="templatesView" hidden>
 <header class="top home-top">
 <a class="brand brand-home" href="#intro">Chartform</a>
-<nav class="studio-nav" aria-label="Main navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a class="studio-link" href="#studio">Open Studio</a></nav>
+<nav class="studio-nav" aria-label="Main navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a class="studio-link" href="#studio">Open Studio</a><select class="appearance-select" aria-label="Appearance" title="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></nav>
 </header>
 <main class="template-library" aria-labelledby="templatesHeading">
 <header class="library-header">
@@ -158,7 +164,7 @@
 <div id="templateCards" class="template-grid"></div>
 </section>
 </main></div>
-<div id="aiView" hidden><header class="top home-top"><a class="brand brand-home" href="#intro">Chartform</a><nav class="studio-nav" aria-label="AI navigation"><a href="#intro">Home</a><a href="#templates">Templates</a><button id="aiOpenProject" type="button">Open project</button><a href="#studio" class="studio-link">Open Studio</a></nav></header><main class="ai-workspace"><section class="ai-conversation"><div class="ai-workspace-tools"><button id="aiOpenChats" type="button" class="ai-nav-icon" aria-label="Open recent chats" title="Recent chats">☰</button><button id="aiShowResult" type="button" hidden>Chart</button></div><h1 id="aiHeading" class="visually-hidden" tabindex="-1">Chartform AI</h1><div class="ai-intro-motion" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><div class="ai-chat-card"><div class="ai-chat-box"><div id="aiMessages" role="log" aria-label="Chartform AI conversation"></div><div id="aiProgress" class="ai-task-progress" role="status" hidden><span class="ai-progress-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="aiProgressLabel"></span></div></div><form id="aiForm"><label for="aiPrompt" class="visually-hidden">Message Chartform AI</label><textarea id="aiPrompt" rows="1" required maxlength="6000" placeholder="Ask a question or describe a visual…"></textarea><div class="ai-composer-actions">
+<div id="aiView" hidden><header class="top home-top"><a class="brand brand-home" href="#intro">Chartform</a><nav class="studio-nav" aria-label="AI navigation"><a href="#intro">Home</a><a href="#templates">Templates</a><button id="aiOpenProject" type="button">Open project</button><a href="#studio" class="studio-link">Open Studio</a><select class="appearance-select" aria-label="Appearance" title="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></nav></header><main class="ai-workspace"><section class="ai-conversation"><div class="ai-workspace-tools"><button id="aiOpenChats" type="button" class="ai-nav-icon" aria-label="Open recent chats" title="Recent chats">☰</button><button id="aiShowResult" type="button" hidden>Chart</button></div><h1 id="aiHeading" class="visually-hidden" tabindex="-1">Chartform AI</h1><div class="ai-intro-motion" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><div class="ai-chat-card"><div class="ai-chat-box"><div id="aiMessages" role="log" aria-label="Chartform AI conversation"></div><div id="aiProgress" class="ai-task-progress" role="status" hidden><span class="ai-progress-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="aiProgressLabel"></span></div></div><form id="aiForm"><label for="aiPrompt" class="visually-hidden">Message Chartform AI</label><textarea id="aiPrompt" rows="1" required maxlength="6000" placeholder="Ask a question or describe a visual…"></textarea><div class="ai-composer-actions">
 <button id="aiUpload" class="ai-composer-icon" type="button" aria-label="Add CSV or Excel" title="Add CSV or Excel"><span aria-hidden="true">+</span></button>
 <button id="aiSend" class="ai-composer-icon ai-submit-icon" type="submit" aria-label="Send request" title="Send request (Enter)"><span aria-hidden="true">↑</span></button>
 <button id="aiStop" class="ai-composer-icon ai-submit-icon" type="button" aria-label="Stop request" title="Stop request" hidden><span class="ai-stop-symbol" aria-hidden="true"></span></button>
@@ -182,7 +188,7 @@
 <button type="submit" class="primary">Save</button><p id="aiSaveStatus" role="status"></p></form></dialog>
 <dialog data-compact-close="true" id="savedProjectsDialog" aria-labelledby="savedProjectsTitle"><div class="dialog-header"><h2 id="savedProjectsTitle">Saved projects</h2><button id="closeSavedProjects" type="button" aria-label="Close saved projects">×</button></div><p>Keeps the latest save and four previous saves per project on this browser; export a project file for a portable copy</p><label>Find a project<input id="savedProjectSearch" type="search" placeholder="Project or chart title"></label><div id="savedProjectList"></div><button id="openProjectFile" type="button">Open project file</button></dialog>
 <div id="studioView" hidden>
-<header class="studio-brand-bar"><h1 id="studioHeading" class="visually-hidden" tabindex="-1">Chart Studio</h1><a href="#intro" aria-label="Chartform home">Chartform</a><nav aria-label="Studio navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><button id="openSavedProjects" type="button">Open project</button><button id="saveProject" type="button">Save project</button></nav></header>
+<header class="studio-brand-bar"><h1 id="studioHeading" class="visually-hidden" tabindex="-1">Chart Studio</h1><a href="#intro" aria-label="Chartform home">Chartform</a><nav aria-label="Studio navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><button id="openSavedProjects" type="button">Open project</button><button id="saveProject" type="button">Save project</button><select class="appearance-select" aria-label="Appearance" title="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></nav></header>
 <main>
 <div class="workspace-heading"><button id="undoData" class="data-view-exit" aria-label="Undo last chart edit" aria-keyshortcuts="Control+Z Meta+Z" title="Undo last chart edit">↶</button><button id="redoData" class="data-view-exit" type="button" aria-label="Redo chart edit" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y" title="Redo chart edit">↷</button><div class="studio-nav"><a class="studio-home data-view-exit" href="#studio">Back to Studio</a></div></div>
 <nav class="mobile-workspace" aria-label="Workspace shortcuts">
@@ -379,4 +385,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=d3d7fa55fba4" defer></script><script src="./motion-build.js?v=e1c193a197c3" defer></script><script src="./statistics.js?v=29c6b1f423cb" defer></script><script src="./app.js?v=3de292224640" defer></script></body></html>
+<script src="./category-layout.js?v=d3d7fa55fba4" defer></script><script src="./motion-build.js?v=e1c193a197c3" defer></script><script src="./statistics.js?v=29c6b1f423cb" defer></script><script src="./app.js?v=f814b0484f63" defer></script></body></html>

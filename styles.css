@@ -1128,9 +1128,9 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 #aiShareChart p { margin: 10px 0 0; font-size: 14px; line-height: 1.5; }
 
 #aiView {
- --ai-surface: #171717;
- --ai-border: #333;
- --ai-muted: #aaa;
+ --ai-surface: var(--surface);
+ --ai-border: var(--border);
+ --ai-muted: var(--muted);
 }
 #aiView .ai-workspace { gap: clamp(20px, 4vw, 56px); }
 #aiView .ai-workspace:has(.ai-result[hidden]) { grid-template-columns: minmax(0, 720px); justify-content: center; }
@@ -1552,37 +1552,54 @@ dialog::backdrop { background:#080a12b8; backdrop-filter:blur(6px); }
  #studioView .fcp-project-toolbar button { padding:8px; }
 }
 
-/* Shared palette for the dark workspace and light public pages. */
+/* The document's color scheme selects the palette, including native form controls. */
 :root {
- --brand-deep:#ffffff;
- --brand-strong:#dedede;
- --brand-mint:#ffffff;
- --brand-mint-hover:#e5e5e5;
- --brand-gold:#f2cb83;
- --brand-rose:#f2a499;
- --paper:#080808;
- --ink:#f5f5f5;
- --paper-tint:#171717;
- --paper-border:#383838;
- --base:#080808; --surface:#131313; --raised:#1c1c1c; --border:#383838;
- --text:#f5f5f5; --muted:#c3c3c3; --sub:#a6a6a6; --blue:var(--brand-mint);
- --active:#303030; --accent-fill:var(--brand-mint); --accent-ink:#111111; --accent-hover:var(--brand-mint-hover);
- --header:#101010; --logo-ink:var(--accent-ink); --control:#222222; --selected-ink:#ffffff;
- --stage:#0d0d0d; --stage-dot:#333333; --input:#191919;
- --highlight-border:#aaaaaa; --hover:#282828; --track-alt:#37352a;
- --track-alt-border:#76653f; --track-alt-ink:#f8e7be; --track-rule:#383838;
+ color-scheme: light dark;
+ --font-display: Georgia, "Times New Roman", serif;
+ --base: light-dark(#ddd0c8, #323232);
+ --surface: light-dark(#f2e8e1, #383635);
+ --raised: light-dark(#e8dbd3, #403c3a);
+ --header: light-dark(#e2d5cd, #302e2d);
+ --control: light-dark(#eee2da, #403b38);
+ --input: light-dark(#f8f0ea, #2a2827);
+ --stage: light-dark(#d6c7be, #2b2928);
+ --stage-dot: light-dark(#ad988c, #514b47);
+ --text: light-dark(#323232, #f3e6de);
+ --muted: light-dark(#50463f, #e0d1c8);
+ --sub: light-dark(#60534c, #c8b8af);
+ --blue: light-dark(#674638, #edc0a7);
+ --border: light-dark(#aa9589, #79706a);
+ --highlight-border: light-dark(#796458, #bcaaa0);
+ --editorial-rule: light-dark(#766157, #b4a195);
+ --active: light-dark(#d6c2b5, #574940);
+ --selected-ink: var(--text);
+ --hover: light-dark(#dcccbe, #4c443f);
+ --accent-fill: light-dark(#323232, #ddd0c8);
+ --accent-ink: light-dark(#f7ede6, #323232);
+ --accent-hover: light-dark(#52433b, #f0e1d6);
+ --logo-ink: var(--accent-ink);
+ --track-rule: var(--border);
+ --track-alt: var(--raised);
+ --track-alt-border: var(--highlight-border);
+ --track-alt-ink: var(--text);
+ --error: light-dark(#8b2738, #ffadb7);
+ --warning: light-dark(#755121, #f5d49e);
+ --shadow: light-dark(#3f2b2026, #15100e65);
+ --canvas-outline: var(--border);
+ --ai-glow: light-dark(#eccab7, #654c42);
+ --brand-deep: var(--text);
+ --brand-strong: var(--accent-hover);
+ --brand-mint: var(--blue);
+ --brand-mint-hover: var(--accent-hover);
+ --brand-gold: var(--warning);
+ --brand-rose: #bf8875;
+ --ink: var(--text);
+ --paper-tint: var(--raised);
+ --paper-border: var(--border);
 }
-#homeView, #templatesView {
- color-scheme:dark;
- --base:var(--paper); --surface:#fff; --raised:var(--paper-tint); --input:#fff;
- --border:var(--paper-border); --text:var(--ink); --muted:#cccccc; --sub:#a6a6a6;
- --blue:var(--brand-deep); --accent-fill:var(--brand-deep); --accent-ink:#fff;
- --accent-hover:var(--brand-strong); --highlight-border:#888888; --hover:#252525;
- --error:#9e2c42;
- background:var(--base);
- color:var(--text);
-}
-#aiView { background:var(--base); --blue:var(--brand-mint); }
+:root[data-appearance="light"] { color-scheme: light; }
+:root[data-appearance="dark"] { color-scheme: dark; }
+#homeView, #templatesView { background: var(--base); color: var(--text); }
 #homeView .home-top, #aiView .home-top, #templatesView .home-top, #studioView .studio-brand-bar { backdrop-filter:none; }
 #homeView .intro h1, #homeView .intro h1::first-line { color:var(--text); }
 #homeView .intro-composer, #aiView .ai-chat-card #aiForm { background:var(--control); border-color:var(--border); box-shadow:none; }
@@ -2264,18 +2281,11 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 #aiView .home-top,
 #studioView .studio-brand-bar {
   background: var(--header);
-  color: #f5f5f5;
-  border-color: #383838;
-}
-#homeView .home-top, #templatesView .home-top {
-  color-scheme: dark;
-  --accent-fill:var(--brand-mint);
-  --accent-ink:#111111;
-  --accent-hover:var(--brand-mint-hover);
-  --blue:var(--brand-mint);
+  color: var(--text);
+  border-color: var(--editorial-rule);
 }
 .home-top .brand { color:inherit; }
-.home-top nav a, .studio-brand-bar nav a { color:#c3c3c3; }
+.home-top nav a, .studio-brand-bar nav a { color:var(--muted); }
 .home-top nav a:hover, .studio-brand-bar nav a:hover { color:var(--brand-mint); }
 .home-top .brand,
 #studioView .studio-brand-bar > a {
@@ -2298,7 +2308,7 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
   gap: clamp(20px, 3.6vw, 52px);
   padding: clamp(24px, 4.6vw, 64px);
   border-radius: 32px;
-  background: linear-gradient(135deg, var(--paper-tint), #f1efdf);
+  background: var(--surface);
   border: 1px solid var(--border);
   color: var(--ink);
 }
@@ -2322,8 +2332,8 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
   line-height: 1.45;
 }
 #homeView .home-hero .intro-composer {
-  background: #fff;
-  border-color: var(--border);
+  background: var(--input);
+  border-color: var(--highlight-border);
   border-radius: 22px;
   gap: 8px;
   padding: 9px;
@@ -2337,9 +2347,9 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 }
 #homeView .home-hero .intro-composer textarea::placeholder { color: var(--sub); }
 #homeView .home-hero .intro-composer button {
-  background: var(--brand-deep);
-  border-color: var(--brand-deep);
-  color: #fff;
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--accent-ink);
   min-height: 46px;
   padding: 10px 16px;
   font-size: 14px;
@@ -2505,7 +2515,7 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 #templatesView .template-card strong { padding-top: 3px; font-size: 16px; }
 
 #aiView {
-  background: radial-gradient(ellipse at 50% 30%, #253f34, var(--base) 72%);
+  background: radial-gradient(ellipse at 50% 30%, var(--ai-glow), var(--base) 72%);
 }
 #aiView.ai-empty #aiHeading {
   position: static;
@@ -2598,13 +2608,8 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 
 /* Actions for the live example and generated project. */
 #homeView :is(.home-demo, .home-composition-frame, .scroll-data-card) {
-  color-scheme:dark;
-  --text:#f5f5f5; --muted:#c3c3c3; --sub:#a6a6a6; --blue:var(--brand-mint);
-  --active:#303030; --accent-fill:var(--brand-mint); --accent-ink:#111111;
-  --accent-hover:var(--brand-mint-hover); --hover:#282828; --border:#383838;
-  --error:#f6a1ae;
   color:var(--text);
-  background:#131313;
+  background:var(--surface);
   border-color:var(--border);
 }
 #homeView :is(.home-demo-top, .home-demo-tabs, .home-composition-toolbar) {
@@ -2773,12 +2778,160 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
   #templatesView #templateFormat input:focus-visible + span { outline-color: Highlight; }
 }
 
-/* Black base shared by all product pages. */
-#homeView, #templatesView {
- --surface:#131313; --input:#181818; --accent-ink:#111;
- background:#080808; color:#f5f5f5;
+
+/* Editorial type and rules shared across the product. */
+:where(.home-top, .studio-brand-bar) .appearance-select {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding-inline: 8px;
+  background: var(--surface);
+  border-color: var(--highlight-border);
+  border-radius: 3px;
+  color: var(--text);
+  font-size: 12px;
 }
-#homeView .home-hero { background:#101010; color:#f5f5f5; }
-#homeView .home-hero :is(h1,p,label) { color:inherit; }
-#homeView .intro-composer { background:#1b1b1b; color:#fff; }
-#homeView .intro-composer textarea { color:#fff; }
+.home-top .brand, #studioView .studio-brand-bar > a {
+  font: 700 24px/1 var(--font-display);
+  letter-spacing: -.035em;
+}
+:is(#homeView, #aiView, #templatesView) .home-top,
+#studioView .studio-brand-bar {
+  border-bottom: 3px double var(--editorial-rule);
+}
+:is(#homeView, #aiView, #templatesView) .home-top .studio-link {
+  border-radius: 4px;
+}
+#homeView .home-hero {
+  border-radius: 0;
+  border-inline: 0;
+  border-block: 1px solid var(--editorial-rule);
+  box-shadow: none;
+}
+#homeView .home-hero h1,
+#templatesView .library-header h1,
+#aiView.ai-empty #aiHeading {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -.055em;
+}
+#homeView :is(.scroll-story-heading, .home-section-heading, .home-story-copy, .motion-heading) h2,
+#templatesView .template-section h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+#homeView .home-hero h1 span { color: var(--blue); }
+#homeView .home-hero .intro-composer { border-radius: 6px; box-shadow: none; }
+#homeView .home-hero .intro-composer button { border-radius: 4px; }
+#homeView :is(.home-story, .home-story-reverse, .home-demo, .home-composition-frame, .feature-demo) {
+  background: var(--surface);
+  border-color: var(--border);
+  border-radius: 5px;
+  box-shadow: none;
+}
+#homeView :is(.home-demo-top, .home-demo-tabs, .home-composition-toolbar) { background: var(--raised); }
+#homeView :is(.home-demo-stage, #homeComposition) { background: var(--stage); }
+#homeView .home-live-data input {
+  background: var(--input);
+  border-color: var(--highlight-border);
+}
+#homeView .home-live-data input:focus { box-shadow: 0 0 0 2px var(--blue); }
+#homeView .feature-demo figcaption { color: var(--muted); }
+#homeView .scroll-data-row b { color: var(--text); }
+#homeView .home-workflow li {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px double var(--editorial-rule);
+  border-radius: 4px;
+}
+#homeView .home-workflow h3 { color: var(--text); font-family: var(--font-display); }
+#homeView .home-workflow p { color: var(--muted); }
+#homeView .home-workflow a { color: var(--blue); }
+.workflow-sheet, .workflow-sheet > *, .workflow-preview, .workflow-exports span {
+  background: var(--control);
+  border-color: var(--border);
+  color: var(--text);
+}
+.workflow-sheet > :nth-child(-n + 2) { background: var(--active); color: var(--text); }
+.workflow-bars { border-color: var(--highlight-border); }
+
+#templatesView .library-header,
+#templatesView .template-section {
+  border-top: 1px solid var(--editorial-rule);
+  padding-top: 14px;
+}
+#templatesView :is(.template-card, .recreate-template) { border-radius: 4px; }
+#templatesView .template-card .template-graphic { background: var(--stage); border-radius: 2px; }
+
+#aiView .ai-workspace-tools { background: var(--control); }
+#aiView .ai-result details { background: var(--control); border-color: var(--border); }
+#aiView #aiFileStatus:not(:empty), .web-sources-panel p { color: var(--muted); }
+#aiView .ai-result .web-sources-panel { border-color: var(--border); }
+.web-sources-panel h3 { color: var(--text); }
+.ai-chart-placeholder { background: var(--stage); color: var(--muted); border-color: var(--border); }
+.ai-intro-motion span { background: var(--blue); }
+
+#studioView .layout { background: var(--border); }
+#studioView :is(.workspace-heading, .monitor, .foot, #timelinePanel, .selection-tools) {
+  background: var(--surface);
+  border-color: var(--border);
+}
+#studioView :is(.section-head, #timelinePanel > summary) { background: var(--raised); }
+#studioView :is(.workspace-heading h1, .chart-interaction-help, .fcp-project-toolbar #projectName) { color: var(--text); }
+#studioView .canvas-heading :is(.project-insert-tools button, #viewOptionsButton) { color: var(--muted); }
+#studioView .canvas-heading :is(.project-insert-tools button, #viewOptionsButton):hover {
+  background: var(--hover);
+  color: var(--text);
+}
+#studioView .fcp-project-toolbar button:not(.primary, .output-action):hover { color: var(--text); }
+#studioView .fcp-project-toolbar :is(.project-insert-tools, .workspace-panel-toggles),
+#studioView .canvas-heading :is(.project-insert-tools, .actions) { border-color: var(--border); }
+#studioView #pointCompare.point-comparison-section, .summary-comparison-panel { background: var(--surface); }
+button.input-action, #studioView button.input-action {
+  background: var(--raised);
+  border-color: var(--highlight-border);
+  color: var(--text);
+}
+button.input-action:hover, #studioView button.input-action:hover {
+  background: var(--hover);
+  border-color: var(--editorial-rule);
+}
+.floating-composer { background: var(--surface); border-color: var(--border); }
+.floating-composer button { background: var(--raised); }
+.floating-composer #floatingSend { background: var(--accent-fill); color: var(--accent-ink); }
+#infographicPanel .info-text-tools button[aria-pressed=true] { background: var(--active); color: var(--selected-ink); }
+.dataset-import-note { color: var(--warning); }
+.saved-project-row span, .shape-gallery-help, .shape-search-status { color: var(--sub); }
+.shape-search-label { color: var(--muted); }
+.ai-hover-readout, .studio-link-preview, .infographic-inline-text {
+  background: var(--input);
+  border-color: var(--highlight-border);
+  color: var(--text);
+}
+.studio-link-preview p { color: var(--muted); }
+.export-preview { border-color: var(--border); }
+.export-preview figcaption { background: var(--raised); color: var(--muted); }
+.danger-text, .danger-text:hover { color: var(--error); }
+#chartContextForm .context-actions > .danger-text { border-color: var(--error); }
+#chartContextForm .context-actions > .danger-text:hover { background: var(--hover); }
+.skip-workspace { background: var(--accent-fill); color: var(--accent-ink); }
+
+@media (max-width: 720px) {
+  :is(#homeView, #aiView, #templatesView) .home-top,
+  #studioView .studio-brand-bar {
+    height: auto;
+    min-height: 56px;
+    padding-block: 8px;
+    flex-wrap: wrap;
+    column-gap: 16px;
+    row-gap: 6px;
+  }
+  :is(.home-top, .studio-brand-bar) nav {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  :where(.home-top, .studio-brand-bar) .appearance-select { min-height: 44px; font-size: 16px; }
+  #studioView .studio-brand-bar { position: static; }
+  #studioView > main > .fcp-project-toolbar { top: 0; }
+}
