@@ -10,6 +10,9 @@ assert.throws(()=>validateInfographic({...infographic,blocks:[{...block,kind:'sc
 let request;
 await generateChart({prompt:'Compose my revenue infographic',outputMode:'infographic',chart,conversation:[]},{key:'test-only',fetcher:async(url,options)=>{request=JSON.parse(options.body);return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({message:'Built',chart,dataOrigin:'provided',sources:[],rowSources:[]})}]}]}));}});
 assert.match(request.instructions,/complete infographic/);assert.ok(request.text.format.schema.properties.chart.anyOf[1].properties.infographic);
+assert.match(request.instructions,/use data-bound metrics or charts for figures and findings that can change when rows are edited/);
+assert.match(request.instructions,/use supporting text for units, reporting period, subject, methodology or scope/i);
+assert.match(request.instructions,/preserve verbatim text explicitly requested by the user/);
 console.log('Infographic AI boundary checks passed: composed layout, geometry, block IDs and composition instructions.');
 
 const cloudResponse={chart:{infographic:{blocks:[{kind:'chart',title:'Word cloud',width:500,height:400,series:0,fontSize:18}]}}};ensureRequestedBlocks(cloudResponse,'Recreate an editable word cloud');assert.equal(cloudResponse.chart.infographic.blocks[0].kind,'wordcloud');assert.equal(cloudResponse.chart.infographic.blocks[0].series,1);
@@ -38,6 +41,22 @@ assert.throws(()=>validateChartResponse({message:'Built',chart:{...formulaChart,
 console.log('AI metric formula checks passed: linked source references and rejection of static or invalid expressions.');
 
 const {default: studioInfographics}=await import('../infographics.js');
+const energyTotal={...block,id:'energy-total',kind:'metric',title:'Annual total (MWh)',body:'',stat:'sum',y:125};
+const energyScope={...block,id:'energy-scope',title:'Scope',body:'Quarterly electricity generation · 2025',fontSize:22,y:225};
+const energyChart={...chart,title:'Electricity generation',subtitle:energyScope.body,headers:['Quarter','Generation (MWh)'],
+ rows:[['Q1',18],['Q2',20],['Q3',22],['Q4',24]],infographic:{format:'portrait',blocks:[energyTotal,energyScope]}};
+const energyResult=await generateChart({prompt:'Create an infographic showing quarterly electricity generation and the annual total',outputMode:'infographic',conversation:[]},{
+ key:'test-only',
+ fetcher:async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',
+  text:JSON.stringify({message:'Annual total: 84 MWh.',chart:energyChart,dataOrigin:'provided',sources:[],rowSources:[]})}]}]}))
+});
+const editedEnergyRows=energyResult.chart.rows.map((row,index)=>index===0?['Q1',24]:row);
+for(const [rows,total] of [[energyResult.chart.rows,'84'],[editedEnergyRows,'90']]){
+ const markup=studioInfographics.render({...energyResult.chart,rows},()=>'<svg></svg>');
+ assert.match(markup,new RegExp('data-full-value="'+total+'"'));
+ assert.match(markup,/Quarterly electricity generation · 2025/);
+ assert.doesNotMatch(markup,/Annual total: 84 MWh/);
+}
 const aiProject=validateChartResponse({message:'Built',chart:formulaChart}).chart;
 const aiMargin=studioInfographics.normalize(aiProject.infographic).blocks[0];
 const manualMargin={kind:'metric',operation:'formula',metricFormat:'percent',completeRows:true,
