@@ -116,6 +116,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=MetricFormulas;
 // Editable, data-bound infographic documents. No external assets or runtime dependencies.
 const InfographicStudio=(()=>{
  const formulas=typeof MetricFormulas!=='undefined'?MetricFormulas:typeof require==='function'?require('./metric-formulas.js'):null;
+ const boxStats=typeof chartBoxStatistics==='function'?chartBoxStatistics:typeof require==='function'?require('./statistics.js').chartBoxStatistics:null;
  const pearson=typeof chartPearsonCorrelation==='function'?chartPearsonCorrelation:typeof require==='function'?require('./statistics.js').chartPearsonCorrelation:null;
  const kinds=['text','metric','chart','flow','timeline','wordcloud','image','shape'];
  const formats={portrait:1060,landscape:480,square:820};
@@ -327,9 +328,13 @@ const InfographicStudio=(()=>{
     const legacyNote=variance&&b.title==='Variance calculation'&&/^Variance = .+ − .+ for categories with both values\.$/.test(b.body);
     const coverage=b.body.includes('{{budgetCoverage}}')||legacyNote?budgetCoverage(project,variance||b):null;
     description=coverage?.detail||'';
-    const content=legacyNote?coverage.text:b.body.replace(/\{\{(title|subtitle|budgetDriver|budgetCoverage|scatterCorrelation)\}\}/g,(_,key)=>{
+    const content=legacyNote?coverage.text:b.body.replace(/\{\{(title|subtitle|budgetDriver|budgetCoverage|scatterCorrelation|clinicWaitSpread)\}\}/g,(_,key)=>{
      if(key==='budgetDriver')return budgetDriverText(project,b);
      if(key==='budgetCoverage')return coverage.text;
+     if(key==='clinicWaitSpread'){
+      const stats=boxStats?.(project.rows.map(row=>row[b.series]));
+      return stats?.count?'Middle 50% of recorded waits: '+number(stats.q1)+'–'+number(stats.q3)+' min · Outliers: '+stats.outliers.length+' · Blanks excluded.':'No recorded waits to summarize.';
+     }
      if(key==='scatterCorrelation')return scatterCorrelationText(project,b);
      return project[key];
     });
@@ -678,10 +683,14 @@ const InfographicStudio=(()=>{
    headers:['Visit','Wait minutes'],rows:[3,5,5,7,8,8,9,11,13,15,16,17,19,22,31,42].map((wait,i)=>['Visit '+(i+1),wait]),
    blocks:()=>[
     galleryChart('histogram',32,114,756,360,'Wait time frequency','histogram',1,{histogramBinCount:7,legend:false}),
-    galleryMetric('average',32,498,370,'Average wait (min)',1,'average'),
-    galleryMetric('longest',418,498,370,'Longest wait (min)',1,'maximum'),
+    galleryMetric('average',32,498,180,'Average wait (min)',1,'average'),
+    block('median-wait','metric',224,498,180,98,'Median wait (min)',{
+     operation:'formula',formula:'MEDIAN([Wait minutes])',fontSize:38
+    }),
+    galleryMetric('longest',416,498,180,'Longest wait (min)',1,'maximum'),
+    galleryMetric('recorded-waits',608,498,180,'Recorded waits',1,'count'),
     galleryChart('range',32,620,756,314,'Median, quartiles and outliers','box',1,{legend:false}),
-    galleryNote('scope',32,954,756,56,'Both charts summarize the same set of visits.')
+    block('scope','text',32,954,756,56,'How to read the box plot',{body:'{{clinicWaitSpread}}',series:1,fontSize:17})
    ]
   },
   {
@@ -779,7 +788,7 @@ const InfographicStudio=(()=>{
   const gallery=galleryLayouts.find(item=>item.id===name);
   if(gallery){
    const {title,subtitle,color,format,headers,rows,blocks}=gallery;
-   return {...p,...(name==='fundraising-run'?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
+   return {...p,...(['fundraising-run','clinic-wait-times'].includes(name)?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
     format,blocks:[
      block('headline','text',32,18,756,50,'Headline',{body:'{{title}}',fontSize:36}),
      block('subtitle','text',32,68,756,30,'Subtitle',{body:'{{subtitle}}',fontSize:16,color:'#b5bac5'}),
