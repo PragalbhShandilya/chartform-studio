@@ -249,10 +249,11 @@ const InfographicStudio=(()=>{
   const scope=rowIndex===null?project:{...project,rows:project.rows.slice(rowIndex,rowIndex+1)};
   const result=block.operation==='formula'?formulas.evaluate(block.formula,scope,{completeRows:block.completeRows}):null;
   const value=result?number(result.value,block.metricFormat==='signed')+(result.value!==null&&block.metricFormat==='percent'?'%':''):metricText(project,block,rowIndex);
-  const showBase=result?.base!==undefined&&block.completeRows&&block.metricFormat==='percent'&&/^rate-[1-3]$/.test(block.id);
-  const base=showBase?(rowIndex===null?'Overall base: ':'Selected base: ')+number(result.base):'';
+  const recovery=block.id==='weighted-recovery';
+  const showBase=result?.base!==undefined&&block.completeRows&&(recovery||block.metricFormat==='percent'&&/^rate-[1-3]$/.test(block.id));
+  const base=showBase?(recovery?number(result.base)+' incidents included':(rowIndex===null?'Overall base: ':'Selected base: ')+number(result.base)):'';
   const partial=result&&!result.error&&block.completeRows&&result.used<result.total;
-  const coverage=partial?(showBase?'':'Overall: ')+result.used+' of '+result.total+(showBase?(result.total===1?' cohort':' cohorts'):' rows'):'';
+  const coverage=partial?(showBase?'':'Overall: ')+result.used+' of '+result.total+(recovery?' months':showBase?(result.total===1?' cohort':' cohorts'):' rows'):'';
   return {value,base,coverage};
  }
  function lines(text,width,size){
@@ -328,9 +329,19 @@ const InfographicStudio=(()=>{
     const legacyNote=variance&&b.title==='Variance calculation'&&/^Variance = .+ − .+ for categories with both values\.$/.test(b.body);
     const coverage=b.body.includes('{{budgetCoverage}}')||legacyNote?budgetCoverage(project,variance||b):null;
     description=coverage?.detail||'';
-    const content=legacyNote?coverage.text:b.body.replace(/\{\{(title|subtitle|budgetDriver|budgetCoverage|scatterCorrelation|clinicWaitSpread)\}\}/g,(_,key)=>{
+    const content=legacyNote?coverage.text:b.body.replace(/\{\{(title|subtitle|budgetDriver|budgetCoverage|scatterCorrelation|clinicWaitSpread|leadingMode)\}\}/g,(_,key)=>{
      if(key==='budgetDriver')return budgetDriverText(project,b);
      if(key==='budgetCoverage')return coverage.text;
+     if(key==='leadingMode'){
+      const rows=project.rows.filter(row=>Number.isFinite(row[b.series]));
+      if(rows.some(row=>row[b.series]<0))return 'Trip counts must be nonnegative.';
+      const total=sumValues(rows.map(row=>row[b.series]));
+      if(!Number.isFinite(total)||total<=0)return 'No positive trip total to compare.';
+      const largest=Math.max(...rows.map(row=>row[b.series]));
+      const leaders=rows.filter(row=>row[b.series]===largest);
+      const names=leaders.slice(0,2).map(row=>row[0]).join(', ')+(leaders.length>2?' + '+(leaders.length-2)+' more':'');
+      return (leaders.length>1?'Joint leaders: ':'Leading mode: ')+names+' ('+number(100*(largest/total))+'%'+(leaders.length>1?' each':'')+')';
+     }
      if(key==='clinicWaitSpread'){
       const stats=boxStats?.(project.rows.map(row=>row[b.series]));
       return stats?.count?'Middle 50% of recorded waits: '+number(stats.q1)+'–'+number(stats.q3)+' min · Outliers: '+stats.outliers.length+' · Blanks excluded.':'No recorded waits to summarize.';
@@ -659,22 +670,23 @@ const InfographicStudio=(()=>{
    format:'landscape',subtitle:'Platform operations · monthly service trends',color:'#92beff',
    headers:['Month','Incidents','Recovery minutes'],rows:[['Jan',14,48],['Feb',9,41],['Mar',12,36],['Apr',6,38],['May',8,29]],
    blocks:()=>[
-    galleryMetric('incidents',32,104,246,'Total incidents',1,'sum'),
-    galleryMetric('latest',288,104,246,'Latest recovery (min)',2,'last'),
-    galleryMetric('peak',544,104,244,'Peak recovery (min)',2,'maximum'),
-    galleryChart('volume',32,214,370,240,'Incidents by month','bar',1,{legend:false}),
-    galleryChart('recovery',418,214,370,240,'Recovery minutes by month','line',2,{legend:false})
+    galleryMetric('incidents',32,104,180,'Total incidents',1,'sum'),
+    galleryMetric('latest',224,104,180,'Latest monthly avg (min)',2,'last'),
+    galleryMetric('peak',416,104,180,'Peak monthly avg (min)',2,'maximum'),
+    block('weighted-recovery','metric',608,104,180,98,'Per incident avg (min)',{operation:'formula',formula:'SUM([Incidents] * [Recovery minutes]) / SUM([Incidents])',completeRows:true,fontSize:32}),
+    {...galleryChart('volume',32,214,370,240,'Incidents by month','bar',1,{legend:false}),animateChart:true},
+    {...galleryChart('recovery',418,214,370,240,'Average recovery minutes by month','line',2,{legend:false}),animateChart:true}
    ]
   },
   {
    id:'commuter-modes',title:'Commuter mode split',description:'Share of trips and counts by mode',purpose:'parts',
-   format:'square',subtitle:'Travel survey · one main mode per respondent',color:'#94d6a7',
+   format:'square',subtitle:'Travel survey · one main mode per trip',color:'#94d6a7',
    headers:['Mode','Trips'],rows:[['Rail',365],['Bus',218],['Car',174],['Bike',97],['Walk',76]],
    blocks:()=>[
-    galleryChart('share',32,106,756,410,'Share of reported trips','donut',1),
+    {...galleryChart('share',32,106,756,410,'Share of reported trips','donut',1),animateChart:true},
     galleryMetric('trips',32,538,244,'Reported trips',1,'sum'),
-    galleryChart('counts',294,538,494,254,'Trip counts by mode','horizontal',1,{legend:false}),
-    galleryNote('scope',32,662,244,118,'Each trip is assigned to a single mode.')
+    {...galleryChart('counts',294,538,494,254,'Trip counts by mode','horizontal',1,{legend:false}),animateChart:true},
+    block('scope','text',40,670,224,100,'Leading mode',{body:'{{leadingMode}}',series:1,fontSize:19,fontWeight:700})
    ]
   },
   {
@@ -788,7 +800,7 @@ const InfographicStudio=(()=>{
   const gallery=galleryLayouts.find(item=>item.id===name);
   if(gallery){
    const {title,subtitle,color,format,headers,rows,blocks}=gallery;
-   return {...p,...(['fundraising-run','clinic-wait-times'].includes(name)?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
+   return {...p,...(['fundraising-run','clinic-wait-times','service-reliability','commuter-modes'].includes(name)?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
     format,blocks:[
      block('headline','text',32,18,756,50,'Headline',{body:'{{title}}',fontSize:36}),
      block('subtitle','text',32,68,756,30,'Subtitle',{body:'{{subtitle}}',fontSize:16,color:'#b5bac5'}),

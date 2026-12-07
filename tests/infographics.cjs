@@ -148,6 +148,15 @@ assert.equal(I.metric({...clinic,rows:[['Visit 1',0],['Visit 2',null]]},recorded
 const medianWait=clinic.infographic.blocks.find(block=>block.id==='median-wait');
 assert.equal(I.metric(clinic,medianWait),12);
 assert.equal(I.metric({...clinic,rows:[['Visit 1',0],['Visit 2',null],['Visit 3',10]]},medianWait),5);
+const reliability=I.example('service-reliability',initial);
+const weighted=reliability.infographic.blocks.find(block=>block.id==='weighted-recovery');
+assert.equal(I.metricText(reliability,weighted),'39.45');
+assert.equal(I.metricText({...reliability,rows:[['Jan',2,10],['Feb',8,null]]},weighted),'10');
+assert.match(I.render(reliability,()=>'<svg/>'),/49 incidents included/);
+assert.match(I.render({...reliability,rows:[['Jan',2,10],['Feb',8,null]]},()=>'<svg/>'),/2 incidents included.*1 of 2 months/);
+const commuter=I.example('commuter-modes',initial);
+assert.match(I.render(commuter,()=>'<svg/>'),/Leading mode: Rail.*39\.25%/);
+assert.match(I.render({...commuter,rows:[['Rail',2],['Bus',2],['Walk',null]]},()=>'<svg/>'),/Joint leaders: Rail,.*Bus/);
 const pipeline={...initial,headers:['Cohort','Entered','Screened','Interviewed','Offered','Hired'],rows:[['A',100,80,50,20,10],['B',50,40,10,5,2]]};
 const review=I.resultLayout('conversion',pipeline),metrics=review.blocks.filter(b=>b.kind==='metric');
 assert.deepEqual(metrics.map(b=>I.metric(pipeline,b)),[150,80,40,8]);
