@@ -2198,10 +2198,11 @@ dialog input::file-selector-button { font: inherit; color: var(--text); backgrou
   --pill: 999px;
 }
 button,
+button.input-action, button.output-action,
 :is(#homeView, #templatesView, #aiView) .studio-link,
 #homeView :is(.intro-composer button, .home-action, .home-story .home-action, #homeMotionToggle, #homeOpenExample),
 #templatesView .recreate-template button,
-#studioView :is(.studio-brand-bar nav button, .fcp-project-toolbar button),
+#studioView :is(.studio-brand-bar nav button, .fcp-project-toolbar button, button.input-action, button.output-action),
 :is(.selection-picker, .canvas-view-options) button {
   border-radius: var(--pill);
 }
