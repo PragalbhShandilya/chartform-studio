@@ -806,7 +806,7 @@ const InfographicStudio=(()=>{
    format:'landscape',subtitle:'One training cohort · applicants through enrollment',color:'#c7a9f7',
    headers:['Stage','People'],rows:[['Applied',480],['Eligible',282],['Invited',171],['Accepted',126],['Enrolled',93]],
    blocks:()=>[
-    galleryChart('stages',32,106,518,246,'People at each stage','funnel',1,{dataLabels:true,legend:false}),
+    {...galleryChart('stages',32,106,518,246,'People at each stage','funnel',1,{dataLabels:true,legend:false}),animateChart:true},
     galleryMetric('applied',566,106,222,'Applicants',1,'last',{operation:'formula',formula:'FIRST([People])',completeRows:false}),
     galleryMetric('enrolled',566,222,222,'Enrolled',1,'last'),
     galleryMetric('conversion',566,338,222,'Applicant enrollment',1,'last',{
@@ -1250,7 +1250,7 @@ function syncElementMotion(){
  $('elementMotionControls').hidden=!building;
  $('previewElementBuild').disabled=$('presentElementBuild').disabled=!plan.steps;
  $('motionDurationLabel').textContent=building?'Time per element':'Duration';
- $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Set a separate effect and sequence position for each chart element':state.infographic?'Animate each infographic block with its own effect and order':'Choose a column, bar, stacked, line, step, area, combo, waterfall, pie, donut, heatmap, histogram or box plot for element builds';
+ $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Set a separate effect and sequence position for each chart element':state.infographic?'Animate each infographic block with its own effect and order':'Choose a column, bar, stacked, line, step, area, combo, waterfall, pie, donut, heatmap, histogram, funnel or box plot for element builds';
  $('elementMotionEstimate').textContent=plan.steps+' '+(state.motionSequence==='together'?'build':'steps')+' · '+chartBuildDuration(state)+' '+(chartBuildDuration(state)===1?'second':'seconds')+' total';
  const list=$('elementMotionList');list.replaceChildren();
  if(!building)return;
@@ -1259,7 +1259,7 @@ function syncElementMotion(){
   include.type='checkbox';include.checked=track.enabled;include.setAttribute('aria-label','Animate '+track.name);name.textContent=track.name;label.append(include,name);
   include.onchange=()=>update({motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],enabled:include.checked}}});
   const effect=document.createElement('select');effect.setAttribute('aria-label','Effect for '+track.name);
-  for(const [value,text] of track.kind==='block'?[['fade','Fade in'],['rise','Rise from base'],['draw','Reveal left to right']]:track.kind==='bar'?[['rise','Rise from baseline'],['fade','Fade in']]:['slice','heatmap','box'].includes(track.kind)?[['fade','Fade in']]:[['draw','Draw from first point'],['fade','Fade in']]){const option=document.createElement('option');option.value=value;option.textContent=text;effect.append(option)}
+  for(const [value,text] of track.kind==='block'?[['fade','Fade in'],['rise','Rise from base'],['draw','Reveal left to right']]:track.kind==='bar'?[['rise','Rise from baseline'],['fade','Fade in']]:['slice','heatmap','box','funnel'].includes(track.kind)?[['fade','Fade in']]:[['draw','Draw from first point'],['fade','Fade in']]){const option=document.createElement('option');option.value=value;option.textContent=text;effect.append(option)}
   effect.value=track.effect;effect.onchange=()=>update({motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],effect:effect.value}}});
   const up=document.createElement('button'),down=document.createElement('button');up.type=down.type='button';up.textContent='↑';down.textContent='↓';
   up.setAttribute('aria-label','Move '+track.name+' earlier');down.setAttribute('aria-label','Move '+track.name+' later');up.disabled=index===0;down.disabled=index===plan.tracks.length-1;
@@ -2428,26 +2428,31 @@ function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bo
   return {axes,marks};
  }
  if(type==='funnel'||type==='treemap'){
-  const positives=rows.map((row,index)=>({row,index,value:row[1]})).filter(item=>item.value>0);
-  const peak=Math.max(0,...positives.map(item=>item.value));
-  if(!peak||rows.some(row=>row[1]<0))return hint('Use nonnegative values with at least one positive value.');
-  function tile(item,x,y,width,height,text){
+  const invalid=()=>hint('Use nonnegative values with at least one positive value.');
+  function tile(item,x,y,width,height,text,buildKey){
    const fill=pointColor(state,item.index,0);
-   dataLabel(item.value,item.row[0],0,x+width/2,y+height/2,{width,height,inside:true});
-   marks+='<rect'+attr(item.index)+' x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" fill="'+fill+'">'+title(item.row[0]+' · '+item.value)+'</rect>';
+   dataLabel(item.value,item.row[0],0,x+width/2,y+height/2,{width,height,inside:true,buildKey,buildAt:0});
+   const mark='<rect'+attr(item.index)+' x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" fill="'+fill+'">'+title(item.row[0]+' · '+item.value)+'</rect>';
+   marks+=buildKey?buildWrap(mark,buildKey):mark;
    if(text&&!state.dataLabels)marks+=label(x+width/2,y+height/2+4,text,'font-size="12" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="2" paint-order="stroke" pointer-events="none"');
   }
   if(type==='funnel'){
+   const fractions=funnelStageFractions(rows);
+   if(!fractions.length)return invalid();
    const step=(bottom-top)/rows.length;
    rows.forEach((row,index)=>{
-    const y=top+index*step,w=480*((row[1]||0)/peak);
+    const y=top+index*step,w=480*fractions[index],buildKey='funnel:'+index;
     if(index%Math.ceil(rows.length/12)===0){
-     axes+=caption(38,y+step/2+4,short(row[0],21),'start');
-     axes+=caption(770,y+step/2+4,row[1]==null?'–':num(row[1]),'end');
+     const captions=caption(38,y+step/2+4,short(row[0],21),'start')+
+      caption(770,y+step/2+4,row[1]==null?'–':num(row[1]),'end');
+     axes+=w>0&&captions?buildWrap(captions,buildKey):captions;
     }
-    if(w>0)tile({row,index,value:row[1]},410-w/2,y,w,Math.max(.5,step-2),'');
+    if(w>0)tile({row,index,value:row[1]},410-w/2,y,w,Math.max(.5,step-2),'',buildKey);
    });
   }else{
+   const positives=rows.map((row,index)=>({row,index,value:row[1]})).filter(item=>item.value>0);
+   const peak=Math.max(0,...positives.map(item=>item.value));
+   if(!peak||rows.some(row=>row[1]<0))return invalid();
    for(const item of positives)item.weight=item.value/peak;
    if(!state.treemapManualOrder)positives.sort((a,b)=>b.weight-a.weight);
    function partition(items,x,y,w,h){
