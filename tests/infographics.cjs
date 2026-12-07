@@ -39,12 +39,46 @@ console.log('Gallery catalog and local assistant checks passed: 48 charts, 22 in
 {
 const solar=I.example('solar-weather',initial);
 const render=project=>I.render(project,()=>'<svg/>');
-assert.match(render(solar),/>Pearson r = 0\.989<.*>8 paired observations</);
+assert.match(render(solar),/>Pearson r = 0\.989<.*>8 paired observations · full sample</);
+const rendered=render(solar);
+assert.match(rendered,/data-info-title-scope="overall".*>Daily average \(kWh\)<.*>Selected day \(kWh\)</);
+const custom=structuredClone(solar);
+custom.infographic.blocks.find(b=>b.id==='average').title='Array energy';
+assert.match(render(custom),/>Array energy</);
+assert.doesNotMatch(render(custom),/data-info-title-scope="overall"><g/);
+for(const exported of [false,true]){
+ const handlers={};
+ const mark={dataset:{chartRow:'0'},classList:{toggle(){}},getAttribute:()=>null};
+ const title={scope:'overall',setAttribute(name,value){
+  assert.equal(name,'data-info-title-scope');
+  this.scope=value;
+ }};
+ const value=rendered.match(/data-info-kpi="average" data-full-value="([^"]+)"/)[1];
+ const kpi={dataset:{infoKpi:'average',fullValue:value},textContent:value,
+  parentElement:{querySelector:selector=>selector==='[data-info-title-scope]'?title:null}};
+ const root={
+  addEventListener:(name,callback)=>{handlers[name]=callback;},
+  querySelectorAll:selector=>selector==='[data-info-kpi]'?[kpi]:[mark],
+  querySelector:()=>null
+ };
+ if(exported)vm.runInNewContext(I.exportRuntime(solar).slice(8,-9),{document:{querySelector:()=>root}});
+ else I.interactions(root,solar);
+ const click=reset=>handlers.click({target:{closest:selector=>selector==='[data-info-reset]'?(reset?{}:null):mark}});
+ assert.deepEqual([title.scope,kpi.textContent],['overall','25.13']);
+ click(false);
+ assert.deepEqual([title.scope,kpi.textContent],['selected','9']);
+ click(true);
+ assert.deepEqual([title.scope,kpi.textContent],['overall','25.13']);
+ click(false);
+ click(false);
+ assert.deepEqual([title.scope,kpi.textContent],['overall','25.13']);
+}
+
 const edited=JSON.parse(JSON.stringify(solar));
 edited.rows=[['0',9],['1',6],['2',3],['',15],['bad',12],['4',null]];
-assert.match(render(edited),/>Pearson r = -1\.000<.*>3 paired observations</);
+assert.match(render(edited),/>Pearson r = -1\.000<.*>3 paired observations · full sample</);
 assert.match(render({...edited,rows:[['1',2],['2',2]]}),/Undefined \(constant Y values\)/);
-assert.match(render({...edited,rows:[['1',0],['',17]]}),/Undefined \(needs two pairs\)<.*>1 paired observation</);
+assert.match(render({...edited,rows:[['1',0],['',17]]}),/Undefined \(needs two pairs\)<.*>1 paired observation · full sample</);
 edited.infographic.blocks.find(b=>b.id==='correlation').body='Field notes';
 assert.match(render(edited),/>Field notes</);
 assert.doesNotMatch(render(edited),/Pearson r/);
@@ -101,6 +135,12 @@ Object.assign(legacyBudget.infographic.blocks.find(b=>b.id==='budget-note'),{
 assert.equal(renderCoverage(legacyBudget),renderCoverage(budgetWithMissingValues));
 legacyBudget.infographic.blocks.find(b=>b.id==='budget-note').body='Reviewed with Finance';
 assert.match(renderCoverage(legacyBudget),/>Reviewed with Finance</);
+const fundraiser=I.example('fundraising-run',initial);
+const gap=fundraiser.infographic.blocks.find(block=>block.id==='goal-gap');
+assert.equal(I.metric(fundraiser,gap),1150);
+assert.equal(I.metric(fundraiser,gap,0),20200);
+assert.equal(I.metric({...fundraiser,rows:[['Week 1',27000,25000]]},gap),-2000);
+assert.equal(I.metric({...fundraiser,rows:[['Week 1',27000,null]]},gap),null);
 const pipeline={...initial,headers:['Cohort','Entered','Screened','Interviewed','Offered','Hired'],rows:[['A',100,80,50,20,10],['B',50,40,10,5,2]]};
 const review=I.resultLayout('conversion',pipeline),metrics=review.blocks.filter(b=>b.kind==='metric');
 assert.deepEqual(metrics.map(b=>I.metric(pipeline,b)),[150,80,40,8]);
@@ -133,7 +173,9 @@ for(const exported of [false,true]){
  const base=element(readText('data-info-base')),coverage=element(readText('data-info-coverage'));
  const kpi=element(readText('data-info-kpi'));
  kpi.dataset.infoKpi='rate-1';
- kpi.parentElement={querySelector:selector=>selector==='[data-info-base]'?base:coverage};
+ kpi.parentElement={querySelector:selector=>({
+  '[data-info-base]':base,'[data-info-coverage]':coverage
+ })[selector]};
  const label=element(''),reset={setAttribute(name,value){this[name]=value;}},listeners={};
  const marks=project.rows.map((_,index)=>({
   dataset:{chartRow:String(index)},classList:{toggle(){}},getAttribute:()=>null
