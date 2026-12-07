@@ -1,13 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<script>
-try {
- const appearance = localStorage.getItem('chartform-appearance');
- if (appearance === 'light' || appearance === 'dark') document.documentElement.dataset.appearance = appearance;
-} catch {}
-</script>
-<link rel="stylesheet" href="./styles.css?v=4604186bf11d">
+<link rel="stylesheet" href="./styles.css?v=b828be9e1518">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
@@ -41,7 +35,7 @@ try {
 <div id="homeView">
 <header class="top home-top">
 <div class="brand">Chartform</div>
-<nav class="studio-nav" aria-label="Main navigation"><a href="#ai">Chartform AI</a><a class="studio-home" href="#templates">Templates</a><a class="studio-link" href="#studio">Open Studio</a><select class="appearance-select" aria-label="Appearance" title="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></nav>
+<nav class="studio-nav" aria-label="Main navigation"><a href="#ai">Chartform AI</a><a class="studio-home" href="#templates">Templates</a><a class="studio-link" href="#studio">Open Studio</a></nav>
 </header>
 <main class="intro">
 <section class="home-hero" aria-labelledby="homeHeading">
@@ -52,10 +46,7 @@ try {
 <label for="introPrompt" class="visually-hidden">What would you like to explain?</label>
 <div class="intro-composer"><textarea id="introPrompt" required rows="2" placeholder="Describe the infographic you want to create"></textarea><button class="primary" type="submit">Create infographic <span aria-hidden="true">↗</span></button></div>
 </form>
-<div class="chips intro-examples">
-<button type="button" data-intro-example="Chart revenue: Q1 24, Q2 31, Q3 29, Q4 42">Use sample data</button>
-<button id="homeTryLiveExample" type="button">Try the live demo <span aria-hidden="true">↓</span></button>
-</div>
+
 </div>
 <div class="hero-plot" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 </section>
@@ -100,7 +91,7 @@ try {
 </li>
 <li class="workflow-publish">
 <div><h3>Refine and share</h3><p>Adjust formatting and animation, then export your work.</p><a href="#studio">Open Studio <span aria-hidden="true">↗</span></a></div>
-<div class="workflow-exports" aria-hidden="true"><span>PNG</span><span>SVG</span><span>Video</span></div>
+<div class="workflow-exports" aria-hidden="true"><span>PowerPoint</span><span>PDF</span><span>PNG</span><span>SVG</span></div>
 </li>
 </ol>
 </section>
@@ -110,12 +101,12 @@ try {
 <section class="home-section home-story"><div class="home-story-copy"><p class="eyebrow">Export</p><h2>Export with transparency</h2><p>Export a transparent PNG or SVG that fits straight into your slides and reports</p></div><figure class="feature-demo transparency-demo" data-motion-demo><div class="demo-chrome"><span>Transparent export</span><span>PNG · SVG</span></div><div class="export-surfaces"><div class="export-sheet"><span>Quarterly revenue</span><svg viewBox="0 0 400 200" role="img" aria-label="Illustrative line chart with no background"><path d="M20 165H380M20 110H380M20 55H380" fill="none" stroke="currentColor" opacity=".15"/><path d="M25 145L115 110L205 125L295 55L375 25" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><g fill="currentColor"><circle cx="25" cy="145" r="6"/><circle cx="115" cy="110" r="6"/><circle cx="205" cy="125" r="6"/><circle cx="295" cy="55" r="6"/><circle cx="375" cy="25" r="6"/></g></svg></div></div><figcaption>Illustrative preview · transparent images, on light and dark</figcaption></figure></section>
 <div class="home-archive-charts" hidden><div id="homeTrendChart"></div><div id="homeMixChart"></div></div>
 <section class="home-section home-output" aria-labelledby="outputHeading">
-<div class="home-section-heading"><div><h2 id="outputHeading">Export your chart</h2><p>Choose the format that fits where your chart is going</p></div></div>
+<div class="home-section-heading"><div><h2 id="outputHeading">Export your work</h2><p>Download the full project or export a single slide</p></div></div>
 <dl class="home-formats">
+<div><dt>PowerPoint</dt><dd>Download all slides as a presentation</dd></div>
+<div><dt>PDF</dt><dd>Share all slides in one document</dd></div>
 <div><dt>PNG</dt><dd>Copy or download a crisp image with an optional transparent background</dd></div>
 <div><dt>SVG</dt><dd>Scale without losing sharpness, with an optional transparent background</dd></div>
-<div><dt>Video</dt><dd>Export an animated preview in a format your browser supports</dd></div>
-<div><dt>Project</dt><dd>Save editable data, styles, and notes as a Chartform project</dd></div>
 </dl>
 </section>
 <section class="home-section home-questions" aria-labelledby="questionsHeading">
@@ -130,7 +121,7 @@ try {
 <div id="templatesView" hidden>
 <header class="top home-top">
 <a class="brand brand-home" href="#intro">Chartform</a>
-<nav class="studio-nav" aria-label="Main navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a class="studio-link" href="#studio">Open Studio</a><select class="appearance-select" aria-label="Appearance" title="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></nav>
+<nav class="studio-nav" aria-label="Main navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a class="studio-link" href="#studio">Open Studio</a></nav>
 </header>
 <main class="template-library" aria-labelledby="templatesHeading">
 <header class="library-header">
@@ -158,7 +149,7 @@ try {
 <div id="templateCards" class="template-grid"></div>
 </section>
 </main></div>
-<div id="aiView" hidden><header class="top home-top"><a class="brand brand-home" href="#intro">Chartform</a><nav class="studio-nav" aria-label="AI navigation"><a href="#intro">Home</a><a href="#templates">Templates</a><button id="aiOpenProject" type="button">Open project</button><a href="#studio" class="studio-link">Open Studio</a><select class="appearance-select" aria-label="Appearance" title="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></nav></header><main class="ai-workspace"><section class="ai-conversation"><div class="ai-workspace-tools"><button id="aiOpenChats" type="button" class="ai-nav-icon" aria-label="Open recent chats" title="Recent chats">☰</button><button id="aiShowResult" type="button" hidden>Chart</button></div><h1 id="aiHeading" class="visually-hidden" tabindex="-1">Chartform AI</h1><div class="ai-intro-motion" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><div class="ai-chat-card"><div class="ai-chat-box"><div id="aiMessages" role="log" aria-label="Chartform AI conversation"></div><div id="aiProgress" class="ai-task-progress" role="status" hidden><span class="ai-progress-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="aiProgressLabel"></span></div></div><form id="aiForm"><label for="aiPrompt" class="visually-hidden">Message Chartform AI</label><textarea id="aiPrompt" rows="1" required maxlength="6000" placeholder="Ask a question or describe a visual…"></textarea><div class="ai-composer-actions">
+<div id="aiView" hidden><header class="top home-top"><a class="brand brand-home" href="#intro">Chartform</a><nav class="studio-nav" aria-label="AI navigation"><a href="#intro">Home</a><a href="#templates">Templates</a><button id="aiOpenProject" type="button">Open project</button><a href="#studio" class="studio-link">Open Studio</a></nav></header><main class="ai-workspace"><section class="ai-conversation"><div class="ai-workspace-tools"><button id="aiOpenChats" type="button" class="ai-nav-icon" aria-label="Open recent chats" title="Recent chats">☰</button><button id="aiShowResult" type="button" hidden>Chart</button></div><h1 id="aiHeading" class="visually-hidden" tabindex="-1">Chartform AI</h1><div class="ai-intro-motion" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><div class="ai-chat-card"><div class="ai-chat-box"><div id="aiMessages" role="log" aria-label="Chartform AI conversation"></div><div id="aiProgress" class="ai-task-progress" role="status" hidden><span class="ai-progress-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="aiProgressLabel"></span></div></div><form id="aiForm"><label for="aiPrompt" class="visually-hidden">Message Chartform AI</label><textarea id="aiPrompt" rows="1" required maxlength="6000" placeholder="Ask a question or describe a visual…"></textarea><div class="ai-composer-actions">
 <button id="aiUpload" class="ai-composer-icon" type="button" aria-label="Add CSV or Excel" title="Add CSV or Excel"><span aria-hidden="true">+</span></button>
 <button id="aiSend" class="ai-composer-icon ai-submit-icon" type="submit" aria-label="Send request" title="Send request (Enter)"><span aria-hidden="true">↑</span></button>
 <button id="aiStop" class="ai-composer-icon ai-submit-icon" type="button" aria-label="Stop request" title="Stop request" hidden><span class="ai-stop-symbol" aria-hidden="true"></span></button>
@@ -182,7 +173,7 @@ try {
 <button type="submit" class="primary">Save</button><p id="aiSaveStatus" role="status"></p></form></dialog>
 <dialog data-compact-close="true" id="savedProjectsDialog" aria-labelledby="savedProjectsTitle"><div class="dialog-header"><h2 id="savedProjectsTitle">Saved projects</h2><button id="closeSavedProjects" type="button" aria-label="Close saved projects">×</button></div><p>Keeps the latest save and four previous saves per project on this browser; export a project file for a portable copy</p><label>Find a project<input id="savedProjectSearch" type="search" placeholder="Project or chart title"></label><div id="savedProjectList"></div><button id="openProjectFile" type="button">Open project file</button></dialog>
 <div id="studioView" hidden>
-<header class="studio-brand-bar"><h1 id="studioHeading" class="visually-hidden" tabindex="-1">Chart Studio</h1><a href="#intro" aria-label="Chartform home">Chartform</a><nav aria-label="Studio navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><button id="projectActionsButton" type="button" popovertarget="projectActions">Project</button><div id="projectActions" class="action-popover" popover aria-label="Project actions"><button id="openSavedProjects" type="button">Open project</button><button id="saveProject" type="button">Save project</button></div><select class="appearance-select" aria-label="Appearance" title="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></nav></header>
+<header class="studio-brand-bar"><h1 id="studioHeading" class="visually-hidden" tabindex="-1">Chart Studio</h1><a href="#intro" aria-label="Chartform home">Chartform</a><nav aria-label="Studio navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><button id="projectActionsButton" type="button" popovertarget="projectActions" popovertargetaction="toggle">Project</button><div id="projectActions" class="action-popover" popover aria-label="Project actions"><button id="openSavedProjects" type="button">Open project</button><button id="saveProject" type="button">Save project</button><button id="downloadProject" type="button">Download project file</button></div></nav></header>
 <main>
 <div class="workspace-heading"><button id="undoData" class="data-view-exit" aria-label="Undo last chart edit" aria-keyshortcuts="Control+Z Meta+Z" title="Undo last chart edit">↶</button><button id="redoData" class="data-view-exit" type="button" aria-label="Redo chart edit" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y" title="Redo chart edit">↷</button><div class="studio-nav"><a class="studio-home data-view-exit" href="#studio">Back to Studio</a></div></div>
 <nav class="mobile-workspace" aria-label="Workspace shortcuts">
@@ -191,12 +182,25 @@ try {
 <button type="button" id="mobileChat" aria-controls="chatPanel" aria-expanded="false">Chat</button>
 <button type="button" data-workspace="inspectorHeading">Style</button>
 </nav>
-<div class="section-head canvas-heading fcp-project-toolbar" role="toolbar" aria-label="Project tools"><div class="toolbar-left"><button id="new" title="New chart"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>New</span></button><button id="insertActionsButton" type="button" popovertarget="insertActions">Insert</button><div id="insertActions" class="action-popover" popover aria-label="Insert on chart"><button id="openOverlays" type="button" aria-haspopup="dialog" aria-controls="shapePicker" title="Insert shapes and lines"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="11" height="11" rx="1"/><circle cx="16" cy="16" r="6"/></svg><span>Overlays</span></button><button id="annotateChart" type="button" title="Add a data note"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M12 4v16M8 20h8"/></svg><span>Note</span></button><button id="importReference" type="button" title="Import a reference chart"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><span>Reference</span></button></div></div><input id="projectName" aria-label="Project name" maxlength="100" value="Untitled project"><div class="toolbar-right"><button type="button" id="viewOptionsButton" popovertarget="canvasViewOptions" aria-label="Canvas view options" title="Canvas view options"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span>View</span></button><button class="primary" id="export" title="Export chart"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M5 12v8h14v-8"/></svg><span>Export</span></button></div></div>
+<div class="section-head canvas-heading fcp-project-toolbar" role="toolbar" aria-label="Project tools"><div class="toolbar-left"><button id="new" title="New chart"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>New</span></button><button id="insertActionsButton" type="button" popovertarget="insertActions" popovertargetaction="toggle">Insert</button><div id="insertActions" class="action-popover" popover aria-label="Insert on chart"><button id="openOverlays" type="button" aria-haspopup="dialog" aria-controls="shapePicker" title="Insert shapes and lines"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="11" height="11" rx="1"/><circle cx="16" cy="16" r="6"/></svg><span>Overlays</span></button><button id="annotateChart" type="button" title="Add a data note"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M12 4v16M8 20h8"/></svg><span>Note</span></button><button id="importReference" type="button" title="Import a reference chart"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><span>Reference</span></button></div></div><input id="projectName" aria-label="Project name" maxlength="100" value="Untitled project"><div class="toolbar-right"><button type="button" id="viewOptionsButton" popovertarget="canvasViewOptions" popovertargetaction="toggle" aria-label="Canvas view options" title="Canvas view options"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span>View</span></button><button class="primary" id="export" title="Export chart"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M5 12v8h14v-8"/></svg><span>Export</span></button></div></div>
+<section class="slide-strip" aria-label="Project slides">
+<div id="slideList" class="slide-list" role="group" aria-label="Select a slide"></div>
+<button id="addSlides" type="button" aria-haspopup="dialog">+ Add slides</button>
+<button id="slideActionsButton" type="button" popovertarget="slideActions" popovertargetaction="toggle" aria-label="Current slide actions" title="Current slide actions">⋯</button>
+<div id="slideActions" class="action-popover" popover aria-label="Current slide actions">
+<button id="renameSlide" type="button">Edit slide title</button>
+<button id="duplicateSlide" type="button">Duplicate slide</button>
+<button id="moveSlideLeft" type="button">Move slide left</button>
+<button id="moveSlideRight" type="button">Move slide right</button>
+<button id="removeSlide" type="button">Remove slide</button>
+<button id="restoreSlide" type="button" hidden>Restore removed slide</button>
+</div>
+</section>
 <div id="selectionTools" class="selection-tools" role="toolbar" aria-label="Selected objects" hidden>
 <span id="selectionCount" role="status"></span>
 <label>Colour<input id="selectionColor" type="color" value="#849cff"></label><span id="selectionMixedColours" hidden>Mixed colours</span>
 <label>Font<select id="selectionFont"></select></label><label>Size<input id="selectionSize" placeholder="Mixed" type="number" min="8" max="72" value="20" aria-label="Selected text size"></label>
-<div class="selection-actions"><button id="openSelectionPosition" type="button" popovertarget="selectionPositionPicker">Position ▾</button><button id="openSelectionAlignment" type="button" popovertarget="selectionAlignmentPicker">Align objects ▾</button></div>
+<div class="selection-actions"><button id="openSelectionPosition" type="button" popovertarget="selectionPositionPicker" popovertargetaction="toggle">Position ▾</button><button id="openSelectionAlignment" type="button" popovertarget="selectionAlignmentPicker" popovertargetaction="toggle">Align objects ▾</button></div>
 <button id="clearObjectSelection" type="button">Clear selection</button></div>
 <div class="layout">
 <section class="card monitor" aria-label="Chart canvas">
@@ -281,7 +285,7 @@ try {
 <section class="card bottom-editor" aria-label="Chart data editor"><select id="dataSection" data-dock hidden aria-label="Bottom editor"><option value="data">Data editor</option><option value="trace">Image trace</option></select><div id="data" class="pane panel">
 <div class="data-heading"><h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><a class="studio-home data-view-link" href="#data">Full editor</a></div><p>Paste or edit cells to preview your changes, then Apply to save</p>
 <details id="sheetChartPreview" class="sheet-chart-preview"><summary>Preview chart here</summary><div id="sheetChartGraphic"></div></details>
-<button id="sheetStructureButton" type="button" popovertarget="sheetStructure">Rows and columns</button><div id="sheetStructure" class="action-popover" popover aria-label="Rows and columns"><button id="editDataRow" type="button">Edit a row</button><button id="addRow">Add row</button><button id="addColumn">Add column</button><button id="deleteRow">Delete row</button><button id="deleteColumn">Delete column</button></div>
+<button id="sheetStructureButton" type="button" popovertarget="sheetStructure" popovertargetaction="toggle">Rows and columns</button><div id="sheetStructure" class="action-popover" popover aria-label="Rows and columns"><button id="editDataRow" type="button">Edit a row</button><button id="addRow">Add row</button><button id="addColumn">Add column</button><button id="deleteRow">Delete row</button><button id="deleteColumn">Delete column</button></div>
 <p id="cellSelectionHelp" class="cell-selection-help">Drag or Shift + arrow to select cells; Ctrl or ⌘ with X, C or V cuts, copies or pastes; double-click or F2 edits</p>
 <div id="sheetPaging" class="sheet-paging" hidden>
 <button id="sheetPrevious" type="button" aria-label="Previous spreadsheet page">Previous</button>
@@ -325,6 +329,17 @@ try {
 <form class="prompt chat-form" id="promptForm"><textarea id="prompt" required aria-label="Chart request" placeholder="Make this a bar chart…"></textarea><button class="primary" id="generate">Send</button><button id="cancelRequest" type="button" hidden>Stop request</button></form>
 <div class="chips"><button data-example="Compare GDP growth for India and China since 2015">GDP growth</button><button data-example="Summarize this chart">Summarize</button><button data-example="Make this a horizontal bar chart; Hide gridlines">Edit together</button></div>
 </section></div>
+<dialog id="addSlidesDialog" data-compact-close="true" aria-labelledby="addSlidesHeading">
+<div class="dialog-header"><h2 id="addSlidesHeading">Add slides</h2><button id="cancelAddSlides" class="dialog-close" type="button" aria-label="Close add slides">×</button></div>
+<form id="addSlidesForm">
+<label>Start from<select id="slideStart"><option value="chart">New chart</option><option value="infographic">New infographic</option><option value="variants">Current data · multiple chart types</option></select></label>
+<label id="slideQuantityField">Number of slides<input id="slideQuantity" type="number" value="1" min="1" step="1" required></label>
+<label id="slideLayoutField" hidden>Infographic layout<select id="slideLayout"></select></label>
+<fieldset id="slideVariantOptions" hidden><legend>Chart types</legend><div id="slideVariants" class="slide-variants"></div></fieldset>
+<p id="addSlidesStatus" class="status" role="status"></p>
+<div class="actions"><button class="primary" type="submit">Add slides</button></div>
+</form>
+</dialog>
 <dialog id="newProjectDialog" aria-labelledby="newProjectTitle"><h2 id="newProjectTitle">New project</h2>
 <form id="newProjectForm"><label>Canvas<select id="newProjectMode"><option value="infographic">Infographic</option><option value="chart">Single chart</option></select></label><label>Starting layout<select id="newProjectLayout"><option value="blank">Blank canvas</option><option value="report">Performance report</option><option value="scorecard">Totals and ratios</option><option value="flow">Earnings flow</option><option value="mix">Revenue breakdown</option><option value="comparison">Comparison brief</option><option value="timeline">Milestone story</option><option value="poster">Data poster</option></select></label><label>Project name<input id="newProjectName" maxlength="100" autocomplete="off" required></label>
 <div class="project-upload-field"><h3>Add datasets (optional)</h3><div class="file-drop" data-file-drop="newProjectDatasets"><p>Drop CSV or Excel files</p><button type="button" data-select-file="newProjectDatasets">Select datasets</button><input id="newProjectDatasets" type="file" accept=".csv,.xlsx,.xls" multiple hidden><p id="newProjectUploads" class="drop-status project-upload-summary" role="status"></p></div></div>
@@ -366,11 +381,16 @@ try {
 </form></dialog>
 <dialog id="buildPresentationDialog" aria-labelledby="buildPresentationHeading"><div class="comparison-header"><h2 id="buildPresentationHeading">Chart presentation</h2><button id="closeBuildPresentation" type="button">Close</button></div><div id="presentationBuildCanvas" tabindex="0" aria-label="Chart presentation. Click or press Space for the next element."></div><div class="data-actions"><button id="presentationBuildNext" type="button">Next element</button><button id="presentationBuildRestart" type="button">Restart</button><button id="presentationBuildFull" type="button">Show full chart</button><output id="presentationBuildStatus" role="status"></output></div></dialog>
 <dialog id="videoExportDialog" aria-labelledby="videoExportHeading"><h2 id="videoExportHeading">Exporting video</h2><progress id="videoExportProgress" max="100" value="0" aria-label="Video export progress"></progress><p id="videoExportMessage" role="status">Preparing the first frame…</p><video id="videoExportPreview" controls playsinline aria-label="Exported animation preview" hidden></video><div class="data-actions"><button id="cancelVideoExport" type="button">Cancel export</button><button id="closeVideoExport" type="button" hidden>Close</button></div></dialog>
-<dialog data-compact-close="true" id="exports" aria-labelledby="exportHeading"><div class="dialog-header"><h2 id="exportHeading">Export chart</h2><form method="dialog"><button class="dialog-close" aria-label="Close export" title="Close">×</button></form></div><nav class="export-format-shortcuts" aria-label="Jump to export format">
-<button type="button" data-export-group="exportImages">Images</button>
-<button type="button" data-export-group="exportPlayback">Playback</button>
-<button type="button" data-export-group="exportData">Data</button>
-</nav><figure class="export-preview"><div id="exportPreviewGraphic"></div><figcaption><span id="exportPreviewCaption">Still image preview</span><button id="replayExportMotion" type="button" hidden>Preview animated SVG</button></figcaption></figure><label class="inline export-transparency"><input id="transparentExport" type="checkbox">Transparent background</label><p class="export-option-hint">PNG and SVG support transparency; HTML and video keep the chart background</p><div class="export-format-groups"><section aria-labelledby="exportImages"><h3 id="exportImages">Images</h3><div class="stack"><button id="copyChartImage" class="primary" type="button">Copy chart as PNG</button><a data-export="svg" class="export-download" download>SVG · vector artwork</a><button data-export="png">PNG · presentation image</button></div></section><section aria-labelledby="exportPlayback"><h3 id="exportPlayback">Playback and sharing</h3><div class="stack"><a data-export="animated.svg" id="exportMotion" class="export-download" download>Animated SVG · web graphic</a><label>Hold final frame<select id="videoFinalHold"><option value="0">No extra hold</option><option value="2" selected>2 seconds</option><option value="4">4 seconds</option></select></label><button id="exportVideo" data-export="video">Animated video</button><a data-export="html" class="export-download" download>HTML · chart with data table</a></div></section><section aria-labelledby="exportData"><h3 id="exportData">Data and editing</h3><div class="stack"><a data-export="csv" class="export-download" download>CSV · chart data</a><a data-export="json" class="export-download" download>JSON · editable Chartform project</a><p class="export-option-hint">Reopen this file using Open project in Studio. It includes chart data and settings. Upload the original datasets again to revise a source calculation.</p></div></section></div><p id="exportStatus" class="status" role="status"></p></dialog>
+<dialog data-compact-close="true" id="exports" aria-labelledby="exportHeading">
+<div class="dialog-header"><h2 id="exportHeading">Export</h2><form method="dialog"><button class="dialog-close" aria-label="Close export" title="Close">×</button></form></div>
+<div class="export-format-groups">
+<section aria-labelledby="exportSlides"><h3 id="exportSlides">All slides</h3><div class="stack"><button data-export="pptx" type="button">PowerPoint (.pptx)</button><button data-export="pdf" type="button">PDF</button></div><p id="deckExportHint" class="export-option-hint">PowerPoint uses artwork for each slide. Use Chartform to edit the chart data.</p></section>
+<section aria-labelledby="exportImages"><h3 id="exportImages">Current slide</h3><div class="stack"><button data-export="png" type="button">PNG</button><a data-export="svg" class="export-download" download>SVG</a></div></section>
+</div>
+<figure class="export-preview"><div id="exportPreviewGraphic"></div><figcaption><span id="exportPreviewCaption">Current slide preview</span><button id="copyChartImage" type="button">Copy PNG</button></figcaption></figure>
+<label class="inline export-transparency"><input id="transparentExport" type="checkbox">Transparent background for PNG and SVG</label>
+<details id="exportAnimation"><summary>Animation</summary><div class="export-format-groups"><div class="stack"><button id="replayExportMotion" type="button" hidden>Preview animated SVG</button><a data-export="animated.svg" id="exportMotion" class="export-download" download>Animated SVG</a><label>Hold final frame<select id="videoFinalHold"><option value="0">No extra hold</option><option value="2" selected>2 seconds</option><option value="4">4 seconds</option></select></label><button id="exportVideo" data-export="video" type="button">Animated video</button></div></div></details>
+<p id="exportStatus" class="status" role="status"></p></dialog>
 <dialog id="chartGallery" aria-labelledby="chartGalleryTitle">
 <h2 id="chartGalleryTitle">Choose a chart</h2>
 <label>What do you want to show?<select id="chartPurpose">
@@ -379,4 +399,4 @@ try {
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=d3d7fa55fba4" defer></script><script src="./motion-build.js?v=e1c193a197c3" defer></script><script src="./statistics.js?v=29c6b1f423cb" defer></script><script src="./app.js?v=658d79fb996a" defer></script></body></html>
+<script src="./category-layout.js?v=d3d7fa55fba4" defer></script><script src="./motion-build.js?v=e1c193a197c3" defer></script><script src="./statistics.js?v=29c6b1f423cb" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=a831ef2571f0" defer></script></body></html>

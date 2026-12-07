@@ -10,3 +10,21 @@ Source: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
 Distribution file: package/dist/xlsx.full.min.js
 SHA-256: cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41
 The redistributed SheetJS source is unmodified.
+
+PptxGenJS -- https://gitbrent.github.io/PptxGenJS/
+Copyright (c) 2015-2022 Brent Ely
+License text: LICENSE.pptxgenjs.txt
+Version: 4.0.1
+Source: https://registry.npmjs.org/pptxgenjs/-/pptxgenjs-4.0.1.tgz
+Distribution file: package/dist/pptxgen.bundle.js
+SHA-256: 4fb9eac5cfefb213e2d8743c2b7151025f31bfb3f834c73c12062916daa0f3f8
+The redistributed PptxGenJS bundle is unmodified and includes JSZip and its bundled notices.
+
+jsPDF -- https://github.com/parallax/jsPDF
+Copyright (c) 2010-2025 James Hall, (c) 2015-2025 yWorks GmbH
+License text: LICENSE.jspdf.txt
+Version: 4.2.1
+Source: https://registry.npmjs.org/jspdf/-/jspdf-4.2.1.tgz
+Distribution file: package/dist/jspdf.umd.min.js
+SHA-256: e6551fcdc32f09d6853b2c5126d18d01d9447e0da618a41a11ebeee0f6c20d54
+The redistributed jsPDF bundle is unmodified and retains its bundled notices.
