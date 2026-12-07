@@ -1534,35 +1534,35 @@ dialog::backdrop { background:#080a12b8; backdrop-filter:blur(6px); }
 
 /* Shared palette for the dark workspace and light public pages. */
 :root {
- --brand-deep:#155447;
- --brand-strong:#0e4137;
- --brand-mint:#9be4c6;
- --brand-mint-hover:#b8f3d9;
+ --brand-deep:#ffffff;
+ --brand-strong:#dedede;
+ --brand-mint:#ffffff;
+ --brand-mint-hover:#e5e5e5;
  --brand-gold:#f2cb83;
  --brand-rose:#f2a499;
- --paper:#f7f9f4;
- --ink:#162d26;
- --paper-tint:#e5f1e8;
- --paper-border:#bbd1c5;
- --base:#101c19; --surface:#182722; --raised:#22362e; --border:#3f5d50;
- --text:#f1f8f3; --muted:#c3d5cb; --sub:#a6bdb1; --blue:var(--brand-mint);
- --active:#2a4f43; --accent-fill:var(--brand-mint); --accent-ink:#112c23; --accent-hover:var(--brand-mint-hover);
- --header:#13231e; --logo-ink:var(--accent-ink); --control:#20342c; --selected-ink:#effaf2;
- --stage:#101e19; --stage-dot:#365447; --input:#182c24;
- --highlight-border:#7dac97; --hover:#2c493d; --track-alt:#37352a;
- --track-alt-border:#76653f; --track-alt-ink:#f8e7be; --track-rule:#3f5d50;
+ --paper:#080808;
+ --ink:#f5f5f5;
+ --paper-tint:#171717;
+ --paper-border:#383838;
+ --base:#080808; --surface:#131313; --raised:#1c1c1c; --border:#383838;
+ --text:#f5f5f5; --muted:#c3c3c3; --sub:#a6a6a6; --blue:var(--brand-mint);
+ --active:#303030; --accent-fill:var(--brand-mint); --accent-ink:#111111; --accent-hover:var(--brand-mint-hover);
+ --header:#101010; --logo-ink:var(--accent-ink); --control:#222222; --selected-ink:#ffffff;
+ --stage:#0d0d0d; --stage-dot:#333333; --input:#191919;
+ --highlight-border:#aaaaaa; --hover:#282828; --track-alt:#37352a;
+ --track-alt-border:#76653f; --track-alt-ink:#f8e7be; --track-rule:#383838;
 }
 #homeView, #templatesView {
- color-scheme:light;
+ color-scheme:dark;
  --base:var(--paper); --surface:#fff; --raised:var(--paper-tint); --input:#fff;
- --border:var(--paper-border); --text:var(--ink); --muted:#395649; --sub:#526e60;
+ --border:var(--paper-border); --text:var(--ink); --muted:#cccccc; --sub:#a6a6a6;
  --blue:var(--brand-deep); --accent-fill:var(--brand-deep); --accent-ink:#fff;
- --accent-hover:var(--brand-strong); --highlight-border:#608a77; --hover:#d8ebe0;
+ --accent-hover:var(--brand-strong); --highlight-border:#888888; --hover:#252525;
  --error:#9e2c42;
  background:var(--base);
  color:var(--text);
 }
-#aiView { background:var(--base); }
+#aiView { background:var(--base); --blue:var(--brand-mint); }
 #homeView .home-top, #aiView .home-top, #templatesView .home-top, #studioView .studio-brand-bar { backdrop-filter:none; }
 #homeView .intro h1, #homeView .intro h1::first-line { color:var(--text); }
 #homeView .intro-composer, #aiView .ai-chat-card #aiForm { background:var(--control); border-color:var(--border); box-shadow:none; }
@@ -2233,18 +2233,18 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 #aiView .home-top,
 #studioView .studio-brand-bar {
   background: var(--header);
-  color: #f1f8f3;
-  border-color: #3f5d50;
+  color: #f5f5f5;
+  border-color: #383838;
 }
 #homeView .home-top, #templatesView .home-top {
   color-scheme: dark;
   --accent-fill:var(--brand-mint);
-  --accent-ink:#112c23;
+  --accent-ink:#111111;
   --accent-hover:var(--brand-mint-hover);
   --blue:var(--brand-mint);
 }
 .home-top .brand { color:inherit; }
-.home-top nav a, .studio-brand-bar nav a { color:#c3d5cb; }
+.home-top nav a, .studio-brand-bar nav a { color:#c3c3c3; }
 .home-top nav a:hover, .studio-brand-bar nav a:hover { color:var(--brand-mint); }
 .home-top .brand,
 #studioView .studio-brand-bar > a {
@@ -2365,7 +2365,7 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 }
 #homeView .home-workflow h3 {
   margin: 0;
-  color: #f1f8f3;
+  color: #f5f5f5;
   font-size: clamp(22px, 2.5vw, 31px);
 }
 #homeView .home-workflow p { margin: 0; color: #d5e9dd; }
@@ -2416,7 +2416,7 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
   border: 1px solid #5d8a76;
   border-radius: 10px;
   background: #2a5748;
-  color: #f1f8f3;
+  color: #f5f5f5;
   font-size: clamp(21px, 3vw, 35px);
   font-weight: 740;
   line-height: 1;
@@ -2453,7 +2453,7 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
   }
 }
 @media (forced-colors: active) {
-  .workflow-bars i { background: CanvasText; forced-color-adjust: none; }
+  .workflow-bars i, .workflow-bars i:nth-child(n) { background: CanvasText; forced-color-adjust: none; }
 }
 
 #templatesView { min-height:100dvh; }
@@ -2527,7 +2527,7 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 }
 @media (forced-colors: active) {
   .hero-plot { border: 1px solid CanvasText; }
-  .hero-plot i { background: CanvasText; }
+  .hero-plot i, .hero-plot i:nth-child(n) { background: CanvasText; }
 }
 
 @media print {
@@ -2568,24 +2568,26 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 /* Actions for the live example and generated project. */
 #homeView :is(.home-demo, .home-composition-frame, .scroll-data-card) {
   color-scheme:dark;
-  --text:#f1f8f3; --muted:#c3d5cb; --sub:#a6bdb1; --blue:var(--brand-mint);
-  --active:#2a4f43; --accent-fill:var(--brand-mint); --accent-ink:#112c23;
-  --accent-hover:var(--brand-mint-hover); --hover:#2c493d; --border:#3f5d50;
+  --text:#f5f5f5; --muted:#c3c3c3; --sub:#a6a6a6; --blue:var(--brand-mint);
+  --active:#303030; --accent-fill:var(--brand-mint); --accent-ink:#111111;
+  --accent-hover:var(--brand-mint-hover); --hover:#282828; --border:#383838;
   --error:#f6a1ae;
   color:var(--text);
-  background:#182722;
+  background:#131313;
   border-color:var(--border);
 }
 #homeView :is(.home-demo-top, .home-demo-tabs, .home-composition-toolbar) {
   color:var(--text);
-  background:#22362e;
+  background:#1c1c1c;
   border-color:var(--border);
 }
-#homeView :is(.home-demo-stage, #homeComposition) { background:#101e19; border-color:var(--border); }
-#homeView :is(.home-demo h2, #homeMotionToggle, .home-live-data label, .scroll-data-row) { color:var(--muted); }
+#homeView :is(.home-demo-stage, #homeComposition) { background:#0d0d0d; border-color:var(--border); }
+#homeView :is(.home-demo h2, .home-live-data label, .scroll-data-row) { color:var(--muted); }
+#homeView #homeMotionToggle { color:var(--blue); background:var(--raised); border-color:var(--border); }
+#homeView #homeMotionToggle:hover { background:var(--hover); }
 #homeView :is(.home-live-caption, .scroll-data-label span) { color:var(--sub); }
-#homeView .home-live-data input { color:var(--text); background:#101e19; border-color:#7dac97; }
-#homeView .home-live-data input:focus { border-color:var(--blue); box-shadow:0 0 0 3px #9be4c633; }
+#homeView .home-live-data input { color:var(--text); background:#0d0d0d; border-color:#aaaaaa; }
+#homeView .home-live-data input:focus { border-color:var(--blue); box-shadow:0 0 0 3px #ffffff33; }
 #homeView .home-live-data input[aria-invalid=true] { border-color:var(--error); }
 #homeView .home-demo-tabs button[aria-pressed=true],
 #homeView #homeOpenExample,
@@ -2598,21 +2600,37 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 #homeView .home-story .home-action:hover { background:var(--accent-hover); border-color:var(--accent-hover); }
 #homeView .home-action:focus-visible { outline-color:var(--blue); }
 #homeView :is(.home-kicker, .eyebrow, .motion-heading .eyebrow) { color:var(--blue) !important; }
-#homeView :is(.scroll-story-description, .home-section-heading p:not(.home-kicker), .home-story-copy p:not(.eyebrow), .motion-heading p:last-child) { color:var(--muted); }
+#homeView :is(.scroll-cue, .scroll-story-description, .home-section-heading p:not(.home-kicker), .home-story-copy p:not(.eyebrow), .motion-heading p:last-child) { color:var(--muted); }
 #homeView :is(.home-story, .home-story-reverse) { background:var(--paper-tint); border-color:var(--border); }
 #homeView .home-story-reverse { background:#f5ecd9; }
-#homeView .feature-demo { border-color:#5d8a76; background:#182722; }
-#homeView .feature-demo figcaption { color:#c3d5cb; }
+#homeView .feature-demo { border-color:#5d8a76; background:#131313; }
+#homeView .feature-demo figcaption { color:#c3c3c3; }
 #homeView .motion-heading { border-color:var(--border); }
 #homeView .scroll-chapters { color:var(--sub); }
 #homeView .scroll-chapters li:before { background:var(--border); }
 #homeView .scroll-chapters li.is-current { color:var(--blue); }
 #homeView .scroll-chapters li.is-current:before { background:var(--blue); }
-#aiView #aiMessages p:not([data-role=user]) { background:var(--control); color:var(--text); }
+#aiView #aiMessages [data-role=assistant] { color:var(--text); }
+#aiView .ai-result-heading a, .web-sources-panel a { color:var(--blue); }
+#aiView .ai-result > p, #aiView .ai-task-progress { color:var(--muted); }
+#aiView .ai-chat-card #aiForm.ai-file-drop-active { background:var(--active); outline-color:var(--blue); }
+#homeView .intro-composer:focus-within, #aiView form:has(#aiPrompt:focus-visible) { outline-color:var(--blue); }
 #aiView .ai-composer-icon:not(.ai-submit-icon) { background:var(--raised); border-color:var(--border); }
 #aiView #aiForm #aiOutputMode:hover { background:var(--hover); border-color:var(--highlight-border); }
 #aiView :is(.ai-progress-dots i,.ai-file-loading::before) { background:var(--brand-mint); }
 #studioView .studio-brand-bar a { color:var(--text); }
+#studioView .studio-brand-bar nav a:hover { color:var(--blue); }
+#studioView > main > .canvas-heading { background:var(--surface); }
+#studioView .fcp-project-toolbar button { border-color:var(--border); }
+#studioView .fcp-project-toolbar .workspace-panel-toggles button[aria-pressed=true] {
+  background:var(--active); border-color:var(--highlight-border); color:var(--selected-ink);
+}
+#exports .export-format-groups .stack > :is(button, a.export-download) {
+  background:var(--accent-fill); border-color:var(--accent-fill); color:var(--accent-ink);
+}
+#exports .export-format-groups .stack > :is(button, a.export-download):not(:disabled):hover {
+  background:var(--accent-hover); border-color:var(--accent-hover);
+}
 #studioView .fcp-project-toolbar button:is(.primary,.output-action),
 #studioView button.output-action {
   background:var(--accent-fill); border-color:var(--accent-fill); color:var(--accent-ink);
@@ -2723,3 +2741,13 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
   #templatesView #templateFormat input:checked + span { border-color: Highlight; }
   #templatesView #templateFormat input:focus-visible + span { outline-color: Highlight; }
 }
+
+/* Black base shared by all product pages. */
+#homeView, #templatesView {
+ --surface:#131313; --input:#181818; --accent-ink:#111;
+ background:#080808; color:#f5f5f5;
+}
+#homeView .home-hero { background:#101010; color:#f5f5f5; }
+#homeView .home-hero :is(h1,p,label) { color:inherit; }
+#homeView .intro-composer { background:#1b1b1b; color:#fff; }
+#homeView .intro-composer textarea { color:#fff; }
