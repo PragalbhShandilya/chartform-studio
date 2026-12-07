@@ -7012,7 +7012,7 @@ function makeTemplateCard(entry,project=projectFromTemplate(entry)){
  graphic.className='template-graphic';
  graphic.setAttribute('aria-hidden','true');
  graphic.inert=true;
- graphic.innerHTML=svg(-1,project);
+ graphic.innerHTML=svg(-1,{...project,transparentBackground:true});
  const name=document.createElement('strong');
  name.textContent=title;
  const detail=document.createElement('span');
@@ -7115,12 +7115,13 @@ function initHomeReveals(){
  for(const target of targets){target.classList.add('home-await');observer.observe(target);}
 }
 function initHomeMotion(){
- const demos=[...document.querySelectorAll('[data-motion-demo]')],toggle=$('homeMotionToggle');
+ const demos=document.querySelectorAll('[data-motion-demo]');
  const preference=window.matchMedia('(prefers-reduced-motion: reduce)');
- let paused=preference.matches;
- const refresh=()=>{document.documentElement.classList.toggle('home-motion-paused',paused||preference.matches||document.hidden);toggle.textContent=paused?'Resume motion':'Pause motion';toggle.setAttribute('aria-pressed',String(paused));document.dispatchEvent(new Event('chartform:home-motion'));};
- toggle.onclick=()=>{paused=!paused;refresh();};
- preference.addEventListener('change',()=>{paused=preference.matches;refresh();});
+ const refresh=()=>{
+  document.documentElement.classList.toggle('home-motion-paused',preference.matches||document.hidden);
+  document.dispatchEvent(new Event('chartform:home-motion'));
+ };
+ preference.addEventListener('change',refresh);
  document.addEventListener('visibilitychange',refresh);
  if(typeof IntersectionObserver==='function'){
   const observer=new IntersectionObserver(entries=>{for(const entry of entries)entry.target.classList.toggle('demo-running',entry.isIntersecting);},{threshold:.15});
@@ -8033,7 +8034,7 @@ function alignInfoBlocks(position){
 function infographicCard(name){
  const record=InfographicStudio.galleryPresets.find(p=>p[0]===name),project=InfographicStudio.example(name,initial),button=document.createElement('button');
  button.type='button';button.className='template-card infographic-template';button.dataset.search=[...record,project.title,templateKeywords(name)].join(' ').toLowerCase();
- const graphic=document.createElement('span');graphic.className='template-graphic';graphic.setAttribute('aria-hidden','true');graphic.innerHTML=svg(-1,project).replace(/ tabindex="[^"]*"/g,'').replace(/ role="button"/g,'');graphic.inert=true;
+ const graphic=document.createElement('span');graphic.className='template-graphic';graphic.setAttribute('aria-hidden','true');graphic.innerHTML=svg(-1,{...project,transparentBackground:true}).replace(/ tabindex="[^"]*"/g,'').replace(/ role="button"/g,'');graphic.inert=true;
  const title=document.createElement('strong');title.textContent=record[1];const detail=document.createElement('small');detail.textContent=record[2];button.append(graphic,title,detail);
  button.onclick=()=>openTemplateProject(project);return button;
 }
