@@ -222,6 +222,27 @@ const InfographicStudio=(()=>{
   const coverage=recorded===total?'':'Weights recorded for '+recorded+' of '+total+' sources. Blanks are excluded. ';
   return coverage+'Rectangle area shows the share of recorded weight. Only positive weights have rectangles.';
  }
+ function intakeDropOffText(project,block){
+  const {rows}=project,column=Math.max(1,block.series),total=Math.max(0,rows.length-1);
+  const isCount=value=>Number.isSafeInteger(value)&&value>=0;
+  let comparable=0,largest=null,ties=0;
+  for(let index=1;index<rows.length;index++){
+   const previous=rows[index-1][column],current=rows[index][column];
+   if(!isCount(previous)||!isCount(current)||current>previous)continue;
+   comparable++;
+   const loss=previous-current;
+   if(loss<=0)continue;
+   if(!largest||loss>largest.loss){largest={index,loss,rate:100*(loss/previous)};ties=1;}
+   else if(loss===largest.loss)ties++;
+  }
+  const stage=index=>String(rows[index][0]??'').trim()||'Stage '+(index+1);
+  const finding=largest?'Largest drop-off by count: '+stage(largest.index-1)+' → '+stage(largest.index)
+   +'\n'+number(largest.loss)+(largest.loss===1?' person':' people')+' · '+number(largest.rate)+'% of the prior stage'+(ties>1?' · First of '+ties+' tied transitions':'')
+   :comparable?'No drop-off in comparable stages.':'Drop-off unavailable. A pair of adjacent stages needs valid counts.';
+  const scope=comparable<total?'Compared '+comparable+' of '+total+' transitions. Skipped missing, invalid, or rising counts.'
+   :largest?'Full cohort.':'';
+  return [finding,scope].filter(Boolean).join('\n');
+ }
  function budgetDriverText(project,block){
   const actual=Math.max(1,block.series),budget=block.secondarySeries;
   let largest=0,matched=false;
@@ -347,7 +368,7 @@ const InfographicStudio=(()=>{
     const legacyNote=variance&&b.title==='Variance calculation'&&/^Variance = .+ − .+ for categories with both values\.$/.test(b.body);
     const coverage=b.body.includes('{{budgetCoverage}}')||legacyNote?budgetCoverage(project,variance||b):null;
     description=coverage?.detail||'';
-    const content=legacyNote?coverage.text:b.body.replace(/\{\{(title|subtitle|budgetDriver|budgetCoverage|scatterCorrelation|clinicWaitSpread|leadingMode|leadingRescueSource|foodRescueCoverage|trailPeak)\}\}/g,(_,key)=>{
+    const content=legacyNote?coverage.text:b.body.replace(/\{\{(title|subtitle|budgetDriver|budgetCoverage|scatterCorrelation|clinicWaitSpread|leadingMode|leadingRescueSource|foodRescueCoverage|trailPeak|intakeDropOff)\}\}/g,(_,key)=>{
      if(key==='budgetDriver')return budgetDriverText(project,b);
      if(key==='budgetCoverage')return coverage.text;
      if(key==='trailPeak'){
@@ -367,6 +388,7 @@ const InfographicStudio=(()=>{
      }
      if(key==='leadingMode'||key==='leadingRescueSource')return leadingContributionText(project,b,key==='leadingRescueSource');
      if(key==='foodRescueCoverage')return foodRescueCoverage(project,b);
+     if(key==='intakeDropOff')return intakeDropOffText(project,b);
      if(key==='clinicWaitSpread'){
       const stats=boxStats?.(project.rows.map(row=>row[b.series]));
       return stats?.count?'Middle 50% of recorded waits: '+number(stats.q1)+'–'+number(stats.q3)+' min · Outliers: '+stats.outliers.length+' · Blanks excluded.':'No recorded waits to summarize.';
@@ -374,6 +396,7 @@ const InfographicStudio=(()=>{
      if(key==='scatterCorrelation')return scatterCorrelationText(project,b);
      return project[key];
     });
+    if(b.body.includes('{{intakeDropOff}}'))description=content.replaceAll('\n',' ');
     const tx=b.textAlign==='center'?b.x+b.width/2:b.textAlign==='right'?b.x+b.width-8:b.x+8;
     body=(b.highlight?'<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" fill="'+b.highlight+'" fill-opacity=".35"/>':'')+'<g text-anchor="'+(b.textAlign==='center'?'middle':b.textAlign==='right'?'end':'start')+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'">'+text(content,tx,b.y+Math.min(b.fontSize,b.height*.7),b.width-16,Math.min(b.fontSize,b.height*.7),color,b.fontWeight,b.height)+'</g>';
    }
@@ -779,16 +802,17 @@ const InfographicStudio=(()=>{
    ]
   },
   {
-   id:'program-intake',title:'Training program intake',description:'Application funnel with an enrollment conversion rate',purpose:'compare',
+   id:'program-intake',title:'Training program intake',description:'Application funnel, enrollment conversion, and largest stage drop-off',purpose:'compare',
    format:'landscape',subtitle:'One training cohort · applicants through enrollment',color:'#c7a9f7',
    headers:['Stage','People'],rows:[['Applied',480],['Eligible',282],['Invited',171],['Accepted',126],['Enrolled',93]],
    blocks:()=>[
-    galleryChart('stages',32,106,518,344,'People at each stage','funnel',1,{dataLabels:true}),
-    galleryMetric('applied',566,106,222,'Applicants',1,'maximum'),
+    galleryChart('stages',32,106,518,246,'People at each stage','funnel',1,{dataLabels:true,legend:false}),
+    galleryMetric('applied',566,106,222,'Applicants',1,'last',{operation:'formula',formula:'FIRST([People])',completeRows:false}),
     galleryMetric('enrolled',566,222,222,'Enrolled',1,'last'),
     galleryMetric('conversion',566,338,222,'Applicant enrollment',1,'last',{
-     operation:'formula',formula:'100 * LAST([People]) / FIRST([People])',metricFormat:'percent'
-    })
+     operation:'formula',formula:'100 * (LAST([People]) / FIRST([People]))',metricFormat:'percent',completeRows:false
+    }),
+    block('intake-drop-off','text',32,368,518,76,'Largest drop-off',{body:'{{intakeDropOff}}',series:1,fontSize:16,color:'#c7a9f7'})
    ]
   },
   {
@@ -828,7 +852,7 @@ const InfographicStudio=(()=>{
   const gallery=galleryLayouts.find(item=>item.id===name);
   if(gallery){
    const {title,subtitle,color,format,headers,rows,blocks}=gallery;
-   return {...p,...(['fundraising-run','clinic-wait-times','service-reliability','commuter-modes','trail-visits','food-rescue'].includes(name)?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
+   return {...p,...(['fundraising-run','clinic-wait-times','service-reliability','commuter-modes','trail-visits','food-rescue','program-intake'].includes(name)?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
     format,blocks:[
      block('headline','text',32,18,756,50,'Headline',{body:'{{title}}',fontSize:36}),
      block('subtitle','text',32,68,756,30,'Subtitle',{body:'{{subtitle}}',fontSize:16,color:'#b5bac5'}),
