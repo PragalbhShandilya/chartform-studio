@@ -2741,8 +2741,10 @@ async function fetchData(url,request){
 async function interpret(prompt,signal,progress=()=>{}){
  const match=prompt.match(new RegExp('\\b('+chartTypeNames+')\\b','i'));
  const type=match?chartTypeFor(match[1]):undefined;
+ const visualRequest=/^(?:please )?(?:(?:can|could|would) you )?(?:chart|plot|graph|visuali[sz]e)(?:\s|:)|^(?:please )?(?:(?:can|could|would) you )?(?:show|make|create|build|draw)\b.*\b(?:chart|graph|infographic)\b/i.test(prompt);
  const given=prompt.match(/^(.+?):\s*(.+)$/s);
- if(given){
+ const visualLabel=given&&new RegExp('^(?:(?:'+chartTypeNames+') )?(?:chart|graph|infographic)$','i').test(given[1].trim());
+ if(given&&(visualRequest||visualLabel)){
   const rows=given[2].split(/[,;\n]/).map(p=>p.trim().match(/^(.+?)\s+([-+]?\d+(?:\.\d+)?)$/));
   if(rows.length&&rows.every(Boolean)){
    const name=given[1].replace(new RegExp('^(?:make |create |generate )?(?:a |an )?(?:(?:'+chartTypeNames+') )?chart(?: (?:of|for))?','i'),'').trim()||'Values';
@@ -2753,10 +2755,10 @@ async function interpret(prompt,signal,progress=()=>{}){
  const explicitWorldBank=/\bworld\s*bank\b/i.test(prompt);
  const rejectedWorldBank=/\b(?:not|avoid|exclude|rather than|instead of)\s+(?:the\s+)?world\s*bank\b/i.test(prompt);
  const unsupportedScope=/\b(?:monthly|quarterly|weekly|daily|statistics canada|statcan|retail|registrations|seasonally adjusted|ages?\s*\d|sexes|male|female)\b/i.test(prompt);
- if(!explicitWorldBank||rejectedWorldBank||unsupportedScope)throw Error('Use source-aware AI research for this request.');
+ if(!visualRequest||!explicitWorldBank||rejectedWorldBank||unsupportedScope)throw Error('Use source-aware AI research for this request.');
  const indicator=indicators.find(([pattern])=>pattern.test(prompt));
  const places=countries.filter(([pattern])=>pattern.test(prompt));
- if(!indicator||!places.length)throw Error('Try a supported World Bank indicator and country, or enter values such as “Revenue: Q1 24, Q2 31”.');
+ if(!indicator||!places.length)throw Error('Try a supported World Bank indicator and country, or enter values such as “Chart revenue: Q1 24, Q2 31”.');
  const current=new Date().getFullYear(),years=prompt.match(/\b(?:19|20)\d{2}\b/g)?.map(Number)||[];
  if(!years.length)throw Error('Which time period should I use?');
  const start=years[0],end=years[1]??(/\b(?:since|from|onward)\b/i.test(prompt)?current:years[0]);
@@ -3284,7 +3286,7 @@ function splitChartEdits(prompt){
 }
 function publicResearchClarification(prompt){
  const request=prompt.trim().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
- const generic=/^(?:please )?(?:find|look up|search for|get|use) (?:(?:some|the) )?(?:(?:public|online|official) )?data(?: (?:online|on the web|from the (?:internet|web)))?(?: (?:and|to) (?:make|create|build|draw) (?:me )?(?:a|the) (?:chart|graph))?$/i;
+ const generic=/^(?:please )?(?:find|look up|search for|get|use) (?:(?:some|the) )?(?:(?:public|online|official) )?data(?: (?:online|on the web|from the (?:internet|web)))?(?: (?:and|to) (?:make|create|build|draw) (?:me )?(?:a|the) (?:chart|graph))$/i;
  if(!generic.test(request))return '';
  return 'What should the chart measure? Tell me the metric, place or group, and period you want. For example: chart India’s annual population from 2010 to 2020 using World Bank data.';
 }
@@ -3292,10 +3294,9 @@ async function assistant(prompt,signal,progress=()=>{}){
  signal?.throwIfAborted();
  const templateName=prompt.trim().match(/^start from template(?:\s+([^\r\n]+))?$/i);
  if(templateName)return startGalleryTemplate(templateName[1]);
- if(editingInfoChart&&/\binfographic|one[- ]pager/i.test(prompt))return 'Return to the infographic first to change the whole page. This view edits the selected chart panel.';
- const currentBudget=/^(?:please )?(?:build|create|make) (?:an? )?budget variance (?:review|infographic|slide) (?:from|using) (?:my|this|the current) (?:spreadsheet|data|table)[.!]?$/i.test(prompt.trim());
+  const currentBudget=/^(?:please )?(?:build|create|make) (?:an? )?budget variance (?:review|infographic|slide) (?:from|using) (?:my|this|the current) (?:spreadsheet|data|table)[.!]?$/i.test(prompt.trim());
  if(currentBudget&&!editingInfoChart){
-  if(hasFormulaDrafts())return 'Apply or discard the pending formula edits before changing the layout.';
+  requireAppliedChartDrafts();
   if(state.headers.length<3)return 'Add actuals and budget as the first two numeric columns, after the category column.';
   composeInfographic('budget');
   update({motion:'build',motionTrigger:'click'});
@@ -3306,7 +3307,7 @@ async function assistant(prompt,signal,progress=()=>{}){
   && /\b(?:review|infographic|one[- ]pager|slide)\b/i.test(prompt)
   && /\b(?:build|create|make|compose|turn|convert)\b/i.test(prompt);
  if(currentPipeline&&!editingInfoChart&&!/\b(?:online|web|internet|search|forecast|filter|exclude|only|instead|group by)\b/i.test(prompt)){
-  if(hasFormulaDrafts())return 'Apply or discard the pending formula edits, then ask me to build the review again.';
+  requireAppliedChartDrafts();
   if(state.headers.length<3)return 'Which stages should I compare? Add a starting count and at least one later stage as separate columns in the spreadsheet.';
   if(state.rows.some(row=>row.slice(1).some(value=>Number.isFinite(value)&&value<0)))return 'The stage counts include a negative value. Correct it in the spreadsheet before calculating conversion rates.';
   const requestedBase=prompt.match(/\b(?:with|using)\s+(.+?)\s+as\s+(?:the\s+)?(?:starting stage|base|denominator)\b/i);
@@ -3321,13 +3322,15 @@ async function assistant(prompt,signal,progress=()=>{}){
   if(/\b(?:animate|animated|animation|click[- ]through|click[- ]to[- ]advance)\b/i.test(prompt))update({motion:'build',motionTrigger:'click'});
   return 'I used '+state.headers[baseColumn]+' as the starting stage and plotted the stage counts by '+state.headers[0]+'. The rates divide pooled stage counts by pooled starting counts for cohorts with both values.';
  }
- const wants=$('aiOutputMode')?.value==='infographic'||/\binfographic|one[- ]pager|earnings flow|data poster/i.test(prompt);
+ const wants=/\b(?:infographic|one[- ]pager|earnings flow|data poster)\b/i.test(prompt)||($('aiOutputMode')?.value==='infographic'&&!/\b(?:single|one) chart\b/i.test(prompt));
  const layout=/earnings|flow|income statement/i.test(prompt)?'flow':/comparison|compare/i.test(prompt)?'comparison':/mix|breakdown|share of/i.test(prompt)?'mix':/timeline|milestone/i.test(prompt)?'timeline':/poster/i.test(prompt)?'poster':'report';
- if(/^(?:make|turn|convert|change|compose|create) (?:this|it|the chart|the data)(?: (?:to|into|as))? (?:an? )?(?:interactive )?(?:infographic|one[- ]pager)(?:[.!])?$/i.test(prompt.trim())){composeInfographic(layout);return 'I composed an editable infographic from the current data. The figures and charts are linked to the table; click a data mark to highlight it across the page.';}
- const before=state;
- const reply=await chartAssistant(prompt,signal,progress);
- if(wants&&state!==before&&!state.infographic){update({infographic:InfographicStudio.resultLayout(layout,state)});return reply+' I arranged the data into an editable infographic.';}
- return reply;
+ if(/^(?:make|turn|convert|change|compose|create) (?:this|it|the chart|the data)(?: (?:to|into|as))? (?:an? )?(?:interactive )?(?:infographic|one[- ]pager)(?:[.!])?$/i.test(prompt.trim())){if(editingInfoChart)return 'Return to the infographic first to change the whole page. This view edits the selected chart panel.';requireAppliedChartDrafts();composeInfographic(layout);return 'I composed an editable infographic from the current data. The figures and charts are linked to the table; click a data mark to highlight it across the page.';}
+ return chartAssistant(prompt,signal,progress,wants&&!editingInfoChart?layout:null);
+}
+function presentLocalChart(reply,layout){
+ if(!layout||state.infographic)return reply;
+ update({infographic:InfographicStudio.resultLayout(layout,state)});
+ return reply+' I arranged the data into an editable infographic.';
 }
 function explainCreatedChart(project,provided){
  const messages=[provided?'I plotted the values you supplied.':'I created the chart using '+project.source+'.'];
@@ -3349,16 +3352,19 @@ function explainCreatedChart(project,provided){
  }
  return messages.join(' ');
 }
-async function chartAssistant(prompt,signal,progress=()=>{}){
- signal?.throwIfAborted();
+function requireAppliedChartDrafts(){
  if(hasFormulaDrafts())throw Error('Apply or discard pending formula edits before sending a chart request.');
  if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before sending a chart request.');
+}
+async function chartAssistant(prompt,signal,progress=()=>{},layout=null){
+ signal?.throwIfAborted();
  if(/^(?:summari[sz]e|describe|explain) (?:this|the|my) chart[.!]?$/i.test(prompt))return summarize();
- if(/^undo(?: last (?:edit|change))?[.!]?$/i.test(prompt))return undo()?'Undid the last edit.':'There are no edits to undo.';
- if(/^(?:pin|save) (?:this|the|current) (?:chart|version)[.!]?$/i.test(prompt)){pinReference();return 'Pinned this revision for comparison.'}
+ if(/^undo(?: last (?:edit|change))?[.!]?$/i.test(prompt)){requireAppliedChartDrafts();return undo()?'Undid the last edit.':'There are no edits to undo.';}
+ if(/^(?:pin|save) (?:this|the|current) (?:chart|version)[.!]?$/i.test(prompt)){requireAppliedChartDrafts();pinReference();return 'Pinned this revision for comparison.'}
  const commands=splitChartEdits(prompt);
  const first=parseChartEdit(commands[0]??'');
  if(first){
+  requireAppliedChartDrafts();
   progress('Applying chart edits');
   const edits=[first,...commands.slice(1).map(parseChartEdit)];
   const unsupported=edits.indexOf(null);
@@ -3379,16 +3385,17 @@ async function chartAssistant(prompt,signal,progress=()=>{}){
  }
  const query=parseDatasetPrompt(prompt);
  if(query){
+  requireAppliedChartDrafts();
   await waitForDatasetImports(signal,progress);
   progress('Calculating from your spreadsheet');
   const types=[...$('datasetChartType').options].map(option=>option.value);
-  if(query.join||!types.includes(query.type))return chartFromDatasets(query,signal);
+  if(query.join||!types.includes(query.type))return presentLocalChart(await chartFromDatasets(query,signal),layout);
   const countRows=query.operation==='count'&&(!query.measure||/^rows?$/i.test(query.measure));
   const matches=(table,name)=>table.columns.some(column=>column.toLowerCase()===name.toLowerCase());
   const sources=datasetChartTables().filter(table=>matches(table,query.group)&&(countRows||matches(table,query.measure)));
-  if(!sources.length)return chartFromDatasets(query,signal);
+  if(!sources.length)return presentLocalChart(await chartFromDatasets(query,signal),layout);
   const tableSources=sources.map(datasetSourceReference);
-  return chartFromDatasets({...query,countRows,tableSources},signal,true);
+  return presentLocalChart(await chartFromDatasets({...query,countRows,tableSources},signal,true),layout);
  }
  const clarification=publicResearchClarification(prompt);
  if(clarification)return clarification;
@@ -3403,8 +3410,10 @@ async function chartAssistant(prompt,signal,progress=()=>{}){
   const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,outputMode:$('aiOutputMode')?.value||'chart',chart:current,conversation:chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length).slice(-24)}),signal});
   if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Open-ended AI is not connected on this host yet. You can still use sample values and supported chart edits.');
   const result=await response.json();if(!response.ok)throw Error(result.error||'The AI request could not be completed.');
-  signal?.throwIfAborted();if(state!==before||hasWorkingDataDraft()||hasFormulaDrafts())throw Error('The chart changed during this request. Review your edits and try again.');
+  signal?.throwIfAborted();
   if(result.chart){
+   requireAppliedChartDrafts();
+   if(state!==before)throw Error('The chart changed during this request. Review your edits and try again.');
    progress('Preparing the chart');
    const reuse=JSON.stringify(result.chart.rows)===JSON.stringify(state.rows)&&JSON.stringify(result.chart.headers)===JSON.stringify(state.headers);
    const web=result.dataOrigin==='web';
@@ -3416,10 +3425,11 @@ async function chartAssistant(prompt,signal,progress=()=>{}){
   return result.message+(result.chart&&state.infographic?' '+InfographicStudio.metricNotes(state).join(' '):'');
  }
  signal?.throwIfAborted();
- if(state!==before||hasWorkingDataDraft())throw Error('The chart changed while the request was running. Review your edits and try again.');
+ requireAppliedChartDrafts();
+ if(state!==before)throw Error('The chart changed while the request was running. Review your edits and try again.');
  progress('Preparing the chart');
  update({xTitle:'',yTitle:'',...chart});
- return explainCreatedChart(state,chart.source==='User-provided data');
+ return presentLocalChart(explainCreatedChart(state,chart.source==='User-provided data'),layout);
 }
 const docks=[...document.querySelectorAll('[data-dock]')];
 function showDockPanel(select){
@@ -3822,7 +3832,7 @@ function renderAIChart(){
  workspace.classList.toggle('ai-empty',!hasChart&&!chatHistory.length);
  const result=workspace.querySelector('.ai-result');
  if(result)result.hidden=!hasChart||aiChartDismissed;
- $('aiChartActualSize').hidden=!hasChart;
+ $('aiChartActualSize').hidden=true;
  if($('aiShowResult'))$('aiShowResult').hidden=!hasChart||!aiChartDismissed;
 
  if(aiUndoChart){
@@ -3863,7 +3873,7 @@ function renderAIChart(){
 function renderAIConversation(){
  const log=$('aiMessages');log.replaceChildren();
  for(const entry of chatHistory){const message=document.createElement('p');message.dataset.role=entry.role;message.textContent=entry.message;log.append(message);}
- $('aiPrompt').placeholder=chatHistory.length?'':'Describe an infographic or add your data…';
+ $('aiPrompt').placeholder='Ask a question or describe a visual…';
  log.scrollTop=log.scrollHeight;
  if(chatHistory.length)$('aiView').classList.remove('ai-empty');
 }
@@ -7862,7 +7872,7 @@ function previewMetricFormula(){
 
 function setupInfographicStudio(){
  const inspector=$('inspectorSection');
- const output=document.createElement('select');output.id='aiOutputMode';output.setAttribute('aria-label','AI output format');output.innerHTML='<option value="infographic">Infographic</option><option value="chart">Single chart</option>';$('aiSend').before(output);
+ const output=document.createElement('select');output.id='aiOutputMode';output.setAttribute('aria-label','Preferred visual format');output.innerHTML='<option value="infographic">Infographic</option><option value="chart">Single chart</option>';$('aiSend').before(output);
  const option=document.createElement('option');option.value='infographicPanel';option.textContent='Infographic';inspector.prepend(option);
  const mode=document.createElement('label');mode.className='document-mode-picker';mode.innerHTML='<span>Canvas</span><select id="canvasMode"><option value="chart">Single chart</option><option value="infographic">Infographic</option></select>';
  inspector.closest('.pad').prepend(mode);
