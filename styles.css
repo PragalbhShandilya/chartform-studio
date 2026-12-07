@@ -2191,6 +2191,230 @@ dialog input::file-selector-button { font: inherit; color: var(--text); backgrou
   }
   #data #sheet td.selected-cell input:focus-visible { outline-color: HighlightText; }
 }
+/* Chartform's product surfaces and shared action shapes. */
+:root {
+  --paper: #f5f5f2;
+  --ink: #161616;
+  --pill: 999px;
+}
+button,
+:is(#homeView, #templatesView, #aiView) .studio-link,
+#homeView :is(.intro-composer button, .home-action, .home-story .home-action, #homeMotionToggle, #homeOpenExample),
+#templatesView .recreate-template button,
+#studioView :is(.studio-brand-bar nav button, .fcp-project-toolbar button),
+:is(.selection-picker, .canvas-view-options) button {
+  border-radius: var(--pill);
+}
+button.primary:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+#homeView .home-top,
+#templatesView .home-top,
+#aiView .home-top,
+#studioView .studio-brand-bar {
+  background: #101010;
+  color: #f5f5f5;
+  border-color: #2d2d2d;
+}
+.home-top .brand,
+#studioView .studio-brand-bar > a {
+  font-size: 20px;
+  font-weight: 740;
+  letter-spacing: -.055em;
+}
+.home-top .studio-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+}
+
+/* The hero uses the shape of a chart as its display artwork. */
+#homeView .intro { padding-top: clamp(16px, 3vw, 40px); }
+#homeView .home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, .9fr);
+  align-items: center;
+  gap: clamp(20px, 3.6vw, 52px);
+  padding: clamp(24px, 4.6vw, 64px);
+  border-radius: 32px;
+  background: var(--paper);
+  color: var(--ink);
+  color-scheme: light;
+  --blue: #202020;
+}
+#homeView .home-hero .intro-copy { margin: 0; text-align: left; }
+#homeView .home-hero h1,
+#homeView .home-hero h1::first-line { color: var(--ink); }
+#homeView .home-hero h1 {
+  font-size: clamp(46px, 6.6vw, 108px);
+  font-weight: 760;
+  line-height: .94;
+  letter-spacing: -.083em;
+  margin-bottom: 24px;
+  text-wrap: initial;
+}
+#homeView .home-hero .intro-copy > p:not(.home-kicker) {
+  margin: 0 0 26px;
+  max-width: 36ch;
+  color: #535353;
+  font-size: clamp(16px, 1.7vw, 21px);
+  line-height: 1.45;
+}
+#homeView .home-hero .intro-composer {
+  background: #fff;
+  border-color: #cdcdca;
+  border-radius: 22px;
+  gap: 8px;
+  padding: 9px;
+  box-shadow: 0 10px 26px #0000000b;
+}
+#homeView .home-hero .intro-composer:focus-within { border-color: #242424; }
+#homeView .home-hero .intro-composer textarea {
+  color: var(--ink);
+  min-height: 62px;
+  padding-inline: 10px;
+}
+#homeView .home-hero .intro-composer textarea::placeholder { color: #626262; }
+#homeView .home-hero .intro-composer button {
+  background: #141414;
+  border-color: #141414;
+  color: #fff;
+  min-height: 46px;
+  padding: 10px 16px;
+  font-size: 13px;
+}
+#homeView .home-hero .intro-composer button:hover { background: #353535; border-color: #353535; }
+#homeView .home-hero .intro-examples { justify-content: start; }
+#homeView .home-hero .intro-examples button {
+  background: transparent;
+  border-color: #c9c9c6;
+  color: #353535;
+}
+#homeView .home-hero .intro-examples button:hover { background: #e9e9e5; border-color: #777; }
+.hero-plot {
+  display: flex;
+  align-items: end;
+  gap: 6%;
+  aspect-ratio: 1;
+  padding: clamp(16px, 3vw, 40px);
+  border-radius: 25px;
+  background-color: #161616;
+  background-image: linear-gradient(#ffffff1a 1px, transparent 1px);
+  background-size: 100% 20%;
+  background-origin: content-box;
+  background-clip: padding-box;
+}
+.hero-plot i {
+  flex: 1;
+  height: var(--bar-height);
+  border-radius: 999px 999px 4px 4px;
+  background: linear-gradient(180deg, #d1d1cc, #74746f);
+}
+.hero-plot i:nth-child(1) { --bar-height: 32%; }
+.hero-plot i:nth-child(2) { --bar-height: 51%; }
+.hero-plot i:nth-child(3) { --bar-height: 44%; }
+.hero-plot i:nth-child(4) { --bar-height: 72%; }
+.hero-plot i:nth-child(5) { --bar-height: 100%; background: #f6f6ef; }
+#homeView .scroll-story-heading h2 { font-weight: 740; }
+#homeView .home-section-heading h2 { font-weight: 730; }
+#homeView .home-demo-tabs,
+#homeView .home-demo-tabs button { border-radius: var(--pill); }
+
+#templatesView {
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--paper);
+  color-scheme: light;
+  --base: var(--paper);
+  --surface: #fff;
+  --raised: #eeeeeb;
+  --input: #fff;
+  --border: #d5d5d1;
+  --text: var(--ink);
+  --muted: #484848;
+  --sub: #5e5e5e;
+  --blue: #202020;
+  --accent-fill: #171717;
+  --accent-ink: #fff;
+  --accent-hover: #353535;
+  --highlight-border: #626262;
+  --hover: #e4e4e0;
+}
+#templatesView .home-top { color-scheme: dark; }
+#templatesView .home-top .brand { color: #f5f5f5; }
+#templatesView .home-top :focus-visible { outline-color: #fff; }
+#templatesView .library-header h1 {
+  font-size: clamp(54px, 9vw, 118px);
+  font-weight: 760;
+  line-height: .95;
+  letter-spacing: -.085em;
+  margin-bottom: 18px;
+}
+#templatesView .library-header p { font-size: clamp(16px, 2vw, 20px); }
+#templatesView .recreate-template { border-radius: 22px; padding: clamp(16px, 3vw, 30px); }
+#templatesView .template-grid { gap: clamp(14px, 2vw, 24px); }
+#templatesView .template-card { padding: 12px 12px 18px; border-radius: 20px; }
+#templatesView .template-card .template-graphic { background: #151515; border-radius: 12px; }
+#templatesView .template-card strong { padding-top: 3px; font-size: 16px; }
+
+#aiView {
+  background: radial-gradient(ellipse at 50% 30%, #202020, #0b0b0b 72%);
+}
+#aiView.ai-empty #aiHeading {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  margin: 0 0 clamp(18px, 4vw, 32px);
+  color: var(--text);
+  text-align: center;
+  font-size: clamp(42px, 7vw, 92px);
+  font-weight: 740;
+  letter-spacing: -.075em;
+  line-height: 1;
+}
+#aiView .ai-chat-card #aiForm { background: #1b1b1b; border-color: #4c4c4c; }
+#aiView .ai-chat-card #aiForm:focus-within { border-color: #aaa; }
+#aiView .ai-workspace-tools button:not([hidden]) { background: #1c1c1c; border: 1px solid #383838; }
+#aiView .ai-workspace-tools button:hover { background: #303030; }
+#aiView .ai-result { background: #141414; border-color: #3a3a3a; }
+#aiView .ai-connection-note { background: #171717; border-color: #434343; color: #bdbdbd; }
+#aiView .ai-connection-note a { color: #f0f0f0; }
+
+#studioView > main > .fcp-project-toolbar { background: #171717; }
+#studioView .fcp-project-toolbar button { background: #222; box-shadow: none; }
+#studioView .fcp-project-toolbar button:hover { background: #333; }
+#studioView .fcp-project-toolbar button.primary:hover { background: var(--accent-hover); }
+#studioView .fcp-project-toolbar #projectName { border-radius: var(--pill); }
+#studioView #applySheet { padding-inline: 18px; }
+#studioView .panel-caption h2 {
+  font-size: 13px;
+  font-weight: 660;
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  #homeView .home-hero { grid-template-columns: minmax(0, 1fr) minmax(0, .7fr); }
+  #homeView .home-hero .intro-composer { display: grid; }
+  #homeView .home-hero .intro-composer button { justify-self: start; }
+}
+@media (max-width: 680px) {
+  #homeView .home-hero { grid-template-columns: minmax(0, 1fr); border-radius: 24px; }
+  #homeView .home-hero h1 { font-size: clamp(45px, 10vw, 66px); }
+  #homeView .home-hero .intro-composer button { width: 100%; }
+  .hero-plot { aspect-ratio: 2.1; border-radius: 16px; }
+  #aiView > .home-top { height: auto; min-height: 60px; padding-block: 10px; flex-wrap: wrap; }
+  #aiView .home-top .studio-nav { flex-wrap: wrap; }
+  #aiView .ai-workspace { padding-left: 58px; }
+}
+@media (forced-colors: active) {
+  .hero-plot { border: 1px solid CanvasText; }
+  .hero-plot i { background: CanvasText; }
+}
+
 @media print {
   #studioView:not([hidden]), #studioView > main,
   #studioView.full-data > main, #studioView .summary-comparison-panel,
