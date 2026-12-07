@@ -157,6 +157,25 @@ assert.match(I.render({...reliability,rows:[['Jan',2,10],['Feb',8,null]]},()=>'<
 const commuter=I.example('commuter-modes',initial);
 assert.match(I.render(commuter,()=>'<svg/>'),/Leading mode: Rail.*39\.25%/);
 assert.match(I.render({...commuter,rows:[['Rail',2],['Bus',2],['Walk',null]]},()=>'<svg/>'),/Joint leaders: Rail,.*Bus/);
+const food=I.example('food-rescue',initial);
+const renderFood=project=>I.render(project,()=>'<svg/>');
+assert.deepEqual([food.motion,food.motionTrigger,food.motionSequence],['build','click','elements']);
+assert.match(renderFood(food),/data-info-kpi="total" data-full-value="1,698"/);
+assert.match(renderFood(food),/>Leading source: Supermarkets<.*>670 kg · 39\.46% of recorded weight</);
+const editedFood={...food,rows:[['Farms',300],['Restaurants',300],['Events',0],['Bakeries',null]]};
+assert.match(renderFood(editedFood),/>Joint leaders: Farms, Restaurants<.*>300 kg · 50% of recorded weight each</);
+assert.match(renderFood(editedFood),/Weights recorded for 3 of 4 sources\. Blanks are excluded\./);
+assert.match(renderFood({...food,rows:[['Unknown',null],['Events',0]]}),/No positive weight recorded\./);
+assert.match(renderFood({...food,rows:[['Events',-1],['Farms',4]]}),/Recovered weights must be nonnegative\./);
+const foodTracks=M.chartBuildPlan(editedFood).tracks;
+assert.deepEqual(foodTracks.filter(track=>track.key.startsWith('panel:weights:')).map(track=>track.name),
+ ['Kilograms by source · Farms · Kilograms','Kilograms by source · Restaurants · Kilograms','Kilograms by source · Events · Kilograms']);
+assert.ok(foodTracks.some(track=>track.key==='block:sources'&&track.name==='Share of recovered weight'));
+const foodWeights=editedFood.infographic.blocks.find(block=>block.id==='weights');
+assert.equal(I.metricText(editedFood,editedFood.infographic.blocks.find(block=>block.id==='total'),3),'—');
+const renderedFoodPanels=[];
+I.render(editedFood,mini=>{renderedFoodPanels.push(mini);return '<svg/>';},{buildPlan:M.chartBuildPlan(editedFood)});
+assert.ok(renderedFoodPanels.some(mini=>mini.type===foodWeights.chartType&&mini._motionKeyPrefix==='panel:weights:'));
 const trails=I.example('trail-visits',initial);
 assert.match(I.render(trails,()=>'<svg/>'),/Peak: Ridge in Jun · 489 entries/);
 assert.match(I.render({...trails,rows:[['Mar',10,null,10]]},()=>'<svg/>'),/Joint peak: Ridge in Mar and Meadow in Mar · 10 entries each/);
