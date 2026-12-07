@@ -507,6 +507,7 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .chart-overlay-tools input[type=color]{width:36px}
 .chart-overlay-tools p{font-size:11px}
 #chart{position:relative}
+#chart.transparent-canvas>svg{background-color:#1a1a1a;background-image:conic-gradient(#282828 25%,transparent 0 50%,#282828 0 75%,transparent 0);background-size:20px 20px}
 #chart [data-overlay]{cursor:grab;touch-action:none}
 #chart [data-overlay]:active{cursor:grabbing}
 #chart [data-overlay] text{user-select:none}
@@ -2858,3 +2859,6 @@ body input:is([type="button"], [type="submit"], [type="reset"]) {
   border-color: transparent;
 }
 #templatesView .template-card .template-graphic > svg { background: transparent; }
+
+/* Keep the hero chart palette, with rectangular bars. */
+#homeView .hero-plot i { border-radius: 4px 4px 0 0; }
