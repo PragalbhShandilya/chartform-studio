@@ -89,6 +89,24 @@ const InfographicStudio=(()=>{
   }
   return 'Pearson r = '+estimate+reason+'\n'+count+' paired '+(count===1?'observation':'observations')+' · full sample';
  }
+ function leadingContributionText(project,block,foodRescue){
+  const rows=project.rows.filter(row=>Number.isFinite(row[block.series]));
+  if(rows.some(row=>row[block.series]<0))return foodRescue?'Recovered weights must be nonnegative.':'Trip counts must be nonnegative.';
+  const total=sumValues(rows.map(row=>row[block.series]));
+  if(!Number.isFinite(total)||total<=0)return foodRescue?'No positive weight recorded.':'No positive trip total to compare.';
+  const largest=Math.max(...rows.map(row=>row[block.series]));
+  const leaders=rows.filter(row=>row[block.series]===largest);
+  const names=leaders.slice(0,2).map(row=>row[0]).join(', ')+(leaders.length>2?' + '+(leaders.length-2)+' more':'');
+  const label=leaders.length>1?'Joint leaders: ':foodRescue?'Leading source: ':'Leading mode: ';
+  const share=number(100*(largest/total))+'%';
+  if(!foodRescue)return label+names+' ('+share+(leaders.length>1?' each':'')+')';
+  return label+names+'\n'+number(largest)+' kg · '+share+' of recorded weight'+(leaders.length>1?' each':'');
+ }
+ function foodRescueCoverage(project,block){
+  const total=project.rows.length,recorded=project.rows.filter(row=>Number.isFinite(row[block.series])).length;
+  const coverage=recorded===total?'':'Weights recorded for '+recorded+' of '+total+' sources. Blanks are excluded. ';
+  return coverage+'Rectangle area shows the share of recorded weight. Only positive weights have rectangles.';
+ }
  function budgetDriverText(project,block){
   const actual=Math.max(1,block.series),budget=block.secondarySeries;
   let largest=0,matched=false;
@@ -214,7 +232,7 @@ const InfographicStudio=(()=>{
     const legacyNote=variance&&b.title==='Variance calculation'&&/^Variance = .+ − .+ for categories with both values\.$/.test(b.body);
     const coverage=b.body.includes('{{budgetCoverage}}')||legacyNote?budgetCoverage(project,variance||b):null;
     description=coverage?.detail||'';
-    const content=legacyNote?coverage.text:b.body.replace(/\{\{(title|subtitle|budgetDriver|budgetCoverage|scatterCorrelation|clinicWaitSpread|leadingMode|trailPeak)\}\}/g,(_,key)=>{
+    const content=legacyNote?coverage.text:b.body.replace(/\{\{(title|subtitle|budgetDriver|budgetCoverage|scatterCorrelation|clinicWaitSpread|leadingMode|leadingRescueSource|foodRescueCoverage|trailPeak)\}\}/g,(_,key)=>{
      if(key==='budgetDriver')return budgetDriverText(project,b);
      if(key==='budgetCoverage')return coverage.text;
      if(key==='trailPeak'){
@@ -232,16 +250,8 @@ const InfographicStudio=(()=>{
       if(!ties)return 'No positive trail entries recorded.';
       return (ties>1?'Joint peak: ':'Peak: ')+leaders.join(' and ')+(ties>2?' + '+(ties-2)+' more':'')+' · '+number(maximum)+' entries'+(ties>1?' each':'');
      }
-     if(key==='leadingMode'){
-      const rows=project.rows.filter(row=>Number.isFinite(row[b.series]));
-      if(rows.some(row=>row[b.series]<0))return 'Trip counts must be nonnegative.';
-      const total=sumValues(rows.map(row=>row[b.series]));
-      if(!Number.isFinite(total)||total<=0)return 'No positive trip total to compare.';
-      const largest=Math.max(...rows.map(row=>row[b.series]));
-      const leaders=rows.filter(row=>row[b.series]===largest);
-      const names=leaders.slice(0,2).map(row=>row[0]).join(', ')+(leaders.length>2?' + '+(leaders.length-2)+' more':'');
-      return (leaders.length>1?'Joint leaders: ':'Leading mode: ')+names+' ('+number(100*(largest/total))+'%'+(leaders.length>1?' each':'')+')';
-     }
+     if(key==='leadingMode'||key==='leadingRescueSource')return leadingContributionText(project,b,key==='leadingRescueSource');
+     if(key==='foodRescueCoverage')return foodRescueCoverage(project,b);
      if(key==='clinicWaitSpread'){
       const stats=boxStats?.(project.rows.map(row=>row[b.series]));
       return stats?.count?'Middle 50% of recorded waits: '+number(stats.q1)+'–'+number(stats.q3)+' min · Outliers: '+stats.outliers.length+' · Blanks excluded.':'No recorded waits to summarize.';
@@ -642,13 +652,15 @@ const InfographicStudio=(()=>{
    ]
   },
   {
-   id:'food-rescue',title:'Food rescue impact',description:'Collection totals and distribution by source',purpose:'parts',
+   id:'food-rescue',title:'Food rescue impact',description:'Recovered weight, leading source and contribution shares',purpose:'parts',
    format:'portrait',subtitle:'Food rescue network · kilograms collected',color:'#c4dc86',
    headers:['Source','Kilograms'],rows:[['Supermarkets',670],['Restaurants',220],['Farms',485],['Bakeries',192],['Events',131]],
    blocks:()=>[
-    {...galleryMetric('total',32,112,756,'Kilograms recovered',1,'sum'),height:150,fontSize:68},
-    galleryChart('sources',32,284,756,580,'Weight by source','treemap',1),
-    galleryNote('scope',32,886,756,120,'Rectangle size reflects kilograms collected from each source.')
+    {...galleryMetric('total',32,112,284,'Kilograms recovered',1,'sum'),height:116,fontSize:56},
+    block('leading-source','text',330,133,448,82,'Leading source',{body:'{{leadingRescueSource}}',series:1,fontSize:22,fontWeight:700,color:'#c4dc86'}),
+    galleryChart('sources',32,250,756,352,'Share of recovered weight','treemap',1,{legend:false}),
+    {...galleryChart('weights',32,620,756,310,'Kilograms by source','horizontal',1,{legend:false,dataLabels:true}),animateChart:true},
+    block('scope','text',32,948,756,54,'Source coverage',{body:'{{foodRescueCoverage}}',series:1,fontSize:16,color:'#cbd3e5'})
    ]
   },
   {
@@ -701,7 +713,7 @@ const InfographicStudio=(()=>{
   const gallery=galleryLayouts.find(item=>item.id===name);
   if(gallery){
    const {title,subtitle,color,format,headers,rows,blocks}=gallery;
-   return {...p,...(['fundraising-run','clinic-wait-times','service-reliability','commuter-modes','trail-visits'].includes(name)?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
+   return {...p,...(['fundraising-run','clinic-wait-times','service-reliability','commuter-modes','trail-visits','food-rescue'].includes(name)?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),title,subtitle,color,headers:headers.slice(),rows:rows.map(row=>row.slice()),infographic:normalize({
     format,blocks:[
      block('headline','text',32,18,756,50,'Headline',{body:'{{title}}',fontSize:36}),
      block('subtitle','text',32,68,756,30,'Subtitle',{body:'{{subtitle}}',fontSize:16,color:'#b5bac5'}),
