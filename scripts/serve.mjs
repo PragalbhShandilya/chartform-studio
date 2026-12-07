@@ -5,6 +5,12 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
 const assets = new Map([
+  ['/deck-export.js', ['deck-export.js', 'text/javascript']],
+  ['/vendor/pptxgen.bundle.js', ['vendor/pptxgen.bundle.js', 'text/javascript']],
+  ['/vendor/jspdf.umd.min.js', ['vendor/jspdf.umd.min.js', 'text/javascript']],
+  ['/vendor/LICENSE.pptxgenjs.txt', ['vendor/LICENSE.pptxgenjs.txt', 'text/plain']],
+  ['/vendor/LICENSE.jspdf.txt', ['vendor/LICENSE.jspdf.txt', 'text/plain']],
+
   ['/vendor/xlsx.full.min.js', ['vendor/xlsx.full.min.js', 'text/javascript']],
   ['/vendor/NOTICE.txt', ['vendor/NOTICE.txt', 'text/plain']],
   ['/vendor/LICENSE.sheetjs.txt', ['vendor/LICENSE.sheetjs.txt', 'text/plain']],

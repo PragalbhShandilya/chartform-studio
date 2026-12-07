@@ -11,7 +11,7 @@ const infographic=await readFile(new URL('metric-formulas.js',root),'utf8')+'\n'
 app=app.replace(/\/\/ BEGIN INFOGRAPHIC ENGINE[\s\S]*?\/\/ END INFOGRAPHIC ENGINE/,()=> '// BEGIN INFOGRAPHIC ENGINE\n'+infographic+'\n// END INFOGRAPHIC ENGINE');
 app=app.replace(/\/\/ BEGIN RECOVERY FALLBACK[\s\S]*?\/\/ END RECOVERY FALLBACK/,()=>fallback);
 if(!process.argv.includes('--check')&&app!==oldApp)await writeFile(appUrl,app);
-for(const name of ['studio-recovery.js','styles.css','app.js','category-layout.js','statistics.js','motion-build.js']){
+for(const name of ['studio-recovery.js','deck-export.js','styles.css','app.js','category-layout.js','statistics.js','motion-build.js']){
  const digest=createHash('sha256').update(name==='app.js'?app:await readFile(new URL(name,root))).digest('hex').slice(0,12);
  const escaped=name.replaceAll('.','\\.');
  const pattern=new RegExp('\\./'+escaped+'(?:\\?v=[^"\\s]+)?','g');
