@@ -3506,6 +3506,8 @@ $('saveProject').onclick=()=>{
 };
 const aiEditResult=$('aiEditResult');
 aiEditResult.onclick=()=>{
+ const title=state.title?.trim();
+ if(title&&(!state.projectName||state.projectName==='Untitled project'))update({projectName:title.slice(0,100)});
  selectStudioSection(state.infographic?'infographicPanel':'preview');
  location.hash='studio';
 };
