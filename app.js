@@ -3461,10 +3461,9 @@ function showRoute(focus=false){
  if(inTemplates){
   const params=new URLSearchParams(location.hash.split('?').slice(1).join('?'));
   $('templateSearch').value=params.get('q')||'';
-  for(const [id,key] of [['templateFormat','format'],['templateFilter','purpose']]){
-   const field=$(id),value=params.get(key);
-   field.value=Array.from(field.options).some(option=>option.value===value)?value:'all';
-  }
+  const purpose=$('templateFilter'),value=params.get('purpose');
+  purpose.value=Array.from(purpose.options).some(option=>option.value===value)?value:'all';
+  selectTemplateFormat(params.get('format'));
   if(!$('templateCards').childElementCount)renderTemplateLibrary();else filterTemplateLibrary();
  }
  if(!inStudio){
@@ -3504,6 +3503,11 @@ $('saveProject').onclick=()=>{
  const name=state.projectName||'Untitled project';
  try{saveNamedChart(state,name);notice('Saved “'+name+'” on this browser');}
  catch(error){notice(error.message);}
+};
+const aiEditResult=$('aiEditResult');
+aiEditResult.onclick=()=>{
+ selectStudioSection(state.infographic?'infographicPanel':'preview');
+ location.hash='studio';
 };
 const aiSaveProject=$('aiSaveProject');
 if(aiSaveProject){
@@ -3829,6 +3833,8 @@ function renderAIChart(){
   aiRedoChart.hidden=!redoStack.length;
   aiRedoChart.disabled=Boolean(assistantRequest);
  }
+ aiEditResult.hidden=!hasChart;
+ aiEditResult.disabled=Boolean(assistantRequest);
  if(aiSaveProject)aiSaveProject.hidden=!hasChart;
  if(aiDownloadProject)aiDownloadProject.hidden=!hasChart;
  const share=$('aiShareChart');
@@ -3936,6 +3942,7 @@ function bindAIFileDrop(form){
 bindAIFileDrop($('aiForm'));
 function setAIRequestActive(active){
  $('aiSend').disabled=active;
+ aiEditResult.disabled=active;
  if(aiStop){
   aiStop.hidden=!active;
   if($('aiSend').classList.contains('ai-submit-icon'))$('aiSend').hidden=active;
@@ -6777,7 +6784,13 @@ function initHomeComposition(){
  const base=homeExampleProject('mix'),byId=new Map(base.infographic.blocks.map(b=>[b.id,b]));
  const place=(id,x,y,width,height,fontSize)=>({...byId.get(id),x,y,width,height,...(fontSize?{fontSize}:{})});
  const blocks=[place('headline',32,18,756,48,28),...['metric-a','metric-b','metric-c'].map((id,i)=>place(id,32+i*258,88,240,88,32)),place('mix',32,198,368,244),place('rank',420,198,368,244)];
- let userEdited=false,inView=false,timer=null;
+ const openExample=$('homeOpenLiveExample');
+ let project=null,userEdited=false,inView=false,timer=null;
+ $('homeTryLiveExample').onclick=()=>{
+  field.focus({preventScroll:true});
+  container.closest('.home-infographic-story').scrollIntoView({block:'start',behavior:'instant'});
+ };
+ openExample.onclick=()=>openTemplateProject(project);
  function renderExample(animate=false){
   const rows=base.rows.map(row=>[...row]);
   let valid=true;
@@ -6790,9 +6803,10 @@ function initHomeComposition(){
   });
   $('homeDataStatus').hidden=valid;
   $('homeDataStatus').textContent=valid?'':'Enter values from 0 to 10,000.';
+  openExample.disabled=!valid;
   if(!valid)return;
-  const homeCompositionProject={...base,title:'Revenue mix',rows,infographic:InfographicStudio.normalize({format:'landscape',blocks}),motion:'none'};
-  container.innerHTML=svg(-1,homeCompositionProject);bindInfographicView(container,homeCompositionProject);
+  project={...base,title:'Revenue mix',rows,infographic:InfographicStudio.normalize({format:'landscape',blocks}),motion:'none'};
+  container.innerHTML=svg(-1,project);bindInfographicView(container,project);
   if(animate&&!document.documentElement.classList.contains('home-motion-paused')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)container.animate([{opacity:.5,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:450,easing:'cubic-bezier(.2,.7,.25,1)'});
  }
  const canRun=()=>inView&&!userEdited&&!document.hidden&&!document.documentElement.classList.contains('home-motion-paused')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&['','#intro'].includes(location.hash);
@@ -6878,8 +6892,14 @@ function templateKeywords(type){
  const terms={waterfall:'budget bridge opening closing balance changes',box:'spread quartiles median outliers',histogram:'frequency ranges bins',scatter:'correlation association',donut:'share proportion revenue mix',pie:'share proportion',flow:'income statement profit margin',mix:'revenue share by product',timeline:'roadmap milestones over time',wordcloud:'survey responses themes frequency',scorecard:'kpi metrics performance',report:'quarterly results kpi dashboard'};
  return terms[type]||'';
 }
+function selectTemplateFormat(value){
+ const choices=[...$('templateFormat').querySelectorAll('input')];
+ const choice=choices.find(input=>input.value===value)||choices[0];
+ choice.checked=true;
+}
+function activeTemplateFormat(){return $('templateFormat').querySelector(':checked').value;}
 function filterTemplateLibrary(){
- const purpose=$('templateFilter').value,format=$('templateFormat').value;
+ const purpose=$('templateFilter').value,format=activeTemplateFormat();
  const terms=$('templateSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
  const filterCards=(container,kind)=>{
   let count=0;
@@ -6890,10 +6910,12 @@ function filterTemplateLibrary(){
   }
   return count;
  };
- const charts=filterCards($('templateCards'),'chart');
+ const chartCards=$('templateCards');
+ const charts=filterCards(chartCards,'chart');
+ chartCards.closest('section').hidden=!charts;
  const layouts=$('infographicTemplateCards');
- const graphics=layouts?filterCards(layouts,'infographic'):0;
- if(layouts)layouts.closest('section').hidden=!graphics;
+ const graphics=filterCards(layouts,'infographic');
+ layouts.closest('section').hidden=!graphics;
  $('templateCount').classList.toggle('is-empty',charts+graphics===0);
  $('templateCount').textContent=charts||graphics?[charts?charts+' '+(charts===1?'chart':'charts'):'',graphics?graphics+' '+(graphics===1?'infographic':'infographics'):''].filter(Boolean).join(' · '):'No matching templates';
  $('clearTemplateFilters').hidden=!terms.length&&format==='all'&&purpose==='all';
@@ -6903,13 +6925,14 @@ function updateTemplateSearch(){
  const params=new URLSearchParams();
  const query=$('templateSearch').value;
  if(query.trim())params.set('q',query);
- if($('templateFormat').value!=='all')params.set('format',$('templateFormat').value);
+ const format=activeTemplateFormat();
+ if(format!=='all')params.set('format',format);
  if($('templateFilter').value!=='all')params.set('purpose',$('templateFilter').value);
  const hash='#templates'+(params.size?'?'+params:'');
  if(location.hash!==hash)history.replaceState(history.state,'',hash);
 }
 $('clearTemplateFilters').onclick=()=>{
- $('templateSearch').value='';$('templateFilter').value='all';$('templateFormat').value='all';
+ $('templateSearch').value='';$('templateFilter').value='all';selectTemplateFormat('all');
  updateTemplateSearch();$('templateSearch').focus();
 };
 $('templateFormat').onchange=updateTemplateSearch;

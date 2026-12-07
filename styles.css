@@ -2450,3 +2450,98 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
   #studioView :is(#sheet, #chartValues table, #pointCompare table, #dataSummary table, #analysisDetails table) tr,
   #datasetTable tr { break-inside: avoid; }
 }
+
+/* Actions for the live example and generated project. */
+#homeView .home-live-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px clamp(14px, 3vw, 26px);
+  border-top: 1px solid #2b2b2b;
+}
+#homeView .home-live-footer button {
+  min-height: 44px;
+  padding-inline: 16px;
+  background: #242424;
+  border-color: #505050;
+  color: #f5f5f5;
+}
+#homeView .home-live-footer button:not(:disabled):hover { background: #373737; }
+#homeView .home-hero #homeTryLiveExample {
+  min-height: 44px;
+  border-color: #a7a7a2;
+}
+#aiView .ai-result #aiEditResult {
+  padding-inline: 16px;
+  background: #f4f4ef;
+  border-color: #f4f4ef;
+  color: #151515;
+}
+#aiView .ai-result #aiEditResult:not(:disabled):hover {
+  background: #d8d8d2;
+  border-color: #d8d8d2;
+}
+
+/* Native radios keep the segmented format filter keyboard-operable. */
+#templatesView .library-controls {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+#templatesView .template-formats {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#templatesView #templateFormat {
+  display: inline-grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 100%;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--pill);
+  background: #e8e8e3;
+}
+#templatesView #templateFormat label {
+  position: relative;
+  grid-column: auto;
+  display: block;
+}
+#templatesView #templateFormat input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#templatesView #templateFormat span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding-inline: clamp(7px, 2vw, 20px);
+  border: 1px solid transparent;
+  border-radius: var(--pill);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 620;
+}
+#templatesView #templateFormat span:hover { background: #d7d7d2; }
+#templatesView #templateFormat input:checked + span {
+  background: var(--ink);
+  color: #fff;
+}
+#templatesView #templateFormat input:focus-visible + span {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (max-width: 650px) {
+  #templatesView .library-controls { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) {
+  #templatesView #templateFormat input:checked + span { border-color: Highlight; }
+  #templatesView #templateFormat input:focus-visible + span { outline-color: Highlight; }
+}
