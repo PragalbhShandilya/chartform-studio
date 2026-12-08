@@ -466,3 +466,114 @@ const actualTargetLayout=I.resultLayout('comparison',actualTarget);
 assert.equal(actualTargetLayout.format,'landscape');
 assert.deepEqual(actualTargetLayout.blocks.filter(b=>b.kind==='metric').map(b=>I.metric(actualTarget,b)),[140,170,-30,-20]);
 assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
+
+{
+ const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
+ const read=(start,end)=>app.slice(app.indexOf(start),app.indexOf(end));
+ const fixture={...initial,projectName:'Linked panel test',headers:['Quarter','Cost','Actual','Plan'],
+  rows:[['Q1',8,24,27],['Q2',9,null,31],['Q3',11,33,34]],
+  pointColors:{'0:0':'#ffffff'},
+  infographic:I.normalize({blocks:[
+   {kind:'chart',id:'other',title:'Cost',series:1,chartOptions:{color:'#0000ff'}},
+   {kind:'chart',id:'edit',title:'Actual and plan',series:0,chartSeries:[3,2],chartOptions:{
+    overlays:[{kind:'line',x:20,y:40}],markers:[{index:0,text:'Start'}],gridColor:'#ffffff',
+    textStyles:{xTitle:{fill:'#000000'}},pointColors:{'0:0':'#009999'}
+   }},
+   {kind:'metric',id:'calculation',title:'Balance',operation:'formula',formula:'SUM([Actual]) - SUM([Cost])'}
+  ]})};
+ const messages={},history=[{title:'Before the infographic'}],redo=[{title:'A later step'}];
+ const context=vm.createContext({
+  InfographicStudio:I,MetricFormulas:require('../metric-formulas.js'),state:fixture,
+  undoStack:[...history],redoStack:[...redo],editingInfoChart:null,selectedInfoBlocks:new Set(),
+  $:id=>messages[id]??={textContent:''},
+  stopPlayback(){},render(){},persistStudioRecovery(){},localStorage:{setItem(){}},
+  selectStudioSection(section){messages.section=section},
+  hasFormulaDrafts:()=>false,hasWorkingDataDraft:()=>!!context.sheetDraft,
+  clearSheetDraft(){context.sheetDraft=null},
+  notice(text){messages.notice=text},sheetNotice(text){messages.sheet=text}
+ });
+ vm.runInContext([
+  read('function parseSeriesValue(', 'const summaryColumns='),
+  read('function sheetData(', "let baseRows="),
+  'const sheetAddress=(row,column)=>String.fromCharCode(65+column)+(row+1);',
+  read('function infoChartPanel(', 'function openInfoWordContext(')
+ ].join('\n'),context);
+ const plain=value=>JSON.parse(JSON.stringify(value));
+ const run=code=>vm.runInContext(code,context);
+ const open=()=>run("editInfoChart('edit')");
+ open();
+ assert.deepEqual(plain(context.state.headers),['Quarter','Plan','Actual']);
+ assert.equal(run('undo()'),false,'embedded undo cannot leave the panel editor');
+ context.state={...context.state,title:'Revised panel',type:'line',color:'#aabbcc',xTitle:'Quarterly results'};
+ context.sheetDraft=[['Quarter','Plan','Actual'],['Q1','28','25'],['Q2','32',''],['Q3','','35']];
+ const recovered=plain({state:context.state,editingInfoChart:context.editingInfoChart,sheetDraft:context.sheetDraft});
+ Object.assign(context,recovered);
+ assert.equal(run('finishInfoChartEdit()'),true);
+ assert.equal(context.editingInfoChart,null);
+ assert.equal(context.sheetDraft,null);
+ assert.deepEqual(plain(context.state.rows),[['Q1',8,25,28],['Q2',9,null,32],['Q3',11,35,null]]);
+ assert.deepEqual(plain(context.state.headers),fixture.headers);
+ assert.deepEqual([...context.selectedInfoBlocks],['edit']);
+ assert.equal(messages.section,'infographicPanel');
+ const [other,panel,metric]=context.state.infographic.blocks;
+ assert.deepEqual(plain(other),fixture.infographic.blocks[0]);
+ assert.deepEqual(plain(metric),fixture.infographic.blocks[2]);
+ assert.deepEqual(plain(context.state.pointColors),fixture.pointColors);
+ assert.deepEqual(plain(panel.chartSeries),[3,2]);
+ assert.equal(panel.title,'Revised panel');
+ assert.equal(panel.chartType,'line');
+ assert.equal(panel.chartOptions.color,'#aabbcc');
+ assert.equal(panel.chartOptions.xTitle,'Quarterly results');
+ for(const key of ['overlays','markers','gridColor','textStyles','pointColors']){
+  assert.deepEqual(plain(panel.chartOptions[key]),fixture.infographic.blocks[1].chartOptions[key]);
+ }
+ assert.equal(context.undoStack.length,2);
+ assert.equal(run('undo()'),true);
+ assert.deepEqual(plain(context.state),fixture);
+ assert.equal(run('redo()'),true);
+ assert.equal(context.state.infographic.blocks[1].title,'Revised panel');
+ run('undo()');
+
+ open();
+ const draft=context.state;
+ context.sheetDraft=[['Quarter','Plan','Actual'],['Q1','28','invalid'],['Q2','32',''],['Q3','','35']];
+ assert.equal(run('finishInfoChartEdit()'),false);
+ assert.equal(context.state,draft);
+ assert.ok(context.sheetDraft);
+ assert.match(messages.infoSaveChartStatus.textContent,/C2.*numbers or blank/);
+ context.sheetDraft=[['Quarter','Plan','Actual'],['Q1','28','25'],['Q3','','35']];
+ assert.equal(run('finishInfoChartEdit()'),false);
+ assert.equal(context.state,draft);
+ assert.match(messages.infoSaveChartStatus.textContent,/categories or the size/);
+ assert.equal(run('finishInfoChartEdit(true)'),true);
+ assert.equal(context.sheetDraft,null);
+ assert.deepEqual(plain(context.state),fixture);
+ assert.deepEqual(plain(context.undoStack),history);
+ assert.equal(context.redoStack.length,1);
+
+ open();
+ context.sheetDraft=[['Quarter','Plan','Actual] gross'],['Q1','27','24'],['Q2','31',''],['Q3','34','33']];
+ assert.equal(run('finishInfoChartEdit()'),true);
+ assert.equal(context.state.headers[2],'Actual] gross');
+ assert.equal(context.state.infographic.blocks[2].formula,'SUM([Actual]] gross]) - SUM([Cost])');
+ assert.equal(I.metric(context.state,context.state.infographic.blocks[2]),38);
+ run('undo()');
+
+ open();
+ context.sheetDraft=[['Quarter','Plan','Actual'],['Q1','21','24'],['Q2','31',''],['Q3','34','33']];
+ run("$('applySheet').onclick()");
+ assert.equal(context.sheetDraft,null);
+ assert.equal(context.state.rows[0][1],21);
+ assert.equal(context.editingInfoChart.project.rows[0][3],27);
+ assert.equal(run('finishInfoChartEdit()'),true);
+ assert.equal(context.state.rows[0][3],21);
+ assert.equal(run('undo()'),true);
+
+ open();
+ const before=plain(context.editingInfoChart.history);
+ assert.equal(run('finishInfoChartEdit()'),true);
+ assert.deepEqual(plain(context.state),fixture);
+ assert.deepEqual(plain(context.undoStack),before);
+}
+
+console.log('Embedded chart save checks passed: linked drafts, style and formula preservation, recovery, validation, undo and discard.');

@@ -2,7 +2,11 @@ function chartRemapRows(project,rowMap,pointMap){
  const pointKey=key=>{const match=String(key).match(/^(\d+):(\d+)$/);if(!match)return key;return pointMap?pointMap(Number(match[1]),Number(match[2])):rowMap(Number(match[1]))+':'+match[2]};
  const legendKey=key=>key.startsWith('point:')?'point:'+pointKey(key.slice(6)):key.startsWith('category:')?'category:'+rowMap(Number(key.slice(9))):key;
  const remap=(value,keyMap)=>Object.fromEntries(Object.entries(value||{}).map(([key,item])=>[keyMap(key),item]));
- const motionKey=key=>key.startsWith('bar:')?'bar:'+pointKey(key.slice(4)):key.startsWith('slice:')?'slice:'+rowMap(Number(key.slice(6))):key;
+ const motionKey=key=>{
+  if(key.startsWith('bar:'))return 'bar:'+pointKey(key.slice(4));
+  const rowTrack=key.match(/^(slice:|(?:panel:[^:]+:)?funnel:)(\d+)$/);
+  return rowTrack?rowTrack[1]+rowMap(Number(rowTrack[2])):key;
+ };
  return {
   comparisonFrom:Number.isInteger(project.comparisonFrom)?rowMap(project.comparisonFrom):null,comparisonTo:Number.isInteger(project.comparisonTo)?rowMap(project.comparisonTo):null,
   pointColors:remap(project.pointColors,pointKey),detachedLegends:remap(project.detachedLegends,pointKey),

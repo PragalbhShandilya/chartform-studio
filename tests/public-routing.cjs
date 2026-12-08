@@ -12,6 +12,7 @@ vm.createContext(context);vm.runInContext(code,context);
  const responses=[];
  const workflow={
   ...context,state:project,editingInfoChart:false,chatHistory:[],draft:true,
+  TextEncoder,activeSlide:0,slideDeck:[{}],currentSlideProject:()=>workflow.state,
   $:()=>({value:'infographic'}),hasFormulaDrafts:()=>workflow.draft,hasWorkingDataDraft:()=>false,
   parseDatasetPrompt:()=>null,mergeInfographicAssets:infographic=>infographic,location:{hostname:'example.com'},
   fetch:async(_url,options)=>{
