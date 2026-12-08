@@ -2870,7 +2870,7 @@ $('worldBankForm').onsubmit=async event=>{
  try{
   const chart=await worldBankChart(indicator,places,$('wbStart').valueAsNumber,$('wbEnd').valueAsNumber);
   if(state!==chartAtRequest)throw Error('The chart changed during the request. Select Create chart to retry.');
-  update({xTitle:'',yTitle:'',...chart});
+  update({xTitle:'',yTitle:'',...chart,infographic:null});
   selectStudioSection('preview');
   status.textContent='Chart created from '+chart.rows.length+' years of World Bank data.';
  }catch(error){
@@ -3490,7 +3490,7 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null){
  requireAppliedChartDrafts();
  if(state!==before)throw Error('The chart changed while the request was running. Review your edits and try again.');
  progress('Preparing the chart');
- update({xTitle:'',yTitle:'',...chart});
+ update({xTitle:'',yTitle:'',...chart,infographic:null});
  return presentLocalChart(explainCreatedChart(state,chart.source==='User-provided data'),layout);
 }
 const docks=[...document.querySelectorAll('[data-dock]')];
@@ -4081,12 +4081,12 @@ if($('aiOpenChats')){
 if($('aiCloseResult'))$('aiCloseResult').onclick=()=>{
  aiChartDismissed=true;
  renderAIChart();
- $('aiShowResult').focus();
+ $('aiShowResult').focus({preventScroll:true});
 };
 if($('aiShowResult'))$('aiShowResult').onclick=()=>{
  aiChartDismissed=false;
  renderAIChart();
- $('aiCloseResult').focus();
+ $('aiCloseResult').focus({preventScroll:true});
 };
 let renderedAIProject=null;
 const aiHoverReadout=document.createElement('div');
@@ -4158,13 +4158,68 @@ $('aiChart').addEventListener('pointerleave',hideAIHoverReadout);
 window.addEventListener('scroll',hideAIHoverReadout,true);
 window.addEventListener('resize',hideAIHoverReadout);
 window.addEventListener('hashchange',hideAIHoverReadout);
+const aiMotionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+const aiTransition={duration:370,easing:'cubic-bezier(.22,.75,.25,1)'};
+let aiComposerMotion;
+function canAnimateAI(){
+ return !$('aiView').hidden&&!document.hidden&&!aiMotionPreference.matches&&typeof Element.prototype.animate==='function';
+}
+function updateAILayout(updateLayout){
+ if(!canAnimateAI()){
+  aiComposerMotion?.cancel();
+  updateLayout();
+  return;
+ }
+ const composer=$('aiForm');
+ const before=composer.getBoundingClientRect();
+ updateLayout();
+ // Read the untransformed destination after preserving the visible starting position.
+ aiComposerMotion?.cancel();
+ const target=composer.getBoundingClientRect();
+ if(!before.width||!target.width)return;
+ const dx=before.x-target.x,dy=before.y-target.y,scale=before.width/target.width;
+ if(Math.abs(dx)+Math.abs(dy)+Math.abs(before.width-target.width)<1)return;
+ aiComposerMotion=composer.animate([
+  {transformOrigin:'top left',transform:'translate('+dx+'px,'+dy+'px) scaleX('+scale+')'},
+  {transformOrigin:'top left',transform:'none'}
+ ],aiTransition);
+}
+function replaceAIChart(project,animate){
+ const chart=$('aiChart');
+ const previous=animate?chart.querySelector(':scope > svg'):null;
+ const previousMarkup=previous?new XMLSerializer().serializeToString(previous):'';
+ chart.innerHTML=svg(-1,project);
+ bindInfographicView(chart,project);
+ prepareAIChartKeyboard();
+ if(!animate)return;
+ const current=chart.querySelector(':scope > svg');
+ if(!current)return;
+ current.animate([{opacity:previousMarkup ? .18 : .55},{opacity:1}],aiTransition);
+ if(!previousMarkup)return;
+ const outgoing=document.createElement('img');
+ outgoing.className='ai-chart-previous';
+ outgoing.alt='';
+ outgoing.setAttribute('aria-hidden','true');
+ outgoing.draggable=false;
+ outgoing.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(previousMarkup);
+ chart.append(outgoing);
+ const fade=outgoing.animate([{opacity:1},{opacity:0}],aiTransition);
+ fade.onfinish=()=>outgoing.remove();
+ fade.oncancel=()=>outgoing.remove();
+}
 function renderAIChart(){
  hideAIHoverReadout();
  const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
  const workspace=$('aiView');
- workspace.classList.toggle('ai-empty',!hasChart&&!chatHistory.length);
+ const empty=!hasChart&&!chatHistory.length;
  const result=workspace.querySelector('.ai-result');
- if(result)result.hidden=!hasChart||aiChartDismissed;
+ const hideResult=!hasChart||aiChartDismissed;
+ const wasHidden=result?.hidden;
+ const setLayout=()=>{
+  workspace.classList.toggle('ai-empty',empty);
+  if(result)result.hidden=hideResult;
+ };
+ if(workspace.classList.contains('ai-empty')!==empty||wasHidden!==hideResult)updateAILayout(setLayout);
  $('aiChartActualSize').hidden=true;
  if($('aiShowResult'))$('aiShowResult').hidden=!hasChart||!aiChartDismissed;
 
@@ -4188,13 +4243,12 @@ function renderAIChart(){
  if(htmlDownload)htmlDownload.hidden=!hasChart;
  if(hasChart){
   if(renderedAIProject!==state){
-   $('aiChart').innerHTML=svg(-1,state);
-   bindInfographicView($('aiChart'),state);
-   prepareAIChartKeyboard();
+   replaceAIChart(state,!wasHidden&&!hideResult&&canAnimateAI());
    renderedAIProject=state;
   }
  }
  else{renderedAIProject=null;$('aiChart').replaceChildren();const placeholder=document.createElement('p');placeholder.className='ai-chart-placeholder';placeholder.textContent='Your chart will appear here once the data and scope are ready';$('aiChart').append(placeholder);}
+ if(wasHidden&&!hideResult&&canAnimateAI())result.animate([{opacity:0},{opacity:1}],aiTransition);
  const values=$('aiChartValues');
  if(values){
   values.hidden=!hasChart;
@@ -4204,11 +4258,30 @@ function renderAIChart(){
  renderWebSources();
 }
 function renderAIConversation(){
- const log=$('aiMessages');log.replaceChildren();
- for(const entry of chatHistory){const message=document.createElement('p');message.dataset.role=entry.role;message.textContent=entry.message;log.append(message);}
- $('aiPrompt').placeholder='Ask a question or describe a visual…';
- log.scrollTop=log.scrollHeight;
- if(chatHistory.length)$('aiView').classList.remove('ai-empty');
+ const log=$('aiMessages');
+ const wasNearEnd=log.scrollHeight-log.scrollTop-log.clientHeight<36;
+ let matched=0;
+ while(matched<log.children.length&&matched<chatHistory.length){
+  const node=log.children[matched],entry=chatHistory[matched];
+  if(node.dataset.role!==entry.role||node.textContent!==entry.message)break;
+  matched++;
+ }
+ const replaced=matched<log.children.length;
+ const updateLog=()=>{
+  while(log.children.length>matched)log.lastElementChild.remove();
+  for(const entry of chatHistory.slice(matched)){
+   const message=document.createElement('p');
+   message.dataset.role=entry.role;
+   message.textContent=entry.message;
+   log.append(message);
+  }
+  if(chatHistory.length)$('aiView').classList.remove('ai-empty');
+ };
+ if(chatHistory.length&&$('aiView').classList.contains('ai-empty'))updateAILayout(updateLog);
+ else updateLog();
+ if(matched<chatHistory.length&&(wasNearEnd||replaced||chatHistory.at(-1).role==='user')){
+  log.scrollTo({top:log.scrollHeight,behavior:matched&&!replaced&&canAnimateAI()?'smooth':'instant'});
+ }
 }
 const aiUpload=$('aiUpload'),aiStop=$('aiStop');
 if(aiUpload)aiUpload.onclick=()=>{
@@ -4300,7 +4373,7 @@ $('aiForm').onsubmit=async event=>{
  const prompt=$('aiPrompt').value.trim();if(!prompt)return;
  const attachment=aiImage;
  $('aiPrompt').value='';
- setAIRequestActive(true);$('aiStatus').textContent='';setAITaskProgress('Reading your request');chatMessage('user',prompt);renderAIConversation();
+ setAIRequestActive(true);$('aiStatus').textContent='';chatMessage('user',prompt);renderAIConversation();setAITaskProgress('Reading your request');
  const request=new AbortController();assistantRequest=request;const before=state;
  if(aiUndoChart)aiUndoChart.disabled=true;
  if(aiRedoChart)aiRedoChart.disabled=true;

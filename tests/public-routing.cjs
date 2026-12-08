@@ -44,5 +44,11 @@ vm.createContext(context);vm.runInContext(code,context);
  assert.equal(workflow.state.legend,false);
  assert.equal(workflow.state.infographic,null);
  assert.equal(updates.length,2);
+ workflow.$=()=>({value:'chart'});
+ workflow.state={...workflow.state,infographic:{format:'landscape',blocks:[]}};
+ await workflow.assistant('Bar chart: North 15, South 28');
+ assert.equal(workflow.state.infographic,null,'Single-chart creation clears a previous blank infographic');
+ assert.equal(workflow.state.rows[1][1],28);
+
  console.log('Public routing passed: explicit publisher and frequency are preserved; local supplied values, text-only replies, explicit creation and edits still work.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1271,10 +1271,17 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 .ai-image-attachment img { width: 48px; height: 36px; object-fit: contain; }
 .ai-image-attachment span { overflow-wrap: anywhere; min-width: 0; }
 .ai-image-attachment button { margin-left: auto; min-width: 40px; min-height: 40px; }
-@media (prefers-reduced-motion: no-preference) {
- #aiChart > svg { animation: ai-chart-change 260ms ease-out both; }
+#aiView #aiChart { position: relative; }
+#aiView #aiChart > .ai-chart-previous {
+ position: absolute;
+ inset: 0;
+ width: 100%;
+ height: auto;
+ pointer-events: none;
 }
-@keyframes ai-chart-change { from { opacity: .35; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+#aiView #aiMessages { scroll-behavior: auto; }
+#aiView #aiOpenChats { display: grid; place-items: center; height: 40px; }
+#aiView #aiOpenChats svg { display: block; }
 
 #aiView:not([hidden]) {
  display: grid;
