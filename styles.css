@@ -1808,7 +1808,7 @@ select:disabled, button:disabled { cursor:not-allowed; }
 #homeView .scroll-animated .home-scroll-stage{position:sticky;top:82px}
 #homeView .scroll-animated .scroll-story-heading{min-height:82px;display:grid;align-content:start}
 #homeView .scroll-animated .scroll-product-wrap{display:grid;place-items:center;height:clamp(290px,calc(100svh - 290px),515px)}
-#homeView .scroll-animated .scroll-scene{display:block;grid-area:1/1;opacity:var(--scene-opacity,0);transform:translateY(calc(var(--scene-offset,0)*-32px)) scale(calc(1 - max(var(--scene-offset,0), -1 * var(--scene-offset,0))*.055));pointer-events:none;will-change:transform,opacity}
+#homeView .scroll-animated .scroll-scene{display:block;grid-area:1/1;opacity:var(--scene-opacity,0);transform:translate3d(0,calc(var(--scene-offset,0)*-180px),0);pointer-events:none;will-change:transform,opacity}
 #homeView .scroll-animated[data-chapter="1"] .scroll-product{pointer-events:auto}
 #homeView .scroll-animated .scroll-product #introChart{max-width:min(100%,calc(clamp(205px,100svh - 380px,415px)*1.7083))}
 #homeView .scroll-animated .scroll-product .info-block{animation:none!important;translate:calc((1 - var(--scene-action))*var(--scatter-x,0px)) calc((1 - var(--scene-action))*var(--scatter-y,0px))}

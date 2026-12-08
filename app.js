@@ -7257,7 +7257,7 @@ function initHomeScrollStory(){
  if(!sequence)return;
  const stage=sequence.querySelector('.home-scroll-stage');
  const description=$('homeScrollDescription');
- const chapters=[...sequence.querySelectorAll('.scroll-chapters li')];
+ const descriptions=['Bring in a table from CSV, Excel, or your clipboard.','Put charts, key figures, and text together in an infographic.','Drag bars to reorder a chart while keeping its data connected.','Arrange charts and infographics in a single slide deck.','Export a slide as a transparent PNG or SVG.','Download the full deck as PowerPoint or PDF.'];
  const scenes=[...sequence.querySelectorAll('.scroll-scene')];
  const preview=sequence.querySelector('.scroll-product');
  const features=[...document.querySelectorAll('#homeView .home-story')];
@@ -7294,12 +7294,7 @@ function initHomeScrollStory(){
   });
   if(next!==chapter){
    chapter=next;
-   description.textContent=still?'From a data table to an editable slide deck.':chapters[next].querySelector('span').textContent;
-   chapters.forEach((item,index)=>{
-    item.classList.toggle('is-current',index===next);
-    if(index===next)item.setAttribute('aria-current','step');
-    else item.removeAttribute('aria-current');
-   });
+   description.textContent=still?'From a data table to an editable slide deck.':descriptions[next];
    preview.inert=!still&&scenes[next]!==preview;
    sequence.dataset.chapter=String(next);
   }
