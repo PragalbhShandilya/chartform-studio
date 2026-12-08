@@ -22,3 +22,10 @@ assert.throws(()=>context.applyAIAppearanceEdits(infographic,[edit('color','#fff
 assert.throws(()=>context.applyAIAppearanceEdits(base,[edit('rows',[])]),/unsupported/);
 assert.throws(()=>context.applyAIAppearanceEdits(base,[edit('title','One'),edit('title','Two')]),/conflicting/);
 console.log('AI appearance application passed: atomic edits, source/data identity, manual legend placement, typography, panel scopes and invalid ranges.');
+
+context.sameTableEntries=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const checked={requestPlan:[{description:'Smaller title',check:'equals',field:'titleFontSize',expected:24},{description:'Keep the data',check:'preserveData'}]};
+context.verifyAIRequestOutput({...base,textStyles:{title:{fontSize:24}}},checked,base);
+assert.throws(()=>context.verifyAIRequestOutput({...base,textStyles:{title:{fontSize:20}}},checked,base),/Smaller title/);
+assert.throws(()=>context.verifyAIRequestOutput({...base,textStyles:{title:{fontSize:24}},rows:[['Changed',99]]},checked,base),/Keep the data/);
+console.log('Final output checks passed: actual typography and preserved data are verified before commit.');

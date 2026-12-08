@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=de137752df6d">
+<link rel="stylesheet" href="./styles.css?v=f80e9ad3b8f5">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
@@ -261,11 +261,15 @@
 <button type="submit" class="primary">Apply ranges</button> <button type="button" id="resetAxisRange">Reset</button>
 <p id="axisRangeStatus" class="status" role="status"></p>
 </form></details>
+<details class="format-options" id="barProportions" hidden><summary>Bar and chart sizing</summary>
+<div class="pair"><label>Bar width (fraction of slot)<input id="barWidth" type="number" min="0.2" max="0.9" step="any" placeholder="Auto"></label><label>Axis labels (px)<input id="axisLabelSize" type="number" min="10" max="24" step="1" placeholder="Auto"></label></div>
+<label>Chart height (px)<input id="chartHeight" type="number" min="320" max="480" step="1" placeholder="Auto"></label>
+</details>
 <details class="format-options" id="dataLabelOptions"><summary>Data labels</summary>
 <label class="inline"><input id="dataLabels" type="checkbox">Show data labels</label>
 <label>Position<select id="dataLabelPosition"><option value="auto">Automatic</option><option value="above">Above</option><option value="below">Below</option><option value="left">Left</option><option value="right">Right</option><option value="center">Centre</option><option value="insideEnd">Inside end</option><option value="outsideEnd">Outside end</option></select></label>
 <label>Content<select id="dataLabelContent"><option value="value">Value</option><option value="category">Category</option><option value="categoryValue">Category and value</option><option value="seriesValue">Series and value</option><option value="share">Percentage share</option><option value="runningTotal">Running total</option></select></label>
-<div class="pair"><label>Size<select id="dataLabelSize"><option value="9">9</option><option value="11">11</option><option value="13">13</option><option value="16">16</option><option value="20">20</option></select></label><label>Density<select id="dataLabelDensity"><option value="auto">Avoid overlaps</option><option value="all">Show all</option></select></label></div>
+<div class="pair"><label>Size<select id="dataLabelSize"><option value="auto">Automatic</option><option value="9">9</option><option value="11">11</option><option value="13">13</option><option value="16">16</option><option value="20">20</option></select></label><label>Density<select id="dataLabelDensity"><option value="auto">Avoid overlaps</option><option value="all">Show all</option></select></label></div>
 </details>
 <details class="format-options" id="baseOptions"><summary>Category bases</summary>
 <label class="inline"><input id="showBases" type="checkbox">Show base table below chart</label>
@@ -441,4 +445,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=eb05a162450b" defer></script><script src="./motion-build.js?v=c5c36d2498f0" defer></script><script src="./statistics.js?v=29c6b1f423cb" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=ebf2b6c2e1a4" defer></script></body></html>
+<script src="./category-layout.js?v=eb05a162450b" defer></script><script src="./motion-build.js?v=c5c36d2498f0" defer></script><script src="./statistics.js?v=29c6b1f423cb" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=6c7ca1c8f555" defer></script></body></html>

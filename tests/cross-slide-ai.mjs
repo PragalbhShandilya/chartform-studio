@@ -48,3 +48,11 @@ assert.equal(combined.webDataEdited,true);
 assert.equal(first.sourceRows.length,2,'Generating a new slide leaves the referenced slide evidence intact');
 assert.equal(slideConversationContext([{...payload.slides[0],id:'fake'}]).length,0);
 console.log('Cross-slide AI checks passed: source context, precision, asset exclusion, new-slide isolation and validated references.');
+
+context.location={hash:'#ai'};context.aiHasResult=false;
+const emptyAI=vm.runInContext("aiRequestPayload('Chart passenger-car sales',false)",context);
+assert.equal(emptyAI.chart,null);assert.equal(emptyAI.destination,'new');assert.equal(emptyAI.slides.length,0);
+assert.ok(!JSON.stringify(emptyAI).includes('Revenue'),'The demo must not enter a blank AI request');
+context.aiHasResult=true;
+assert.ok(vm.runInContext("aiRequestPayload('Format this chart',false)",context).chart.rows.length);
+console.log('Blank AI context checks passed: no revenue demo or slide context until a real result is opened.');
