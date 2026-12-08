@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync('app.js','utf8');
+const {chartCategoryOrder,chartPanelData}=require('../category-layout.js');
 const code=source.slice(source.indexOf('async function interpret('),source.indexOf('async function worldBankChart('));
 const context={chartTypeNames:'line|bar',chartTypeFor:type=>type,indicators:[[/unemployment/i,'test']],countries:[[/Canada/i,'CAN','Canada']],worldBankChart:async()=>({connector:'World Bank'}),AbortSignal,Date};
 vm.createContext(context);vm.runInContext(code,context);
@@ -12,7 +13,7 @@ vm.createContext(context);vm.runInContext(code,context);
  const responses=[];
  const workflow={
   ...context,state:project,editingInfoChart:false,chatHistory:[],draft:true,
-  TextEncoder,activeSlide:0,slideDeck:[{}],currentSlideProject:()=>workflow.state,
+  TextEncoder,chartCategoryOrder,chartPanelData,InfographicStudio:{panelColumns:(_,block)=>block.chartSeries||[]},activeSlide:0,slideDeck:[{}],currentSlideProject:()=>workflow.state,
   $:()=>({value:'infographic'}),hasFormulaDrafts:()=>workflow.draft,hasWorkingDataDraft:()=>false,
   parseDatasetPrompt:()=>null,mergeInfographicAssets:infographic=>infographic,location:{hostname:'example.com'},
   fetch:async(_url,options)=>{
@@ -21,10 +22,10 @@ vm.createContext(context);vm.runInContext(code,context);
    assert.equal(prompt,reply.prompt);
    return new Response(JSON.stringify(reply.result),{headers:{'content-type':'application/json'}});
   },
-  update:changes=>{updates.push(changes);workflow.state={...workflow.state,...changes};}
+  undoStack:[],applyState:next=>{updates.push(next);workflow.state=next;}
  };
  vm.createContext(workflow);
- vm.runInContext(code+source.slice(source.indexOf('function requestedDecimalPlaces('),source.indexOf('const docks=')),workflow);
+ vm.runInContext(source.slice(source.indexOf('function sameTableEntries('),source.indexOf('function chartHistoryHint('))+source.match(/function unquoteColumn[^\n]+/)[0]+'\n'+code+source.slice(source.indexOf('function requestedDecimalPlaces('),source.indexOf('const docks=')),workflow);
  for(const [prompt,message] of [['Hi','Hi!'],['What is a bar chart?','A bar chart compares categories.']]){
   responses.push({prompt,result:{message,chart:null,dataOrigin:'conversation'}});
   assert.equal(await workflow.assistant(prompt),message);
@@ -50,6 +51,98 @@ vm.createContext(context);vm.runInContext(code,context);
  await workflow.assistant('Bar chart: North 15, South 28');
  assert.equal(workflow.state.infographic,null,'Single-chart creation clears a previous blank infographic');
  assert.equal(workflow.state.rows[1][1],28);
+
+ const originalLink={title:'Original publisher',url:'https://example.com/original'};
+ const retrievedAt='2026-11-30T12:00:00.000Z';
+ const originalRows=[['North',15.1234],['South',28]];
+ const originalRowSources=originalRows.map(()=>[originalLink.url]);
+ const researched={...project,rows:originalRows,title:'Regional sales',source:'Web-sourced data',
+  sourceLinks:[originalLink],sourceRows:originalRowSources,sourceRetrievedAt:retrievedAt,link:originalLink.url,
+  sourceNote:'Source: Original publisher',webDataEdited:false};
+ workflow.state=researched;
+ await workflow.assistant('Hide the legend');
+ assert.equal(workflow.state.sourceLinks[0],originalLink);
+ workflow.update({rows:originalRows.map(row=>[...row])});
+ assert.equal(workflow.state.sourceRows,originalRowSources,'Copied identical rows retain row evidence');
+ const editPrompt='Restyle the chart as a blue area chart with a concise title';
+ responses.push({prompt:editPrompt,result:{message:'I updated the design.',dataOrigin:'provided',currentDataUse:'unchanged',
+  chart:{...project,title:'Sales',type:'area',color:'#3366aa',decimals:1}}});
+ await workflow.assistant(editPrompt);
+ assert.equal(workflow.state.title,'Sales');
+ assert.equal(workflow.state.type,'area');
+ assert.equal(workflow.state.color,'#3366aa');
+ assert.equal(workflow.state.rows[0][1],15.1234,'Formatting retains full precision and ignores re-serialized values');
+ assert.equal(workflow.state.sourceRetrievedAt,retrievedAt);
+ assert.equal(workflow.state.sourceRows,originalRowSources);
+ assert.equal(workflow.state.sourceNote,researched.sourceNote);
+ assert.equal(workflow.state.webDataEdited,false);
+ workflow.update({rows:[['North',19],['South',28]]});
+ assert.equal(workflow.state.sourceLinks[0],originalLink);
+ assert.equal(workflow.state.webDataEdited,true);
+ assert.equal(workflow.state.sourceRows.length,0);
+ workflow.state=researched;
+ const filterPrompt='Show only the northern region in the existing data';
+ responses.push({prompt:filterPrompt,result:{message:'I filtered the entries.',dataOrigin:'provided',currentDataUse:'derived',
+  chart:{...project,rows:[originalRows[0]]}}});
+ await workflow.assistant(filterPrompt);
+ assert.equal(workflow.state.sourceLinks[0],originalLink);
+ assert.equal(workflow.state.sourceRetrievedAt,retrievedAt);
+ assert.equal(workflow.state.webDataEdited,true);
+ assert.equal(workflow.state.sourceRows.length,0);
+ const replacementPrompt='Create a new revenue chart using the values in my message';
+ responses.push({prompt:replacementPrompt,result:{message:'I used the new figures.',dataOrigin:'provided',currentDataUse:'none',
+  chart:{...project,rows:workflow.state.rows}}});
+ await workflow.assistant(replacementPrompt);
+ assert.equal(workflow.state.sourceLinks.length,0,'New data can coincide with the previous rows');
+ assert.equal(workflow.state.sourceRetrievedAt,'');
+ assert.equal(workflow.state.webDataEdited,false);
+ workflow.state=researched;
+ await workflow.assistant('Bar chart: North 10, South 12');
+ assert.equal(workflow.state.sourceLinks.length,0,'Local pasted values replace the dataset');
+ assert.equal(workflow.state.sourceRetrievedAt,'');
+ workflow.state=researched;
+ const newLink={title:'New publisher',url:'https://example.com/replacement'};
+ const researchPrompt='Chart official regional population in 2024';
+ responses.push({prompt:researchPrompt,result:{message:'I used the new publisher.',dataOrigin:'web',currentDataUse:'none',
+  sources:[newLink],rowSources:[[newLink.url]],chart:{...project,rows:[['North',10000]]}}});
+ await workflow.assistant(researchPrompt);
+ assert.equal(workflow.state.sourceLinks[0].url,newLink.url);
+ assert.equal(workflow.state.sourceRows[0][0],newLink.url);
+ assert.equal(workflow.state.webDataEdited,false);
+
+ workflow.state={...researched,color:'#112233',pointColors:{'0:0':'#008080'}};
+ await workflow.assistant('Make South bar red');
+ assert.equal(workflow.state.color,'#112233');
+ assert.equal(workflow.state.pointColors['0:0'],'#008080');
+ assert.equal(workflow.state.pointColors['1:0'],'#ff0000');
+ assert.equal(workflow.state.sourceRows,originalRowSources);
+ const piePrompt='Recolor the slice representing South';
+ workflow.state={...workflow.state,type:'pie'};
+ responses.push({prompt:piePrompt,result:{message:'I recolored the slice.',dataOrigin:'provided',currentDataUse:'unchanged',pointStylesOnly:true,
+  pointStyleEdits:[{blockId:'',rowIndex:1,seriesIndex:0,color:'#ff00ff'}],chart:null}});
+ await workflow.assistant(piePrompt);
+ assert.equal(workflow.state.type,'pie','A mark-only reply cannot change chart type');
+ assert.equal(workflow.state.color,'#112233','A mark-only reply cannot change the base color');
+ assert.equal(workflow.state.pointColors['0:0'],'#008080');
+ assert.equal(workflow.state.pointColors['1:0'],'#ff00ff');
+ const panels={...workflow.state,headers:['Region','Sales','Expenses'],rows:[['North',1,2],['South',3,4]],
+  pointColors:{'0:1':'#ff9900'},infographic:{blocks:[
+   {id:'a',kind:'chart',chartSeries:[2],chartOptions:{categoryOrder:[1,0]}},
+   {id:'b',kind:'chart',chartSeries:[1]}, {id:'milestones',kind:'timeline'}, {id:'words',kind:'wordcloud',wordStyles:[{word:'North',size:33}]}
+  ]}};
+ const panelEdit=workflow.applyPointStyleEdits({},panels,[
+  {blockId:'a',rowIndex:1,seriesIndex:1,color:'#0033ff'},
+  {blockId:'milestones',rowIndex:1,seriesIndex:0,color:'#0033ff'},
+  {blockId:'words',rowIndex:0,seriesIndex:0,color:'#0033ff'}
+ ]);
+ const edits=panelEdit.infographic.blocks;
+ assert.equal(edits[0].chartOptions.pointColors['0:0'],'#0033ff','Panel mark keys use panel order and local series positions');
+ assert.equal(edits[0].chartOptions.pointColors['1:0'],'#ff9900','Editing one mark retains other inherited mark colors');
+ assert.equal(edits[1],panels.infographic.blocks[1]);
+ assert.equal(edits[2].chartOptions.pointColors['1:0'],'#0033ff');
+ assert.equal(edits[3].wordStyles[0].size,33);
+ assert.equal(edits[3].wordStyles[0].color,'#0033ff');
+ assert.throws(()=>workflow.applyPointStyleEdits({},panels,[{blockId:'a',rowIndex:1,seriesIndex:0,color:'#0033ff'}]),/no longer in this chart panel/);
 
  console.log('Public routing passed: explicit publisher and frequency are preserved; local supplied values, text-only replies, explicit creation and edits still work.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

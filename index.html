@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=61984473f11c">
+<link rel="stylesheet" href="./styles.css?v=3995f8289c82">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
@@ -177,7 +177,7 @@
 <div id="templateCards" class="template-grid"></div>
 </section>
 </main></div>
-<div id="aiView" hidden><header class="top home-top"><a class="brand brand-home" href="#intro">Chartform</a><nav class="studio-nav" aria-label="AI navigation"><a href="#intro">Home</a><a href="#templates">Templates</a><button id="aiOpenProject" type="button">Open project</button><a href="#studio" class="studio-link">Open Studio</a></nav></header><main class="ai-workspace"><section class="ai-conversation"><div class="ai-workspace-tools"><button id="aiOpenChats" type="button" class="ai-nav-icon" aria-label="Open recent chats" title="Recent chats"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button><button id="aiShowResult" type="button" hidden>Chart</button></div><h1 id="aiHeading" class="visually-hidden" tabindex="-1">Chartform AI</h1><div class="ai-intro-motion" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><div class="ai-chat-card"><div class="ai-chat-box"><div id="aiMessages" role="log" aria-label="Chartform AI conversation"></div><div id="aiProgress" class="ai-task-progress" role="status" hidden><span class="ai-progress-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="aiProgressLabel"></span></div></div><form id="aiForm"><label for="aiPrompt" class="visually-hidden">Message Chartform AI</label><textarea id="aiPrompt" rows="1" required maxlength="6000" placeholder="Ask a question or describe a visual…"></textarea><div class="ai-composer-actions">
+<div id="aiView" hidden><header class="top home-top"><a class="brand brand-home" href="#intro">Chartform</a><nav class="studio-nav" aria-label="AI navigation"><a href="#intro">Home</a><a href="#templates">Templates</a><button id="aiOpenProject" type="button">Open project</button><a href="#studio" class="studio-link">Open Studio</a></nav></header><main class="ai-workspace"><section class="ai-conversation"><div class="ai-workspace-tools"><button id="aiOpenChats" type="button" class="ai-nav-icon" aria-label="Open recent chats" title="Recent chats"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button><button id="aiShowResult" type="button" hidden>Chart</button></div><h1 id="aiHeading" class="visually-hidden" tabindex="-1">Chartform AI</h1><div class="ai-intro-motion" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><div class="ai-chat-card"><div class="ai-chat-box"><div id="aiMessages" role="log" aria-label="Chartform AI conversation"></div><div id="aiProgress" class="ai-task-progress" role="status" hidden><span class="ai-progress-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="aiProgressLabel"></span><div id="aiProgressSources" class="ai-progress-sources" hidden><span id="aiProgressSourceCount"></span><span id="aiProgressSites" class="ai-progress-sites"></span></div></div></div><form id="aiForm"><label for="aiPrompt" class="visually-hidden">Message Chartform AI</label><textarea id="aiPrompt" rows="1" required maxlength="6000" placeholder="Ask a question or describe a visual…"></textarea><div class="ai-composer-actions">
 <button id="aiUpload" class="ai-composer-icon" type="button" aria-label="Add CSV or Excel" title="Add CSV or Excel"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
 <button id="aiSend" class="ai-composer-icon ai-submit-icon" type="submit" aria-label="Send request" title="Send request (Enter)"><span aria-hidden="true">↑</span></button>
 <button id="aiStop" class="ai-composer-icon ai-submit-icon" type="button" aria-label="Stop request" title="Stop request" hidden><span class="ai-stop-symbol" aria-hidden="true"></span></button>
@@ -218,18 +218,17 @@
 <div class="selection-actions"><button id="openSelectionPosition" type="button" popovertarget="selectionPositionPicker" popovertargetaction="toggle">Position ▾</button><button id="openSelectionAlignment" type="button" popovertarget="selectionAlignmentPicker" popovertargetaction="toggle">Align objects ▾</button></div>
 <button id="clearObjectSelection" type="button">Clear selection</button></div>
 <div class="layout">
-<section class="slide-rail" aria-labelledby="slidesHeading">
-<div class="slide-rail-heading"><h2 id="slidesHeading">Slides</h2>
+<section class="slide-rail" aria-label="Slides">
+<div class="slide-rail-toolbar">
 <button id="addSlides" type="button" aria-haspopup="dialog">+ Add slides</button>
-<button id="slideActionsButton" type="button" popovertarget="slideActions" popovertargetaction="toggle" aria-label="Current slide actions" title="Current slide actions">⋯</button>
-<div id="slideActions" class="action-popover" popover aria-label="Current slide actions">
+</div>
+<div id="slideActions" class="action-popover" popover role="dialog" aria-label="Slide actions">
 <button id="renameSlide" type="button">Edit slide title</button>
 <button id="duplicateSlide" type="button">Duplicate slide</button>
 <button id="moveSlideLeft" type="button">Move slide up</button>
 <button id="moveSlideRight" type="button">Move slide down</button>
 <button id="removeSlide" type="button">Remove slide</button>
 <button id="restoreSlide" type="button" hidden>Restore removed slide</button>
-</div>
 </div>
 <div id="slideList" class="slide-list" role="group" aria-label="Select a slide"></div>
 </section>
@@ -357,9 +356,16 @@
 <div class="section-head"><div class="transport"><button id="back" aria-label="Previous data point">◀</button><button id="play" aria-label="Play timeline">▶ Play</button><button id="forward" aria-label="Next data point">▶</button><button id="addMarker">Add note</button><output class="position" id="position"></output></div></div>
 <div class="timeline-body"><div class="track-labels" id="trackLabels"></div><div class="tracks" id="tracks"><div class="ruler" id="ruler"></div><div id="clips"></div><div class="playhead" id="playhead"></div><input class="scrub" id="scrub" type="range" min="0" max="0" value="0" aria-label="Scrub through chart data" title="Scrub through chart data"></div></div><div class="marker-list" id="markerList"></div>
 </section></details>
-</main><section id="chatPanel" class="card panel chat-pane" aria-labelledby="assistantHeading" hidden><div class="chat-heading"><h2 id="assistantHeading">Chart Assistant</h2><div class="chat-tools"><button id="chatDatasets" type="button">Datasets</button><button id="closeChat" type="button">Close</button></div></div><div class="chat-log" id="chatLog" role="log" aria-label="Chart conversation"><p>Describe a supported World Bank chart, paste values, or ask me to edit this chart</p></div>
-<form class="prompt chat-form" id="promptForm"><textarea id="prompt" required aria-label="Chart request" placeholder="Try “Build a new slide from Slide 1”…"></textarea><button class="primary" id="generate">Send</button><button id="cancelRequest" type="button" hidden>Stop request</button></form>
-<div class="chips"><button data-example="Compare GDP growth for India and China since 2015">GDP growth</button><button data-example="Summarize this chart">Summarize</button><button data-example="Make this a horizontal bar chart; Hide gridlines">Edit together</button></div>
+</main><section id="chatPanel" class="card panel chat-pane" aria-labelledby="assistantHeading" hidden>
+<div class="chat-heading"><h2 id="assistantHeading">Chart Assistant</h2><button id="closeChat" type="button" aria-label="Close chart assistant" title="Close chart assistant">×</button></div>
+<div class="chat-log" id="chatLog" role="log" aria-label="Chart conversation"><p>Describe a chart, paste values, or ask for an edit.</p></div>
+<form class="chat-form" id="promptForm">
+<label class="visually-hidden" for="prompt">Message chart assistant</label>
+<button id="chatDatasets" type="button" aria-label="Open datasets" title="Open datasets"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+<textarea id="prompt" rows="1" maxlength="6000" required placeholder="Ask to create or edit your chart…"></textarea>
+<button id="generate" class="studio-chat-action" type="submit" aria-label="Send request" title="Send request (Enter)"><span aria-hidden="true">↑</span></button>
+<button id="cancelRequest" class="studio-chat-action" type="button" aria-label="Stop request" title="Stop request" hidden><span class="ai-stop-symbol" aria-hidden="true"></span></button>
+</form>
 </section></div>
 <dialog id="addSlidesDialog" data-compact-close="true" aria-labelledby="addSlidesHeading">
 <div class="dialog-header"><h2 id="addSlidesHeading">Add slides</h2><button id="cancelAddSlides" class="dialog-close" type="button" aria-label="Close add slides">×</button></div>
@@ -431,4 +437,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=6f2a00a1684e" defer></script><script src="./motion-build.js?v=e1c193a197c3" defer></script><script src="./statistics.js?v=29c6b1f423cb" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=5fb91025bae3" defer></script></body></html>
+<script src="./category-layout.js?v=7ddca51bea57" defer></script><script src="./motion-build.js?v=c5c36d2498f0" defer></script><script src="./statistics.js?v=29c6b1f423cb" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=3fad9638ad00" defer></script></body></html>

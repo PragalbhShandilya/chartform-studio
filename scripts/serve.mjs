@@ -36,11 +36,35 @@ const server = createServer(async (request, response) => {
     const id=request.socket.remoteAddress,now=Date.now(),recent=(aiRequests.get(id)||[]).filter(time=>now-time<3600000);
     if(recent.length>=20){response.writeHead(429).end(JSON.stringify({error:'Please wait before making more AI requests.'}));return;}
     recent.push(now);aiRequests.set(id,recent);
+    const controller=new AbortController();
+    response.once('close',()=>{if(!response.writableEnded)controller.abort();});
+    const send=(event,data)=>{
+      if(!response.destroyed)response.write('event: '+event+'\ndata: '+JSON.stringify(data)+'\n\n');
+    };
+    let streaming=false;
     try{
       let body='';for await(const chunk of request){body+=chunk;if(body.length>200000){response.writeHead(413).end(JSON.stringify({error:'Request is too large.'}));return;}}
-      const result=await generateChart(JSON.parse(body),{key:process.env.OPENAI_API_KEY,model:process.env.OPENAI_MODEL||'gpt-5.4-mini'});
-      response.writeHead(200).end(JSON.stringify(result));
-    }catch(error){response.writeHead(error.status||400).end(JSON.stringify({error:error.name==='TimeoutError'?'AI timed out. Try again.':error.message}));}
+      const payload=JSON.parse(body);
+      streaming=payload?.stream===true;
+      if(streaming){
+        response.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','X-Accel-Buffering':'no'});
+        response.flushHeaders();
+      }
+      const result=await generateChart(payload,{
+        key:process.env.OPENAI_API_KEY,
+        model:process.env.OPENAI_MODEL||'gpt-5.4-mini',
+        signal:controller.signal,
+        ...(streaming?{onProgress:progress=>send('progress',progress)}:{})
+      });
+      if(response.destroyed)return;
+      if(streaming){send('done',result);response.end();}
+      else response.writeHead(200).end(JSON.stringify(result));
+    }catch(error){
+      if(response.destroyed)return;
+      const detail={error:error.name==='TimeoutError'?'AI timed out. Try again.':error.message};
+      if(streaming){send('error',detail);response.end();}
+      else response.writeHead(error.status||400).end(JSON.stringify(detail));
+    }
     return;
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {

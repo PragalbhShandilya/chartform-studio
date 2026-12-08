@@ -325,3 +325,13 @@ Pass10 release evidence: public commit1b79a45c1e1a71b7cc57e702ca662c89e82c3379; 
 - Ratings scoped to this task after repairs: calculated output9/10, linked editing9/10, reuse/recovery9/10, requested per-bar motion9/10, composition readability8.5/10. Overall-site8 target remains unproven. Next audits: multi-step margin/derived-data calculations, preservation of imported-unit metadata on reuse, source-backed composition, broader keyboard/screen-reader/touch and video exports. Public GitHub next scheduled on pass15; protected Site publishes this pass.
 
 Pass11 release: protected source9d468fdf803e7eb94a142f9e5dc3103d97d1aec7 saved as version78 (appgprj_6b0bce58cf008191aae72666be039650~appgver_95806ab2a9a88191b5117ce2aa552bc4), archive /tmp/chartform-linked-calculations-pass11.tar.gz. Deploy follows; production verification belongs to the next pass. GitHub remains at the completed pass10 batch.
+
+## Live browser audit gate — 2026-12-03
+
+- User explicitly requires continuing through live browser tasks in duplicate tabs. Current tool inventory supplies open_in_codex but no browser observation or interaction tool. Opening a panel alone cannot verify outputs.
+- The last turns made code/test/deployment progress, but their 9/10 scores cover isolated automated cases. They do not establish overall-site ratings, actual AI generation accuracy, screen-reader operation, touch behavior, or recorded video quality.
+- First required live task: independently create the Revenue/Cost/Opex margin infographic through Studio and AI. Verify 24.33% with incomplete Q4 excluded, then 26.22% after completing Q4. Compare rendered data, apply per-element motion, save/export/reopen, refresh both tabs, and record elapsed time and editing steps.
+- Second required live task: load Actuals, Targets and Region lookup, create the joined comparison, independently reproduce each side, upload a distractor file, reopen the original recipe, and verify original sources remain selected. Inspect responsive dialog controls.
+- Visual retests: purple donut seam at several viewport widths, four Revenue mix inputs, removed preview buttons, scroll scene forward/backward, keyboard filters and selected-state announcements.
+- Video retest: render a mixed bar/word-cloud infographic, play the downloaded recording, check ordering, duration, missing tracks and cancellation. Current unit and SVG frame checks do not prove encoded playback.
+- Goal remains unachieved. Resume browser verification before assigning further live usability or end-to-end output ratings.

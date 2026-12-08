@@ -61,3 +61,7 @@ assert.ok(circle);
 assert.ok(Number(circle[1])+Number(circle[2])+Number(circle[3])/2<layout(single).bounds.top);
 
 console.log('Legend layout checks passed: wrapped cloud pie, all positions, recorded manual coordinates, overflow and donut geometry.');
+
+const commonness=layout({...project,type:'bar',headers:['Cloud type','Commonness weight']});
+assert.equal(commonness.boxes[0].lines.length,1,'Automatic series legends should fit their natural label width');
+assert.ok(plot({...project,type:'bar'},commonness).top>commonness.bounds.bottom);

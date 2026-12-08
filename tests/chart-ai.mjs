@@ -83,7 +83,144 @@ assert.deepEqual(created.chart,{...chart,infographic:null});
 assert.match(request.body.instructions,/proceed with reasonable, reversible defaults/);
 assert.match(request.body.instructions,/only when essential data or scope is missing/);
 const changed=await mockTurn('Hide the legend',{
- message:'I hid the legend.',chart:{...chart,legend:false},dataOrigin:'provided',sources:[],rowSources:[]
+ message:'I hid the legend.',chart:{...chart,legend:false},dataOrigin:'provided',currentDataUse:'unchanged',sources:[],rowSources:[]
 },previousChartChat);
 assert.deepEqual(changed.chart,{...chart,legend:false});
+assert.equal(changed.currentDataUse,'unchanged');
+assert.deepEqual(request.body.text.format.schema.properties.currentDataUse.enum,['unchanged','derived','none']);
+const pointEdit={blockId:'',rowIndex:1,seriesIndex:0,color:'#FF0099'};
+for(const type of ['bar','pie','scatter','histogram']){
+ const result=await mockTurn('Make the second mark magenta',{
+  message:'I recolored it.',chart:{...chart,type},dataOrigin:'provided',currentDataUse:'unchanged',pointStylesOnly:true,pointStyleEdits:[pointEdit]
+ });
+ assert.equal(result.pointStylesOnly,true);
+ assert.deepEqual(result.pointStyleEdits,[{...pointEdit,color:'#ff0099'}]);
+}
+const patch=await mockTurn('Make the last bar pink',{message:'I recolored it.',chart:null,dataOrigin:'provided',pointStylesOnly:true,pointStyleEdits:[pointEdit]});
+assert.equal(patch.chart,null);
+assert.equal(patch.pointStylesOnly,true);
+assert.equal(patch.pointStyleEdits[0].rowIndex,1);
+assert.ok(request.body.text.format.schema.required.includes('pointStyleEdits'));
+assert.match(request.body.instructions,/supports changing the color of individual chart marks/);
+for(const invalid of [{...pointEdit,rowIndex:20},{...pointEdit,seriesIndex:2},{...pointEdit,blockId:'unknown'},{...pointEdit,color:'red'}]){
+ assert.throws(()=>validateChartResponse({message:'Edit',chart,pointStyleEdits:[invalid]}),/mark that is not available/);
+}
 console.log('Chat response checks passed: conversation in infographic mode, ordinary chart questions, explicit creation and follow-up edits.');
+
+const searchedItem={type:'web_search_call',action:{sources:[
+ {url:'https://www.example.gov/data',title:'Published café dataset'},
+ {url:'https://www.example.gov/data#notes'},
+ {url:'javascript:alert(1)'},
+]}};
+const streamedResponse={status:'completed',output:[searchedItem,{content:[{type:'output_text',text:JSON.stringify({message:'Verified the figures for the café.',chart:null})}]}]};
+function mockResearchStream(events){
+ const text=events.map(event=>'event: '+event.type+'\r\ndata: '+JSON.stringify(event)+'\r\n\r\n').join('');
+ const bytes=new TextEncoder().encode(text);
+ return new Response(new ReadableStream({
+  start(controller){
+   for(let offset=0;offset<bytes.length;offset+=7)controller.enqueue(bytes.slice(offset,offset+7));
+   controller.close();
+  }
+ }),{headers:{'Content-Type':'text/event-stream'}});
+}
+const progress=[];
+const abortResearch=new AbortController();
+const streamed=await generateChart({prompt:'Research the café figures'},{
+ key:'test-only',signal:abortResearch.signal,onProgress:event=>progress.push(event),
+ fetcher:async(_url,options)=>{
+  assert.equal(JSON.parse(options.body).stream,true);
+  assert.equal(options.signal.aborted,false);
+  return mockResearchStream([
+   {type:'response.web_search_call.in_progress'},
+   {type:'response.web_search_call.searching'},
+   {type:'response.web_search_call.completed'},
+   {type:'response.output_item.done',item:searchedItem},
+   {type:'response.output_text.delta',delta:'Café'},
+   {type:'response.completed',response:streamedResponse},
+  ]);
+ }
+});
+assert.equal(streamed.message,'Verified the figures for the café.');
+assert.deepEqual(progress.map(event=>event.stage),['reading','searching','sources','sources']);
+assert.equal(progress[2].sources,undefined);
+assert.deepEqual(progress[3].sources.map(({url,domain})=>({url,domain})),[{url:'https://www.example.gov/data',domain:'example.gov'}]);
+
+const finalOnlyProgress=[];
+await generateChart({prompt:'Research the café figures'},{
+ key:'test-only',onProgress:event=>finalOnlyProgress.push(event),
+ fetcher:async()=>mockResearchStream([
+  {type:'response.output_text.delta',delta:'Café'},
+  {type:'response.completed',response:streamedResponse},
+ ])
+});
+assert.deepEqual(finalOnlyProgress.map(event=>event.stage),['reading','sources']);
+assert.equal(finalOnlyProgress.at(-1).sources.length,1);
+await assert.rejects(()=>generateChart({prompt:'Research the café figures'},{
+ key:'test-only',onProgress:()=>{},
+ fetcher:async()=>mockResearchStream([{type:'response.failed'}])
+}),/could not complete/);
+await assert.rejects(()=>generateChart({prompt:'Research the café figures'},{
+ key:'test-only',onProgress:()=>{},
+ fetcher:async()=>mockResearchStream([{type:'response.web_search_call.searching'}])
+}),/ended before completing/);
+abortResearch.abort();
+await assert.rejects(()=>generateChart({prompt:'Research the café figures'},{
+ key:'test-only',signal:abortResearch.signal,onProgress:()=>{},
+ fetcher:()=>assert.fail('An already canceled request must not contact the provider.')
+}),{name:'AbortError'});
+const visualProgress=[];
+await generateChart({prompt:'Create a chart of the supplied values'},{
+ key:'test-only',onProgress:event=>visualProgress.push(event.stage),
+ fetcher:async()=>mockResearchStream([{type:'response.completed',response:{status:'completed',
+  output:[{content:[{type:'output_text',text:JSON.stringify({message:'Created chart',chart,dataOrigin:'provided',currentDataUse:'none'})}]}],
+ }}]),
+});
+assert.deepEqual(visualProgress,['reading','planning','building','formatting']);
+
+const styleProgress=[];
+await generateChart({prompt:'Hide the gridlines',chart},{
+ key:'test-only',onProgress:event=>styleProgress.push(event.stage),
+ fetcher:async()=>mockResearchStream([{type:'response.completed',response:{status:'completed',
+  output:[{content:[{type:'output_text',text:JSON.stringify({message:'Hid gridlines',chart:{...chart,grid:false},dataOrigin:'provided',currentDataUse:'unchanged'})}]}],
+ }}]),
+});
+assert.deepEqual(styleProgress,['reading','formatting']);
+console.log('AI progress checks passed: chunked events, retrieved sources, final-only sources, errors and cancellation.');
+
+const {readFile}=await import('node:fs/promises');
+const {runInNewContext}=await import('node:vm');
+const studioCode=await readFile(new URL('../app.js',import.meta.url),'utf8');
+const readHostedChartResponse=runInNewContext(
+ studioCode.slice(studioCode.indexOf('async function readHostedChartResponse('),studioCode.indexOf('async function hostedChartAssistant('))+'\nreadHostedChartResponse',
+ {TextDecoder},
+);
+const browserProgress=[];
+const browserResult=await readHostedChartResponse(mockResearchStream([
+ {type:'progress',stage:'searching'},
+ {type:'progress',stage:'sources',sources:[{domain:'example.gov'}]},
+ {type:'done',message:'Verified the figures for the café.',chart:null},
+]),event=>browserProgress.push(event));
+assert.equal(browserResult.message,'Verified the figures for the café.');
+assert.deepEqual(browserProgress.map(event=>event.stage),['searching','sources']);
+await assert.rejects(()=>readHostedChartResponse(mockResearchStream([{type:'error',error:'Try again soon.'}]),()=>{}),/Try again soon/);
+await assert.rejects(()=>readHostedChartResponse(mockResearchStream([{type:'progress',stage:'searching'}]),()=>{}),/ended before the response/);
+assert.equal((await readHostedChartResponse(new Response('{"message":"Ready"}',{headers:{'Content-Type':'application/json'}}),()=>{})).message,'Ready');
+console.log('Studio streaming checks passed: progress, completion, errors, truncated streams and JSON compatibility.');
+
+const {aiChartElementKey,aiChartMotionTransform}=runInNewContext(
+ studioCode.slice(studioCode.indexOf('function aiChartElementKey('),studioCode.indexOf('function replaceAIChart('))+
+ '\n({aiChartElementKey,aiChartMotionTransform})',
+);
+const animatedMark=row=>({dataset:{chartRow:String(row),chartSeries:'0'},localName:'rect',closest:()=>null});
+const firstLayout={rows:[['North',20],['South',30]],headers:['Region','Sales']};
+const secondLayout={...firstLayout,rows:[['South',40],['North',20]]};
+assert.equal(aiChartElementKey(animatedMark(1),firstLayout),aiChartElementKey(animatedMark(0),secondLayout));
+assert.notEqual(aiChartElementKey(animatedMark(1),firstLayout),aiChartElementKey(animatedMark(1),secondLayout));
+const oldMark={x:40,y:50,width:20,height:60};
+const newMark={x:55,y:30,width:30,height:100};
+const displayMatrix={a:.5,b:0,c:0,d:.5};
+assert.equal(aiChartMotionTransform(oldMark,newMark,displayMatrix),'translate(-40px,0px) scale(0.6666666666666666,0.6)');
+assert.equal(aiChartMotionTransform(newMark,newMark,displayMatrix),'');
+assert.equal(aiChartMotionTransform(oldMark,{...newMark,height:0},displayMatrix),'');
+assert.equal(aiChartMotionTransform(oldMark,newMark,{...displayMatrix,b:.25}),'');
+console.log('AI transition checks passed: label-based matching and motion geometry under scaled SVGs.');

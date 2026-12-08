@@ -33,9 +33,8 @@ function chartBuildPlan(project){
   else if(block.kind==='chart'&&block.animateChart&&chartBuildTypes.includes(block.chartType)){
    const infographic=typeof InfographicStudio!=='undefined'?InfographicStudio:require('./infographics.js');
    const columns=infographic.panelColumns(project,block);
-   const nested=chartBuildPlan({...project,...block.chartOptions,infographic:null,type:block.chartType,
-    headers:columns.length?[project.headers[0],...columns.map(i=>project.headers[i])]:project.headers,
-    rows:columns.length?project.rows.map(row=>[row[0],...columns.map(i=>row[i])]):project.rows,
+   const panelData=typeof chartPanelData==='function'?chartPanelData:require('./category-layout.js').chartPanelData;
+   const nested=chartBuildPlan({...project,...block.chartOptions,...panelData(project,block,columns),infographic:null,type:block.chartType,
     motionElements:{},motionElementOrder:[]});
    for(const track of nested.tracks)add('panel:'+block.id+':'+track.key,(block.title||'Chart')+' · '+track.name,track.kind);
   }else add('block:'+block.id,block.title||block.kind,'block');
