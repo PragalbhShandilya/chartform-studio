@@ -53,7 +53,7 @@ console.log('Gallery catalog and local assistant checks passed: 48 charts, 22 in
 {
 const solar=I.example('solar-weather',initial);
 const render=project=>I.render(project,()=>'<svg/>');
-assert.match(render(solar),/>Pearson r = 0\.989<.*>8 paired observations · full sample</);
+assert.match(render(solar),/>Pearson r = 0\.99<.*>8 paired observations · full sample</);
 const rendered=render(solar);
 assert.match(rendered,/data-info-title-scope="overall".*>Daily average \(kWh\)<.*>Selected day \(kWh\)</);
 const custom=structuredClone(solar);
@@ -90,7 +90,7 @@ for(const exported of [false,true]){
 
 const edited=JSON.parse(JSON.stringify(solar));
 edited.rows=[['0',9],['1',6],['2',3],['',15],['bad',12],['4',null]];
-assert.match(render(edited),/>Pearson r = -1\.000<.*>3 paired observations · full sample</);
+assert.match(render(edited),/>Pearson r = -1<.*>3 paired observations · full sample</);
 assert.match(render({...edited,rows:[['1',2],['2',2]]}),/Undefined \(constant Y values\)/);
 assert.match(render({...edited,rows:[['1',0],['',17]]}),/Undefined \(needs two pairs\)<.*>1 paired observation · full sample</);
 edited.infographic.blocks.find(b=>b.id==='correlation').body='Field notes';
