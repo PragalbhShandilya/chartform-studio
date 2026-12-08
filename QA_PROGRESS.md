@@ -335,3 +335,10 @@ Pass11 release: protected source9d468fdf803e7eb94a142f9e5dc3103d97d1aec7 saved a
 - Visual retests: purple donut seam at several viewport widths, four Revenue mix inputs, removed preview buttons, scroll scene forward/backward, keyboard filters and selected-state announcements.
 - Video retest: render a mixed bar/word-cloud infographic, play the downloaded recording, check ordering, duration, missing tracks and cancellation. Current unit and SVG frame checks do not prove encoded playback.
 - Goal remains unachieved. Resume browser verification before assigning further live usability or end-to-end output ratings.
+
+## Editor conversation accuracy — 2026-12-08
+
+- Reviewed the actual cloud-chart editor conversation. Failures included lost retry context, qualitative weights presented as pie data, overbroad recoloring, incorrect slide claims and unsupported annotation claims.
+- Added contextual retry resolution, evidence checks, explicit active-slide boundaries, per-mark palettes, exact sorting color remapping and measured legend sizing.
+- Browser verified individual Subscriptions slice recoloring, four distinct pastel slices, the compact Studio composer, right-click slide actions and a real dotted outline around the largest slice. A solid-circle test exposed a legacy shape-name mismatch; repaired it and verified recovered circles plus new visible editable circles in the browser.
+- Added real processing, chart selection, retrieval, building and formatting progress. Styling-only requests skip external search. Source counts reflect retrieved URLs rather than a simulated animation.
