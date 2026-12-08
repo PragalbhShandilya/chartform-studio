@@ -3825,6 +3825,7 @@ function aiPlannedAppearance(project,blockId,field){
  return project[field];
 }
 function verifyAIRequestOutput(project,result,previous){
+ if(result?.chart&&result.currentDataUse==='none'&&(!sameTableEntries(project.rows,result.chart.rows)||!sameTableEntries(project.headers,result.chart.headers)))throw Error('The final chart data does not match the generated table. No changes were applied.');
  for(const step of result?.requestPlan||[]){
   const {check,blockId='',field,expected}=step;
   let valid=true;
@@ -4006,13 +4007,13 @@ function aiChartSourceChanges(result,payload,permutation){
  const sameData=project=>sameTableEntries(result.chart.rows,project.rows)&&sameTableEntries(result.chart.headers,project.headers);
  const references=(result.referenceSlides||[]).map(id=>payload.slides.find(slide=>slide.id===id))
   .filter(slide=>slide&&(result.currentDataUse!=='none'||!slide.usesActiveChartRows));
- const usesCurrent=result.currentDataUse==='unchanged'||result.currentDataUse==='derived';
+ const usesCurrent=payload.chart!==null&&(result.currentDataUse==='unchanged'||result.currentDataUse==='derived');
  const projects=[...new Set([
   ...(usesCurrent?[state]:[]),
   ...references.map(slide=>slide.active?(usesCurrent?state:currentSlideProject()):slideDeck[slide.number-1].project),
  ])];
  // Older responses can identify an unchanged current table by its exact contents.
- if(!projects.length&&result.currentDataUse===undefined&&sameData(state))projects.push(state);
+ if(payload.chart!==null&&!projects.length&&result.currentDataUse===undefined&&sameData(state))projects.push(state);
  const origin=projects.length===1?projects[0]:null;
  const unchanged=origin&&((origin===state&&result.currentDataUse==='unchanged')||sameData(origin));
  const links=[...new Map(projects.flatMap(project=>project.sourceLinks||[]).map(link=>[link.url,link])).values()].slice(0,12);
@@ -4194,6 +4195,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   if(stageLabels[task.stage])progress(stageLabels[task.stage],task.sources,task);
  });
  signal?.throwIfAborted();
+ if(payload.chart===null&&result.chart){result.currentDataUse='none';result.referenceSlides=[];}
  pendingNewAISlide=newSlide&&state===before&&result.dataOrigin==='clarification'?before:null;
  const markColorsOnly=!newSlide&&result.pointStylesOnly&&result.pointStyleEdits?.length;
  if(result.appearanceEdits?.length){
