@@ -303,17 +303,43 @@ const InfographicStudio=(()=>{
     const columns=panelColumns(project,b),column=columns.length===1?columns[0]:null;
     const mini={...project,...b.chartOptions,decimals:project.decimals,infographic:null,title:'',subtitle:'',source:'',sourceNote:'',overlays:b.chartOptions?.overlays||[],markers:b.chartOptions?.markers||[],showBases:false,type:b.chartType,motion:'none',legend:false,textStyles:b.chartOptions?.textStyles||{},legendPositions:b.chartOptions?.legendPositions||{},elementPositions:b.chartOptions?.elementPositions||{},headers:columns.length?[project.headers[0],...columns.map(i=>project.headers[i])]:project.headers,rows:columns.length?project.rows.map(row=>[row[0],...columns.map(i=>row[i])]):project.rows,background:b.fill,transparentBackground:b.transparentBackground};
     const markBuild=b.animateChart&&project.motion==='build'&&buildPlan?.tracks.some(t=>t.key.startsWith('panel:'+b.id+':'));if(markBuild)Object.assign(mini,{motion:'build',motionDuration:project.motionDuration,_globalBuildPlan:buildPlan,_motionKeyPrefix:'panel:'+b.id+':'});
-    const categorical=['pie','donut','treemap','funnel'].includes(b.chartType),showLegend=b.chartOptions?.legend!==false,legendColumns=Math.max(1,Math.floor((b.width-36)/125)),legendRows=column===null&&showLegend&&!categorical&&b.chartType!=='heatmap'?Math.ceil((mini.headers.length-1)/legendColumns):0,headerSpace=legendRows?40+16*legendRows:36;
+    const categorical=['pie','donut','treemap','funnel'].includes(b.chartType),showLegend=b.chartOptions?.legend!==false;
+    const placedLegend=Boolean(b.chartOptions?.legendPosition||Object.values(mini.legendPositions).some(box=>Number.isFinite(box?.x)||Number.isFinite(box?.y)));
+    const round=['pie','donut'].includes(b.chartType)&&!placedLegend&&!mini.overlays.length&&!mini.markers.length&&!Object.keys(b.chartOptions?.elementPositions||{}).length;
     if(column&&!b.chartOptions?.color)mini.color=column===1?project.color:project.seriesColors?.[column-1]||['#009382','#e88b49','#dd5c8a','#3f8adc'][(column-2)%4];
-    const round=['pie','donut'].includes(b.chartType)&&!b.chartOptions?.legendPosition&&!mini.overlays.length&&!mini.markers.length&&!Object.keys(b.chartOptions?.elementPositions||{}).length&&!Object.keys(b.chartOptions?.legendPositions||{}).length;
-    const allCategoryEntries=round&&showLegend?project.rows.map((row,i)=>({id:'category:'+i,name:mini.legendNames?.['category:'+i]||row[0],index:i})).filter(entry=>!mini.hiddenLegends?.includes(entry.id)):[],roundColumns=Math.max(1,Math.floor((b.width-36)/110)),legendCapacity=Math.max(1,Math.min(12,Math.floor((b.height-48-Math.min(b.width-16,(b.height-48)*.6))/20)*roundColumns)),categoryEntries=allCategoryEntries.slice(0,Math.max(1,legendCapacity-(allCategoryEntries.length>legendCapacity?roundColumns:0))),moreCategories=allCategoryEntries.length-categoryEntries.length,roundLegendHeight=categoryEntries.length?Math.ceil(categoryEntries.length/roundColumns)*20+8+(moreCategories?20:0):0;
-    if(categorical&&!round){mini.legend=showLegend;mini.legendPosition=b.chartOptions?.legendPosition||'right';}
-    let chart=renderChart(mini,markBuild&&animated,markBuild?progress:null);chart=chart.replace('<svg ','<svg x="'+(b.x+8)+'" y="'+(b.y+headerSpace)+'" ').replace('width="820"','width="'+(b.width-16)+'"').replace('height="480"','height="'+Math.max(24,b.height-headerSpace-8-roundLegendHeight)+'"').replace('viewBox="0 0 820 480"',round?'viewBox="250 106 320 320"':'viewBox="20 96 790 384"');
-    let legend=legendRows?mini.headers.slice(1).map((name,i)=>{const x=b.x+18+(i%legendColumns)*125,y=b.y+44+Math.floor(i/legendColumns)*16;return '<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+(i===0?mini.color:mini.seriesColors?.[i]||['#009382','#e88b49','#dd5c8a','#3f8adc'][(i-1)%4])+'"/><text x="'+(x+8)+'" y="'+(y+4)+'" font-size="11" fill="#bbb">'+esc(name.slice(0,19))+'</text>';}).join(''):'';
-
-    if(round)legend=categoryEntries.map((entry,i)=>{const x=b.x+18+(i%roundColumns)*(b.width-36)/roundColumns,y=b.y+b.height-roundLegendHeight+14+Math.floor(i/roundColumns)*20,style=mini.legendStyles?.[entry.id]||{},slice=['#208a9e','#d56937','#9956bc','#519153','#deaa32','#c34b67','#4262ad','#58877b','#856549'],fill=categoryColor?categoryColor(mini,entry.index,0):mini.pointColors?.[entry.index+':0']||(entry.index?slice[(entry.index-1)%slice.length]:mini.color);return '<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+hex(fill,mini.color)+'"/><text x="'+(x+9)+'" y="'+(y+4)+'" font-size="'+clamp(style.fontSize,10,18,12)+'" fill="'+hex(style.color,color)+'">'+esc(String(entry.name).slice(0,Math.max(8,Math.floor((b.width-36)/roundColumns/7)-2)))+'</text>';}).join('')+(moreCategories?text('+'+moreCategories+' more categories',b.x+18,b.y+b.height-10,b.width-36,11,color,400,16):'');
-
-    body=text(b.title,b.x+18,b.y+25,b.width-36,15,color,600,24)+legend+'<g class="info-panel-chart">'+chart+'</g>';
+    if((categorical&&!round)||placedLegend){
+     mini.legend=showLegend;
+     mini.legendPosition=b.chartOptions?.legendPosition||(categorical?'right':'top');
+    }
+    const seriesEntries=showLegend&&!categorical&&!placedLegend&&b.chartType!=='heatmap'&&column===null?mini.headers.slice(1).map((name,index)=>{
+     const id='series:'+index;
+     return {id,index,name:mini.legendNames?.[id]??name,fill:index===0?mini.color:mini.seriesColors?.[index]||['#009382','#e88b49','#dd5c8a','#3f8adc'][(index-1)%4]};
+    }).filter(entry=>!mini.hiddenLegends?.includes(entry.id)):[];
+    const slice=['#208a9e','#d56937','#9956bc','#519153','#deaa32','#c34b67','#4262ad','#58877b','#856549'];
+    const categoryEntries=round&&showLegend?project.rows.map((row,index)=>{
+     const id='category:'+index;
+     return {id,index,name:mini.legendNames?.[id]??row[0],fill:categoryColor?categoryColor(mini,index,0):mini.pointColors?.[index+':0']||(index?slice[(index-1)%slice.length]:mini.color)};
+    }).filter(entry=>!mini.hiddenLegends?.includes(entry.id)):[];
+    const entries=round?categoryEntries:seriesEntries;
+    const legendColumns=Math.max(1,Math.floor((b.width-36)/115)),cellWidth=Math.max(1,(b.width-36)/legendColumns);
+    const legendRowHeight=19,baseHeader=36,minimumChartHeight=Math.min(120,b.height*.6);
+    const maxRows=b.width>=100?Math.max(0,Math.floor((b.height-baseHeader-minimumChartHeight-8)/legendRowHeight)):0;
+    const rowCount=Math.min(maxRows,Math.ceil(entries.length/legendColumns));
+    const capacity=rowCount*legendColumns;
+    const visible=entries.slice(0,entries.length>capacity?Math.max(0,capacity-1):capacity);
+    const more=entries.length-visible.length,legendHeight=rowCount*legendRowHeight;
+    const headerSpace=baseHeader+(round?0:legendHeight),legendY=round?b.y+b.height-legendHeight:b.y+baseHeader;
+    const legend=visible.map((entry,i)=>{
+     const x=b.x+18+(i%legendColumns)*cellWidth,y=legendY+12+Math.floor(i/legendColumns)*legendRowHeight;
+     const style=mini.legendStyles?.[entry.id]??{},fontSize=clamp(style.fontSize,10,14,round?12:11),name=String(entry.name);
+     const maxChars=Math.max(3,Math.floor((cellWidth-15)/(fontSize*.68)));
+     const label=name.length>maxChars?name.slice(0,maxChars-1)+'…':name;
+     return '<g><title>'+esc(name)+'</title><circle cx="'+x+'" cy="'+(y-3)+'" r="3" fill="'+hex(entry.fill,mini.color)+'"/><text x="'+(x+8)+'" y="'+y+'" font-size="'+fontSize+'" fill="'+hex(style.color,color)+'">'+esc(label)+'</text></g>';
+    }).join('')+(capacity&&more?text('+'+more+' more '+(round?'categories':'series'),b.x+18+(visible.length%legendColumns)*cellWidth,legendY+12+Math.floor(visible.length/legendColumns)*legendRowHeight,cellWidth,10,color,400,16):'');
+    const availableHeight=Math.max(1,b.height-headerSpace-8-(round?legendHeight:0));
+    let chart=renderChart(mini,markBuild&&animated,markBuild?progress:null);
+    chart=chart.replace('<svg ','<svg x="'+(b.x+8)+'" y="'+(b.y+headerSpace)+'" ').replace('width="820"','width="'+(b.width-16)+'"').replace('height="480"','height="'+availableHeight+'"').replace('viewBox="0 0 820 480"',round?'viewBox="250 106 320 320"':'viewBox="20 84 790 396"');
+    body=text(b.title,b.x+18,b.y+Math.min(25,b.height-5),b.width-36,15,color,600,24)+legend+'<g class="info-panel-chart">'+chart+'</g>';
    }else if(b.kind==='flow'){
     const width=b.width-16,height=b.height-50;
     const wrapLink=project.motion==='build'&&buildPlan&&buildMarkup

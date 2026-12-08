@@ -2965,3 +2965,59 @@ summary::-webkit-details-marker { display:none; }
 summary::after { content:''; flex:0 0 7px; width:7px; height:7px; margin-inline-start:auto; margin-inline-end:4px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); transition:transform .18s ease; }
 details[open] > summary::after { transform:rotate(225deg); }
 @media (prefers-reduced-motion:reduce) { summary::after { transition:none; } }
+
+/* Adjustable AI chat and chart panes. */
+#aiView #aiSplitDivider { display: none; }
+@media (min-width: 851px) {
+ #aiView .ai-workspace:has(.ai-result:not([hidden])) {
+  grid-template-columns: clamp(320px, calc((100% - 24px) * var(--ai-chat-share, .48)), calc(100% - 384px)) 24px minmax(360px, 1fr);
+  gap: 0;
+ }
+ #aiView .ai-workspace:has(.ai-result:not([hidden])) #aiSplitDivider {
+  display: grid;
+  place-items: center;
+  position: relative;
+  touch-action: none;
+  cursor: col-resize;
+  outline-offset: -3px;
+ }
+ #aiView #aiSplitDivider::before {
+  content: "";
+  position: absolute;
+  inset: 8px auto;
+  width: 1px;
+  background: var(--border);
+ }
+ #aiView #aiSplitDivider::after {
+  content: "";
+  z-index: 1;
+  width: 5px;
+  height: 36px;
+  border-radius: 6px;
+  background: var(--muted);
+ }
+ #aiView #aiSplitDivider:is(:hover, :focus-visible)::after,
+ #aiView .ai-split-dragging #aiSplitDivider::after { background: var(--blue); }
+ #aiView .ai-split-dragging, #aiView .ai-split-dragging * {
+  cursor: col-resize !important;
+  user-select: none;
+ }
+ #aiView .ai-workspace:has(.ai-result:not([hidden])) .ai-chat-card {
+  max-width: none;
+ }
+}
+@media (max-width: 850px) {
+ #aiView .ai-workspace:has(.ai-result:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+ }
+ #aiView .ai-workspace .ai-result:not([hidden]) {
+  position: relative;
+  inset: auto;
+ }
+}
+
+#aiView #aiUpload { display:grid; place-items:center; padding:0; line-height:1; }
+#aiView #aiUpload svg { display:block; }
+#aiView #aiForm #aiOutputMode { border:0 !important; box-shadow:none; background-color:transparent !important; }
