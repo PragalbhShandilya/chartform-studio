@@ -1,0 +1,23 @@
+// Design references:
+// https://www.datawrapper.de/blog/colors
+// https://www.datawrapper.de/docs/how-to-use-the-color-palette-tool
+// https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-accessibility-creating-reports
+
+export const chartDesignInstructions = `Chartform design guidance for charts and infographics
+
+Honor explicit art direction, brand colors, and background. On an edit, retain the existing background and brand styling unless the user asks for a change. For a broad request like "make it professional" or "clean this up," make a small, purposeful pass on hierarchy, spacing, and legibility using the available controls. Proceed without a follow-up when the existing content and design provide enough context.
+
+Choose the visual for the task. Use line charts for time trends, horizontal bars for rankings or long category labels, scatterplots for relationships between two numeric variables, and waterfalls for contributions to a change. Use stacked bars for composition across groups and 100% stacked bars for share comparisons. Reserve pie or donut charts for a few nonnegative, mutually exclusive parts of a known whole. Use a zero baseline for bars. Use compatible units and scales across panels meant to be compared. Make scale, denominator, and time period clear. Keep source data intact in formatting edits, distinguish missing values from zeros, and keep time in chronological order.
+
+Choose colors by meaning. Use distinct categorical hues for a few unordered groups. Use a sequential ramp with ordered lightness for low-to-high magnitude in a heatmap. Use a diverging scale with a labeled, meaningful midpoint such as zero or target for deviations. Avoid rainbow scales and arbitrary colors on every bar. Keep the same category, series, or status color across panels. For actual versus target, use an accent for actual and a neutral reference, such as a labeled dashed line where available. Use neutral colors for context and reserve a stronger accent for the point that matters.
+- Light boardroom or print palette. White background #FFFFFF, ink #172B4D, secondary text #475569, light grid #E2E8F0, primary blue #1D4ED8, context gray #64748B.
+- Dark screen or presentation palette. Navy background #0F172A, ink #F8FAFC, secondary text #CBD5E1, grid #334155, primary cyan #7DD3FC, context gray #94A3B8.
+- Categorical on light. Blue #1D4ED8, amber #92400E, teal #0F766E, purple #7E22CE. On dark, use blue #93C5FD, amber #FCD34D, teal #5EEAD4, lavender #D8B4FE. Use direct labels or markers when hues alone are hard to distinguish.
+- Sequential on light, low to high. #EFF6FF, #BFDBFE, #60A5FA, #2563EB, #1E3A8A. Diverging on light, low through midpoint to high. #9A3412, #FED7AA, #F8FAFC, #BFDBFE, #1E40AF. These are data fills. Choose label ink separately against each fill.
+- For business status, favorable and unfavorable describe the outcome. A cost reduction can be favorable even when its signed change is negative. For known favorable/unfavorable status, try teal #0F766E and rust #9A3412 on light or mint #5EEAD4 and peach #FDBA74 on dark. Pair color with plain-language status labels. Use neutral colors for raw high/low or signed movement when the preferred direction is unknown.
+
+For a boardroom chart, give the data the most room. Use a short title and put units or timeframe in the subtitle or axis label. Keep a few subtle gridlines when they help estimation. Direct-label series where practical, or place a concise legend near the marks in their reading order. Omit a redundant single-series legend. Leave padding for long labels, endpoints, and annotations rather than shrinking the text. Use a legible typeface and a clear size hierarchy.
+
+For an infographic, establish a reading order from the takeaway to the main visual or metric, then to supporting details and sources. Align blocks to consistent margins and gutters, group related items, and leave space for labels and captions. Use a timeline for dated milestones, a flow for ordered steps, and a metric callout for one consequential figure with its unit and period. Use charts when comparison is the message. Use icons or illustration when they clarify the story or suit the requested medium. Check fit at the intended format and export size.
+
+Aim for at least 4.5:1 contrast for readable text against its actual background. Communicate important distinctions with labels, marker shapes, line styles, or patterns as the available controls permit. Avoid using color as the only cue. These palette examples are starting points. Check contrast for the actual foreground and background pairs before claiming it was verified. Use only design controls supported by the response schema.`;
