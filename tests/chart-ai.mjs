@@ -517,7 +517,8 @@ assert.equal(chartChatMessage('I used NASA figures. ([nssdc.gsfc.nasa.gov](https
  const incomplete=[];
  await assert.rejects(()=>run(appearanceReply(edits.slice(0,2)),incomplete),/chart height to 420 pixels.*chart has not changed/);
  assert.equal(incomplete.some(({stage})=>stage==='verified'),false);
- assert.deepEqual(incomplete.filter(({stage})=>stage==='checked').map(({stepIndex})=>stepIndex),[0,1,3]);
+ assert.deepEqual(incomplete.filter(({stage})=>stage==='checked').map(({stepIndex})=>stepIndex),[0,1,3,0,1,3]);
+ assert.equal(incomplete.filter(({stage})=>stage==='repairing').length,1);
 
  const newSizes={barWidth:.72,axisLabelSize:20,chartHeight:420};
  assert.deepEqual(validateChartResponse({message:'Created',chart:{...chart,...newSizes}}).chart,{...chart,...newSizes});
@@ -575,4 +576,18 @@ console.log('Ordered request checks passed: planning, sequential checks, omitted
  const result=await generateChart({prompt:'Create a column chart and add a box around Q2.',chart:null,slides:[],destination:'new'},{key:'test-only',fetcher:async(_url,{body})=>mockProviderJSON(JSON.parse(body).text.format.name==='chartform_request_plan'?{steps}:reply)});
  assert.equal(result.requestPlan[0].field,'type');assert.equal(result.requestPlan[0].expected,'bar');assert.equal(result.requestPlan[1].expected,'rectangle');
  console.log('Visual plan aliases passed: column requests and box annotations remain checkable.');
+}
+
+{
+ let generations=0;const progress=[];
+ const repaired=await generateChart({prompt:'Create a column chart and set chart height to 340 px.',chart:null,slides:[],destination:'new'},{key:'test-only',onProgress:event=>progress.push(event),fetcher:async(_url,{body})=>{
+  const request=JSON.parse(body);
+  if(request.text.format.name==='chartform_request_plan')return mockProviderJSON({steps:[planStep('Create a chart','visual','','chart'),planStep('Set chart height','equals','chartHeight',340)]});
+  generations++;
+  if(generations===1)return mockResearchStream([{type:'response.completed',response:providerPayload(appearanceReply([appearance('chartHeight',340)]))}]);
+  const retry=JSON.parse(request.input);assert.match(retry.validationFeedback,/current visual/);assert.ok(retry.previousResponse);
+  return mockResearchStream([{type:'response.completed',response:providerPayload({message:'Created',chart:{...chart,chartHeight:340},dataOrigin:'provided',currentDataUse:'none'})}]);
+ }});
+ assert.equal(generations,2);assert.equal(repaired.chart.chartHeight,340);assert.equal(progress.filter(event=>event.stage==='repairing').length,1);assert.equal(progress.at(-1).stage,'verified');
+ console.log('Bounded self-correction passed: one failed check, one correction, and verification before return.');
 }
