@@ -560,3 +560,19 @@ console.log('Ordered request checks passed: planning, sequential checks, omitted
  assert.equal(result.requestPlan.length,2);assert.equal(result.appearanceEdits[0].value,24);
  console.log('Nested appearance checks passed: relative title-size changes use the actual text style.');
 }
+
+{
+ const steps=[planStep('Use a column chart','equals','type','column chart'),planStep('Use 340 pixel chart height','equals','chartHeight','340 px'),planStep('Use 20 pixel axis labels','equals','axisLabelSize','20 px'),planStep('Show labels','equals','dataLabels','true'),planStep('Place labels above bars','equals','dataLabelPosition','above the bars')];
+ const created={...chart,chartHeight:340,axisLabelSize:20,dataLabels:true,dataLabelPosition:'above'};
+ const result=await generateChart({prompt:'Create a column chart and use 340 px chart height and 20 px axis labels. Show values above the bars.',chart:null,slides:[],destination:'new'},{key:'test-only',fetcher:async(_url,{body})=>mockProviderJSON(JSON.parse(body).text.format.name==='chartform_request_plan'?{steps}:{message:'Created',chart:created,dataOrigin:'provided',currentDataUse:'none'})});
+ assert.equal(result.requestPlan[0].expected,'bar');assert.equal(result.requestPlan[1].expected,340);assert.equal(result.requestPlan[2].expected,20);assert.equal(result.requestPlan[3].expected,true);assert.equal(result.requestPlan[4].expected,'above');
+ console.log('Planner wording checks passed: column aliases, pixel units, boolean values and label placement.');
+}
+
+{
+ const steps=[planStep('Create a column chart','visual','','column'),planStep('Outline Saturn','overlay','','box')];steps[1].category='Q2';
+ const reply={message:'Created',chart,dataOrigin:'provided',currentDataUse:'none',overlayEdits:[{type:'rectangle',lineStyle:'dotted',color:'#ffffff',text:'',blockId:'',rowIndex:1,seriesIndex:0}]};
+ const result=await generateChart({prompt:'Create a column chart and add a box around Q2.',chart:null,slides:[],destination:'new'},{key:'test-only',fetcher:async(_url,{body})=>mockProviderJSON(JSON.parse(body).text.format.name==='chartform_request_plan'?{steps}:reply)});
+ assert.equal(result.requestPlan[0].field,'type');assert.equal(result.requestPlan[0].expected,'bar');assert.equal(result.requestPlan[1].expected,'rectangle');
+ console.log('Visual plan aliases passed: column requests and box annotations remain checkable.');
+}

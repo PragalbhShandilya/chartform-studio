@@ -56,3 +56,12 @@ assert.ok(!JSON.stringify(emptyAI).includes('Revenue'),'The demo must not enter 
 context.aiHasResult=true;
 assert.ok(vm.runInContext("aiRequestPayload('Format this chart',false)",context).chart.rows.length);
 console.log('Blank AI context checks passed: no revenue demo or slide context until a real result is opened.');
+
+{
+ const incoming={...result,chart:{...base,title:'Planet comparison',headers:['Planet','Mean radius (km)'],rows:[['Jupiter',69911],['Saturn',58232]]},referenceSlides:[],currentDataUse:'unchanged'};
+ const sourceChanges=context.aiChartSourceChanges(incoming,{chart:null,slides:[]});
+ assert.equal(sourceChanges.rows,undefined,'A blank request must never borrow the demo rows even if the model calls them unchanged');
+ assert.equal(sourceChanges.headers,undefined);
+ assert.equal(sourceChanges.sourceLinks.length,0);
+ console.log('Blank source merge checks passed: misclassified model edits cannot substitute revenue demo data.');
+}

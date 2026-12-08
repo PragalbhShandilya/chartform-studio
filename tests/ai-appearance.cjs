@@ -29,3 +29,5 @@ context.verifyAIRequestOutput({...base,textStyles:{title:{fontSize:24}}},checked
 assert.throws(()=>context.verifyAIRequestOutput({...base,textStyles:{title:{fontSize:20}}},checked,base),/Smaller title/);
 assert.throws(()=>context.verifyAIRequestOutput({...base,textStyles:{title:{fontSize:24}},rows:[['Changed',99]]},checked,base),/Keep the data/);
 console.log('Final output checks passed: actual typography and preserved data are verified before commit.');
+
+assert.throws(()=>context.verifyAIRequestOutput({...base,rows:[['Demo',24]]},{chart:{rows,headers},currentDataUse:'none'},base),/does not match/);
