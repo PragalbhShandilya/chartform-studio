@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {generateChart,validateChartResponse,conversationContext} from '../scripts/chart-ai.mjs';
+import {generateChart,validateChartResponse,conversationContext,chartChatMessage} from '../scripts/chart-ai.mjs';
 const chart={title:'Revenue',subtitle:'Supplied values',type:'bar',headers:['Quarter','Revenue'],rows:[['Q1',24],['Q2',31]],color:'#849cff',background:'#000000',grid:true,legend:true,motion:'none'};
 assert.deepEqual(validateChartResponse({message:'Created chart',chart}).chart,chart);
 assert.throws(()=>validateChartResponse({message:'Bad',chart:{...chart,rows:[['Q1','alert(1)']]}}),/invalid data/);
@@ -10,6 +10,7 @@ assert.deepEqual(validateChartResponse({message:'Please supply values',chart:nul
 await assert.rejects(()=>generateChart({prompt:'Plot revenue'}),error=>error.status===503);
 let request;
 const result=await generateChart({prompt:'Plot Q1 24, Q2 31',chart,conversation:[]},{key:'test-only',fetcher:async(url,options)=>{request={url,options,body:JSON.parse(options.body)};return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({message:'Created',chart})}]}]}),{status:200});}});
+assert.equal(request.body.reasoning.effort,'high');assert.equal(request.body.max_output_tokens,25000);assert.equal(request.body.max_tool_calls,6);
 assert.equal(result.chart.rows[1][1],31);assert.equal(request.body.store,false);assert.equal(request.body.text.format.strict,true);assert.equal(request.url,'https://api.openai.com/v1/responses');
 await assert.rejects(()=>generateChart({prompt:'Plot revenue'},{key:'test-only',fetcher:async()=>new Response('',{status:429})}),error=>error.status===429);
 console.log('AI boundary checks passed: validation, missing credentials, structured response parsing, no-store and rate errors (mock provider only).');
@@ -27,6 +28,20 @@ assert.equal(attachWebEvidence({...webResult,rowSources:[['https://example.gov/d
 assert.equal(attachWebEvidence({...webResult,sources:[{title:'Unsafe',url:'javascript:alert(1)'}]},evidence).chart,null);
 assert.equal(request.body.tools[0].type,'web_search');
 assert.ok(request.body.include.includes('web_search_call.action.sources'));
+const linkedMessage='I plotted 2015–2025 using [Statistics Canada](https://example.gov/series_(annual)). The rate reached 6.2% [1](https://example.gov/data).\nSources: https://example.gov/data';
+const cleanMessage='I plotted 2015–2025 using Statistics Canada. The rate reached 6.2%.';
+assert.equal(chartChatMessage(linkedMessage),cleanMessage);
+assert.equal(chartChatMessage('The increase was 4.5 MW (https://example.gov/table).'), 'The increase was 4.5 MW.');
+assert.equal(chartChatMessage('Output reached 28 GWh citeturn0search1.'),'Output reached 28 GWh.');
+assert.equal(chartChatMessage('The midpoint was 0.5% (95% CI [0.2, 0.8]).'),'The midpoint was 0.5% (95% CI [0.2, 0.8]).');
+assert.equal(chartChatMessage('x'.repeat(20000)).length,3000);
+const sourcedChart=await generateChart({prompt:'Chart the latest annual figures'},{key:'test-only',fetcher:async()=>new Response(JSON.stringify({
+ status:'completed',output:[...evidence.output,{content:[{type:'output_text',text:JSON.stringify({...webResult,message:linkedMessage})}]}],
+}))});
+assert.equal(sourcedChart.message,cleanMessage);
+assert.equal(sourcedChart.sources[0].url,webResult.sources[0].url);
+assert.deepEqual(sourcedChart.rowSources,webResult.rowSources);
+assert.equal(validateChartResponse({message:linkedMessage,chart:null,dataOrigin:'conversation'}).message,cleanMessage);
 console.log('Web evidence checks passed: actual retrieved URLs required, row coverage enforced, fabricated and unsafe sources rejected');
 const structuredRows=await generateChart({prompt:'Plot the supplied values',chart,conversation:[]},{key:'test-only',fetcher:async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({message:'Created',dataOrigin:'provided',sources:[],rowSources:[],chart:{...chart,rows:chart.rows.map(row=>({category:row[0],values:row.slice(1)}))}})}]}]}),{status:200})});
 assert.deepEqual(structuredRows.chart.rows,chart.rows);
@@ -80,8 +95,11 @@ const created=await mockTurn('Create a single chart of Q1 revenue 24 and Q2 reve
  message:'I plotted the quarterly revenue as columns.',chart:{...chart,infographic:null},dataOrigin:'provided',sources:[],rowSources:[]
 });
 assert.deepEqual(created.chart,{...chart,infographic:null});
-assert.match(request.body.instructions,/proceed with reasonable, reversible defaults/);
+assert.match(request.body.instructions,/proceed with reasonable, reversible defaults/i);
 assert.match(request.body.instructions,/only when essential data or scope is missing/);
+assert.match(request.body.instructions,/build the chart in the same response/);
+assert.match(request.body.instructions,/any material assumptions in two to four conversational sentences/);
+assert.match(request.body.instructions,/Retain verified dataset URLs and per-row provenance in sources and rowSources/);
 const appearance=(field,value,blockId='')=>({blockId,field,value});
 const appearanceReply=appearanceEdits=>({
  message:'I updated the formatting.',chart:null,dataOrigin:'provided',currentDataUse:'unchanged',appearanceEdits,
@@ -428,3 +446,28 @@ console.log('Round overlay checks passed: native oval rendering, dotted box, edi
  assert.equal(mixed.pointStyleEdits[0].color,'#ff0000');assert.equal(mixed.appearanceEdits.length,2);
  console.log('Combined formatting checks passed: exact redundant table, mark patch, and rejection of conflicting data/styles.');
 }
+
+{
+ class Element{
+  children=[];dataset={};hidden=false;textContent='';className='';
+  setAttribute(){} prepend(e){this.children.unshift(e)} append(e){this.children.push(e)} replaceChildren(){this.children=[]}
+  querySelector(selector){return this.children.find(e=>'.'+e.className===selector)||null}
+  get firstElementChild(){return {remove:()=>this.children.shift()}}
+ }
+ const progress=new Element(),label=new Element(),group=new Element(),sites=new Element(),count=new Element();
+ const log={scrollHeight:1000,clientHeight:200,scrollTop:800};
+ const nodes={aiProgress:progress,aiProgressLabel:label,aiProgressSources:group,aiProgressSites:sites,aiProgressSourceCount:count,aiMessages:log};
+ const task={document:{createElement:()=>new Element()},$:id=>nodes[id],researchSourceCount:n=>`Searched ${n} sources`,researchDomains:s=>s,updateResearchSites(){}};
+ runInNewContext(studioCode.slice(studioCode.indexOf('function recordAITaskStep('),studioCode.indexOf('function bindAIFileDrop(')),task);
+ task.setAITaskProgress('Processing request');task.setAITaskProgress('Choosing a suitable chart');task.setAITaskProgress('Choosing a suitable chart');
+ assert.deepEqual(progress.children[0].children.map(e=>e.textContent),['Processing request']);
+ log.scrollTop=0;task.setAITaskProgress('Finding data');assert.equal(log.scrollTop,0,'A progress event must not pull older history back to the bottom');
+ assert.deepEqual(progress.children[0].children.map(e=>e.textContent),['Processing request','Choosing a suitable chart']);
+ task.setAITaskProgress('');assert.equal(progress.hidden,true);assert.equal(progress.children[0].children.length,0);
+ task.setAITaskProgress('Formatting the chart');assert.equal(progress.children[0].children.length,0,'A new edit must not inherit research stages');
+ assert.match(studioCode,/\$\('aiMessages'\)\.append\(\$\('aiProgress'\)\)/);
+ assert.match(studioCode,/\$\('chatLog'\)\.append\(\$\('studioChatProgress'\)\)/);
+ console.log('Loading steps passed: chronological stages, deduplication, scroll preservation, reset and in-thread progress.');
+}
+
+assert.equal(chartChatMessage('I used NASA figures. ([nssdc.gsfc.nasa.gov](https://nssdc.gsfc.nasa.gov/planetary/factsheet/jupiterfact.html?utm_source=openai))'),'I used NASA figures.');

@@ -3400,6 +3400,8 @@ function scrollStudioChatToLatest(log){
  studioChatPinned=true;
  log.scrollTop=log.scrollHeight;
 }
+$('chatLog').append($('studioChatProgress'));
+$('aiMessages').append($('aiProgress'));
 const historyKey='chartform-chat-history';
 const initialChat=recoveredStudio?.chatHistory||(legacyReload?stored(historyKey,[]):[]);
 const chatHistory=Array.isArray(initialChat)?initialChat.filter(item=>item&&['assistant','user'].includes(item.role)&&typeof item.message==='string').slice(-150):[];
@@ -3412,7 +3414,7 @@ function chatMessage(role,message,remember=true,research){
  const log=$('chatLog');
  const follow=role==='user'||studioChatNearEnd(log);
  if(remember&&follow)line.classList.add('chat-message-enter');
- log.append(line);
+ log.insertBefore(line,$('studioChatProgress'));
  if(remember){
   chatHistory.push({role,message,...(research?{research}:{})});
   if(chatHistory.length>150){chatHistory.shift();log.querySelector('[data-role]')?.remove();}
@@ -4399,7 +4401,7 @@ function resetWorkingProject(){
  installSlideDeck(readSlideDeck(null));
  editingInfoChart=null;selectedInfoBlocks.clear();formulaDrafts.clear();
  persistedSheetDraft=null;aiHasResult=false;assistantRequest?.abort();undoStack.length=0;baseline=null;selectedChartObjects.clear();overlayIndex=-1;setOverlayPlacement('');
- chatHistory.splice(0);$('chatLog').replaceChildren();
+ chatHistory.splice(0);setStudioChatProgress('');$('chatLog').replaceChildren($('studioChatProgress'));
  try{localStorage.removeItem(historyKey);localStorage.removeItem('chartform-sheet-draft');}catch{}
  applyState(structuredClone(initial));
 }
@@ -5057,15 +5059,16 @@ function renderAIChart(){
 function renderAIConversation(){
  const log=$('aiMessages');
  const wasNearEnd=log.scrollHeight-log.scrollTop-log.clientHeight<36;
+ const messages=[...log.children].filter(node=>node.id!=='aiProgress');
  let matched=0;
- while(matched<log.children.length&&matched<chatHistory.length){
-  const node=log.children[matched],entry=chatHistory[matched];
+ while(matched<messages.length&&matched<chatHistory.length){
+  const node=messages[matched],entry=chatHistory[matched];
   if(node.dataset.role!==entry.role||(node.firstChild?.nodeValue??'')!==entry.message||node.dataset.research!==JSON.stringify(entry.research))break;
   matched++;
  }
- const replaced=matched<log.children.length;
+ const replaced=matched<messages.length;
  const updateLog=()=>{
-  while(log.children.length>matched)log.lastElementChild.remove();
+  for(const node of messages.slice(matched))node.remove();
   for(const entry of chatHistory.slice(matched)){
    const message=document.createElement('p');
    message.dataset.role=entry.role;
@@ -5074,7 +5077,7 @@ function renderAIConversation(){
     message.dataset.research=JSON.stringify(entry.research);
     message.append(chatResearchSummary(entry.research));
    }
-   log.append(message);
+   log.insertBefore(message,$('aiProgress'));
   }
   if(chatHistory.length)$('aiView').classList.remove('ai-empty');
  };
@@ -5176,9 +5179,23 @@ function updateResearchSites(sites,domains){
   sites.append(site);
  }
 }
+function recordAITaskStep(progress,label){
+ let history=progress.querySelector('.ai-task-steps');
+ if(!history){history=document.createElement('ol');history.className='ai-task-steps';history.setAttribute('aria-label','Completed steps');progress.prepend(history);}
+ const previous=progress.dataset.stage;
+ if(!label){history.replaceChildren();delete progress.dataset.stage;history.hidden=true;return;}
+ if(previous&&previous!==label&&!Array.from(history.children).some(item=>item.textContent===previous)){
+  const step=document.createElement('li');step.textContent=previous;history.append(step);
+  if(history.children.length>8)history.firstElementChild.remove();
+ }
+ progress.dataset.stage=label;
+ history.hidden=!history.children.length;
+}
 function setAITaskProgress(label,sources){
  const progress=$('aiProgress');
  if(!progress)return;
+ const log=$('aiMessages'),follow=log.scrollHeight-log.scrollTop-log.clientHeight<36;
+ recordAITaskStep(progress,label);
  const progressLabel=$('aiProgressLabel');
  if(progressLabel.textContent!==label)progressLabel.textContent=label;
  progress.hidden=!label;
@@ -5189,10 +5206,12 @@ function setAITaskProgress(label,sources){
   $('aiProgressSites').replaceChildren();
   $('aiProgressSourceCount').textContent='';
  }
- if(!sources?.length)return;
- sourceGroup.hidden=false;
- $('aiProgressSourceCount').textContent=researchSourceCount(sources.length);
- updateResearchSites($('aiProgressSites'),researchDomains(sources));
+ if(sources?.length){
+  sourceGroup.hidden=false;
+  $('aiProgressSourceCount').textContent=researchSourceCount(sources.length);
+  updateResearchSites($('aiProgressSites'),researchDomains(sources));
+ }
+ if(follow&&label)log.scrollTop=log.scrollHeight;
 }
 function bindAIFileDrop(form){
  const hasFiles=event=>Array.from(event.dataTransfer?.types||[]).includes('Files');
@@ -5307,6 +5326,7 @@ $('introPrompt').onkeydown=event=>{
 window.addEventListener('hashchange',()=>showRoute(true));
 function setStudioChatProgress(label,sources){
  const progress=$('studioChatProgress');
+ recordAITaskStep(progress,label);
  const current=$('studioChatProgressLabel');
  if(current.textContent!==label)current.textContent=label;
  progress.hidden=!label;
