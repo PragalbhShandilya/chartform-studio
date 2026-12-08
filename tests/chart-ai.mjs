@@ -549,3 +549,14 @@ console.log('Ordered request checks passed: planning, sequential checks, omitted
  assert.throws(()=>validateChartResponse({message:'Bad labels',chart:{...chart,dataLabelPosition:'outside'}}),/invalid chart labels/);
  console.log('New chart formatting checks passed: value labels, explicit hiding, sparse defaults and legend placement.');
 }
+
+{
+ const titleChart={...chart,textStyles:{title:{fontSize:30}}};
+ const steps=[planStep('Make the title smaller','decrease','titleFontSize'),planStep('Move the legend below','equals','legendPosition','bottom')];
+ const result=await generateChart({prompt:'Make the title smaller and move the legend below.',chart:titleChart},{key:'test-only',fetcher:async(_url,{body})=>{
+  const request=JSON.parse(body);
+  return mockProviderJSON(request.text.format.name==='chartform_request_plan'?{steps}:appearanceReply([appearance('titleFontSize',24),appearance('legendPosition','bottom')]));
+ }});
+ assert.equal(result.requestPlan.length,2);assert.equal(result.appearanceEdits[0].value,24);
+ console.log('Nested appearance checks passed: relative title-size changes use the actual text style.');
+}
