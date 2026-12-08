@@ -10,7 +10,7 @@ const form = {};
 const elements = new Map([['addSlidesForm', form]]);
 const context = vm.createContext({
   structuredClone,
-  window: {},
+  window: {innerWidth:800,innerHeight:600},
   $: id => elements.get(id) || {},
   datasetRevisionAppearance: () => ({}),
   InfographicStudio,
@@ -27,7 +27,8 @@ vm.runInContext(`
   const undoStack=[], redoStack=[];
   function clearSlideEditor(){}
   function applyState(project){state=project}
-  function prepareSlideChange(){return true}
+  let mayChangeSlide=true;
+  function prepareSlideChange(){return mayChangeSlide}
   function showSlide(index){activeSlide=index;state=slideDeck[index].project}
   function notice(){}
   function update(change){state={...state,...change}}
@@ -35,6 +36,7 @@ vm.runInContext(`
   ${section('function recoverableProject(', 'if(recoverableProject(recoveredProject))')}
   ${section('function addInfoBlock(', 'function alignInfoBlocks(')}
   ${section('const maxProjectSlides=', 'const chartAliases=')}
+  ${section('function openSlideActions(', 'function renderSlideStrip()')}
   ${section('function storeCurrentSlide()', 'function clearSlideEditor()')}
   ${section('function openDeckProject(', 'function slideStartFields()')}
   ${section("$('addSlidesForm').onsubmit=", "$('renameSlide').onclick=")}
@@ -116,3 +118,43 @@ assert.equal(run('state.infographic.blocks[0].kind'), 'text');
 assert.equal(run('slideDeck[2].project.infographic.blocks.length'), 0);
 
 console.log('Project slide checks passed: blank and template slides, editable empty canvases, independent data, mixed slide order, project round trips and 30-slide limit');
+
+const slideRail = html.match(/<section class="slide-rail"[\s\S]*?<\/section>/)[0];
+assert.doesNotMatch(slideRail, /<h[1-6]\b|slideActionsButton/);
+assert.match(slideRail, /id="addSlides"/);
+assert.match(app, /button.oncontextmenu=event=>openSlideActions\(index,button,event\)/);
+assert.match(app, /event.key==='ContextMenu'\|\|\(event.shiftKey&&event.key==='F10'\)/);
+
+let focused,opened=false,shows=0;
+const target={
+  focus(){focused=this},
+  getBoundingClientRect(){return {left:32,bottom:145}},
+};
+const firstAction={focus(){focused=this}};
+const popover={
+  matches(){return opened},
+  showPopover({source}){assert.equal(source,target);opened=true;shows++},
+  hidePopover(){opened=false},
+  querySelector(){return firstAction},
+  offsetWidth:224,offsetHeight:200,style:{},
+};
+elements.set('slideActions',popover);
+Object.assign(context,{target,event:{
+  type:'contextmenu',clientX:795,clientY:595,preventDefault(){this.prevented=true},
+}});
+run('openSlideActions(2,target,event)');
+assert.equal(context.event.prevented,true);
+assert.equal(run('activeSlide'),2);
+assert.equal(run('state.title'),'Slide 3');
+assert.equal(focused,firstAction);
+assert.deepEqual(popover.style,{left:'564px',top:'388px'});
+run('mayChangeSlide=false; openSlideActions(1,target,event)');
+assert.equal(shows,1);
+assert.equal(opened,false);
+assert.equal(run('activeSlide'),2);
+context.event.type='keydown';
+run('mayChangeSlide=true; openSlideActions(1,target,event)');
+assert.equal(run('activeSlide'),1);
+assert.equal(run('state.title'),'Slide 2');
+assert.deepEqual(popover.style,{left:'32px',top:'145px'});
+console.log('Slide context menu checks passed for target selection, dirty draft guard, keyboard anchor, viewport and toolbar.');

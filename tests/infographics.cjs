@@ -3,6 +3,18 @@ const I=require('../infographics.js'),M=require('../motion-build.js');
 const initial={title:'Revenue',subtitle:'Illustrative data',headers:['Quarter','Actual','Plan'],rows:[['Q1',24,27],['Q2',31,31],['Q3',29,34],['Q4',42,38]],type:'line',color:'#849cff',background:'#000000',motion:'none'};
 for(const [name] of I.galleryPresets){const p=I.example(name,initial),copy=JSON.stringify(p);const markup=I.render(p,()=>'<svg width="820" height="480" viewBox="0 0 820 480"></svg>');assert.ok(markup.startsWith('<svg'));assert.ok(markup.includes('data-infographic="true"'));assert.equal(JSON.stringify(p),copy);assert.ok(!/NaN|Infinity|undefined/.test(markup));}
 {
+ const customColor='#cf12ab';
+ const project={...initial,headers:['Source','Destination'],rows:[['North',8],['South',12]],
+  infographic:{format:'landscape',blocks:[
+   {id:'dates',kind:'timeline',series:1,chartOptions:{pointColors:{'1:0':customColor}}},
+   {id:'flows',kind:'flow',x:430,width:340,chartOptions:{pointColors:{'1:0':customColor}}}
+  ]}};
+ const markup=I.render(project,()=>'<svg/>');
+ assert.match(markup,/<circle[^>]*data-chart-row="1"[^>]*fill="#cf12ab"/);
+ assert.match(markup,/<path class="markpoint info-flow-link" data-chart-row="1"[^>]*stroke="#cf12ab"/);
+ assert.doesNotMatch(markup,/<(?:circle|path)[^>]*data-chart-row="0"[^>]*(?:fill|stroke)="#cf12ab"/);
+}
+{
  const story=I.example('timeline',initial);
  const {timeline,trend,latest,notes}=Object.fromEntries(story.infographic.blocks.map(block=>[block.id,block]));
  assert.ok(trend.width>timeline.width*1.8);
@@ -483,7 +495,7 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
   ]})};
  const messages={},history=[{title:'Before the infographic'}],redo=[{title:'A later step'}];
  const context=vm.createContext({
-  InfographicStudio:I,MetricFormulas:require('../metric-formulas.js'),state:fixture,
+  InfographicStudio:I,MetricFormulas:require('../metric-formulas.js'),...require('../category-layout.js'),state:fixture,
   undoStack:[...history],redoStack:[...redo],editingInfoChart:null,selectedInfoBlocks:new Set(),
   $:id=>messages[id]??={textContent:''},
   stopPlayback(){},render(){},persistStudioRecovery(){},localStorage:{setItem(){}},
@@ -567,6 +579,40 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
  assert.equal(context.editingInfoChart.project.rows[0][3],27);
  assert.equal(run('finishInfoChartEdit()'),true);
  assert.equal(context.state.rows[0][3],21);
+ assert.equal(run('undo()'),true);
+
+ open();
+ context.state={...context.state,type:'pie'};
+ const oldColors=context.state.rows.map((_,i)=>context.chartPointColor(context.state,i,0));
+ run('update(chartCategoryMove(state, 0, 3))');
+ assert.equal(run('finishInfoChartEdit()'),true);
+ assert.deepEqual(plain(context.state.rows),fixture.rows);
+ assert.deepEqual(plain(context.state.infographic.blocks[0]),fixture.infographic.blocks[0]);
+ assert.deepEqual(plain(context.state.infographic.blocks[1].chartOptions.categoryOrder),[1,2,0]);
+ let exportedPanel;
+ I.render(context.state,panel=>{
+  if(panel.type==='pie')exportedPanel=panel;
+  return '<svg width="820" height="480" viewBox="0 0 820 480"></svg>';
+ });
+ assert.deepEqual(plain(exportedPanel.rows.map(row=>row[0])),['Q2','Q3','Q1']);
+ assert.deepEqual(plain(exportedPanel.rows.map((_,i)=>context.chartPointColor(exportedPanel,i,0))),[oldColors[1],oldColors[2],oldColors[0]]);
+ open();
+ assert.deepEqual(plain(context.state.rows.map(row=>row[0])),['Q2','Q3','Q1']);
+ assert.equal(run('finishInfoChartEdit(true)'),true);
+ assert.equal(run('undo()'),true);
+ assert.deepEqual(plain(context.state),fixture);
+
+ open();
+ context.state={...context.state,type:'box'};
+ run('update(chartSeriesMove(state, 0, 1))');
+ assert.equal(run('finishInfoChartEdit()'),true);
+ assert.deepEqual(plain(context.state.rows),fixture.rows);
+ assert.deepEqual(plain(context.state.headers),fixture.headers);
+ assert.deepEqual(plain(context.state.infographic.blocks[1].chartSeries),[2,3]);
+ open();
+ assert.deepEqual(plain(context.state.headers),['Quarter','Actual','Plan']);
+ assert.equal(context.state.pointColors['0:1'],'#009999');
+ assert.equal(run('finishInfoChartEdit(true)'),true);
  assert.equal(run('undo()'),true);
 
  open();

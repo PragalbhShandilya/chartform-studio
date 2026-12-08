@@ -25,3 +25,32 @@ console.log('Distribution ordering and source provenance checks passed');
 
 assert.equal(move({...p,comparisonFrom:1,comparisonTo:2},1,0).comparisonFrom,0);
 assert.equal(move({...p,comparisonFrom:1,comparisonTo:2},1,0).comparisonTo,2);
+
+const {chartPointColor:pointColor,chartSeriesColor:seriesColor,chartSheetColorChanges}=require('../category-layout.js');
+const repeated={color:'#849cff',headers:['Category','Actual','Plan'],rows:[['Same',14,5],['Same',23,9],['Other',16,null]],pointColors:{'1:0':'#d3ee22','2:1':'#987654'}};
+for(const type of ['pie','donut','treemap','funnel','radar','radarFilled','bar','line','waterfall','heatmap','candlestick']){
+ const original={...repeated,type};
+ const reordered={...original,...move(original,0,3)};
+ assert.deepEqual(reordered.rows.map(row=>row[1]),[23,16,14]);
+ for(const [target,source] of [1,2,0].entries()){
+  assert.equal(pointColor(reordered,target,0),pointColor(original,source,0),type);
+  assert.equal(pointColor(reordered,target,1),pointColor(original,source,1),type);
+ }
+ assert.equal(reordered.pointColors['0:0'],'#d3ee22');
+ assert.equal(Object.keys(reordered.pointColors).length,2);
+}
+const pie={...repeated,type:'pie'};
+const reordered={...pie,...move(pie,0,3)};
+const inserted=[['New category',15,null],...reordered.rows];
+const expanded={...reordered,rows:inserted,...chartSheetColorChanges(reordered,inserted,reordered.headers)};
+assert.deepEqual(expanded.rows.slice(1).map((_,i)=>pointColor(expanded,i+1,0)),reordered.rows.map((_,i)=>pointColor(reordered,i,0)));
+assert.equal(expanded.pointColors['1:0'],'#d3ee22');
+assert.equal(pointColor(expanded,0,0),'#9956bc');
+for(const type of ['box','candlestick','ohlc','line','bar']){
+ const original={...repeated,type};
+ const reordered={...original,...chartSeriesMove(original,1,0)};
+ assert.equal(seriesColor(reordered,0),seriesColor(original,1),type);
+ assert.equal(seriesColor(reordered,1),seriesColor(original,0),type);
+ assert.equal(pointColor(reordered,1,1),'#d3ee22');
+}
+console.log('Reordered marks retain palette slots and custom colors through duplicate categories, inserted rows and series moves.');

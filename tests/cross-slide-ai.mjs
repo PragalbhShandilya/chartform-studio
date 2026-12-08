@@ -3,7 +3,9 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {generateChart,slideConversationContext} from '../scripts/chart-ai.mjs';
 const base={title:'Revenue',subtitle:'USD',type:'bar',headers:['Region','Revenue'],rows:[['North',1.234567],['South',28]],color:'#849cff',background:'#000000',grid:true,legend:true,motion:'none',source:'Project data',infographic:null};
-const first={...base,secret:'never transmit',referenceImage:'data:image/png;base64,private'};
+const publication={title:'Slide 1 publisher',url:'https://example.com/slide-1'};
+const first={...base,sourceLinks:[publication],sourceRetrievedAt:'2026-11-30T00:00:00.000Z',
+ sourceRows:base.rows.map(()=>[publication.url]),secret:'never transmit',referenceImage:'data:image/png;base64,private'};
 const second={...base,title:'Costs',rows:[['North',8],['South',12]]};
 const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const code=source.slice(source.indexOf('function preferredAIFormat('),source.indexOf('async function assistant('));
@@ -11,7 +13,11 @@ const deck=[{project:first},{}];
 const context={state:second,slideDeck:deck,activeSlide:1,editingInfoChart:null,maxProjectSlides:30,chatHistory:[],TextEncoder,structuredClone,initial:base,
  $:()=>({value:'new-chart'}),currentSlideProject:()=>context.state,requireAppliedChartDrafts(){},update(changes){context.state={...context.state,...changes}},
  addProjectSlides(projects){deck.push(...projects.map(project=>({project})));context.state=projects[0];}};
-vm.createContext(context);vm.runInContext(code,context);
+vm.createContext(context);vm.runInContext(
+ source.slice(source.indexOf('function sameTableEntries('),source.indexOf('function update('))+code+
+ source.slice(source.indexOf('function aiChartSourceChanges('),source.indexOf('async function hostedChartAssistant(')),
+ context
+);
 const payload=vm.runInContext("aiRequestPayload('Create a new slide using Slide 1',true)",context);
 assert.equal(payload.destination,'new');assert.equal(payload.slides.length,2);assert.equal(payload.slides[0].rows[0][1],1.234567);
 assert.equal(payload.slides[1].usesActiveChartRows,true);assert.equal(payload.chart.rows[0][1],8);
@@ -30,5 +36,15 @@ const result=await generateChart({...payload,conversation:[]},{key:'test-only',f
 }});
 assert.equal(input.destination,'new');assert.equal(input.slides[0].number,1);assert.equal(input.slides[0].rows[0][1],1.234567);
 assert.deepEqual(result.referenceSlides,['slide-1']);
+const reuse=context.aiChartSourceChanges({...result,currentDataUse:'none'},payload);
+assert.equal(reuse.sourceLinks[0],publication);
+assert.equal(reuse.sourceRows,first.sourceRows);
+assert.equal(reuse.sourceRetrievedAt,first.sourceRetrievedAt);
+assert.equal(reuse.webDataEdited,false);
+const combined=context.aiChartSourceChanges({...result,referenceSlides:['slide-1','slide-2'],currentDataUse:'derived'},payload);
+assert.equal(combined.sourceLinks[0],publication);
+assert.equal(combined.sourceRows.length,0);
+assert.equal(combined.webDataEdited,true);
+assert.equal(first.sourceRows.length,2,'Generating a new slide leaves the referenced slide evidence intact');
 assert.equal(slideConversationContext([{...payload.slides[0],id:'fake'}]).length,0);
 console.log('Cross-slide AI checks passed: source context, precision, asset exclusion, new-slide isolation and validated references.');

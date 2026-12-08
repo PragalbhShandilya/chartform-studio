@@ -760,10 +760,103 @@ button{font-weight:550}
 
 #chart>svg.grid-hovering [data-chart-edit=grid]:not(.grid-hit){stroke:#9babc1;stroke-opacity:.65}
 
-#chatPanel{z-index:40;inset:62px 12px 12px auto;width:min(380px,calc(100vw - 24px));margin:0}
-#chatPanel .chat-heading{flex:0 0 auto;position:relative;padding-bottom:10px;border-bottom:1px solid var(--border);background:var(--surface)}
-#chatPanel .chat-log{flex:1 1 auto;min-height:0;overflow-y:auto}
-#chatPanel .chat-form textarea{min-height:70px;max-height:25dvh}
+#chatPanel {
+ z-index: 40;
+ inset: 62px 12px max(12px, var(--studio-chat-keyboard-inset, 0px)) auto;
+ width: min(420px, calc(100vw - 24px));
+ max-height: none;
+ margin: 0;
+ padding: 0;
+ border-radius: 20px;
+ background: var(--surface);
+ transform-origin: bottom right;
+}
+#chatPanel .chat-heading {
+ flex: none;
+ padding: 9px 12px 9px 16px;
+ border-bottom: 1px solid var(--border);
+}
+#chatPanel #closeChat {
+ display: grid;
+ place-items: center;
+ width: 40px;
+ min-height: 40px;
+ padding: 0;
+ background: transparent;
+ border-color: transparent;
+ border-radius: 12px;
+ font-size: 22px;
+}
+#chatPanel #closeChat:hover { background: var(--hover); }
+#chatPanel .chat-log {
+ flex: 1 1 0;
+ min-height: 0;
+ overflow-y: auto;
+ overscroll-behavior: contain;
+ overflow-anchor: none;
+ padding: 14px 12px;
+ margin: 0;
+}
+#chatPanel .chat-log p {
+ flex: none;
+ width: fit-content;
+ max-width: 92%;
+ padding: 10px 13px;
+ font-size: 14px;
+ line-height: 1.55;
+ border-radius: 14px 14px 14px 5px;
+}
+#chatPanel .chat-log p[data-role=user] { border-radius: 14px 14px 5px 14px; color: var(--selected-ink); }
+#chatPanel .chat-form {
+ display: grid;
+ grid-template-columns: 44px minmax(0, 1fr) 44px;
+ align-items: end;
+ flex: none;
+ gap: 8px;
+ margin: 0 10px 10px;
+ padding: 8px;
+ border: 1px solid var(--border);
+ border-radius: 20px;
+ background: var(--control);
+ transition: border-color 180ms ease;
+}
+#chatPanel .chat-form:focus-within { border-color: var(--highlight-border); }
+#chatPanel #prompt {
+ width: 100%;
+ min-width: 0;
+ min-height: 44px;
+ max-height: min(120px, 25dvh);
+ margin: 0;
+ padding: 10px 4px;
+ border: 0;
+ background: transparent;
+ resize: none;
+ font: 16px/24px var(--font-ui);
+ scrollbar-width: thin;
+}
+#chatPanel #prompt:focus-visible { outline: none; }
+#chatPanel .chat-form button:not([hidden]) {
+ display: grid;
+ place-items: center;
+ width: 44px;
+ min-width: 44px;
+ min-height: 44px;
+ padding: 0;
+ border-radius: 12px;
+}
+#chatPanel .studio-chat-action {
+ grid-column: 3;
+ grid-row: 1;
+ background: var(--accent-fill);
+ border-color: var(--accent-fill);
+ color: var(--accent-ink);
+ font-size: 22px;
+ line-height: 1;
+}
+#chatPanel .studio-chat-action:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+@media (prefers-reduced-motion: no-preference) {
+ #chatPanel .chat-log p.chat-message-enter { animation: ai-result-enter 200ms ease-out both; }
+}
 #newProjectDialog{width:min(560px,calc(100vw - 28px));max-height:85dvh;overflow:auto}
 #newProjectDialog h2{font-size:22px;margin-bottom:22px;letter-spacing:-.5px}
 #newProjectDialog label{margin-bottom:18px;font-size:12px}
@@ -775,7 +868,7 @@ button{font-weight:550}
 #referencePanel .data-actions{margin-bottom:12px}
 #referenceImageDialog{width:min(1200px,calc(100vw - 30px));max-height:90dvh;overflow:auto}
 #referenceLargePreview{display:block;max-width:100%;height:auto;margin:auto}
-@media(max-width:610px){#chatPanel{inset:58px 8px 8px;width:calc(100vw - 16px)}}
+@media(max-width:610px){#chatPanel{inset:58px 8px max(8px, var(--studio-chat-keyboard-inset, 0px)) auto;width:calc(100vw - 16px)}}
 
 .file-drop{padding:16px 12px;border:1px dashed var(--sub);border-radius:10px;background:var(--control);text-align:center}
 .file-drop>p:first-child{margin:0 0 10px;font-size:12px}
@@ -1179,6 +1272,46 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
  color: #c3c3c3;
  font-size: 14px;
 }
+.ai-task-progress { flex-wrap: wrap; }
+.ai-progress-sources:not([hidden]) {
+ display: flex;
+ align-items: center;
+ flex-wrap: wrap;
+ gap: 8px;
+ flex-basis: 100%;
+ padding-inline-start: 35px;
+ font-size: 12px;
+}
+.ai-chat-research {
+ display: flex;
+ align-items: center;
+ flex-wrap: wrap;
+ gap: 8px;
+ margin-top: 9px;
+ color: #c3c3c3;
+ font-size: 12px;
+}
+.ai-progress-sites { display: flex; flex-wrap: wrap; gap: 5px; }
+.ai-progress-site {
+ display: inline-flex;
+ align-items: center;
+ gap: 5px;
+ max-width: 165px;
+ padding: 3px 7px;
+ border: 1px solid #3d3d3d;
+ border-radius: 12px;
+ color: #dedede;
+ background: #202020;
+ animation: ai-source-enter 600ms var(--source-delay, 0ms) ease-out both;
+}
+.ai-progress-site img { width: 16px; height: 16px; border-radius: 3px; }
+.ai-progress-site span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes ai-source-enter {
+ 0% { opacity: 0; transform: translateY(3px); }
+ 50% { opacity: 1; background: #3f3f3f; transform: translateY(0); }
+ 100% { opacity: 1; background: #202020; }
+}
+@media (prefers-reduced-motion: reduce) { .ai-progress-site { animation: none; } }
 .ai-progress-dots { display: inline-flex; align-items: center; gap: 4px; }
 .ai-progress-dots i, .ai-file-loading::before {
  width: 5px; height: 5px;
@@ -1211,7 +1344,7 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 }
 #aiView .ai-submit-icon:not([hidden]) { background: #c6cef5; color: #151727; }
 #aiView .ai-submit-icon:not([hidden]):hover { background: #e0e5ff; }
-#aiView .ai-stop-symbol { width: 12px; height: 12px; border-radius: 3px; background: currentColor; }
+:is(#aiView, #chatPanel) .ai-stop-symbol { width: 12px; height: 12px; border-radius: 3px; background: currentColor; }
 #aiView .ai-chat-card #aiForm.ai-file-drop-active { outline: 2px dashed #a6afe0; outline-offset: -4px; background: #242638; }
 
 #aiView #aiPrompt, #floatingPrompt {
@@ -1939,7 +2072,7 @@ th[aria-sort=descending] [data-sort-column]::after{content:" ↓"}
   --compact-window-padding: clamp(12px, 2vw, 16px);
 }
 dialog, .canvas-view-options { padding: var(--window-padding); }
-:is(#chartContext, #chatPanel, .selection-picker) { padding: var(--compact-window-padding); }
+:is(#chartContext, .selection-picker) { padding: var(--compact-window-padding); }
 :is(#datasetViewer, #aiChatDrawer, #buildPresentationDialog) {
   padding:
     max(var(--window-padding), env(safe-area-inset-top))
@@ -2781,17 +2914,12 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 #studioView.viewer-focused .slide-rail,
 #studioView.viewer-focused .data-dock,
 #studioView.datasets-collapsed .data-dock { display:none; }
-.slide-rail-heading {
+.slide-rail-toolbar {
  display:grid;
- grid-template-columns:minmax(0,1fr) auto;
- align-items:center;
- gap:6px;
  padding:10px;
  border-bottom:1px solid var(--border);
 }
-.slide-rail-heading h2 { grid-column:1/-1; margin:0; font-size:13px; }
-.slide-rail-heading button { min-height:34px; padding:5px 8px; }
-#slideActionsButton { min-width:32px; }
+.slide-rail-toolbar button { min-height:34px; padding:5px 8px; }
 .slide-list {
  display:flex;
  flex:1 1 auto;
@@ -2855,10 +2983,8 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 .slide-variants { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:8px 14px; }
 #addSlidesDialog .actions { justify-content:flex-end; }
 @media(max-width:650px) {
- .slide-rail-heading, .slide-list { padding:6px; }
- .slide-rail-heading { gap:3px; }
- .slide-rail-heading button { min-height:38px; padding-inline:4px; font-size:10px; }
- #slideActionsButton { min-width:20px; }
+ .slide-rail-toolbar, .slide-list { padding:6px; }
+ .slide-rail-toolbar button { min-height:38px; padding-inline:4px; font-size:10px; }
  .slide-list button { padding:3px; gap:3px; }
  #studioView #datasetPanel { grid-template-columns:minmax(0,1fr); }
 }
@@ -3021,3 +3147,5 @@ details[open] > summary::after { transform:rotate(225deg); }
 #aiView #aiUpload { display:grid; place-items:center; padding:0; line-height:1; }
 #aiView #aiUpload svg { display:block; }
 #aiView #aiForm #aiOutputMode { border:0 !important; box-shadow:none; background-color:transparent !important; }
+
+#aiView #aiForm #aiOutputMode { min-width:0; max-width:172px; padding:4px 26px 4px 8px !important; background-position:right 8px center !important; background-size:12px 12px !important; }
