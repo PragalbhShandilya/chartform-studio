@@ -3151,3 +3151,20 @@ details[open] > summary::after { transform:rotate(225deg); }
 #aiView #aiForm #aiOutputMode { border:0 !important; box-shadow:none; background-color:transparent !important; }
 
 #aiView #aiForm #aiOutputMode { min-width:0; max-width:172px; padding:4px 26px 4px 8px !important; background-position:right 8px center !important; background-size:12px 12px !important; }
+
+/* Task progress belongs to the scrolling conversation, above its composer. */
+#aiView #aiMessages, #chatPanel #chatLog { overflow-anchor: none; }
+#aiView #aiProgress, #chatPanel #studioChatProgress { position: static; flex: none; margin: 4px 0 12px; }
+.ai-task-steps { flex-basis: 100%; order: -1; list-style: none; padding: 0; margin: 0 0 2px; display: grid; gap: 9px; }
+.ai-task-steps[hidden] { display: none; }
+.ai-task-steps li { display: flex; gap: 12px; align-items: center; color: var(--muted, #999); font-size: 12px; animation: task-step-enter 180ms ease-out; }
+.ai-task-steps li::before { content: '✓'; width: 23px; text-align: center; font-size: 12px; opacity: .65; }
+@keyframes task-step-enter { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .ai-task-steps li { animation: none; } }
+/* Keep narrow composer hints still; entered messages continue to wrap. */
+:is(#aiPrompt, #prompt, #floatingPrompt, #introPrompt):placeholder-shown {
+ white-space: nowrap;
+ overflow: hidden;
+ text-overflow: ellipsis;
+}
+#floatingPrompt { text-overflow: ellipsis; }
