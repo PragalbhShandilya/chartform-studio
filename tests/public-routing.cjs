@@ -23,7 +23,7 @@ vm.createContext(context);vm.runInContext(code,context);
   update:changes=>{updates.push(changes);workflow.state={...workflow.state,...changes};}
  };
  vm.createContext(workflow);
- vm.runInContext(code+source.slice(source.indexOf('function parseChartEdit('),source.indexOf('const docks=')),workflow);
+ vm.runInContext(code+source.slice(source.indexOf('function requestedDecimalPlaces('),source.indexOf('const docks=')),workflow);
  for(const [prompt,message] of [['Hi','Hi!'],['What is a bar chart?','A bar chart compares categories.']]){
   responses.push({prompt,result:{message,chart:null,dataOrigin:'conversation'}});
   assert.equal(await workflow.assistant(prompt),message);

@@ -2954,3 +2954,14 @@ body select option { background: var(--control); color: var(--text); }
 @media (forced-colors: active) {
   body select:not([multiple]) { appearance: auto !important; background-image: none !important; padding-right: 12px !important; }
 }
+
+#studioView #dataSummaryHeading { margin:0; padding:16px 0; font-size:14px; font-weight:600; }
+#aiChartValues { margin-top:16px; padding:0; min-width:0; }
+#aiChartValues .summary-scroll { max-height:320px; overflow:auto; }
+
+/* Disclosure dropdowns use the same trailing chevron alignment. */
+summary { list-style:none; display:flex; align-items:center; gap:12px; cursor:pointer; }
+summary::-webkit-details-marker { display:none; }
+summary::after { content:''; flex:0 0 7px; width:7px; height:7px; margin-inline-start:auto; margin-inline-end:4px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); transition:transform .18s ease; }
+details[open] > summary::after { transform:rotate(225deg); }
+@media (prefers-reduced-motion:reduce) { summary::after { transition:none; } }

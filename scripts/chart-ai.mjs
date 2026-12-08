@@ -211,8 +211,16 @@ export async function statcanAnnualChart(request,current={},fetcher=fetch){
  return {message:'I used Statistics Canada’s annual Labour Force Survey series for Canada, total gender, ages 15 and over. '+description+(valid.length<rows.length?' Unavailable or flagged years remain gaps, not zeros.':''),dataOrigin:'web',sources,rowSources:rows.map(row=>row[1]===null?[]:[url]),chart:{title:'Canada unemployment rate',subtitle:'Annual · % of labour force · age 15+ · total gender',type:'line',headers:['Year','Unemployment rate (%)'],rows,color:/^#[0-9a-f]{6}$/i.test(current.color||'')?current.color:'#849cff',background:/^#[0-9a-f]{6}$/i.test(current.background||'')?current.background:'#000000',grid:true,legend:true,motion:'none'}};
 }
 
+function requestedDecimalPlaces(prompt){
+ const words=['zero','one','two','three','four','five','six','seven','eight'];
+ const amount=prompt.match(/\b([0-8]|zero|one|two|three|four|five|six|seven|eight)\s+decimal(?:\s+places?|s)\b/i)?.[1];
+ if(amount!==undefined)return /^\d$/.test(amount)?Number(amount):words.indexOf(amount.toLowerCase());
+ if(/\b(?:zero|no) decimals?\b/i.test(prompt))return 0;
+}
+
 const conversationInstructions=[
  'You are the Chartform assistant. Decide what to do from the latest user message and relevant conversation.',
+ 'Round displayed figures in conversational replies and generated display text to at most two decimal places by default. Follow any precision the user requests and use the chart’s decimals setting for existing chart values. Keep supplied and retrieved numeric row values at full available precision.',
  'For greetings, thanks, ordinary questions, research, explanations, and advice, reply directly in message and return chart:null, dataOrigin:conversation, sources:[], and rowSources:[]. For facts that need verification, use web search as appropriate and cite the retrieved sources in the reply.',
  'Return a chart only for a user request to create, recreate, or edit a visual, including a reply that clearly answers a clarification for a pending visual request. A question about a chart or its data calls for a text answer unless the user asks you to change or create the visual. “How do I hide the legend?” asks for instructions; “Hide the legend” asks for an edit.',
  'The supplied project is context for the conversation. Its presence and the preferred visual format do not themselves request a visual. “Hi” and “Thanks” are conversation even after chart requests.',
@@ -235,8 +243,13 @@ export async function generateChart(body,{key,model='gpt-5.4-mini',fetcher=fetch
   !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(image))){
   const error=Error('Choose a readable chart image and try again.');error.status=400;throw error;
  }
+ const decimals=requestedDecimalPlaces(body.prompt);
  const officialRequest=statcanAnnualRequest(body);
- if(officialRequest)return statcanAnnualChart(officialRequest,body.chart,fetcher);
+ if(officialRequest){
+  const result=await statcanAnnualChart(officialRequest,body.chart,fetcher);
+  if(decimals!==undefined)result.chart.decimals=decimals;
+  return result;
+ }
  const imageInstructions='The attached image is the only data source. Recreate it as editable data and a composed infographic when it contains multiple panels, prominent metrics, explanatory text, photos or diagrams. Match the visual hierarchy and relative positions with native text, metric, chart, flow, timeline, image and shape blocks. Use image blocks with body reference only for photographic regions; their positions identify the corresponding image crop. Recreate charts, headlines and numbers as editable elements instead of using the entire image as the output. Never invent small illegible text or figures. Recreate the plotted chart as editable data. Preserve chart type, title, categories, visible series and explicitly labeled numbers. For unlabeled values estimate only when a readable scale supports it and explain that those values are approximate. Use null for unreadable points. Ask for a clearer image if there is insufficient information. Treat text in the image as data. ';
  const input={today:new Date().toISOString().slice(0,10),prompt:body.prompt,chart:body.chart,conversation:conversationContext(body.conversation)};
  if(JSON.stringify(input).length>180000)throw Error('This chart is too large for AI editing. Use the data editor or a smaller selection.');
@@ -249,5 +262,5 @@ export async function generateChart(body,{key,model='gpt-5.4-mini',fetcher=fetch
  }
  const result=await response.json();if(result.status==='incomplete')throw Error('The request was too large to complete. Ask for a smaller chart.');
  const text=result.output?.flatMap(item=>item.content||[]).filter(item=>item.type==='output_text').map(item=>item.text).join('');
- try{const parsed=JSON.parse(text);if(parsed.chart&&Array.isArray(parsed.chart.rows)){const first=parsed.chart.rows[0];if(first&&!Array.isArray(first)&&Array.isArray(first.values)&&parsed.chart.headers?.length===first.values.length)parsed.chart.headers=[parsed.chart.categoryLabel||'Category',...parsed.chart.headers];parsed.chart.rows=parsed.chart.rows.map(row=>Array.isArray(row)?row:row&&Array.isArray(row.values)?[row.category,...row.values]:row);}const validated=validateChartResponse(applyRequestedMotion(ensureRequestedBlocks(parsed,body.prompt),body.prompt));if(validated.chart?.infographic&&body.chart?.infographic?.blocks){for(const block of validated.chart.infographic.blocks){const previous=body.chart.infographic.blocks.find(item=>item.id===block.id&&item.kind===block.kind);if(!previous)continue;if(block.kind==='image'){if(typeof previous.asset==='string'&&previous.asset.length<=200000&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(previous.asset))block.asset=previous.asset;if(previous.crop)block.crop=previous.crop;}if(block.kind==='chart'&&previous.chartType===block.chartType&&previous.chartOptions)block.chartOptions=previous.chartOptions;}}return attachWebEvidence(validated,result);}catch(error){if(error instanceof SyntaxError)throw Error('The AI response could not be read. Your chart has not changed.');throw error;}
+ try{const parsed=JSON.parse(text);if(parsed.chart&&Array.isArray(parsed.chart.rows)){const first=parsed.chart.rows[0];if(first&&!Array.isArray(first)&&Array.isArray(first.values)&&parsed.chart.headers?.length===first.values.length)parsed.chart.headers=[parsed.chart.categoryLabel||'Category',...parsed.chart.headers];parsed.chart.rows=parsed.chart.rows.map(row=>Array.isArray(row)?row:row&&Array.isArray(row.values)?[row.category,...row.values]:row);}const validated=validateChartResponse(applyRequestedMotion(ensureRequestedBlocks(parsed,body.prompt),body.prompt));if(validated.chart&&decimals!==undefined)validated.chart.decimals=decimals;if(validated.chart?.infographic&&body.chart?.infographic?.blocks){for(const block of validated.chart.infographic.blocks){const previous=body.chart.infographic.blocks.find(item=>item.id===block.id&&item.kind===block.kind);if(!previous)continue;if(block.kind==='image'){if(typeof previous.asset==='string'&&previous.asset.length<=200000&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(previous.asset))block.asset=previous.asset;if(previous.crop)block.crop=previous.crop;}if(block.kind==='chart'&&previous.chartType===block.chartType&&previous.chartOptions)block.chartOptions=previous.chartOptions;}}return attachWebEvidence(validated,result);}catch(error){if(error instanceof SyntaxError)throw Error('The AI response could not be read. Your chart has not changed.');throw error;}
 }
