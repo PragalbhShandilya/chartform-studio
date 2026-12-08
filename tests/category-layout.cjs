@@ -54,3 +54,32 @@ for(const type of ['box','candlestick','ohlc','line','bar']){
  assert.equal(pointColor(reordered,1,1),'#d3ee22');
 }
 console.log('Reordered marks retain palette slots and custom colors through duplicate categories, inserted rows and series moves.');
+
+const {chartTablePermutation,chartPermutationColors,chartPermutationPanel,chartPanelData}=require('../category-layout.js');
+const table={...pie,headers:['Category','Actual','Actual'],categoryColorSlots:[0,2,1]};
+const order=[2,0,1];
+const sortedRows=order.map(index=>[table.rows[index][0],table.rows[index][2],table.rows[index][1]]);
+const permutation=chartTablePermutation(table,sortedRows,table.headers);
+assert.deepEqual(permutation.columnOrder,[1,0]);
+assert.deepEqual(permutation.rowOrder,order);
+const styles=chartPermutationColors(table,permutation,{color:table.color});
+const sorted={...table,rows:sortedRows,...styles};
+for(const [target,source] of order.entries()){
+ for(const [column,old] of [1,0].entries()){
+  assert.equal(pointColor(sorted,target,column),pointColor(table,source,old));
+ }
+}
+assert.equal(chartTablePermutation(table,sortedRows.map((row,i)=>i===1?[row[0],-1,row[2]]:row),table.headers),null);
+const panel={kind:'chart',chartType:'pie',chartSeries:[1],chartOptions:{categoryOrder:[1,0,2],pointColors:{'0:0':'#a1b2c3'}}};
+const remapped=chartPermutationPanel(table,panel,panel,permutation);
+assert.deepEqual(remapped.chartSeries,[2]);
+assert.deepEqual(remapped.chartOptions.categoryOrder,[2,1,0]);
+const oldPanel={type:'pie',...chartPanelData(table,panel,panel.chartSeries)};
+const newPanel={type:'pie',...chartPanelData(sorted,remapped,remapped.chartSeries)};
+assert.deepEqual(oldPanel.rows,newPanel.rows);
+assert.deepEqual(oldPanel.rows.map((_,i)=>pointColor(oldPanel,i,0)),newPanel.rows.map((_,i)=>pointColor(newPanel,i,0)));
+const ties={...table,headers:['Category','Actual','Actual','Anchor'],rows:[['Same',1,2,10],['Same',2,1,20],['Other',3,3,30]]};
+const tiedRows=[['Same',1,2,20],['Other',3,3,30],['Same',2,1,10]];
+const tiedPermutation=chartTablePermutation(ties,tiedRows,ties.headers);
+assert.deepEqual(tiedPermutation.columnOrder,[1,0,2]);
+assert.deepEqual(tiedPermutation.rowOrder,[1,2,0]);

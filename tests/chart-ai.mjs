@@ -107,6 +107,65 @@ for(const invalid of [{...pointEdit,rowIndex:20},{...pointEdit,seriesIndex:2},{.
 }
 console.log('Chat response checks passed: conversation in infographic mode, ordinary chart questions, explicit creation and follow-up edits.');
 
+{
+ const requestPrompt='Chart published cloud-type occurrence frequencies by cloud genus';
+ const clarification={role:'assistant',message:'Which area should I use?'};
+ const scope={role:'user',message:'Use Canada.'};
+ const serviceFailure={role:'assistant',message:'Chartform AI has no available API credits.'};
+ const retryReply=await generateChart({
+  prompt:'Please try again.',
+  chart,
+  conversation:[{role:'user',message:requestPrompt},clarification,scope,serviceFailure,{role:'user',message:'Retry'},serviceFailure],
+ },{
+  key:'test-only',
+  fetcher:async(_url,{body})=>{
+   const input=JSON.parse(JSON.parse(body).input);
+   assert.equal(input.prompt,scope.message);
+   assert.deepEqual(input.conversation,[{role:'user',message:requestPrompt},clarification]);
+   return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(textReply('Resuming the cloud chart.'))}]}]}));
+  }
+ });
+ assert.equal(retryReply.message,'Resuming the cloud chart.');
+ const unanchored=await generateChart({prompt:'Retry'},{key:'test-only',fetcher:()=>assert.fail('An unanchored retry does not call the provider')});
+ assert.equal(unanchored.chart,null);
+ assert.match(unanchored.message,/what request/i);
+ const rankPrompt=[{role:'user',message:'Which cloud types are most common?'},{role:'assistant',message:'Cumulus is common.'}];
+ const madeUp={message:'The slices use illustrative 1–10 scores.',dataOrigin:'provided',currentDataUse:'none',
+  chart:{...chart,type:'pie',headers:['Cloud type','Occurrence weight'],rows:[['Cumulus',10],['Stratus',7]]}};
+ const blocked=await mockTurn('Plot that as a pie chart.',madeUp,rankPrompt);
+ assert.equal(blocked.chart,null);
+ assert.match(blocked.message,/non-overlapping parts/);
+ const blockedBar=await mockTurn('Plot the rankings as a bar chart.',{...madeUp,chart:{...madeUp.chart,type:'bar'}},rankPrompt);
+ assert.equal(blockedBar.chart,null);
+ const measured=await mockTurn('Make a pie from these observed counts: Cumulus 10, Stratus 7',{
+  ...madeUp,chart:{...madeUp.chart,headers:['Cloud type','Count']}
+ },rankPrompt);
+ assert.equal(measured.chart.rows[0][1],10);
+ const synthetic=await mockTurn('Make a pie chart using synthetic example data.',madeUp,rankPrompt);
+ assert.equal(synthetic.chart.rows[1][1],7);
+ assert.match(request.body.instructions,/mutually exclusive shares/);
+ assert.match(request.body.instructions,/sourced frequency bar chart/);
+ assert.match(request.body.instructions,/only editable target is the active slide/);
+ const pie={...chart,type:'pie',background:'#fef8ee',rows:[['A',10],['B',0],['C',5],['D',null],['E',7]]};
+ for(const prompt of ['all the slices to be lighter themed','no make the colours of the pie slices lighet themed']){
+  const patched=await generateChart({prompt,chart:pie},{key:'test-only',fetcher:()=>assert.fail('A clear pastel palette uses the local patch')});
+  assert.equal(patched.chart,null);
+  assert.equal(patched.pointStylesOnly,true);
+  assert.deepEqual(patched.pointStyleEdits.map(edit=>edit.rowIndex),[0,2,4]);
+  assert.equal(new Set(patched.pointStyleEdits.map(edit=>edit.color)).size,3);
+ }
+ const slides=[
+  {...chart,id:'slide-1',number:1,active:false},
+  {...pie,id:'slide-2',number:2,active:true,usesActiveChartRows:true},
+ ];
+ const wrongTarget=await generateChart({prompt:'Format the pie chart on Slide 1',chart:pie,slides},{
+  key:'test-only',fetcher:()=>assert.fail('An explicit edit to another slide does not call the provider'),
+ });
+ assert.equal(wrongTarget.chart,null);
+ assert.match(wrongTarget.message,/Select Slide 1 first.+Slide 2 is currently active/);
+}
+console.log('Chat integrity checks passed: retries, qualitative metrics, palette scope and active slide targeting.');
+
 const searchedItem={type:'web_search_call',action:{sources:[
  {url:'https://www.example.gov/data',title:'Published café dataset'},
  {url:'https://www.example.gov/data#notes'},
@@ -224,3 +283,82 @@ assert.equal(aiChartMotionTransform(newMark,newMark,displayMatrix),'');
 assert.equal(aiChartMotionTransform(oldMark,{...newMark,height:0},displayMatrix),'');
 assert.equal(aiChartMotionTransform(oldMark,newMark,{...displayMatrix,b:.25}),'');
 console.log('AI transition checks passed: label-based matching and motion geometry under scaled SVGs.');
+
+const cloudChart={...chart,title:'Cloud commonness',headers:['Cloud','Commonness weight'],rows:[['Cirrus',35],['Cumulus',68],['Stratus',47]]};
+const {anchoredOverlayCommand,anchoredOverlayEdit,overlayAnchorBounds,overlayAtAnchor}=runInNewContext(
+ studioCode.slice(studioCode.indexOf('function anchoredOverlayCommand('),studioCode.indexOf('function parseChartEdit('))+
+ studioCode.slice(studioCode.indexOf('function overlayEditReply('),studioCode.indexOf('function applyAIOverlayEdits('))+
+ '\n({anchoredOverlayCommand,anchoredOverlayEdit,overlayAnchorBounds,overlayAtAnchor})',
+ {
+  InfographicStudio:{normalize:value=>value,panelColumns:(_project,block)=>block.chartSeries||[]},
+  unquoteColumn:value=>value.replace(/^["“]|["”]$/g,''),
+  chartHeight:project=>project.infographic?1060:480,overlayUnitY:project=>project.infographic?10.6:4.8,
+  canonicalOverlayType:type=>type==='ellipse'?'oval':type,
+  DOMPoint:class{
+   constructor(x,y){Object.assign(this,{x,y});}
+   matrixTransform(matrix){return {x:(this.x-matrix.left)/matrix.scale,y:(this.y-matrix.top)/matrix.scale};}
+  },
+ },
+);
+const asOverlay=(prompt,project=cloudChart)=>anchoredOverlayEdit(anchoredOverlayCommand(prompt),project);
+const dotted=asOverlay('Add a dotted box around the most common cloud.');
+assert.equal(dotted.rowIndex,1);
+assert.equal(dotted.lineStyle,'dotted');
+assert.equal(dotted.type,'rectangle');
+assert.equal(asOverlay('Add a circle around Cirrus bar').type,'ellipse');
+assert.equal(asOverlay('Add a rectangular overlay over Cirrus bar').rowIndex,0);
+assert.equal(asOverlay('Add a circle around the missing bar'),null);
+assert.equal(anchoredOverlayCommand('Add a circle around Cirrus bar on slide 2').slide,1);
+
+const donutProject={...cloudChart,infographic:{format:'portrait',blocks:[
+ {id:'revenue',kind:'chart',chartType:'donut',title:'Revenue breakdown',chartSeries:[1]},
+ {id:'totals',kind:'chart',chartType:'bar',title:'Total revenue'},
+]}};
+const donut=asOverlay('Add a circle around Cirrus slice in the Revenue breakdown panel',donutProject);
+assert.equal(donut.blockId,'revenue');
+assert.equal(donut.seriesIndex,0);
+assert.equal(asOverlay('Add a circle around the Cirrus slice',donutProject).rowIndex,0);
+assert.equal(asOverlay('Add a dotted box around the largest slice',donutProject).rowIndex,1);
+const slice={dataset:{chartRow:'0'},getBoundingClientRect:()=>({width:70,height:60,left:400,right:470,top:150,bottom:210})};
+const scope={dataset:{infoId:'revenue'},querySelectorAll:()=>[slice]};
+const root={querySelectorAll:()=>[scope],getScreenCTM:()=>({inverse:()=>({left:300,top:50,scale:.5})})};
+const target=overlayAnchorBounds(root,donutProject,donut);
+assert.equal(target.left,200);
+assert.equal(target.bottom,320);
+const ellipse=overlayAtAnchor(donut,target,donutProject);
+assert.equal(ellipse.outline,true);
+assert.equal(ellipse.type,'oval');
+assert.ok(ellipse.width*8.2>140);
+assert.ok(ellipse.height*10.6>120);
+assert.equal(overlayAnchorBounds(root,donutProject,{...donut,rowIndex:2}),null);
+
+const annotation={message:'Overlay prepared',chart:null,overlayEdits:[dotted]};
+assert.equal(validateChartResponse(annotation,cloudChart).overlayEdits[0].rowIndex,1);
+assert.throws(()=>validateChartResponse({...annotation,chart},cloudChart),/cannot replace the chart/);
+assert.throws(()=>validateChartResponse({...annotation,overlayEdits:[{...dotted,rowIndex:40}]},cloudChart),/not available/);
+assert.throws(()=>validateChartResponse({...annotation,overlayEdits:[{...dotted,blockId:'missing'}]},cloudChart),/not available/);
+assert.equal(validateChartResponse({...annotation,overlayEdits:[donut]},donutProject).overlayEdits[0].blockId,'revenue');
+assert.ok(request.body.text.format.schema.required.includes('overlayEdits'));
+console.log('AI overlay checks passed: exact categories, top value, infographic panel geometry and validation.');
+
+const {chartOverlays,normalizeProjectFileSlide}=runInNewContext(
+ studioCode.slice(studioCode.indexOf('const shapeGroups='),studioCode.indexOf('const chartLabelMetrics='))+
+ studioCode.slice(studioCode.indexOf('function normalizeProjectFileSlide('),studioCode.indexOf("$('projectFile').onchange="))+
+ '\n({chartOverlays,normalizeProjectFileSlide})',
+ {
+  chartTypes:['bar'],colorHex:value=>/^#[0-9a-f]{6}$/i.test(value),escape:String,
+  overlayLimit:(value,min=0)=>Math.max(min,Math.min(100,value)),overlayUnitY:()=>10.6,
+  projectFileData:({headers,rows})=>({headers,rows}),
+  document:{createElement:()=>({getContext:()=>({})})},
+ },
+);
+const dottedBox=overlayAtAnchor(dotted,target,donutProject);
+const storedOverlayProject=JSON.parse(JSON.stringify({...donutProject,overlays:[dottedBox,ellipse,{...ellipse,type:'ellipse'}]}));
+const recoveredOverlayProject=normalizeProjectFileSlide(storedOverlayProject);
+assert.deepEqual(Array.from(recoveredOverlayProject.overlays,overlay=>overlay.type),['rectangle','oval','oval']);
+const renderedOverlayMarkup=chartOverlays(recoveredOverlayProject,true);
+assert.match(renderedOverlayMarkup,/<rect[^>]+stroke-dasharray="\.1 /);
+assert.equal((renderedOverlayMarkup.match(/<ellipse[^>]+data-overlay-outline/g)||[]).length,2);
+assert.match(renderedOverlayMarkup,/data-overlay="2"/);
+assert.match(chartOverlays(storedOverlayProject,false),/<ellipse[^>]+data-overlay-outline/);
+console.log('Round overlay checks passed: native oval rendering, dotted box, editable markup, and legacy ellipse recovery.');

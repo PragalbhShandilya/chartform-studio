@@ -18,6 +18,99 @@ function chartCategoryOrder(project){
  const seen=new Set(order);
  return order.concat(project.rows.flatMap((_,i)=>seen.has(i)?[]:[i]));
 }
+function chartTablePermutation(project,rows,headers){
+ if(!Array.isArray(rows)||!Array.isArray(headers)||rows.length!==project.rows.length||
+    headers.length!==project.headers.length||headers[0]!==project.headers[0])return null;
+ const match=(before,after)=>{
+  const positions=new Map();
+  before.forEach((key,index)=>{
+   if(!positions.has(key))positions.set(key,[]);
+   positions.get(key).push(index);
+  });
+  const order=after.map(key=>positions.get(key)?.shift());
+  return order.includes(undefined)?null:order;
+ };
+ const columns=(names,values)=>names.slice(1).map((name,index)=>JSON.stringify([name,
+  values.map(row=>JSON.stringify([row[0],row[index+1]])).sort()]));
+ const previousColumns=columns(project.headers,project.rows),nextColumns=columns(headers,rows);
+ const columnOrder=match(previousColumns,nextColumns);
+ if(!columnOrder)return null;
+ const rowsInOrder=order=>match(
+  project.rows.map(row=>JSON.stringify([row[0],...order.map(i=>row[i+1])])),
+  rows.map(row=>JSON.stringify(row.slice(0,order.length+1)))
+ );
+ let rowOrder=rowsInOrder(columnOrder);
+ if(!rowOrder&&new Set(previousColumns).size!==previousColumns.length){
+  // Equal column signatures can hide different row associations. Match exact row prefixes before extending the column order.
+  columnOrder.length=0;
+  const placeColumn=()=>{
+   const next=columnOrder.length;
+   for(const [index,signature] of previousColumns.entries()){
+    if(signature!==nextColumns[next]||columnOrder.includes(index))continue;
+    columnOrder.push(index);
+    const matchRows=rowsInOrder(columnOrder);
+    if(matchRows&&columnOrder.length===nextColumns.length){rowOrder=matchRows;return true;}
+    if(matchRows&&placeColumn())return true;
+    columnOrder.pop();
+   }
+   return false;
+  };
+  placeColumn();
+ }
+ if(!rowOrder||rowOrder.every((index,i)=>index===i)&&columnOrder.every((index,i)=>index===i))return null;
+ const rowMap=new Map(rowOrder.map((index,i)=>[index,i]));
+ const columnMap=new Map(columnOrder.map((index,i)=>[index,i]));
+ return {rowOrder,columnOrder,rowMap,columnMap};
+}
+function chartPermutationColors(project,permutation,chart){
+ const {rowOrder,columnOrder,rowMap,columnMap}=permutation;
+ const pointColors=Object.fromEntries(Object.entries(project.pointColors||{}).flatMap(([key,color])=>{
+  const [row,column]=key.split(':').map(Number);
+  const nextRow=row===-1?-1:rowMap.get(row),nextColumn=columnMap.get(column);
+  return nextRow===undefined||nextColumn===undefined?[]:[[nextRow+':'+nextColumn,color]];
+ }));
+ const changes={pointColors,categoryColorSlots:rowOrder.map(index=>project.categoryColorSlots?.[index]??index)};
+ if(project._panelRowOrder)changes._panelRowOrder=rowOrder.map(index=>project._panelRowOrder[index]);
+ if(project._panelColumns)changes._panelColumns=columnOrder.map(index=>project._panelColumns[index]);
+ if(project.dataBases?.length)changes.dataBases=rowOrder.map(index=>project.dataBases[index]??'');
+ if(project.markers?.length)changes.markers=project.markers.map(marker=>({...marker,index:rowMap.get(marker.index)}));
+ if(columnOrder.some((index,i)=>index!==i)){
+  const series=columnOrder.map(index=>chartSeriesColor(project,index));
+  changes.seriesColors=Object.fromEntries(series.slice(1).map((color,i)=>[i+1,color]));
+  if(chart.color===undefined||chart.color===project.color)changes.color=series[0];
+ }
+ return changes;
+}
+function chartPermutationPanel(project,block,saved,permutation){
+ const {rowMap,columnMap}=permutation;
+ const options=saved.chartOptions||{};
+ const next={...block,chartOptions:{...options}};
+ if(block.kind==='chart'){
+  const bindings=item=>item.chartSeries?.length?item.chartSeries:item.series?[item.series]:project.headers.slice(1).map((_,i)=>i+1);
+  const before=bindings(saved),after=bindings(block),columns=before.map(i=>columnMap.get(i-1)+1);
+  const equal=(a,b)=>a.length===b.length&&a.every((value,i)=>value===b[i]);
+  if(!equal(after,before)&&!equal(after,columns)){
+   const {pointColors,seriesColors,...remaining}=next.chartOptions;
+   next.chartOptions=remaining;
+  }else if(!equal(columns,before)){
+   next.chartSeries=columns;
+   next.series=0;
+  }
+  const order=chartCategoryOrder({rows:project.rows,categoryOrder:options.categoryOrder});
+  if(options.categoryOrder){
+   next.chartOptions.categoryOrder=order.map(index=>rowMap.get(index));
+  }else{
+   const remapped=chartRemapRows(next.chartOptions,index=>rowMap.get(index));
+   for(const key of ['pointColors','legendNames','legendStyles','legendPositions','hiddenLegends','markers','motionElements','motionElementOrder']){
+    if(Object.hasOwn(next.chartOptions,key))next.chartOptions[key]=remapped[key];
+   }
+   if(options.categoryColorSlots)next.chartOptions.categoryColorSlots=permutation.rowOrder.map(index=>options.categoryColorSlots[index]??index);
+  }
+ }else if(options.pointColors){
+  next.chartOptions.pointColors=chartPermutationColors({...project,pointColors:options.pointColors},permutation,{}).pointColors;
+ }
+ return next;
+}
 function chartSheetColorChanges(project,rows,headers){
  const match=(before,after,identity,key)=>{
   const found=after.map(()=>-1),used=new Set();
@@ -140,7 +233,7 @@ function chartMergeBar(project,sourceRow,series,targetRow){
  changes.hiddenLegends=changes.hiddenLegends.filter(id=>id!=='point:'+key);changes.queryAudit=null;
  return changes;
 }
-if(typeof module!=='undefined')module.exports={chartCategoryMove,chartDetachBar,chartMergeBar,chartSeriesColor,chartPointColor,chartCategoryOrder,chartPanelData,chartSheetColorChanges};
+if(typeof module!=='undefined')module.exports={chartCategoryMove,chartDetachBar,chartMergeBar,chartSeriesColor,chartPointColor,chartCategoryOrder,chartPanelData,chartSheetColorChanges,chartTablePermutation,chartPermutationColors,chartPermutationPanel};
 
 function chartSeriesMove(project,from,to){
  const count=project.headers.length-1;

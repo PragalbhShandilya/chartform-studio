@@ -1509,10 +1509,11 @@ function normalizedShape(type){
  return shapes[type]??rect();
 }
 const overlayKinds=['text',...new Set(shapeGroups.flatMap(([,types])=>types))];
+const canonicalOverlayType=type=>type==='ellipse'?'oval':type;
 
 const overlayTextMetrics=document.createElement('canvas').getContext('2d');
 function chartOverlayMarkup(item,editable,project=state){
- const {type,color}=item;
+ const type=canonicalOverlayType(item.type),{color}=item;
  const strokeWidth=Math.max(.5,Math.min(24,Number(item.strokeWidth)||3));
  const dash={solid:'',dashed:' stroke-dasharray="'+(strokeWidth*3)+' '+(strokeWidth*2)+'"',dotted:' stroke-dasharray=".1 '+(strokeWidth*2.5)+'"'}[item.lineStyle]||'';
  const x=overlayLimit(item.x)*8.2,y=overlayLimit(item.y)*overlayUnitY(project);
@@ -1530,6 +1531,10 @@ function chartOverlayMarkup(item,editable,project=state){
  }
  if(centeredShape(type)){
   const width=Math.max(2,Math.abs(dx)),height=Math.max(2,Math.abs(dy));
+  if(item.outline&&(type==='rectangle'||type==='oval')){
+   const shape=type==='rectangle'?'<rect x="'+(x-width/2)+'" y="'+(y-height/2)+'" width="'+width+'" height="'+height+'" rx="3"':'<ellipse cx="'+x+'" cy="'+y+'" rx="'+(width/2)+'" ry="'+(height/2)+'"';
+   return '<g'+rotation+'>'+shape+' data-overlay-outline="" fill="none" stroke="'+color+'" stroke-width="'+strokeWidth+'" stroke-linecap="round"'+dash+'/>'+chartShapeHandles(x,y,width,height,editable)+'</g>';
+  }
   const shape='<svg x="'+(x-width/2)+'" y="'+(y-height/2)+'" width="'+width+'" height="'+height+'" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible" style="width:'+width+'px;height:'+height+'px;color:'+color+'" fill="'+color+'" fill-opacity=".3" stroke="'+color+'" stroke-width="'+strokeWidth+'"'+dash+' ><g fill-rule="evenodd">'+normalizedShape(type)+'</g></svg>';
   return '<g'+rotation+'>'+shape+chartShapeHandles(x,y,width,height,editable)+'</g>';
  }
@@ -1557,12 +1562,13 @@ function chartShapeHandles(x,y,width,height,editable){
 function chartOverlays(project,editable){
  const list=Array.isArray(project.overlays)?project.overlays:[];
  return list.slice(0,50).map((item,index)=>{
-  if(!item||!overlayKinds.includes(item.type)||!colorHex(item.color)||
+  const type=canonicalOverlayType(item?.type);
+  if(!item||!overlayKinds.includes(type)||!colorHex(item.color)||
    ![item.x,item.y,item.width,item.height].every(Number.isFinite))return '';
   const markup=chartOverlayMarkup(item,editable,project);
   const opacity=Number.isFinite(item.opacity)?Math.max(0,Math.min(1,item.opacity)):1;
   if(!editable)return '<g opacity="'+opacity+'">'+markup+'</g>';
-  const label=item.type==='text'?'Text: '+item.text:shapeName(item.type);
+  const label=type==='text'?'Text: '+item.text:shapeName(type);
   return '<g opacity="'+opacity+'" data-overlay="'+index+'" tabindex="0" role="button" aria-label="'+escape(label)+'">'+markup+'</g>';
  }).join('');
 }
@@ -1853,7 +1859,7 @@ function chartObjectBounds(key){
   const [left,top,right,bottom]=root.dataset.plot.split(',').map(Number);
   return {x:left,y:top,width:right-left,height:bottom-top};
  }
- const target=key.startsWith('overlay:')?group.querySelector('svg,text,path:not(.overlay-hit)')||group:key.startsWith('legend:')?group.querySelector('.legend-hit'):group.querySelector('text')||group;
+ const target=key.startsWith('overlay:')?group.querySelector('svg,text,path:not(.overlay-hit),[data-overlay-outline]')||group:key.startsWith('legend:')?group.querySelector('.legend-hit'):group.querySelector('text')||group;
  const rect=target.getBoundingClientRect(),matrix=root.getScreenCTM();
  if(!matrix)return null;
  const inverse=matrix.inverse();
@@ -3397,11 +3403,12 @@ function scrollStudioChatToLatest(log){
 const historyKey='chartform-chat-history';
 const initialChat=recoveredStudio?.chatHistory||(legacyReload?stored(historyKey,[]):[]);
 const chatHistory=Array.isArray(initialChat)?initialChat.filter(item=>item&&['assistant','user'].includes(item.role)&&typeof item.message==='string').slice(-150):[];
-for(const item of chatHistory)chatMessage(item.role,item.message,false);
+for(const item of chatHistory)chatMessage(item.role,item.message,false,item.research);
 function chatMessage(role,message,remember=true,research){
  const line=document.createElement('p');
  line.dataset.role=role;
  line.textContent=message;
+ if(research)line.append(chatResearchSummary(research));
  const log=$('chatLog');
  const follow=role==='user'||studioChatNearEnd(log);
  if(remember&&follow)line.classList.add('chat-message-enter');
@@ -3446,7 +3453,62 @@ function parseMarkColorEdit(command,project){
  return {changes:{},pointStyleEdit:{blockId:'',rowIndex,seriesIndex:series[0],color:palette[color]||color},
   message:'I changed the color of the '+project.rows[rowIndex][0]+' mark.'};
 }
+function anchoredOverlayCommand(command){
+ const slide=command.match(/\s+(?:on|in)\s+(?:the\s+)?(?:slide\s*#?\s*(\d+)|(first|last|previous|next|current|active|this)\s+slide)[.!]?$/i);
+ const body=(slide?command.slice(0,slide.index):command).trim().replace(/[.!?]$/,'');
+ const shape=body.match(/^(?:please\s+)?(?:add|draw|put|place)\s+(?:an?\s+)?(?:(dotted|dashed|solid)\s+)?(rectangle|rectangular(?: box)?|box|circle|ellipse|oval|arrow)(?:\s+overlay)?\s+(?:around|over|on|at|pointing (?:to|at)|next to|beside)\s+(.+)$/i);
+ const text=body.match(/^(?:please\s+)?(?:add|put|place)\s+(?:an?\s+)?(?:text overlay|label|annotation)\s+(?:saying\s+)?["“]([^"”]+)["”]\s+(?:over|near|next to|beside|at)\s+(.+)$/i);
+ if(!shape&&!text)return null;
+ const requested=shape?.[2].toLowerCase();
+ const type=text?'text':requested==='arrow'?'arrow':/circle|ellipse|oval/.test(requested)?'ellipse':'rectangle';
+ return {type,lineStyle:shape?.[1]?.toLowerCase()||'solid',text:text?.[1].slice(0,100)||'',
+  target:(shape?.[3]||text[2]).trim(),slide:slide?.[1]?Number(slide[1])-1:slide?.[2]?.toLowerCase()};
+}
+function anchoredOverlayEdit(command,project){
+ const {type,lineStyle,text,target}=command;
+ const name=text=>unquoteColumn(text.trim()).replace(/^the\s+/i,'').toLowerCase();
+ let wanted=name(target);
+ const blocks=project.infographic?InfographicStudio.normalize(project.infographic)?.blocks||[]:[];
+ const panelMatches=(block,label)=>{
+  const short=label.replace(/\s+(?:panel|chart)$/,'');
+  return [name(block.title),name(block.id)].some(value=>value===label||value===short)||short===block.chartType;
+ };
+ const scoped=wanted.match(/^(.+?)\s+(?:in|on)\s+(?:the\s+)?(.+)$/);
+ const selected=scoped?blocks.filter(block=>panelMatches(block,scoped[2])):[];
+ if(selected.length===1)wanted=scoped[1];
+ if(!selected.length&&/\b(?:panel|chart)$/.test(wanted)){
+  const named=blocks.filter(block=>panelMatches(block,wanted));
+  if(named.length===1)return {type,lineStyle,text,color:'#a6afe0',blockId:named[0].id,rowIndex:null,seriesIndex:null};
+ }
+ const top=/^(?:most common|highest|largest)(?:\s+(?:cloud|bar|category|value|point|word|slice))?$/.test(wanted);
+ const candidates=project.infographic?selected.length?selected:blocks.filter(block=>
+  /\bbar$/.test(wanted)?block.kind==='chart'&&['bar','horizontal','stacked','normalized','combo'].includes(block.chartType):
+  /\bslice$/.test(wanted)?block.kind==='chart'&&['pie','donut'].includes(block.chartType):
+  /\bword$/.test(wanted)?block.kind==='wordcloud':['chart','wordcloud','flow','timeline'].includes(block.kind)):[null];
+ if(candidates.length!==1)return null;
+ const block=candidates[0];
+ const panelColumns=block?.kind==='chart'?InfographicStudio.panelColumns(project,block):[];
+ const columns=panelColumns.length?panelColumns:block&&['wordcloud','timeline'].includes(block.kind)?[block.series||1]:project.headers.slice(1).map((_,index)=>index+1);
+ let matches=[];
+ if(top&&columns.length===1){
+  const column=columns[0];
+  const maximum=project.rows.reduce((highest,row)=>Number.isFinite(row[column])?Math.max(highest,row[column]):highest,-Infinity);
+  matches=project.rows.flatMap((row,index)=>row[column]===maximum?[index]:[]);
+ }else if(!top){
+  const find=label=>project.rows.flatMap((row,index)=>name(row[0])===label?[index]:[]);
+  matches=find(wanted);
+  if(!matches.length)matches=find(wanted.replace(/\s+(?:bar|mark|word|point|slice|category|cloud)$/,''));
+ }
+ if(matches.length!==1)return null;
+ const rowIndex=matches[0];
+ return {type,lineStyle,text,color:'#a6afe0',blockId:block?.id||'',rowIndex,seriesIndex:columns.length===1?columns[0]-1:null};
+}
 function parseChartEdit(command){
+ const overlay=anchoredOverlayCommand(command);
+ if(overlay){
+  const edit=anchoredOverlayEdit(overlay,state);
+  return edit?{changes:{},anchorOverlay:edit,message:overlayEditReply([edit],state)}:null;
+ }
  const mark=parseMarkColorEdit(command,state);
  if(mark)return mark;
  const decimals=requestedDecimalPlaces(command);
@@ -3462,7 +3524,7 @@ function parseChartEdit(command){
  const shapeOverlay=command.match(/^add (?:an? )?(arrow|line|rectangle|ellipse|circle)(?: overlay)?[.!]?$/i);
  if(textOverlay||shapeOverlay){
   const shape=shapeOverlay?.[1].toLowerCase();
-  const type=textOverlay?'text':shape==='circle'?'ellipse':shape;
+  const type=textOverlay?'text':canonicalOverlayType(shape==='circle'?'ellipse':shape);
   const item={type,color:'#a6afe0',x:56,y:30,width:18,height:type==='ellipse'?28:12};
   if(textOverlay){item.text=unquoteColumn(textOverlay[1]).slice(0,100);item.fontSize=18}
   return {changes:{},overlay:item,message:'I added an editable '+(textOverlay?'text overlay':shape)+'. You can move it in Studio.'};
@@ -3518,6 +3580,7 @@ function requestsNewAISlide(prompt){
 }
 let pendingNewAISlide=null;
 function aiSlideDestination(prompt,useComposer=false){
+ if(anchoredOverlayCommand(prompt)){pendingNewAISlide=null;return false;}
  if(/\b(?:on|in|to|edit|update|change) (?:the )?(?:current|active|this) slide\b/i.test(prompt)){pendingNewAISlide=null;return false;}
  return requestsNewAISlide(prompt)||(useComposer&&$('aiOutputMode')?.value?.startsWith('new-'))||pendingNewAISlide===state;
 }
@@ -3597,6 +3660,16 @@ function applyAIChartChanges(changes,newSlide){
 }
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
+ const overlay=anchoredOverlayCommand(prompt);
+ if(overlay?.slide!==undefined){
+  const index=Number.isInteger(overlay.slide)?overlay.slide:{
+   first:0,last:slideDeck.length-1,previous:activeSlide-1,next:activeSlide+1,current:activeSlide,active:activeSlide,this:activeSlide
+  }[overlay.slide];
+  const slide=slideDeck[index];
+  if(!slide)throw Error('That slide is not in this project.');
+  if(index!==activeSlide)return 'Switch to slide '+(index+1)+' and send the overlay request again.';
+  return chartAssistant(prompt,signal,progress);
+ }
  if(newSlide)requireNewAISlide();
  if(newSlide||/\b(?:other|previous|first|last|earlier) slides?\b|\bslides?\s*#?\d+\b/i.test(prompt)){
   return chartAssistant(prompt,signal,progress,null,{newSlide,deckRequest:true});
@@ -3676,7 +3749,7 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
   const first=parseChartEdit(commands[0]??'');
   if(first){
    requireAppliedChartDrafts();
-   progress('Applying chart edits');
+   progress(first.anchorOverlay?'Formatting the chart':'Applying chart edits');
    const edits=[first,...commands.slice(1).map(parseChartEdit)];
    const unsupported=edits.indexOf(null);
    if(unsupported>=0)throw Error('Could not apply edit '+(unsupported+1)+': “'+commands[unsupported].slice(0,120)+'”. No edits applied.');
@@ -3686,8 +3759,10 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
     if((state.overlays?.length||0)+overlays.length>50)throw Error('A chart can have up to 50 overlays. Remove an overlay before adding another.');
     changes.overlays=[...(state.overlays||[]),...overlays];
    }
+   const anchored=edits.flatMap(edit=>edit.anchorOverlay?[edit.anchorOverlay]:[]);
+   const overlayChanges=applyAIOverlayEdits(changes,state,anchored);
    const pointStyleEdits=edits.flatMap(edit=>edit.pointStyleEdit?[edit.pointStyleEdit]:[]);
-   update(applyPointStyleEdits(changes,state,pointStyleEdits));
+   update(applyPointStyleEdits(overlayChanges,state,pointStyleEdits));
    return edits.map(edit=>edit.message).join(' ');
   }
   if(/^(?:dataset columns|list datasets|show dataset columns)[.!]?$/i.test(prompt)){
@@ -3729,7 +3804,7 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
  update({xTitle:'',yTitle:'',...chart,infographic:null,...(decimals===undefined?{}:{decimals})});
  return presentLocalChart(explainCreatedChart(state,chart.source==='User-provided data'),layout);
 }
-function aiChartSourceChanges(result,payload){
+function aiChartSourceChanges(result,payload,permutation){
  if(result.dataOrigin==='web')return {
   source:'Web-sourced data',link:result.sources[0]?.url||'',sourceLinks:result.sources,sourceRows:result.rowSources,
   sourceRetrievedAt:new Date().toISOString(),webDataEdited:false,sourceNote:('Source: '+result.sources.map(source=>source.title).join('; ')).slice(0,105),
@@ -3747,15 +3822,17 @@ function aiChartSourceChanges(result,payload){
  const origin=projects.length===1?projects[0]:null;
  const unchanged=origin&&((origin===state&&result.currentDataUse==='unchanged')||sameData(origin));
  const links=[...new Map(projects.flatMap(project=>project.sourceLinks||[]).map(link=>[link.url,link])).values()].slice(0,12);
+ const reordered=origin===state&&permutation;
  const referenceNote=references.length?'Based on '+references.map(slide=>'Slide '+slide.number+' · '+slide.title).join(', '):'';
  return {
   ...(unchanged?{rows:origin.rows,headers:origin.headers}:{}),
   source:origin?.source||(references.length?'Project slide data':'User-provided data'),
   link:origin?.link||links[0]?.url||'',sourceLinks:links,
-  sourceRows:unchanged?origin.sourceRows||[]:[],sourceRetrievedAt:origin?.sourceRetrievedAt||'',
-  webDataEdited:unchanged?Boolean(origin.webDataEdited):false,
+  sourceRows:unchanged?origin.sourceRows||[]:reordered&&origin.sourceRows?.length?permutation.rowOrder.map(index=>origin.sourceRows[index]||[]):[],
+  sourceRetrievedAt:origin?.sourceRetrievedAt||'',
+  webDataEdited:unchanged||reordered?Boolean(origin.webDataEdited):false,
   sourceNote:origin?.sourceNote||referenceNote.slice(0,105),
-  ...(!unchanged&&links.length?editedSourceDetails():{}),
+  ...(!unchanged&&!reordered&&links.length?editedSourceDetails():{}),
  };
 }
 function applyPointStyleEdits(changes,base,edits=[]){
@@ -3796,6 +3873,85 @@ function applyPointStyleEdits(changes,base,edits=[]){
   }else throw Error('The selected infographic element has no editable chart marks.');
  }
  return {...changes,...(blocks?{infographic:{...project.infographic,blocks}}:{pointColors:points})};
+}
+function overlayEditReply(edits,project){
+ return edits.map(edit=>{
+  const shape={rectangle:'box',ellipse:'circle',arrow:'arrow',text:'label'}[edit.type];
+  const block=project.infographic?.blocks.find(item=>item.id===edit.blockId);
+  const target=project.rows[edit.rowIndex]?.[0]||block?.title||'the selected panel';
+  const relation=edit.type==='arrow'?' pointing to ':edit.type==='text'?' next to ':' around ';
+  const style=edit.lineStyle==='solid'||edit.type==='text'?'':edit.lineStyle+' ';
+  return 'I added an editable '+style+shape+relation+target+'.';
+ }).join(' ');
+}
+function overlayAnchorBounds(root,project,{blockId,rowIndex,seriesIndex}){
+ const block=blockId?InfographicStudio.normalize(project.infographic)?.blocks.find(item=>item.id===blockId):null;
+ const scope=block?[...root.querySelectorAll('[data-info-id]')].find(node=>node.dataset.infoId===blockId):project.infographic?null:root;
+ if(!scope)return null;
+ const nodes=rowIndex===null?[scope]:[...scope.querySelectorAll('.markpoint[data-chart-row]')].filter(node=>{
+  if(Number(node.dataset.chartRow)!==rowIndex)return false;
+  if(seriesIndex===null)return true;
+  const index=Number(node.dataset.chartSeries??0);
+  if(block?.kind==='chart'){
+   const columns=InfographicStudio.panelColumns(project,block);
+   return (columns.length?columns[index]:index+1)===seriesIndex+1;
+  }
+  if(block?.kind==='timeline')return (block.series||1)===seriesIndex+1;
+  return index===seriesIndex;
+ });
+ const matrix=root.getScreenCTM()?.inverse();
+ if(!nodes.length||!matrix)return null;
+ const rects=nodes.map(node=>node.getBoundingClientRect())
+  .filter(rect=>rect.width>0||rect.height>0)
+  .flatMap(rect=>[new DOMPoint(rect.left,rect.top),new DOMPoint(rect.right,rect.bottom)].map(point=>point.matrixTransform(matrix)));
+ if(!rects.length)return null;
+ return {left:Math.min(...rects.map(point=>point.x)),right:Math.max(...rects.map(point=>point.x)),
+  top:Math.min(...rects.map(point=>point.y)),bottom:Math.max(...rects.map(point=>point.y))};
+}
+function overlayAtAnchor(edit,bounds,project){
+ const {type,lineStyle,color,text}=edit;
+ const {left,right,top,bottom}=bounds;
+ const height=chartHeight(project);
+ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+ const centerX=(left+right)/2,centerY=(top+bottom)/2;
+ let x=centerX,y=centerY,width=0,depth=0;
+ if(type==='text'){
+  x=clamp(left,8,Math.max(8,812-text.length*9));
+  y=clamp(top>32?top-10:bottom+24,18,height-8);
+ }else if(type==='arrow'){
+  const pointLeft=right+70>820;
+  const endX=clamp(pointLeft?left-6:right+6,8,812);
+  x=clamp(endX+(pointLeft?-54:54),8,812);
+  y=clamp(centerY-25,8,height-8);
+  width=endX-x;depth=centerY-y;
+ }else{
+  const factor=type==='ellipse'?Math.SQRT2:1;
+  width=Math.min(810,Math.max(12,(right-left)*factor+14));
+  depth=Math.min(height-10,Math.max(12,(bottom-top)*factor+14));
+  x=clamp(centerX,width/2+4,816-width/2);
+  y=clamp(centerY,depth/2+4,height-4-depth/2);
+ }
+ return {type:canonicalOverlayType(type),lineStyle,color,text,outline:type==='rectangle'||type==='ellipse',x:x/8.2,y:y/overlayUnitY(project),width:width/8.2,height:depth/overlayUnitY(project),strokeWidth:2.5,fontSize:16};
+}
+function applyAIOverlayEdits(changes,base,edits=[]){
+ if(!edits.length)return changes;
+ const project={...base,...changes};
+ const overlays=project.overlays||[];
+ if(overlays.length+edits.length>50)throw Error('A chart can have up to 50 overlays. Remove an overlay before adding another.');
+ const measuring=document.createElement('div');
+ measuring.style.cssText='position:fixed;top:0;left:-10000px;width:820px;visibility:hidden;pointer-events:none';
+ measuring.setAttribute('aria-hidden','true');
+ measuring.innerHTML=svg(-1,project);
+ document.body.append(measuring);
+ try{
+  const root=measuring.querySelector('svg');
+  const additions=edits.map(edit=>{
+   const bounds=root&&overlayAnchorBounds(root,project,edit);
+   if(!bounds)throw Error('The requested mark is not visible on this chart. No overlay was added.');
+   return overlayAtAnchor(edit,bounds,project);
+  });
+  return {...changes,overlays:[...overlays,...additions]};
+ }finally{measuring.remove();}
 }
 async function readHostedChartResponse(response,onProgress){
  const type=response.headers.get('content-type')||'';
@@ -3846,6 +4002,17 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
  signal?.throwIfAborted();
  pendingNewAISlide=newSlide&&state===before&&result.dataOrigin==='clarification'?before:null;
  const markColorsOnly=!newSlide&&result.pointStylesOnly&&result.pointStyleEdits?.length;
+ if(result.overlayEdits?.length){
+  requireAppliedChartDrafts();
+  if(newSlide||state!==before)throw Error('The overlay needs the original chart on the current slide.');
+  progress('Formatting the chart');
+  applyAIChartChanges(applyAIOverlayEdits({},state,result.overlayEdits),false);
+  return overlayEditReply(result.overlayEdits,state);
+ }
+ if(anchoredOverlayCommand(prompt)){
+  if(result.dataOrigin==='clarification'&&!result.chart)return result.message;
+  throw Error('I could not identify the overlay target. Name the mark or panel you want to annotate.');
+ }
  if(result.chart||markColorsOnly){
   requireAppliedChartDrafts();
   if(state!==before)throw Error('The chart changed during this request. Review your edits and try again.');
@@ -3853,10 +4020,15 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   if(markColorsOnly){
    applyAIChartChanges(applyPointStyleEdits({},state,result.pointStyleEdits),false);
   }else{
-   const sourceChanges=aiChartSourceChanges(result,payload);
+   const usesOtherSlide=(result.referenceSlides||[]).some(id=>payload.slides.some(slide=>slide.id===id&&!slide.usesActiveChartRows));
+   const permutation=!newSlide&&!usesOtherSlide&&result.dataOrigin!=='web'&&result.currentDataUse==='derived'?
+    chartTablePermutation(state,result.chart.rows,result.chart.headers):null;
+   const sourceChanges=aiChartSourceChanges(result,payload,permutation);
    const keepMarkColors=!newSlide&&sourceChanges.rows===state.rows&&sourceChanges.headers===state.headers;
-   const infographic=Object.hasOwn(result.chart,'infographic')?{infographic:mergeInfographicAssets(result.chart.infographic,newSlide?null:state.infographic,keepMarkColors)}:{};
-   const changes={...result.chart,...infographic,...sourceChanges,...(keepMarkColors?{}:{pointColors:{},categoryColorSlots:[]})};
+   const nextInfographic=Object.hasOwn(result.chart,'infographic')?result.chart.infographic:permutation?state.infographic:undefined;
+   const infographic=nextInfographic===undefined?{}:{infographic:mergeInfographicAssets(nextInfographic,newSlide?null:state.infographic,keepMarkColors||!!permutation,permutation,state)};
+   const markColors=permutation?chartPermutationColors(state,permutation,result.chart):keepMarkColors?{}:{pointColors:{},categoryColorSlots:[]};
+   const changes={...result.chart,...infographic,...sourceChanges,...markColors};
    applyAIChartChanges(applyPointStyleEdits(changes,newSlide?initial:state,result.pointStyleEdits),newSlide);
   }
  }
@@ -4819,15 +4991,7 @@ function renderAIConversation(){
    message.textContent=entry.message;
    if(entry.research){
     message.dataset.research=JSON.stringify(entry.research);
-    const summary=document.createElement('span');
-    summary.className='ai-chat-research';
-    const count=document.createElement('span');
-    count.textContent=researchSourceCount(entry.research.count);
-    const sites=document.createElement('span');
-    sites.className='ai-progress-sites';
-    updateResearchSites(sites,entry.research.domains);
-    summary.append(count,sites);
-    message.append(summary);
+    message.append(chatResearchSummary(entry.research));
    }
    log.append(message);
   }
@@ -4892,6 +5056,17 @@ async function recreateChartImage(prompt,image,signal,newSlide=false){
 }
 function researchSourceCount(count){
  return 'Searched '+count+' '+(count===1?'source':'sources');
+}
+function chatResearchSummary(research){
+ const summary=document.createElement('span');
+ summary.className='ai-chat-research';
+ const count=document.createElement('span');
+ count.textContent=researchSourceCount(research.count);
+ const sites=document.createElement('span');
+ sites.className='ai-progress-sites';
+ updateResearchSites(sites,research.domains);
+ summary.append(count,sites);
+ return summary;
 }
 function researchDomains(sources){
  return [...new Set(sources.map(source=>source.domain))].filter(validResearchDomain).slice(0,6);
@@ -5049,6 +5224,25 @@ $('introPrompt').onkeydown=event=>{
  }
 };
 window.addEventListener('hashchange',()=>showRoute(true));
+function setStudioChatProgress(label,sources){
+ const progress=$('studioChatProgress');
+ const current=$('studioChatProgressLabel');
+ if(current.textContent!==label)current.textContent=label;
+ progress.hidden=!label;
+ const sourceGroup=$('studioChatProgressSources');
+ const sites=$('studioChatProgressSites');
+ if(!label){
+  sourceGroup.hidden=true;
+  $('studioChatProgressCount').textContent='';
+  sites.replaceChildren();
+ }
+ if(sources?.length){
+  sourceGroup.hidden=false;
+  $('studioChatProgressCount').textContent=researchSourceCount(sources.length);
+  updateResearchSites(sites,researchDomains(sources));
+ }
+ if(studioChatPinned)scrollStudioChatToLatest($('chatLog'));
+}
 $('promptForm').onsubmit=async e=>{
  e.preventDefault();
  const input=$('prompt'), prompt=input.value.trim();
@@ -5067,12 +5261,22 @@ $('promptForm').onsubmit=async e=>{
  stop.hidden=false;
  button.hidden=true;
  button.disabled=true;
- try{chatMessage('assistant',await assistant(prompt,request.signal));if(fromIntro)setChatOpen(false)}
- catch(err){
-  if(request.signal.aborted)chatMessage('assistant','Request stopped.');
-  else if(err.name==='TimeoutError')chatMessage('assistant','The data request timed out. Try again or upload a CSV.');
-  else chatMessage('assistant',err instanceof TypeError?'I couldn’t reach the data source. You can upload a CSV.':err.message+' You can also try “Hide gridlines” or “Change title to Quarterly revenue”.');
-  }finally{
+ let research;
+ const progress=(label,sources)=>{
+  if(sources?.length)research={count:sources.length,domains:researchDomains(sources)};
+  setStudioChatProgress(label,sources);
+ };
+ setStudioChatProgress('Processing request');
+ try{
+  chatMessage('assistant',await assistant(prompt,request.signal,progress),true,research);
+  if(fromIntro)setChatOpen(false);
+ }catch(error){
+  const message=request.signal.aborted?'Request stopped.':
+   error.name==='TimeoutError'?'The request timed out. Try again.':
+   error instanceof TypeError?'I couldn’t complete that request. Try again.':error.message;
+  chatMessage('assistant',message);
+ }finally{
+  setStudioChatProgress('');
   assistantRequest=null;
   if(chatOpen&&document.activeElement===stop)input.focus({preventScroll:true});
   stop.hidden=true;
@@ -5378,7 +5582,7 @@ function normalizeProjectFileSlide(project){
  if(!project||!Array.isArray(project.headers)||!Array.isArray(project.rows)||!chartTypes.includes(project.type)||!['color','background'].every(key=>colorHex(project[key])))throw Error('Choose a Chartform project JSON.');
  const data=projectFileData(project);
  const markers=Array.isArray(project.markers)?project.markers.filter(marker=>Number.isInteger(marker?.index)&&marker.index>=0&&marker.index<data.rows.length&&typeof marker.note==='string').slice(0,500):[];
- const overlays=Array.isArray(project.overlays)?project.overlays.filter(item=>item&&overlayKinds.includes(item.type)&&colorHex(item.color)&&[item.x,item.y,item.width,item.height].every(Number.isFinite)).slice(0,50):[];
+ const overlays=Array.isArray(project.overlays)?project.overlays.filter(item=>item&&overlayKinds.includes(canonicalOverlayType(item.type))&&colorHex(item.color)&&[item.x,item.y,item.width,item.height].every(Number.isFinite)).slice(0,50).map(item=>item.type==='ellipse'?{...item,type:'oval'}:item):[];
  return {...project,...data,markers,overlays,transparentBackground:project.transparentBackground===true,link:typeof project.link==='string'?project.link:''};
 }
 $('projectFile').onchange=async event=>{
@@ -8750,7 +8954,7 @@ if(location.hostname.endsWith('github.io'))for(const link of document.querySelec
 
 
 // Infographic document controls share the same data editor, Undo stack and exports.
-function mergeInfographicAssets(next,previous,keepMarkColors=true){
+function mergeInfographicAssets(next,previous,keepMarkColors=true,permutation,project){
  if(!next)return next;
  return {...next,blocks:next.blocks.map(block=>{
   const saved=previous?.blocks?.find(item=>item.id===block.id&&item.kind===block.kind);
@@ -8759,6 +8963,9 @@ function mergeInfographicAssets(next,previous,keepMarkColors=true){
   if(saved&&block.kind==='wordcloud'&&keepMarkColors)merged.wordStyles=saved.wordStyles||[];
   if(saved&&block.kind==='chart'&&block.chartType===saved.chartType)merged.chartOptions=saved.chartOptions||{};
   if(saved&&['flow','timeline'].includes(block.kind))merged.chartOptions=saved.chartOptions||{};
+  if(permutation&&saved&&((block.kind==='chart'&&block.chartType===saved.chartType)||['flow','timeline'].includes(block.kind))){
+   return chartPermutationPanel(project,merged,saved,permutation);
+  }
   if(!keepMarkColors&&merged.chartOptions){
    const {pointColors,categoryColorSlots,categoryOrder,...options}=merged.chartOptions;
    merged.chartOptions=options;
