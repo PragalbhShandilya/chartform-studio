@@ -7209,44 +7209,6 @@ function decorateHomeBoard(container){
  container.querySelectorAll('[data-info-kind="metric"]').forEach((node,i)=>node.style.setProperty('--home-i',i));
  container.querySelectorAll('[data-draggable-bar]').forEach((node,i)=>node.style.setProperty('--home-i',i));
 }
-function initHomeComposition(){
- const container=$('homeComposition'),field=$('homeSubscriptionValue');if(!container||!field)return;
- const fields=[...document.querySelectorAll('#homeView [data-revenue-index]')];
- if(!fields.length)fields.push(field);
- const base=homeExampleProject('mix'),byId=new Map(base.infographic.blocks.map(b=>[b.id,b]));
- const place=(id,x,y,width,height,fontSize)=>({...byId.get(id),x,y,width,height,...(fontSize?{fontSize}:{})});
- const blocks=[place('headline',32,18,756,48,28),...['metric-a','metric-b','metric-c'].map((id,i)=>place(id,32+i*258,88,240,88,32)),place('mix',32,198,368,244),place('rank',420,198,368,244)];
- const openExample=$('homeOpenLiveExample');
- let project=null,userEdited=false,inView=false,timer=null;
- openExample.onclick=()=>openTemplateProject(project);
- function renderExample(animate=false){
-  const rows=base.rows.map(row=>[...row]);
-  let valid=true;
-  fields.forEach((input,index)=>{
-   const value=input.valueAsNumber;
-   const inRange=Number.isFinite(value)&&value>=0&&value<=10000;
-   input.setAttribute('aria-invalid',String(!inRange));
-   if(inRange)rows[index][1]=value;
-   else valid=false;
-  });
-  $('homeDataStatus').hidden=valid;
-  $('homeDataStatus').textContent=valid?'':'Enter values from 0 to 10,000.';
-  openExample.disabled=!valid;
-  if(!valid)return;
-  project={...base,title:'Revenue mix',rows,infographic:InfographicStudio.normalize({format:'landscape',blocks}),motion:'none'};
-  container.innerHTML=svg(-1,project);bindInfographicView(container,project);
-  if(animate&&!document.documentElement.classList.contains('home-motion-paused')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)container.animate([{opacity:.5,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:450,easing:'cubic-bezier(.2,.7,.25,1)'});
- }
- const canRun=()=>inView&&!userEdited&&!document.hidden&&!document.documentElement.classList.contains('home-motion-paused')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&['','#intro'].includes(location.hash);
- const schedule=()=>{clearTimeout(timer);timer=null;if(canRun())timer=setTimeout(()=>{field.value=field.valueAsNumber===48?'60':'48';renderExample(true);schedule();},5200);};
- for(const input of fields){
-  input.addEventListener('focus',()=>{userEdited=true;schedule();});
-  input.addEventListener('input',()=>{userEdited=true;schedule();renderExample(true);});
- }
- document.addEventListener('chartform:home-motion',schedule);document.addEventListener('visibilitychange',schedule);window.addEventListener('hashchange',schedule);
- if(typeof IntersectionObserver==='function'){const observer=new IntersectionObserver(entries=>{inView=entries[0].isIntersecting;schedule();},{threshold:.3});observer.observe(container);}
- renderExample();
-}
 function chooseHomeDemo(type){
  homeProject=homeBoardProject(type);
  for(const button of homeDemos)button.setAttribute('aria-pressed',button.dataset.homeDemo===type);
@@ -7359,7 +7321,6 @@ function initHomeScrollStory(){
 function initHomeShowcase(){
  initHomeMotion();
  chooseHomeDemo('report');
- initHomeComposition();
  initHomeScrollStory();
  $('homeTrendChart').innerHTML=svg(-1,homeExampleProject('line'));
  $('homeMixChart').innerHTML=svg(-1,homeExampleProject('normalized'));
