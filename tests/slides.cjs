@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
+const InfographicStudio = require('../infographics.js');
 
 const app = readFileSync(join(__dirname, '../app.js'), 'utf8');
 const section = (first, last) => app.slice(app.indexOf(first), app.indexOf(last));
@@ -12,20 +13,27 @@ const context = vm.createContext({
   window: {},
   $: id => elements.get(id) || {},
   datasetRevisionAppearance: () => ({}),
-  InfographicStudio: {layout: format => ({format})},
+  InfographicStudio,
+  crypto: {randomUUID: () => 'test-block-id'},
   recoveredStudio: null,
   svg: (_, project) => project.title,
-  chartHeight: project => project.infographic ? 1060 : 480,
+  chartHeight: project => InfographicStudio.formats[project.infographic?.format] || 480,
 });
 vm.runInContext(`
   const initial={title:'Revenue', type:'line', headers:['Quarter','Revenue'], rows:[['Q1',24]], projectName:'Deck'};
-  let state=structuredClone(initial), editingInfoChart=null, baseline=null;
+  Object.assign(initial,{color:'#000000',background:'#ffffff'});
+  const chartTypes=['bar','line','donut'];
+  let state=structuredClone(initial), editingInfoChart=null, baseline=null, selectedInfoBlocks;
   const undoStack=[], redoStack=[];
   function clearSlideEditor(){}
   function applyState(project){state=project}
   function prepareSlideChange(){return true}
   function showSlide(index){activeSlide=index;state=slideDeck[index].project}
   function notice(){}
+  function update(change){state={...state,...change}}
+  function selectStudioSection(){}
+  ${section('function recoverableProject(', 'if(recoverableProject(recoveredProject))')}
+  ${section('function addInfoBlock(', 'function alignInfoBlocks(')}
   ${section('const maxProjectSlides=', 'const chartAliases=')}
   ${section('function storeCurrentSlide()', 'function clearSlideEditor()')}
   ${section('function openDeckProject(', 'function slideStartFields()')}
@@ -39,7 +47,7 @@ const status = {};
 elements.set('slideStart', mode);
 elements.set('slideQuantity', count);
 elements.set('addSlidesStatus', status);
-elements.set('slideLayout', {value: 'portrait'});
+elements.set('slideLayout', {value: 'report'});
 elements.set('addSlidesDialog', {close() {}});
 elements.set('slideVariants', {querySelectorAll: () => [
   {value: 'bar', dataset: {label: 'Column'}},
@@ -86,4 +94,25 @@ run('openDeckProject({...initial,title:"Legacy chart"})');
 assert.deepEqual(slides(), ['Legacy chart']);
 assert.equal(run('serializeDeckProject().deck'), undefined);
 
-console.log('Project slide checks passed: batch types, independent data, mixed slide order, project round trips and 30-slide limit');
+const html = readFileSync(join(__dirname, '../index.html'), 'utf8');
+assert.match(html, /<select id="slideStart"><option value="blank">Blank slide<\/option>/);
+assert.match(html, /<select id="newProjectLayout"><option value="blank">Blank canvas<\/option>/);
+assert.deepEqual(InfographicStudio.layout('blank').blocks, []);
+
+mode.value = 'blank';
+count.valueAsNumber = 2;
+submit();
+assert.deepEqual(slides(), ['Legacy chart', 'Slide 2', 'Slide 3']);
+assert.equal(run('state.infographic.format'), 'landscape');
+assert.equal(run('state.infographic.blocks.length'), 0);
+assert.equal(run('slideDeck[2].project.infographic.blocks.length'), 0);
+assert.equal(run('recoverableProject(state)'), true);
+assert.doesNotMatch(InfographicStudio.render(run('state'), () => ''), /<g[^>]*class="info-block"/);
+
+run('openDeckProject(JSON.parse(JSON.stringify(serializeDeckProject())), project => {if (!recoverableProject(project)) throw Error("Invalid saved slide"); return project;})');
+assert.equal(run('state.infographic.blocks.length'), 0);
+run('addInfoBlock("text")');
+assert.equal(run('state.infographic.blocks[0].kind'), 'text');
+assert.equal(run('slideDeck[2].project.infographic.blocks.length'), 0);
+
+console.log('Project slide checks passed: blank and template slides, editable empty canvases, independent data, mixed slide order, project round trips and 30-slide limit');

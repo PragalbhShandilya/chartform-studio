@@ -86,3 +86,7 @@ const pairMarkup=studioInfographics.render(pairProject,mini=>{panelHeaders=mini.
 assert.deepEqual(panelHeaders,['Quarter','Revenue','Cost']);
 assert.doesNotMatch(pairMarkup,/>Opex</);
 assert.equal(pairProject.headers.at(-1),'Opex');
+
+for(const transparentBackground of [true,false])assert.equal(validateInfographic({format:'portrait',blocks:[{...block,transparentBackground}]}).blocks[0].transparentBackground,transparentBackground);
+assert.throws(()=>validateInfographic({format:'portrait',blocks:[{...block,transparentBackground:'true'}]}),/background setting/);
+console.log('AI element transparency preserves boolean settings and rejects invalid values.');

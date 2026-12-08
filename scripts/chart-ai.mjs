@@ -17,6 +17,8 @@ Object.assign(infoBlockSchema.properties,{operation:{type:'string',enum:['value'
 infoBlockSchema.properties.chartColumns={type:'array',items:{type:'string'},maxItems:8};
 infoBlockSchema.required.push('chartColumns');
 for(const [key,min,max] of [['x',0,780],['y',0,1040],['width',40,820],['height',20,1060],['fontSize',8,100]])Object.assign(infoBlockSchema.properties[key],{minimum:min,maximum:max});
+infoBlockSchema.properties.transparentBackground={type:'boolean'};
+infoBlockSchema.required.push('transparentBackground');
 schema.properties.chart.anyOf[1].properties.infographic={anyOf:[{type:'null'},{type:'object',additionalProperties:false,properties:{format:{type:'string',enum:['portrait','landscape','square']},blocks:{type:'array',minItems:1,maxItems:24,items:infoBlockSchema}},required:['format','blocks']}]};
 schema.properties.chart.anyOf[1].required.push('infographic');
 export function validateInfographic(value){
@@ -26,6 +28,7 @@ export function validateInfographic(value){
  for(const block of value.blocks){
   if(!block||!infoBlockSchema.properties.kind.enum.includes(block.kind)||typeof block.id!=='string'||!/^[-a-z0-9_]{1,40}$/i.test(block.id)||ids.has(block.id)||!types.includes(block.chartType)||!Number.isInteger(block.series)||block.series<0||block.series>8||!infoBlockSchema.properties.stat.enum.includes(block.stat))throw Error('The AI returned an invalid infographic block.');
   ids.add(block.id);
+  if(block.transparentBackground!==undefined&&typeof block.transparentBackground!=='boolean')throw Error('The AI returned an invalid infographic background setting.');
   if(block.operation!==undefined&&!infoBlockSchema.properties.operation.enum.includes(block.operation)||block.secondarySeries!==undefined&&(!Number.isInteger(block.secondarySeries)||block.secondarySeries<1||block.secondarySeries>8))throw Error('The AI returned an invalid metric calculation.');
   if(['x','y','width','height','fontSize'].some(key=>!Number.isFinite(block[key]))||block.x<0||block.y<0||block.width<40||block.height<20||block.width>820||block.height>1060||block.fontSize<8||block.fontSize>100||typeof block.title!=='string'||block.title.length>180||typeof block.body!=='string'||block.body.length>2000||!/^#[0-9a-f]{6}$/i.test(block.color)||!/^#[0-9a-f]{6}$/i.test(block.fill))throw Error('The AI returned unsupported infographic geometry or styling for '+block.id+'.');
   const pageHeight={portrait:1060,square:820,landscape:480}[value.format];block.width=Math.min(780,block.width);block.height=Math.min(pageHeight-48,block.height);block.x=Math.max(16,Math.min(804-block.width,block.x));block.y=Math.max(16,Math.min(pageHeight-24-block.height,block.y));
@@ -217,6 +220,7 @@ const conversationInstructions=[
 ].join(' ')+' ';
 
 const editableInfographicInstructions=[
+ 'Honor requests for transparent individual element backgrounds using each block’s transparentBackground boolean. Keep its fill colour available for restoration and preserve text, chart marks, data and highlights. Use transparent panel backgrounds for clean layouts unless the request or reference calls for filled panels.',
  'On the infographic canvas, use data-bound metrics or charts for figures and findings that can change when rows are edited. Keep titles, subtitles, block labels and text bodies valid after a data edit.',
  'Never hard-code a plotted value, calculated result, row count, ranking, leader or trend from the editable rows in newly generated canvas prose. Use supporting text for units, reporting period, subject, methodology or scope. State specific current-data findings in the conversational message.',
  'For example, display a sum in a metric titled Annual total (MWh) and use Quarterly electricity generation as supporting text. Do not write Annual total: 84 MWh in a text block or subtitle.',

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=b9df6b08344f">
+<link rel="stylesheet" href="./styles.css?v=8d066d0d731c">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
@@ -52,10 +52,18 @@
 </section>
 <section class="home-scroll-sequence" id="homeScrollSequence" aria-labelledby="scrollStoryHeading">
 <div class="home-scroll-stage">
-<div class="scroll-story-heading"><h2 id="scrollStoryHeading">See your data take shape</h2><p class="scroll-story-description" id="homeScrollDescription">Start with a table</p></div>
+<div class="scroll-story-heading"><h2 id="scrollStoryHeading">See your data take shape</h2><p class="scroll-story-description" id="homeScrollDescription">Bring in a table from CSV, Excel, or your clipboard.</p></div>
 <div class="scroll-product-wrap">
-<div class="scroll-data-card" aria-hidden="true"><div class="scroll-data-label">Regional sales <span>Sample data</span></div><div class="scroll-data-row"><span>Region</span><span>Revenue</span><span>Cost</span></div><div class="scroll-data-row"><span>North</span><b>120</b><span>80</span></div><div class="scroll-data-row"><span>South</span><b>90</b><span>60</span></div><div class="scroll-data-row"><span>West</span><b>150</b><span>95</span></div><div class="scroll-data-row"><span>East</span><b>110</b><span>75</span></div></div>
-<section class="home-demo scroll-product" aria-labelledby="homeDemoHeading" data-motion-demo>
+<div class="scroll-scene scroll-data-card" aria-hidden="true">
+<div class="scroll-demo-header"><strong>Regional sales</strong><span>Datasets</span></div>
+<div class="scroll-import-source"><span>regional-sales.csv</span><span>4 rows imported</span></div>
+<div class="scroll-data-row"><span>Region</span><span>Revenue</span><span>Cost</span></div>
+<div class="scroll-data-row"><span>North</span><b>120</b><span>80</span></div>
+<div class="scroll-data-row"><span>South</span><b>90</b><span>60</span></div>
+<div class="scroll-data-row"><span>West</span><b>150</b><span>95</span></div>
+<div class="scroll-data-row"><span>East</span><b>110</b><span>75</span></div>
+</div>
+<section class="home-demo scroll-scene scroll-product" aria-labelledby="homeDemoHeading" data-motion-demo>
 <div class="home-demo-top">
 <h2 id="homeDemoHeading">Infographic preview</h2>
 <div class="home-demo-tabs" aria-label="Preview examples">
@@ -65,9 +73,39 @@
 </div></div>
 <div class="home-demo-stage"><div id="introChart"></div></div>
 </section>
+<div class="scroll-scene scroll-edit-card" aria-hidden="true">
+<div class="scroll-demo-header"><strong>Revenue by region</strong><span>Arrange chart</span></div>
+<div class="scroll-edit-bars">
+<div style="--bar-value:80%;--bar-shift:1"><i></i><span>North</span></div>
+<div style="--bar-value:60%;--bar-shift:1"><i></i><span>South</span></div>
+<div style="--bar-value:100%;--bar-shift:-2"><i></i><span>West</span><svg class="scroll-edit-pointer" viewBox="0 0 26 32"><path d="M2 2v23l6-6 5 10 4-2-5-10h10Z" fill="white" stroke="#111" stroke-width="2"/></svg></div>
+<div style="--bar-value:73%;--bar-shift:0"><i></i><span>East</span></div>
+</div></div>
+<div class="scroll-scene scroll-deck-card" aria-hidden="true">
+<div class="scroll-demo-header"><strong>Regional sales</strong><span>3 slides</span></div>
+<div class="scroll-deck-slides">
+<div style="--slide-offset:-1"><div><svg viewBox="0 0 120 72"><path d="M15 59H105M15 36H105M15 13H105" class="scroll-chart-grid"/><path d="M28 59V30m21 29V42m21 17V15m21 44V34" class="scroll-chart-ink" stroke-width="12"/></svg></div><span>Revenue</span></div>
+<div style="--slide-offset:0"><div><svg viewBox="0 0 120 72"><path d="M15 59H105M15 36H105M15 13H105" class="scroll-chart-grid"/><path d="m17 54 22-19 22 8 22-17 21-11" class="scroll-chart-ink" stroke-width="4"/></svg></div><span>Trend</span></div>
+<div style="--slide-offset:1"><div><svg viewBox="0 0 120 72"><circle cx="60" cy="36" r="22" class="scroll-chart-grid" stroke-width="12"/><circle cx="60" cy="36" r="22" class="scroll-chart-ink" stroke-width="12" stroke-dasharray="70 140" transform="rotate(-90 60 36)"/></svg></div><span>Sales mix</span></div>
+</div></div>
+<div class="scroll-scene scroll-clear-card" aria-hidden="true">
+<div class="scroll-demo-header"><strong>Transparent background</strong><span>PNG · SVG</span></div>
+<div class="scroll-clear-preview"><svg viewBox="0 0 360 150"><path d="M18 128H342M18 88H342M18 48H342" class="scroll-chart-grid"/><path d="M24 118 114 91 198 101 272 58 336 29" class="scroll-chart-ink" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 </div>
-<ol class="scroll-chapters" aria-label="Infographic workflow"><li class="is-current">Bring the data</li><li>Build the picture</li><li>Make it yours</li></ol>
-<p class="scroll-cue">Scroll to compose <span aria-hidden="true">⌄</span></p>
+<div class="scroll-scene scroll-export-card" aria-hidden="true">
+<div class="scroll-demo-header"><strong>Export regional sales</strong><span>All slides</span></div>
+<div class="scroll-export-files"><div><strong>PowerPoint</strong><span>3 slides · PPTX</span></div><div><strong>PDF</strong><span>3 pages · PDF</span></div></div>
+</div>
+</div>
+<ol class="scroll-chapters" aria-label="Chartform workflow">
+<li class="is-current" aria-current="step">Import<span>Bring in a table from CSV, Excel, or your clipboard.</span></li>
+<li>Compose<span>Put charts, key figures, and text together in an infographic.</span></li>
+<li>Arrange<span>Drag bars to reorder a chart while keeping its data connected.</span></li>
+<li>Build a deck<span>Arrange charts and infographics in a single slide deck.</span></li>
+<li>Transparency<span>Export a slide as a transparent PNG or SVG.</span></li>
+<li>Export<span>Download the full deck as PowerPoint or PDF.</span></li>
+</ol>
+<p class="scroll-cue">Scroll to explore <span aria-hidden="true">⌄</span></p>
 </div></section>
 <section class="home-section home-infographic-story" aria-labelledby="homeCompositionHeading">
 <div class="home-section-heading"><div><h2 id="homeCompositionHeading">Change a value</h2><p>Edit a revenue figure to update the charts and totals together.</p></div></div>
@@ -183,19 +221,6 @@
 <button type="button" data-workspace="inspectorHeading">Style</button>
 </nav>
 <div class="section-head canvas-heading fcp-project-toolbar" role="toolbar" aria-label="Project tools"><div class="toolbar-left"><button id="new" title="New chart"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>New</span></button><button id="insertActionsButton" type="button" popovertarget="insertActions" popovertargetaction="toggle">Insert</button><div id="insertActions" class="action-popover" popover aria-label="Insert on chart"><button id="openOverlays" type="button" aria-haspopup="dialog" aria-controls="shapePicker" title="Insert shapes and lines"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="11" height="11" rx="1"/><circle cx="16" cy="16" r="6"/></svg><span>Overlays</span></button><button id="annotateChart" type="button" title="Add a data note"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M12 4v16M8 20h8"/></svg><span>Note</span></button><button id="importReference" type="button" title="Import a reference chart"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><span>Reference</span></button></div></div><input id="projectName" aria-label="Project name" maxlength="100" value="Untitled project"><div class="toolbar-right"><button type="button" id="viewOptionsButton" popovertarget="canvasViewOptions" popovertargetaction="toggle" aria-label="Canvas view options" title="Canvas view options"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span>View</span></button><button class="primary" id="export" title="Export chart"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M5 12v8h14v-8"/></svg><span>Export</span></button></div></div>
-<section class="slide-strip" aria-label="Project slides">
-<div id="slideList" class="slide-list" role="group" aria-label="Select a slide"></div>
-<button id="addSlides" type="button" aria-haspopup="dialog">+ Add slides</button>
-<button id="slideActionsButton" type="button" popovertarget="slideActions" popovertargetaction="toggle" aria-label="Current slide actions" title="Current slide actions">⋯</button>
-<div id="slideActions" class="action-popover" popover aria-label="Current slide actions">
-<button id="renameSlide" type="button">Edit slide title</button>
-<button id="duplicateSlide" type="button">Duplicate slide</button>
-<button id="moveSlideLeft" type="button">Move slide left</button>
-<button id="moveSlideRight" type="button">Move slide right</button>
-<button id="removeSlide" type="button">Remove slide</button>
-<button id="restoreSlide" type="button" hidden>Restore removed slide</button>
-</div>
-</section>
 <div id="selectionTools" class="selection-tools" role="toolbar" aria-label="Selected objects" hidden>
 <span id="selectionCount" role="status"></span>
 <label>Colour<input id="selectionColor" type="color" value="#849cff"></label><span id="selectionMixedColours" hidden>Mixed colours</span>
@@ -203,6 +228,21 @@
 <div class="selection-actions"><button id="openSelectionPosition" type="button" popovertarget="selectionPositionPicker" popovertargetaction="toggle">Position ▾</button><button id="openSelectionAlignment" type="button" popovertarget="selectionAlignmentPicker" popovertargetaction="toggle">Align objects ▾</button></div>
 <button id="clearObjectSelection" type="button">Clear selection</button></div>
 <div class="layout">
+<section class="slide-rail" aria-labelledby="slidesHeading">
+<div class="slide-rail-heading"><h2 id="slidesHeading">Slides</h2>
+<button id="addSlides" type="button" aria-haspopup="dialog">+ Add slides</button>
+<button id="slideActionsButton" type="button" popovertarget="slideActions" popovertargetaction="toggle" aria-label="Current slide actions" title="Current slide actions">⋯</button>
+<div id="slideActions" class="action-popover" popover aria-label="Current slide actions">
+<button id="renameSlide" type="button">Edit slide title</button>
+<button id="duplicateSlide" type="button">Duplicate slide</button>
+<button id="moveSlideLeft" type="button">Move slide up</button>
+<button id="moveSlideRight" type="button">Move slide down</button>
+<button id="removeSlide" type="button">Remove slide</button>
+<button id="restoreSlide" type="button" hidden>Restore removed slide</button>
+</div>
+</div>
+<div id="slideList" class="slide-list" role="group" aria-label="Select a slide"></div>
+</section>
 <section class="card monitor" aria-label="Chart canvas">
 <div id="status" class="status studio-status" role="status"></div><button id="jumpToDataIssue" class="data-issue" type="button" hidden></button>
 <div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage" data-file-drop="referenceFile"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div><form id="floatingPromptForm" class="floating-composer"><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false" aria-label="Open conversation" title="Conversation history">☰</button><label class="visually-hidden" for="floatingPrompt">Message chart assistant</label><input id="floatingPrompt" autocomplete="off" required placeholder="Ask to create or edit your chart"><button id="floatingSend" type="submit" aria-label="Send chart request">↑</button></form></div><p id="chartInteractionHelp" class="visually-hidden">Drag marks to rearrange | Alt-drag to adjust values | Shift-drag lines to compare | Right-click to format</p><p id="chartKeyboardInstructions" class="visually-hidden">Arrow keys explore data marks. Alt+Left or Right reorders categories or distributions, or adjusts numeric X. Alt+Up or Down changes a value by 1; add Shift for 10. Histogram Alt+arrows changes bin count. Financial edits shift all four prices together. Undo restores edits.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><input id="referenceFile" type="file" accept="image/*" hidden><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><section id="webSourcesPanel" class="web-sources-panel" aria-label="Chart data sources" hidden><h3>Data sources</h3><div id="webSourceLinks"></div><p id="webSourceStatus"></p></section><div id="chartOverlayTools" class="chart-overlay-tools" hidden>
@@ -219,17 +259,6 @@
 <p>Drag to move or resize, double-click to edit text, or right-click to format</p>
 </div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output><button id="previousBuildElement" type="button" hidden>Previous step</button><button id="nextBuildElement" type="button" hidden>Next step</button><span id="buildStepStatus" role="status"></span><button id="finishMotion" type="button" disabled>Show full chart</button></div></div>
 </section>
-<aside class="card data-dock" aria-label="Data tools">
-<div class="panel-caption"><h2>Datasets</h2></div>
-<div id="datasetPanel" class="panel">
-<p>Add CSV or Excel files for Chat to analyze in this tab</p>
-<div class="file-drop" data-file-drop="datasetFiles"><p>Drop CSV or Excel files</p><button id="addDatasetFiles" data-select-file="datasetFiles" type="button">Select files</button><p class="drop-status" role="status"></p></div>
-<input id="datasetFiles" type="file" accept=".csv,.xlsx,.xls" multiple hidden>
-<p id="datasetStatus" class="status" role="status"></p>
-<ul id="datasetList" class="dataset-list"></ul>
-</div>
-
-</aside>
 <div class="right-dock">
 <aside class="card settings"><div class="panel-caption"><h2 id="inspectorHeading" class="workspace-target" tabindex="-1">Inspector</h2></div><div class="pad">
 <label class="dock-picker"><span>Section</span><select id="inspectorSection" data-dock><option value="chartPanel">Chart</option><option value="formatPanel">Format</option><option value="animationPanel">Motion</option><option value="presetsPanel">Presets</option><option value="compare">Compare revisions</option><option value="referencePanel">Reference image</option></select></label>
@@ -282,6 +311,19 @@
 </div>
 </div>
 
+<section id="datasetsDock" class="card data-dock" aria-labelledby="datasetsHeading">
+<div class="panel-caption"><h2 id="datasetsHeading">Datasets</h2></div>
+<div id="datasetPanel" class="panel">
+<div class="dataset-upload">
+<p>Add CSV or Excel files for Chat to analyze in this tab</p>
+<div class="file-drop" data-file-drop="datasetFiles"><p>Drop CSV or Excel files</p><button id="addDatasetFiles" data-select-file="datasetFiles" type="button">Select files</button><p class="drop-status" role="status"></p></div>
+<input id="datasetFiles" type="file" accept=".csv,.xlsx,.xls" multiple hidden>
+<p id="datasetStatus" class="status" role="status"></p>
+</div>
+<ul id="datasetList" class="dataset-list"></ul>
+</div>
+
+</section>
 <section class="card bottom-editor" aria-label="Chart data editor"><select id="dataSection" data-dock hidden aria-label="Bottom editor"><option value="data">Data editor</option><option value="trace">Image trace</option></select><div id="data" class="pane panel">
 <div class="data-heading"><h2 id="dataHeading" class="workspace-target" tabindex="-1">Data editor</h2><a class="studio-home data-view-link" href="#data">Full editor</a></div><p>Paste or edit cells to preview your changes, then Apply to save</p>
 <details id="sheetChartPreview" class="sheet-chart-preview"><summary>Preview chart here</summary><div id="sheetChartGraphic"></div></details>
@@ -332,7 +374,7 @@
 <dialog id="addSlidesDialog" data-compact-close="true" aria-labelledby="addSlidesHeading">
 <div class="dialog-header"><h2 id="addSlidesHeading">Add slides</h2><button id="cancelAddSlides" class="dialog-close" type="button" aria-label="Close add slides">×</button></div>
 <form id="addSlidesForm">
-<label>Start from<select id="slideStart"><option value="chart">New chart</option><option value="infographic">New infographic</option><option value="variants">Current data · multiple chart types</option></select></label>
+<label>Start from<select id="slideStart"><option value="blank">Blank slide</option><option value="chart">New chart</option><option value="infographic">New infographic</option><option value="variants">Current data · multiple chart types</option></select></label>
 <label id="slideQuantityField">Number of slides<input id="slideQuantity" type="number" value="1" min="1" step="1" required></label>
 <label id="slideLayoutField" hidden>Infographic layout<select id="slideLayout"></select></label>
 <fieldset id="slideVariantOptions" hidden><legend>Chart types</legend><div id="slideVariants" class="slide-variants"></div></fieldset>
@@ -366,7 +408,7 @@
 <section id="selectionAlignmentPicker" class="selection-picker" popover aria-label="Align selected objects"><h2>Align selected objects</h2><div class="alignment-grid"><button type="button" data-align-selection="left" title="Align left">Left</button><button type="button" data-align-selection="center" title="Align horizontal centres">Centre</button><button type="button" data-align-selection="right" title="Align right">Right</button>
 <button type="button" data-align-selection="top" title="Align top">Top</button><button type="button" data-align-selection="middle" title="Align vertical centres">Middle</button><button type="button" data-align-selection="bottom" title="Align bottom">Bottom</button>
 <button type="button" data-distribute-selection="horizontal">Distribute horizontally</button><button type="button" data-distribute-selection="vertical">Distribute vertically</button></div></section>
-<section id="canvasViewOptions" class="canvas-view-options" popover aria-label="Canvas view options"><h2>Canvas view</h2><div class="monitor-tools"><button id="undo" aria-label="Undo last chart edit" aria-keyshortcuts="Control+Z Meta+Z" title="Undo last chart edit">↶</button><button id="redo" type="button" aria-label="Redo chart edit" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y" title="Redo chart edit">↷</button><button id="focusViewer" type="button" aria-pressed="false" title="Hide side panels to focus on the chart. Escape restores them.">Focus chart</button><label class="canvas-background">Background<input id="canvasBackground" type="color" aria-label="Canvas background" title="Canvas background colour"></label><label class="canvas-background"><input id="canvasTransparent" type="checkbox">Transparent canvas</label><label class="fit-label" for="zoom">Zoom</label><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div><div class="workspace-panel-toggles" role="group" aria-label="Workspace panels"><button type="button" id="toggleDatasets" aria-label="Datasets panel" title="Show or hide Datasets" aria-pressed="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5.5 8h1M5.5 11h1"/></svg>Datasets</button><button type="button" id="toggleInspector" aria-label="Inspector panel" title="Show or hide Inspector" aria-pressed="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16M17.5 8h1M17.5 11h1"/></svg>Inspector</button></div></section>
+<section id="canvasViewOptions" class="canvas-view-options" popover aria-label="Canvas view options"><h2>Canvas view</h2><div class="monitor-tools"><button id="undo" aria-label="Undo last chart edit" aria-keyshortcuts="Control+Z Meta+Z" title="Undo last chart edit">↶</button><button id="redo" type="button" aria-label="Redo chart edit" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y" title="Redo chart edit">↷</button><button id="focusViewer" type="button" aria-pressed="false" title="Hide side panels to focus on the chart. Escape restores them.">Focus chart</button><label class="canvas-background">Background<input id="canvasBackground" type="color" aria-label="Canvas background" title="Canvas background colour"></label><label class="canvas-background"><input id="canvasTransparent" type="checkbox">Transparent canvas</label><label class="fit-label" for="zoom">Zoom</label><select id="zoom" aria-label="Canvas zoom"><option value="100">Fit</option><option value="75">75%</option><option value="125">125%</option><option value="150">150%</option></select></div><div class="workspace-panel-toggles" role="group" aria-label="Workspace panels"><button type="button" id="toggleDatasets" aria-controls="datasetsDock" aria-label="Datasets panel" title="Show or hide Datasets" aria-pressed="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5.5 8h1M5.5 11h1"/></svg>Datasets</button><button type="button" id="toggleInspector" aria-label="Inspector panel" title="Show or hide Inspector" aria-pressed="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16M17.5 8h1M17.5 11h1"/></svg>Inspector</button></div></section>
 <dialog id="shapePicker" data-compact-close="true" aria-label="Insert an overlay"><div class="dialog-header"><h2>Shapes</h2><button type="button" id="closeShapePicker" aria-label="Close shape gallery">×</button></div><p class="shape-gallery-help">Choose a shape and drag on the chart to size it, or click to place text</p><label class="shape-search-label" for="shapeSearch">Find a shape<input id="shapeSearch" type="search" placeholder="Search arrows, stars, callouts…" autocomplete="off"></label><p id="shapeSearchStatus" class="shape-search-status" role="status"></p><div id="shapeGallery"></div></dialog>
 <section id="chartContext" popover role="dialog" aria-labelledby="chartContextTitle">
 <div class="chart-context-header"><h2 id="chartContextTitle"></h2><button id="closeChartContext" type="button" aria-label="Close chart options">×</button></div>
@@ -399,4 +441,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=d3d7fa55fba4" defer></script><script src="./motion-build.js?v=e1c193a197c3" defer></script><script src="./statistics.js?v=29c6b1f423cb" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=fa1ac00967eb" defer></script></body></html>
+<script src="./category-layout.js?v=d3d7fa55fba4" defer></script><script src="./motion-build.js?v=e1c193a197c3" defer></script><script src="./statistics.js?v=29c6b1f423cb" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=78864fcb19cd" defer></script></body></html>
