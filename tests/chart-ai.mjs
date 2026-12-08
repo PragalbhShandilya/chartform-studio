@@ -135,7 +135,7 @@ assert.deepEqual(request.body.text.format.schema.properties.currentDataUse.enum,
  ]){
   assert.throws(()=>validateChartResponse(appearanceReply(bad),project),/cannot be applied/);
  }
- assert.throws(()=>validateChartResponse({...appearanceReply(edits),chart},project),/cannot be combined/);
+ assert.throws(()=>validateChartResponse({...appearanceReply(edits),chart},project),/conflicting formatting/);
  assert.throws(()=>validateChartResponse(appearanceReply(edits)),/cannot be applied/);
  const size=validateChartResponse(appearanceReply([appearance('titleFontSize',24)]),chart);
  assert.deepEqual(size.appearanceEdits,[appearance('titleFontSize',24)]);
@@ -416,3 +416,15 @@ assert.equal((renderedOverlayMarkup.match(/<ellipse[^>]+data-overlay-outline/g)|
 assert.match(renderedOverlayMarkup,/data-overlay="2"/);
 assert.match(chartOverlays(storedOverlayProject,false),/<ellipse[^>]+data-overlay-outline/);
 console.log('Round overlay checks passed: native oval rendering, dotted box, editable markup, and legacy ellipse recovery.');
+
+{
+ const source={...chart,motionTrigger:'automatic',motionSequence:'elements',motionDuration:'1.5'};
+ const edits=[appearance('titleFontSize',24),appearance('legendPosition','bottom')];
+ const redundant=validateChartResponse({...appearanceReply(edits),chart:{...source}},source);
+ assert.equal(redundant.chart,null);assert.equal(redundant.appearanceEdits.length,2);
+ assert.throws(()=>validateChartResponse({...appearanceReply(edits),chart:{...source,rows:[['Changed',99]]}},source),/conflicting formatting/);
+ assert.throws(()=>validateChartResponse({...appearanceReply(edits),chart:{...source,color:'#ff0000'}},source),/conflicting formatting/);
+ const mixed=validateChartResponse({...appearanceReply(edits),pointStyleEdits:[{blockId:'',rowIndex:0,seriesIndex:0,color:'#ff0000'}]},source);
+ assert.equal(mixed.pointStyleEdits[0].color,'#ff0000');assert.equal(mixed.appearanceEdits.length,2);
+ console.log('Combined formatting checks passed: exact redundant table, mark patch, and rejection of conflicting data/styles.');
+}
