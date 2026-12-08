@@ -4,6 +4,8 @@ const prompt='Chart Canada annual unemployment rate in percent of labour force f
 assert.deepEqual(statcanAnnualRequest({prompt}),{start:2020,end:2023});
 for(const extra of [' female',' in Ontario',' monthly',' ages 25 to 54',' not Statistics Canada'])assert.equal(statcanAnnualRequest({prompt:prompt+extra}),null);
 assert.equal(statcanAnnualRequest({prompt,image:'attached'}),null);
+assert.equal(statcanAnnualRequest({prompt:'Canada annual unemployment rate in 2020 from Statistics Canada?'}),null);
+assert.deepEqual(statcanAnnualRequest({prompt:'2020 to 2023',conversation:[{role:'user',message:'Chart Canada annual unemployment rate using Statistics Canada'}]}),{start:2020,end:2023});
 const metadata={responseStatusCode:0,frequencyCode:12,cubeEndDate:'2025-01-01',dimension:Object.entries({'Geography':'Canada','Labour force characteristics':'Unemployment rate','Gender':'Total - Gender','Age group':'15 years and over'}).map(([dimensionNameEn,memberNameEn],i)=>({dimensionNameEn,dimensionPositionId:i+1,member:[{memberNameEn,memberId:[1,8,1,1][i],terminated:0}]}))};
 const point=(year,value)=>({refPer:year+'-01-01',value,frequencyCode:12,scalarFactorCode:0,securityLevelCode:0,statusCode:0,symbolCode:0});
 let points=[point(2020,9.7),point(2021,7.5),point(2022,5.3),point(2023,5.4)],calls=[];
