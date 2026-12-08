@@ -727,9 +727,11 @@ function requestAppearance(chart,blockId,field){
  if(blockId&&!block)return undefined;
  if(block){
   if(field==='type')return block.chartType;
-  const key=field==='background'?'fill':field;
-  return block[key]??block.chartOptions?.[key]??chartSizeDefaults[key];
+  if(field==='background')return block.kind==='chart'?block.chartOptions?.background??block.fill:block.fill;
+  if(field==='color'&&block.kind==='chart')return block.chartOptions?.color??chart.color;
+  return block[field]??block.chartOptions?.[field]??chartSizeDefaults[field];
  }
+ if(field==='titleFontSize'||field==='subtitleFontSize')return chart?.textStyles?.[field==='titleFontSize'?'title':'subtitle']?.fontSize??(field==='titleFontSize'?30:13);
  return chart?.[field]??chartSizeDefaults[field];
 }
 function verifyRequestPlan(plan,result,currentChart,onProgress){
