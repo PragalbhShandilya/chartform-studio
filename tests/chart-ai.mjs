@@ -82,12 +82,66 @@ const created=await mockTurn('Create a single chart of Q1 revenue 24 and Q2 reve
 assert.deepEqual(created.chart,{...chart,infographic:null});
 assert.match(request.body.instructions,/proceed with reasonable, reversible defaults/);
 assert.match(request.body.instructions,/only when essential data or scope is missing/);
-const changed=await mockTurn('Hide the legend',{
- message:'I hid the legend.',chart:{...chart,legend:false},dataOrigin:'provided',currentDataUse:'unchanged',sources:[],rowSources:[]
-},previousChartChat);
-assert.deepEqual(changed.chart,{...chart,legend:false});
+const appearance=(field,value,blockId='')=>({blockId,field,value});
+const appearanceReply=appearanceEdits=>({
+ message:'I updated the formatting.',chart:null,dataOrigin:'provided',currentDataUse:'unchanged',appearanceEdits,
+});
+const changed=await mockTurn('Hide the legend',appearanceReply([appearance('legend',false)]),previousChartChat);
+assert.equal(changed.chart,null);
+assert.deepEqual(changed.appearanceEdits,[appearance('legend',false)]);
+assert.ok(request.body.text.format.schema.required.includes('appearanceEdits'));
+assert.match(request.body.instructions,/same as before/);
+assert.match(request.body.instructions,/Chartform design guidance/);
 assert.equal(changed.currentDataUse,'unchanged');
 assert.deepEqual(request.body.text.format.schema.properties.currentDataUse.enum,['unchanged','derived','none']);
+{
+ const panel={id:'revenue',kind:'chart',title:'Revenue over time',chartType:'bar',x:32,y:100,width:750,height:300,
+  chartOptions:{valueMin:'2',valueMax:'40',gridVertical:true,categoryOrder:[1,0]}};
+ const heading={id:'heading',kind:'text',title:'',body:'Quarterly revenue',x:32,y:30,width:750,height:50,fontSize:32};
+ const project={...chart,infographic:{format:'portrait',blocks:[heading,panel]},
+  selection:{blockIds:['heading'],objects:[],untrusted:'do not copy'},
+  textStyles:{title:{fontSize:36,asset:'not sent'}},
+  overlays:[{index:0,text:'Last quarter',angle:25,strokeWidth:2,asset:'not sent'}],
+ };
+ const edits=[
+  appearance('fontSize',28,'heading'),appearance('italic',true,'heading'),
+  appearance('legendPosition','right','revenue'),appearance('dataLabelSize',13,'revenue'),
+  appearance('valueMin',0,'revenue'),appearance('color','#00AAFF','revenue'),
+ ];
+ const validated=await generateChart({prompt:'Make that heading smaller and italic. On the revenue panel move the legend right, use medium labels, start at zero and make the bars bright blue.',chart:project},{
+  key:'test-only',fetcher:async(_url,{body})=>{
+   const input=JSON.parse(JSON.parse(body).input);
+   assert.deepEqual(input.chart.selection,{objects:[],blockIds:['heading']});
+   assert.deepEqual(input.chart.textStyles,{title:{fontSize:36}});
+   assert.deepEqual(input.chart.overlays,[{index:0,text:'Last quarter',angle:25,strokeWidth:2}]);
+   assert.deepEqual(input.chart.infographic.blocks[1].chartOptions,panel.chartOptions);
+   return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(appearanceReply(edits))}]}]}));
+  },
+ });
+ assert.equal(validated.chart,null);
+ assert.deepEqual(validated.appearanceEdits,[
+  ...edits.slice(0,3),appearance('dataLabelSize','13','revenue'),
+  appearance('valueMin','0','revenue'),appearance('color','#00aaff','revenue'),
+ ]);
+ assert.equal(project.infographic.blocks[0].fontSize,32);
+ for(const bad of [
+  [appearance('grid',false,'missing')],[appearance('legend',false,'heading')],[appearance('legend',false)],
+  [appearance('fontSize',999,'heading')],[appearance('titleFontSize',73)],[appearance('type','pie')],
+  [appearance('width',790,'heading')],[appearance('grid','false','revenue')],[appearance('valueMin',45,'revenue')],
+  [appearance('xMin',0,'revenue'),appearance('xMax',40,'revenue')],
+  [appearance('background','#000000','revenue'),appearance('fill','#ffffff','revenue')],
+  [appearance('chartOptions','unsafe','revenue')],[appearance('rows','unsafe')],
+  [{...appearance('grid',false,'revenue'),extra:'field'}],
+ ]){
+  assert.throws(()=>validateChartResponse(appearanceReply(bad),project),/cannot be applied/);
+ }
+ assert.throws(()=>validateChartResponse({...appearanceReply(edits),chart},project),/cannot be combined/);
+ assert.throws(()=>validateChartResponse(appearanceReply(edits)),/cannot be applied/);
+ const size=validateChartResponse(appearanceReply([appearance('titleFontSize',24)]),chart);
+ assert.deepEqual(size.appearanceEdits,[appearance('titleFontSize',24)]);
+ const range=validateChartResponse(appearanceReply([appearance('valueMin',''),appearance('valueMax','')]),{...chart,valueMin:0,valueMax:40});
+ assert.equal(range.appearanceEdits[1].value,'');
+}
 const pointEdit={blockId:'',rowIndex:1,seriesIndex:0,color:'#FF0099'};
 for(const type of ['bar','pie','scatter','histogram']){
  const result=await mockTurn('Make the second mark magenta',{
@@ -240,7 +294,7 @@ const styleProgress=[];
 await generateChart({prompt:'Hide the gridlines',chart},{
  key:'test-only',onProgress:event=>styleProgress.push(event.stage),
  fetcher:async()=>mockResearchStream([{type:'response.completed',response:{status:'completed',
-  output:[{content:[{type:'output_text',text:JSON.stringify({message:'Hid gridlines',chart:{...chart,grid:false},dataOrigin:'provided',currentDataUse:'unchanged'})}]}],
+  output:[{content:[{type:'output_text',text:JSON.stringify(appearanceReply([appearance('grid',false)]))}]}],
  }}]),
 });
 assert.deepEqual(styleProgress,['reading','formatting']);

@@ -3589,12 +3589,33 @@ function requireNewAISlide(){
  if(editingInfoChart)throw Error('Return to the infographic before creating a new slide.');
  if(slideDeck.length>=maxProjectSlides)throw Error('This project already has '+maxProjectSlides+' slides.');
 }
+function aiAppearanceContext(project){
+ const keys=['color','background','grid','legend','motion','motionDuration','motionTrigger','motionSequence','categoryOrder','transparentBackground','gridHorizontal','gridVertical','gridColor','points','showXAxis','showYAxis','xTitle','yTitle','valueMin','valueMax','xMin','xMax','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','chartFont','legendPosition','seriesColors','pointColors','categoryColorSlots','legendNames','legendPositions','legendStyles','hiddenLegends','elementPositions','textStyles'];
+ const safe=(value,depth=0)=>{
+  if(typeof value==='string')return value.slice(0,500);
+  if(typeof value==='boolean'||Number.isFinite(value))return value;
+  if(depth>=3||!value||typeof value!=='object')return undefined;
+  if(Array.isArray(value))return value.slice(0,256).map(item=>safe(item,depth+1)).filter(item=>item!==undefined);
+  return Object.fromEntries(Object.entries(value).slice(0,256).flatMap(([key,item])=>{
+   const clean=safe(item,depth+1);return clean===undefined||['__proto__','constructor','prototype'].includes(key)?[]:[[key.slice(0,120),clean]];
+  }));
+ };
+ const context=Object.fromEntries(keys.filter(key=>project[key]!==undefined).map(key=>[key,safe(project[key])]));
+ context.textStyles={...context.textStyles,title:{fontSize:30,...context.textStyles?.title},subtitle:{fontSize:13,...context.textStyles?.subtitle}};
+ const overlayFields=['type','text','color','x','y','width','height','angle','lineStyle','strokeWidth','fontSize','font','highlight','outline','opacity'];
+ context.overlays=(project.overlays||[]).slice(0,50).map((overlay,index)=>({index,...Object.fromEntries(overlayFields.filter(key=>overlay[key]!==undefined).map(key=>[key,safe(overlay[key])]))}));
+ return context;
+}
 function aiContextChart(project){
  const {title,subtitle,type,headers,rows,color,background,grid,legend,motion,motionTrigger,motionSequence,motionDuration,decimals,source,histogramMin,histogramMax,histogramBinCount,infographic}=project;
- const blocks=infographic?.blocks?.slice(0,24).map(({id,kind,title,body,chartType,series,secondarySeries,chartSeries,stat,operation,formula,completeRows,metricFormat,x,y,width,height,fontSize,animateChart,color,fill,transparentBackground})=>({
-  id,kind,title,body:kind==='image'?'':body,chartType,series,secondarySeries,chartSeries,stat,operation,formula,completeRows,metricFormat,x,y,width,height,fontSize,animateChart,color,fill,transparentBackground,
- }));
- return {title:title?.slice(0,150),subtitle:subtitle?.slice(0,250),type,headers:headers.map(header=>header.slice(0,120)),rows,color,background,grid,legend,motion,motionTrigger,motionSequence,motionDuration,decimals,histogramMin,histogramMax,histogramBinCount,source:source?.slice(0,200),
+ const blocks=infographic?.blocks?.slice(0,24).map(block=>{
+  const {id,kind,title,body,chartType,series,secondarySeries,chartSeries,stat,operation,formula,completeRows,metricFormat,x,y,width,height,fontSize,fontWeight,italic,underline,textAlign,animateChart,color,fill,transparentBackground}=block;
+  return {id,kind,title,body:kind==='image'?'':body,chartType,series,secondarySeries,chartSeries,stat,operation,formula,completeRows,metricFormat,x,y,width,height,fontSize,fontWeight,italic,underline,textAlign,animateChart,color,fill,transparentBackground,
+   ...(kind==='chart'?{chartOptions:aiAppearanceContext(block.chartOptions||{})}:{}),
+  };
+ });
+ return {...aiAppearanceContext(project),title:title?.slice(0,150),subtitle:subtitle?.slice(0,250),type,headers:headers.map(header=>header.slice(0,120)),rows,color,background,grid,legend,motion,motionTrigger,motionSequence,motionDuration,decimals,histogramMin,histogramMax,histogramBinCount,source:source?.slice(0,200),
+  ...(project===state?{selection:{objects:typeof selectedChartObjects==='undefined'?[]:[...selectedChartObjects].slice(0,50),blockIds:typeof selectedInfoBlocks==='undefined'?[]:[...selectedInfoBlocks].slice(0,24)}}:{}),
   infographic:blocks?{format:infographic.format,blocks}:null};
 }
 function aiRequestPayload(prompt,newSlide){
@@ -3652,6 +3673,56 @@ function aiRequestPayload(prompt,newSlide){
  for(const table of tables)fill(table.rows,table.data.slice(0,8));
  for(const table of tables.toSorted((a,b)=>b.priority-a.priority))fill(table.rows,table.data);
  return payload;
+}
+function applyAIAppearanceEdits(base,edits){
+ if(!Array.isArray(edits)||!edits.length||edits.length>80)throw Error('The requested formatting changes could not be applied.');
+ const fields=new Set('title subtitle xTitle yTitle body color background gridColor fill grid gridHorizontal gridVertical points legend showXAxis showYAxis dataLabels transparentBackground italic underline animateChart type chartFont legendPosition dataLabelPosition dataLabelContent dataLabelSize dataLabelDensity textAlign motion motionTrigger motionSequence motionDuration valueMin valueMax xMin xMax decimals fontSize titleFontSize subtitleFontSize x y width height fontWeight'.split(' '));
+ const directBlock=new Set('title body fontSize fontWeight italic underline textAlign fill x y width height transparentBackground animateChart'.split(' '));
+ const chartOnly=new Set('type grid gridHorizontal gridVertical gridColor points legend showXAxis showYAxis xTitle yTitle valueMin valueMax xMin xMax dataLabels dataLabelPosition dataLabelContent dataLabelSize dataLabelDensity chartFont legendPosition motion motionDuration motionTrigger motionSequence decimals background'.split(' '));
+ const changes={},blocks=base.infographic?.blocks?.map(block=>({...block,chartOptions:{...block.chartOptions}}));
+ const seen=new Set();
+ for(const edit of edits){
+  if(!edit||typeof edit.blockId!=='string'||!fields.has(edit.field)||!['string','number','boolean'].includes(typeof edit.value)||typeof edit.value==='number'&&!Number.isFinite(edit.value))throw Error('The AI returned an unsupported formatting change.');
+  const {blockId,field,value}=edit,key=blockId+'\0'+field;
+  if(seen.has(key))throw Error('The AI returned conflicting formatting changes.');
+  seen.add(key);
+  if(!blockId){
+   if(['body','fill','fontSize','fontWeight','italic','underline','textAlign','x','y','width','height','animateChart'].includes(field))throw Error('Choose the infographic element to format.');
+   if(field==='titleFontSize'||field==='subtitleFontSize'){
+    const target=field==='titleFontSize'?'title':'subtitle';
+    changes.textStyles={...(changes.textStyles||base.textStyles),[target]:{...(changes.textStyles||base.textStyles)?.[target],fontSize:value}};
+   }else changes[field]=value;
+  }else{
+   const block=blocks?.find(item=>item.id===blockId);
+   if(!block)throw Error('The selected infographic element is no longer available.');
+   if(field==='color'){
+    if(block.kind==='chart')block.chartOptions.color=value;else block.color=value;
+   }else if(field==='type'){
+    if(block.kind!=='chart')throw Error('This infographic element is not a chart.');
+    block.chartType=value;
+   }else if(field==='background'){
+    if(block.kind==='chart')block.chartOptions.background=value;else block.fill=value;
+   }else if(directBlock.has(field))block[field]=value;
+   else if(chartOnly.has(field)&&block.kind==='chart'){
+    block.chartOptions[field]=value;
+   }else throw Error('This formatting option does not apply to the selected element.');
+   if(field==='legendPosition')block.chartOptions.legendPositions=Object.fromEntries(Object.entries(block.chartOptions.legendPositions||{}).map(([id,{x,y,...size}])=>[id,size]));
+  }
+ }
+ if(Object.hasOwn(changes,'legendPosition'))changes.legendPositions=Object.fromEntries(Object.entries(base.legendPositions||{}).map(([id,{x,y,...size}])=>[id,size]));
+ const validRange=project=>{
+  for(const [min,max] of [['valueMin','valueMax'],['xMin','xMax']])if(project[min]!==''&&project[min]!==undefined&&project[max]!==''&&project[max]!==undefined&&Number(project[min])>=Number(project[max]))throw Error('The axis maximum must be greater than its minimum.');
+ };
+ validRange({...base,...changes});
+ if(blocks){
+  const pageHeight={portrait:1060,square:820,landscape:480}[base.infographic.format]||1060;
+  for(const block of blocks){
+   validRange(block.chartOptions);
+   if(block.x<16||block.y<16||block.width<40||block.height<20||block.x+block.width>804||block.y+block.height>pageHeight-24)throw Error('The requested formatting would place an element outside the slide.');
+  }
+  if(edits.some(edit=>edit.blockId))changes.infographic={...base.infographic,blocks};
+ }
+ return changes;
 }
 function applyAIChartChanges(changes,newSlide){
  if(!newSlide){update(changes);return;}
@@ -4002,6 +4073,14 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
  signal?.throwIfAborted();
  pendingNewAISlide=newSlide&&state===before&&result.dataOrigin==='clarification'?before:null;
  const markColorsOnly=!newSlide&&result.pointStylesOnly&&result.pointStyleEdits?.length;
+ if(result.appearanceEdits?.length){
+  requireAppliedChartDrafts();
+  if(newSlide||state!==before)throw Error('The formatting request needs the original chart on the current slide.');
+  progress('Formatting the chart');
+  const changes=applyAIAppearanceEdits(state,result.appearanceEdits);
+  applyAIChartChanges(changes,false);
+  return result.message;
+ }
  if(result.overlayEdits?.length){
   requireAppliedChartDrafts();
   if(newSlide||state!==before)throw Error('The overlay needs the original chart on the current slide.');
