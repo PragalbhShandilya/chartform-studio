@@ -807,6 +807,8 @@ button{font-weight:550}
  border-radius: 14px 14px 14px 5px;
 }
 #chatPanel .chat-log p[data-role=user] { border-radius: 14px 14px 5px 14px; color: var(--selected-ink); }
+#chatPanel #studioChatProgress { flex: none; padding: 5px 14px 10px; }
+#chatPanel .ai-progress-dots i { background: var(--accent-fill); }
 #chatPanel .chat-form {
  display: grid;
  grid-template-columns: 44px minmax(0, 1fr) 44px;
