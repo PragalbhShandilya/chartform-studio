@@ -4077,7 +4077,9 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   requireAppliedChartDrafts();
   if(newSlide||state!==before)throw Error('The formatting request needs the original chart on the current slide.');
   progress('Formatting the chart');
-  const changes=applyAIAppearanceEdits(state,result.appearanceEdits);
+  let changes=applyAIAppearanceEdits(state,result.appearanceEdits);
+  changes=applyPointStyleEdits(changes,state,result.pointStyleEdits);
+  changes=applyAIOverlayEdits(changes,state,result.overlayEdits);
   applyAIChartChanges(changes,false);
   return result.message;
  }

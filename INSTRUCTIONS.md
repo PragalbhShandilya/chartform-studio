@@ -1,0 +1,89 @@
+# Chartform repository map
+
+Chartform is a single-page application built with HTML, CSS, and browser JavaScript. The URL fragment selects which view to show. Start with the relevant section in `index.html`, search for its ID in `styles.css` and `app.js`, and use the anchors below to find the feature logic.
+
+| Website view | Markup in `index.html` | Search terms in `app.js` |
+| --- | --- | --- |
+| Home (`#intro` or the bare URL) | `homeView` | `homeExampleProject` for the landing-page example charts |
+| Templates (`#templates`) | `templatesView` | `templateEntries` and `renderTemplateLibrary` for chart cards, `renderInfographicTemplates` for infographic cards, `filterTemplateLibrary` for search and filters |
+| Studio (`#studio`) | `studioView` and `chatPanel` | `renderSlideStrip` for slide navigation, `svg` for chart rendering, `assistant` for Studio chat, `drawDatasetBin` for uploaded files |
+| Full Data editor (`#data`) | `studioView` in full-data mode | `showRoute` to enter that mode, `drawSheet` for the editable grid, `renderDataSummary` for descriptive statistics |
+| Chartform AI (`#ai`) | `aiView` | `renderAIConversation` and `renderAIChart` for the interface, `aiRequestPayload` for requests, `applyAIAppearanceEdits` for applying formatting |
+
+## Root files
+
+| File | Role |
+| --- | --- |
+| [index.html](index.html) | Page shell, navigation, view markup, editor controls, dialogs, and browser script references. |
+| [styles.css](styles.css) | Layout, typography, responsive behavior, and visual styling for the public pages and editors. |
+| [app.js](app.js) | Main browser application. It switches views through `showRoute`, manages project and slide state, draws charts and previews, connects editor controls, handles chat and imports, and coordinates exports. |
+| [category-layout.js](category-layout.js) | Category ordering and grouping used by chart layouts. |
+| [datasets-worker.js](datasets-worker.js) | Background processing for uploaded CSV and Excel data, including parsing, profiling, aggregation and joins used by the Datasets panel. |
+| [deck-export.js](deck-export.js) | Exports ordered project slides to PowerPoint and PDF using the libraries in `vendor/`. |
+| [infographics.js](infographics.js) | Editable infographic blocks, layout, rendering, and interactive export behavior. The browser copy is embedded in `app.js` under `BEGIN INFOGRAPHIC ENGINE`. |
+| [metric-formulas.js](metric-formulas.js) | Parses and evaluates calculations for infographic metric cards. It is embedded with the infographic engine and also imported by the AI backend. |
+| [motion-build.js](motion-build.js) | Plans the order and timing of chart and infographic animation builds. |
+| [statistics.js](statistics.js) | Descriptive statistics used in the data summary and chart calculations. |
+| [studio-recovery.js](studio-recovery.js) | Browser storage and recovery for working projects, drafts, and saved project revisions. A generated fallback is embedded in `app.js`. |
+| [package.json](package.json) | Defines the development, verification, and asset-version scripts. Browser libraries are checked in under `vendor/`. |
+| [README.md](README.md) | Product overview, usage notes, live links, and deployment overview. |
+| [IMPROVEMENTS.md](IMPROVEMENTS.md) | Notes on planned and shipped product improvements. |
+| [QA_PROGRESS.md](QA_PROGRESS.md) | Verification history and outstanding QA items. |
+| [.gitignore](.gitignore) | Excludes machine-local environment files and local AI host files from Git. |
+| [INSTRUCTIONS.md](INSTRUCTIONS.md) | This map of website views, source files, and maintenance commands. |
+
+## Scripts
+
+| File in `scripts/` | Role |
+| --- | --- |
+| [chart-ai.mjs](scripts/chart-ai.mjs) | Server-side AI requests and response validation. `generateChart` handles structured chart and infographic generation, source evidence, conversation context, and validated edits. |
+| [chart-design-guide.mjs](scripts/chart-design-guide.mjs) | Shared AI prompt guidance for chart and infographic formatting, palettes, and readability. |
+| [serve.mjs](scripts/serve.mjs) | Local Node development server for browser assets and AI API routes, including `POST /api/chart`. |
+| [version-assets.mjs](scripts/version-assets.mjs) | Refreshes browser asset version hashes and synchronizes the embedded infographic engine and recovery fallback in `app.js`. Edit their source modules before running this command. |
+
+## Tests
+
+The `tests/` folder contains Node checks. The fixture supplies a workbook to Excel import tests.
+
+| File in `tests/` | Coverage |
+| --- | --- |
+| [ai-appearance.cjs](tests/ai-appearance.cjs) | Applying AI formatting across charts and infographic panels, including typography, legend placement, and data preservation. |
+| [category-layout.cjs](tests/category-layout.cjs) | Category grouping, sorting, provenance, and color identity after reordering. |
+| [chart-ai.mjs](tests/chart-ai.mjs) | AI request and response contracts, sources, conversation, streaming, transitions, and annotations using a mock provider. |
+| [chart-design-guide.mjs](tests/chart-design-guide.mjs) | Formatting guidance for palettes, accessibility, and brand-aware edits. |
+| [chart-keyboard.cjs](tests/chart-keyboard.cjs) | Keyboard chart-value editing and value constraints. |
+| [cross-slide-ai.mjs](tests/cross-slide-ai.mjs) | AI references to other slides and isolation of new-slide edits. |
+| [data-quality.cjs](tests/data-quality.cjs) | Missing or partial data, percentages, and chart-specific input rules. |
+| [datasets.cjs](tests/datasets.cjs) | Dataset aggregation, comparison, joins, and cancellation. |
+| [deck-export.cjs](tests/deck-export.cjs) | PowerPoint and PDF output, slide ordering, aspect ratios, and image fallbacks. |
+| [excel-import.cjs](tests/excel-import.cjs) | Spreadsheet date, formula, raw value, and worksheet handling. |
+| [fixtures/excel-dates.xlsx.b64](tests/fixtures/excel-dates.xlsx.b64) | Base64-encoded Excel workbook used by the import tests. |
+| [infographic-ai.mjs](tests/infographic-ai.mjs) | AI infographic layout, column binding, metric formulas, animation, and transparency. |
+| [infographics.cjs](tests/infographics.cjs) | Infographic templates, block calculations, editing, word clouds, animation, and exports. |
+| [legend-layout.cjs](tests/legend-layout.cjs) | Legend wrapping, placement, overflow, and chart geometry. |
+| [metric-formulas.cjs](tests/metric-formulas.cjs) | Formula parsing, calculation rules, filters, and behavior in standalone HTML exports. |
+| [motion-build.cjs](tests/motion-build.cjs) | Build timing, animation order, and individual chart elements. |
+| [point-comparison.cjs](tests/point-comparison.cjs) | Chart point comparisons, units, and handling of missing or zero baselines. |
+| [public-routing.cjs](tests/public-routing.cjs) | Public assistant routing, publisher and frequency preservation, and local chart actions. |
+| [slides.cjs](tests/slides.cjs) | Creating, editing, ordering, and saving project slides. |
+| [statcan.mjs](tests/statcan.mjs) | Statistics Canada series selection, exact values, and handling of flagged or duplicate observations. |
+| [statistics.cjs](tests/statistics.cjs) | Statistical calculations and edge cases. |
+| [studio-recovery.cjs](tests/studio-recovery.cjs) | Browser refresh recovery, project revisions, and storage fallback behavior. |
+
+## Third-party libraries
+
+| File in `vendor/` | Role |
+| --- | --- |
+| [xlsx.full.min.js](vendor/xlsx.full.min.js) | SheetJS Community Edition bundle for Excel import. |
+| [pptxgen.bundle.js](vendor/pptxgen.bundle.js) | PptxGenJS bundle for PowerPoint export. |
+| [jspdf.umd.min.js](vendor/jspdf.umd.min.js) | jsPDF bundle for PDF export. |
+| [NOTICE.txt](vendor/NOTICE.txt) | Upstream versions, source locations, checksums, and redistribution notices. |
+| [LICENSE.sheetjs.txt](vendor/LICENSE.sheetjs.txt) | SheetJS license. |
+| [LICENSE.pptxgenjs.txt](vendor/LICENSE.pptxgenjs.txt) | PptxGenJS license. |
+| [LICENSE.jspdf.txt](vendor/LICENSE.jspdf.txt) | jsPDF license. |
+
+## Run and publish
+
+From the repository root, start the local server with `node --run dev` and open [localhost:4173](http://localhost:4173). Run `node --run check` for syntax and automated tests. After changing browser assets or the source of an embedded module, run `node --run version-assets`. To verify asset versions without updating files, use `node scripts/version-assets.mjs --check`.
+
+The public website is served as static files from the root of the GitHub Pages `main` branch. The public site can run browser-side workflows. Open-ended AI generation runs on the separate, invite-only Chartform Studio host. Backend changes require deployment to that host. Keep credentials in the local environment or hosting secrets. The local `.env.local` file is ignored by Git. [Public Chartform](https://pragalbhshandilya.github.io/chartform-studio/) · [Protected Studio](https://chartform-studio.shandilya-pragalbh.chatgpt.site/)
