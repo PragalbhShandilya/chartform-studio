@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import {generateChart,validateChartResponse,conversationContext,chartChatMessage} from '../scripts/chart-ai.mjs';
+const providerPayload=value=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(value)}]}]});
+const mockProviderJSON=value=>new Response(JSON.stringify(providerPayload(value)));
+const planStep=(description,check,field='',expected=null,blockId='')=>({description,check,field,expected,blockId,category:'',series:''});
 const chart={title:'Revenue',subtitle:'Supplied values',type:'bar',headers:['Quarter','Revenue'],rows:[['Q1',24],['Q2',31]],color:'#849cff',background:'#000000',grid:true,legend:true,motion:'none'};
 assert.deepEqual(validateChartResponse({message:'Created chart',chart}).chart,chart);
 assert.throws(()=>validateChartResponse({message:'Bad',chart:{...chart,rows:[['Q1','alert(1)']]}}),/invalid data/);
@@ -128,7 +131,17 @@ assert.deepEqual(request.body.text.format.schema.properties.currentDataUse.enum,
  ];
  const validated=await generateChart({prompt:'Make that heading smaller and italic. On the revenue panel move the legend right, use medium labels, start at zero and make the bars bright blue.',chart:project},{
   key:'test-only',fetcher:async(_url,{body})=>{
-   const input=JSON.parse(JSON.parse(body).input);
+   const request=JSON.parse(body);
+   const input=JSON.parse(request.input);
+   if(request.text.format.name==='chartform_request_plan')return mockProviderJSON({steps:[
+    planStep('Shrink the heading','decrease','fontSize',null,'heading'),
+    planStep('Italicize the heading','equals','italic',true,'heading'),
+    planStep('Move legend right','equals','legendPosition','right','revenue'),
+    planStep('Use medium labels','equals','dataLabelSize','13','revenue'),
+    planStep('Start Y-axis at zero','equals','valueMin',0,'revenue'),
+    planStep('Use bright blue bars','equals','color','#00AAFF','revenue'),
+   ]});
+   assert.equal(input.requestPlan.length,6);
    assert.deepEqual(input.chart.selection,{objects:[],blockIds:['heading']});
    assert.deepEqual(input.chart.textStyles,{title:{fontSize:36}});
    assert.deepEqual(input.chart.overlays,[{index:0,text:'Last quarter',angle:25,strokeWidth:2}]);
@@ -406,7 +419,8 @@ assert.equal(overlayAnchorBounds(root,donutProject,{...donut,rowIndex:2}),null);
 
 const annotation={message:'Overlay prepared',chart:null,overlayEdits:[dotted]};
 assert.equal(validateChartResponse(annotation,cloudChart).overlayEdits[0].rowIndex,1);
-assert.throws(()=>validateChartResponse({...annotation,chart},cloudChart),/cannot replace the chart/);
+assert.equal(validateChartResponse({...annotation,chart},cloudChart).overlayEdits[0].rowIndex,1);
+assert.throws(()=>validateChartResponse({...annotation,chart,overlayEdits:[{...dotted,rowIndex:2}]},cloudChart),/not available/);
 assert.throws(()=>validateChartResponse({...annotation,overlayEdits:[{...dotted,rowIndex:40}]},cloudChart),/not available/);
 assert.throws(()=>validateChartResponse({...annotation,overlayEdits:[{...dotted,blockId:'missing'}]},cloudChart),/not available/);
 assert.equal(validateChartResponse({...annotation,overlayEdits:[donut]},donutProject).overlayEdits[0].blockId,'revenue');
@@ -458,7 +472,7 @@ console.log('Round overlay checks passed: native oval rendering, dotted box, edi
  const log={scrollHeight:1000,clientHeight:200,scrollTop:800};
  const nodes={aiProgress:progress,aiProgressLabel:label,aiProgressSources:group,aiProgressSites:sites,aiProgressSourceCount:count,aiMessages:log};
  const task={document:{createElement:()=>new Element()},$:id=>nodes[id],researchSourceCount:n=>`Searched ${n} sources`,researchDomains:s=>s,updateResearchSites(){}};
- runInNewContext(studioCode.slice(studioCode.indexOf('function recordAITaskStep('),studioCode.indexOf('function bindAIFileDrop(')),task);
+ runInNewContext(studioCode.slice(studioCode.indexOf('function updateAIRequestPlan('),studioCode.indexOf('function bindAIFileDrop(')),task);
  task.setAITaskProgress('Processing request');task.setAITaskProgress('Choosing a suitable chart');task.setAITaskProgress('Choosing a suitable chart');
  assert.deepEqual(progress.children[0].children.map(e=>e.textContent),['Processing request']);
  log.scrollTop=0;task.setAITaskProgress('Finding data');assert.equal(log.scrollTop,0,'A progress event must not pull older history back to the bottom');
@@ -471,3 +485,67 @@ console.log('Round overlay checks passed: native oval rendering, dotted box, edi
 }
 
 assert.equal(chartChatMessage('I used NASA figures. ([nssdc.gsfc.nasa.gov](https://nssdc.gsfc.nasa.gov/planetary/factsheet/jupiterfact.html?utm_source=openai))'),'I used NASA figures.');
+
+{
+ const prompt='Widen the bars, then make axis labels 20 px and set chart height to 420 px.';
+ const steps=[
+  planStep('Widen the bars','increase','barWidth'),
+  planStep('Set axis labels to 20 pixels','equals','axisLabelSize',20),
+  planStep('Set chart height to 420 pixels','equals','chartHeight',420),
+  planStep('Preserve the source data','preserveData'),
+ ];
+ const edits=[appearance('barWidth',.72),appearance('axisLabelSize',20),appearance('chartHeight',420)];
+ const run=(reply,progress,requests=[])=>generateChart({prompt,chart},{
+  key:'test-only',onProgress:event=>progress.push(event),
+  fetcher:async(_url,{body})=>{
+   const request=JSON.parse(body);
+   requests.push(request.text.format.name);
+   if(request.text.format.name==='chartform_request_plan')return mockProviderJSON({steps});
+   assert.deepEqual(JSON.parse(request.input).requestPlan.map(step=>step.description),steps.map(step=>step.description));
+   return mockResearchStream([{type:'response.completed',response:providerPayload(reply)}]);
+  },
+ });
+ const requests=[],progress=[];
+ const result=await run(appearanceReply(edits),progress,requests);
+ assert.deepEqual(requests,['chartform_request_plan','chartform_chart']);
+ assert.deepEqual(result.appearanceEdits,edits);
+ assert.equal(result.requestPlan.length,4);
+ assert.deepEqual(progress.map(({stage})=>stage),[
+  'reading','planning','applying','formatting','verifying','checked','checked','checked','checked','verified',
+ ]);
+ assert.deepEqual(progress.filter(({stage})=>stage==='checked').map(({stepIndex})=>stepIndex),[0,1,2,3]);
+ const incomplete=[];
+ await assert.rejects(()=>run(appearanceReply(edits.slice(0,2)),incomplete),/chart height to 420 pixels.*chart has not changed/);
+ assert.equal(incomplete.some(({stage})=>stage==='verified'),false);
+ assert.deepEqual(incomplete.filter(({stage})=>stage==='checked').map(({stepIndex})=>stepIndex),[0,1,3]);
+
+ const newSizes={barWidth:.72,axisLabelSize:20,chartHeight:420};
+ assert.deepEqual(validateChartResponse({message:'Created',chart:{...chart,...newSizes}}).chart,{...chart,...newSizes});
+ for(const edit of [appearance('barWidth',.91),appearance('axisLabelSize',13.5),appearance('chartHeight',319)]){
+  assert.throws(()=>validateChartResponse(appearanceReply([edit]),chart),/cannot be applied/);
+ }
+ assert.throws(()=>validateChartResponse(appearanceReply([appearance('barWidth',.72)]),{...chart,type:'pie'}),/cannot be applied/);
+}
+{
+ const steps=[planStep('Create the chart','visual','','chart'),{...planStep('Outline the Q2 bar','overlay','','rectangle'),category:'Q2'}];
+ const prompt='Create a chart of the supplied data and add a rectangle around the Q2 bar';
+ const run=reply=>generateChart({prompt,chart,destination:'new'},{
+  key:'test-only',
+  fetcher:async(_url,{body})=>mockProviderJSON(JSON.parse(body).text.format.name==='chartform_request_plan'?{steps}:reply),
+ });
+ const staged={message:'Created and annotated',chart,overlayEdits:[dotted]};
+ assert.deepEqual((await run(staged)).overlayEdits,[{...dotted}]);
+ await assert.rejects(()=>run({...staged,overlayEdits:[]}),/could not verify.*Outline the Q2 bar/);
+ await assert.rejects(()=>run({...staged,overlayEdits:[{...dotted,rowIndex:0}]}),/could not verify.*Outline the Q2 bar/);
+ await assert.rejects(()=>run({...staged,overlayEdits:[{...dotted,rowIndex:2}]}),/overlay target is not available/);
+}
+console.log('Ordered request checks passed: planning, sequential checks, omitted edit rejection, sizing, and chart creation with overlays.');
+
+{
+ const labels=validateChartResponse({message:'Created',chart:{...chart,dataLabels:true,dataLabelPosition:'above',dataLabelSize:'20',legendPosition:'bottom'}});
+ assert.equal(labels.chart.dataLabels,true);assert.equal(labels.chart.dataLabelSize,'20');
+ assert.equal(validateChartResponse({message:'Created',chart:{...chart,dataLabels:null}}).chart.dataLabels,true);
+ assert.equal(validateChartResponse({message:'Created',chart:{...chart,dataLabels:false}}).chart.dataLabels,false);
+ assert.throws(()=>validateChartResponse({message:'Bad labels',chart:{...chart,dataLabelPosition:'outside'}}),/invalid chart labels/);
+ console.log('New chart formatting checks passed: value labels, explicit hiding, sparse defaults and legend placement.');
+}

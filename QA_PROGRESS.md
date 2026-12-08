@@ -342,3 +342,12 @@ Pass11 release: protected source9d468fdf803e7eb94a142f9e5dc3103d97d1aec7 saved a
 - Added contextual retry resolution, evidence checks, explicit active-slide boundaries, per-mark palettes, exact sorting color remapping and measured legend sizing.
 - Browser verified individual Subscriptions slice recoloring, four distinct pastel slices, the compact Studio composer, right-click slide actions and a real dotted outline around the largest slice. A solid-circle test exposed a legacy shape-name mismatch; repaired it and verified recovered circles plus new visible editable circles in the browser.
 - Added real processing, chart selection, retrieval, building and formatting progress. Styling-only requests skip external search. Source counts reflect retrieved URLs rather than a simulated animation.
+
+## Ordered AI requests and compact comparisons — 2026-12-08
+
+- Added a bounded planning pass for composite requests and deterministic checks of supported requested outcomes, followed by a frontend check before committing the result. Verified requirements remain available in a collapsed checklist beneath the reply.
+- Blank AI chats send neither the revenue demonstration nor its slide context to the provider. Opened projects and generated results retain their intentional editing context.
+- Added adjustable bar width, axis-label size and chart height for column/horizontal comparisons. Sparse comparisons default to a compact 820 × 360 canvas, wider bars and 16 px axis labels; exports and infographic panels share the sizing model.
+- Browser tests used Jupiter 69,911 km and Saturn 58,232 km: a single request widened bars, enlarged labels, reduced canvas height and displayed values while preserving the table/background. An explicit 70%/20 px/340 px request passed all five requirements.
+- A fresh AI chat then created the two-planet chart and a real dotted Saturn outline together, with two verified requirements and no revenue-demo reference. Infographic conversion retained the compact comparison geometry.
+- Verification describes supported property/data/target checks; subjective design quality still requires visual review.

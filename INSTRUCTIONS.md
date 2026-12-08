@@ -36,7 +36,7 @@ Chartform is a single-page application built with HTML, CSS, and browser JavaScr
 
 | File in `scripts/` | Role |
 | --- | --- |
-| [chart-ai.mjs](scripts/chart-ai.mjs) | Server-side AI requests and response validation. `generateChart` handles structured chart and infographic generation, source evidence, conversation context, and validated edits. |
+| [chart-ai.mjs](scripts/chart-ai.mjs) | Server-side AI requests and response validation. `generateChart` handles structured chart and infographic generation, source evidence, blank-chat context, ordered request planning, outcome checks, and validated edits. |
 | [chart-design-guide.mjs](scripts/chart-design-guide.mjs) | Shared AI prompt guidance for chart and infographic formatting, palettes, and readability. |
 | [serve.mjs](scripts/serve.mjs) | Local Node development server for browser assets and AI API routes, including `POST /api/chart`. |
 | [version-assets.mjs](scripts/version-assets.mjs) | Refreshes browser asset version hashes and synchronizes the embedded infographic engine and recovery fallback in `app.js`. Edit their source modules before running this command. |
