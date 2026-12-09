@@ -191,26 +191,28 @@ export function bindInfographicColumns(chart){
 function chartPanelColumns(chart,block){
  return block?.chartSeries?.length?block.chartSeries:block?.series?[block.series]:chart.headers.slice(1).map((_,i)=>i+1);
 }
-function bindRecreatedMarkPanels(edits,chart){
- if(!chart.infographic||!Array.isArray(edits))return edits;
+function bindUniqueChartPanels(edits,chart){
+ if(!chart?.infographic||!Array.isArray(edits))return edits;
  return edits.map(edit=>{
-  if(edit?.blockId!==''||!Number.isInteger(edit.rowIndex)||(edit.operation&&edit.operation!=='add'))return edit;
+  if(edit?.blockId!==''||!Number.isInteger(edit.rowIndex)||edit.rowIndex< -1||
+   (edit.seriesIndex!==null&&(!Number.isInteger(edit.seriesIndex)||edit.seriesIndex<0))||
+   (edit.operation&&edit.operation!=='add'))return edit;
   const candidates=chart.infographic.blocks.filter(block=>{
-   if(block.kind!=='chart')return false;
+   if(block.kind!=='chart'||edit.rowIndex===-1&&block.chartType!=='box')return false;
    const columns=chartPanelColumns(chart,block);
    if(edit.seriesIndex===null)return true;
    const column=edit.seriesIndex+1;
    return columns.includes(column)&&(!firstMarkSeriesTypes.includes(block.chartType)||columns[0]===column);
   });
-  if(candidates.length!==1)throw Error('The recreated mark needs the exact ID of the chart panel that displays its series.');
+  if(candidates.length!==1)throw Error('The mark edit needs the exact ID of the chart panel that displays its series. No changes were applied.');
   return {...edit,blockId:candidates[0].id};
  });
 }
-function validatePointStyleEdits(edits,chart){
+function validatePointStyleEdits(edits,chart,bindMissingPanel=false){
  if(edits===undefined)return [];
  if(!Array.isArray(edits)||edits.length>100)throw Error('The AI returned too many mark color changes.');
  const fail=()=>{throw Error('The AI selected a mark that is not available in this view. No changes were applied.');};
- return edits.map(edit=>{
+ return (bindMissingPanel?bindUniqueChartPanels(edits,chart):edits).map(edit=>{
   const {blockId,rowIndex,seriesIndex,color}=edit||{};
   if(typeof blockId!=='string'||!Number.isInteger(rowIndex)||rowIndex< -1||!Number.isInteger(seriesIndex)||seriesIndex<0||!/^#[0-9a-f]{6}$/i.test(color))fail();
   const block=blockId?chart.infographic?.blocks.find(item=>item.id===blockId):null;
@@ -417,13 +419,13 @@ export function validateChartResponse(result,currentChart,{imageRecreation=false
     duplicate[field]===undefined||duplicate[field]===(Object.hasOwn(expected,field)?expected[field]:currentChart[field]));
    if(!sameFormatting||usesWebEvidence(result.dataOrigin)||result.currentDataUse==='derived'||result.currentDataUse==='none')throw Error('The AI returned conflicting formatting and data changes. No changes were applied.');
   }
-  const pointStyleEdits=validatePointStyleEdits(result.pointStyleEdits,currentChart);
+  const pointStyleEdits=validatePointStyleEdits(result.pointStyleEdits,currentChart,true);
   const overlayEdits=result.overlayEdits?.length?validateAIOverlayEdits(result.overlayEdits,currentChart):[];
   return {message:result.message.slice(0,3000),chart:null,dataOrigin:'provided',currentDataUse:'unchanged',
    appearanceEdits,...(pointStyleEdits.length?{pointStyleEdits}:{}),...(overlayEdits.length?{overlayEdits}:{})};
  }
  if(result.chart===null&&result.overlayEdits?.length){
-  const pointStyleEdits=validatePointStyleEdits(result.pointStyleEdits,currentChart);
+  const pointStyleEdits=validatePointStyleEdits(result.pointStyleEdits,currentChart,true);
   return {message:result.message.slice(0,3000),chart:null,dataOrigin:'provided',currentDataUse:'unchanged',
    overlayEdits:validateAIOverlayEdits(result.overlayEdits,currentChart),...(pointStyleEdits.length?{pointStyleEdits}:{})};
  }
@@ -431,7 +433,7 @@ export function validateChartResponse(result,currentChart,{imageRecreation=false
   if(result.pointStylesOnly!==true&&!result.pointStyleEdits?.length)return result;
   if(!currentChart||result.pointStylesOnly!==true||!result.pointStyleEdits?.length)throw Error('The AI has no current visual for this mark edit.');
   return {message:result.message.slice(0,3000),chart:null,dataOrigin:'provided',currentDataUse:'unchanged',
-   pointStylesOnly:true,pointStyleEdits:validatePointStyleEdits(result.pointStyleEdits,currentChart)};
+   pointStylesOnly:true,pointStyleEdits:validatePointStyleEdits(result.pointStyleEdits,currentChart,true)};
  }
  const c=result.chart;
  if(!c||!types.includes(c.type)||typeof c.title!=='string'||typeof c.subtitle!=='string'||!/^#[0-9a-f]{6}$/i.test(c.color)||!/^#[0-9a-f]{6}$/i.test(c.background)||!Array.isArray(c.headers)||c.headers.length<2||c.headers.length>9||c.headers.some(h=>typeof h!=='string'||h.length>120)||!Array.isArray(c.rows)||!c.rows.length||c.rows.length>maxChartRows)throw Error('The AI returned an unsupported chart. Please simplify the request.');
@@ -463,11 +465,11 @@ export function validateChartResponse(result,currentChart,{imageRecreation=false
  const calculationCorrections=bindInfographicColumns(c);
  const infographic=validateInfographic(c.infographic);
  const pointStylesOnly=result.pointStylesOnly===true&&Boolean(result.pointStyleEdits?.length);
- const markEdits=imageRecreation?bindRecreatedMarkPanels(result.pointStyleEdits,c):result.pointStyleEdits;
- const pointStyleEdits=validatePointStyleEdits(markEdits,pointStylesOnly&&currentChart?currentChart:c);
+ const existingMarkTarget=pointStylesOnly&&currentChart;
+ const pointStyleEdits=validatePointStyleEdits(result.pointStyleEdits,existingMarkTarget||c,imageRecreation||Boolean(existingMarkTarget));
  const currentDataUse=schema.properties.currentDataUse.enum.includes(result.currentDataUse)?result.currentDataUse:undefined;
  const anchoredEdits=imageRecreation&&Array.isArray(result.overlayEdits)
-  ?bindRecreatedMarkPanels(result.overlayEdits,c).map(edit=>edit?.operation==='add'
+  ?bindUniqueChartPanels(result.overlayEdits,c).map(edit=>edit?.operation==='add'
    ?{...edit,overlayId:'',updateFields:[]}
    :edit)
   :result.overlayEdits;
@@ -935,6 +937,7 @@ function validateRequestPlan(plan,chart,datasets=[]){
    !requestPlanSchema.properties.steps.items.properties.check.enum.includes(check))throw Error('The AI returned an invalid request plan. Your chart has not changed.');
   if(['equals','increase','decrease'].includes(check)){
    const block=blockId?chart?.infographic?.blocks?.find(item=>item.id===blockId):null;
+   if(blockId&&!block&&chart?.overlays?.some(overlay=>overlay.id===blockId))return {description,check:'manual'};
    if(!appearanceFields.includes(field)||blockId&&!block||!appearanceFieldFits(field,block,chart?.infographic))throw Error('The AI could not resolve a target in the request plan. Your chart has not changed.');
    if(check==='equals'){
     const value=normalizePlannedAppearance(field,expected);
@@ -1062,9 +1065,9 @@ async function planChartRequest(input,{key,model,fetcher,signal}){
    equals: compare an explicit appearance value (or an unambiguous equivalent such as black #000000). Use field type for chart type. Use the existing exact blockId for an edit to a block, or an empty blockId for the standalone visual or infographic as a whole. Use exact schema field values, not unit labels. A column chart is type bar; above the bars is dataLabelPosition above plus dataLabels true. Pixel sizes and chartHeight must be numbers without px; barWidth is a fraction, so 70% is 0.7. Use manual for appearance on a new block.
    increase or decrease: compare supported numeric values when the current value is numerical. Use standalone defaults of barWidth .58, axisLabelSize 16 and chartHeight 360 on sparse bar charts, or axisLabelSize 11 on most other charts. Map wider/thicker bars to barWidth (.2–.9), larger axis labels to axisLabelSize (10–24 px), taller standalone chart canvas to chartHeight (320–480 px). Use height for infographic block height.
    visual: expected chart or infographic for a requested new or converted visual. blockKind: expected native kind for a requested infographic block.
-   overlay: use an allowed anchored overlay type when the user explicitly requests that outline or annotation shape. If the user requests a known category or series, include the exact category and series labels. Set blockId to the known exact panel ID when available. A boxed value or placement above a mark needs a manual check because checking the shape alone cannot verify that requirement.
+   overlay: check an addition of an allowed anchored overlay type. If the user requests a known category or series, include the exact category and series labels. Set blockId to the known exact panel ID when available. Add a manual check for any placement or styling requirement that the shape check cannot verify.
    preserveData: for an edit to existing appearance only when tableComplete is true, check that all columns, rows, and values are retained.
-   manual: any request outcome not expressible by the checks above, including subjective styles or data analysis. Use this for any essential clarification. Never guess a target ID or claim a request has been completed.
+   manual: use for individual data mark color changes and edits to existing overlays, including changes to an annotation's placement, text or font size. Name the requested target in the description. Appearance checks apply to whole charts, infographic pages or native blocks, and an overlay ID is not a block ID. Also use manual for other outcomes not expressible by the checks above and for essential clarification. Never guess a target ID or claim a request has been completed.
    Set unused field, blockId, category and series to empty strings and unused expected to null. Do not make assumptions just to produce a check.`,
    input:JSON.stringify(planInput),text:{format:{type:'json_schema',name:'chartform_request_plan',strict:true,schema:requestPlanSchema}},
   }),

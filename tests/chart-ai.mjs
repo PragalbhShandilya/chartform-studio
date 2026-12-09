@@ -533,6 +533,32 @@ assert.ok(overlayAnchorBounds(marginRoot,marginPanel,{...localSeriesOverlay,seri
 console.log('AI overlay checks passed: exact categories, top value, infographic panel geometry and validation.');
 
 {
+ const bars={...marginPanel,type:'bar',infographic:null};
+ const barPanel={...marginPanel,infographic:{format:'portrait',blocks:[{id:'bars',kind:'chart',chartType:'bar',chartSeries:[1,5]}]}};
+ const arrow={type:'arrow',lineStyle:'solid',color:'#222222',text:'',rowIndex:1};
+ const wrongSeries={dataset:{chartRow:'1',chartSeries:'0',overlayTip:'top'},getBoundingClientRect:()=>({width:8,height:60,left:370,right:378,top:140,bottom:200})};
+ for(const [project,blockId,renderedSeries] of [[bars,'',4],[barPanel,'bars',1]]){
+  for(const [side,expectedX,expectedY] of [['top',220,200],['bottom',220,320],['left',200,260],['right',240,260],['center',220,260]]){
+   const mark={dataset:{chartRow:'1',chartSeries:String(renderedSeries),overlayTip:side},
+    getBoundingClientRect:()=>({width:20,height:60,left:400,right:420,top:150,bottom:210})};
+   const panel={dataset:{infoId:'bars'},querySelectorAll:()=>[wrongSeries,mark]};
+   const chartRoot={querySelectorAll:()=>blockId?[panel]:[wrongSeries,mark],getScreenCTM:root.getScreenCTM};
+   const edit={...arrow,blockId,seriesIndex:4};
+   const bounds=overlayAnchorBounds(chartRoot,project,edit);
+   const placed=overlayAtAnchor(edit,bounds,project);
+   const unitY=blockId?10.6:4.8;
+   assert.deepEqual({...bounds.tip},{x:expectedX,y:expectedY,side});
+   assert.ok(Math.abs((placed.x+placed.width)*8.2-expectedX)<1e-8);
+   assert.ok(Math.abs((placed.y+placed.height)*unitY-expectedY)<1e-8);
+   if(side==='top'||side==='bottom')assert.equal(Math.sign(placed.height),side==='top'?1:-1);
+   const outline=overlayAtAnchor({...edit,type:'rectangle'},bounds,project);
+   assert.ok(outline.height*unitY>120);
+   assert.equal(overlayAnchorBounds(chartRoot,project,{...edit,seriesIndex:null}).tip,undefined);
+  }
+ }
+}
+
+{
  const original={id:'overlay-margin',type:'text',text:'Lowest margin',font:'serif',fontSize:16,color:'#112233',x:40,y:50};
  const project={...marginPanel,overlays:[original]};
  const update={operation:'update',overlayId:original.id,type:'text',updateFields:['fontSize','position'],fontSize:12,
@@ -717,6 +743,41 @@ assert.equal(chartChatMessage('I used NASA figures. ([nssdc.gsfc.nasa.gov](https
  await assert.rejects(()=>run({...staged,overlayEdits:[{...dotted,rowIndex:2}]}),/overlay target is not available/);
 }
 console.log('Ordered request checks passed: planning, sequential checks, omitted edit rejection, sizing, and chart creation with overlays.');
+
+{
+ const panelId='reference-chart',overlayId='east-callout';
+ const recreated={...chart,headers:['Region','2025','2026'],rows:[['East',24,31],['West',20,27]],
+  infographic:{format:'landscape',blocks:[{id:panelId,kind:'chart',title:'',chartType:'bar',series:0}]},
+  overlays:[{id:overlayId,type:'text',text:'East grew',fontSize:16,anchorBlockId:panelId,anchorCategory:'East',anchorSeries:'2026'}],
+ };
+ const overlayEdit={operation:'update',overlayId,type:'text',fontSize:12,position:'above',updateFields:['fontSize','position']};
+ const pointEdit={blockId:panelId,rowIndex:0,seriesIndex:1,color:'#ff0000'};
+ const prompt='Change only the East 2026 bar to red and move the East callout above it at 12 px.';
+ const run=plannedTarget=>generateChart({prompt,chart:recreated},{key:'test-only',fetcher:async(_url,{body})=>{
+  const request=JSON.parse(body);
+  if(request.text.format.name==='chartform_request_plan')return mockProviderJSON({steps:[
+   planStep('Color the East 2026 bar red','manual'),
+   planStep('Set the East callout to 12 px','equals','fontSize',12,plannedTarget),
+   planStep('Preserve the source data','preserveData'),
+  ]});
+  const {requestPlan}=JSON.parse(request.input);
+  assert.equal(requestPlan[1].check,'manual');
+  return mockProviderJSON({message:'Updated the East bar and callout.',chart:null,dataOrigin:'provided',currentDataUse:'unchanged',pointStyleEdits:[{...pointEdit,blockId:''}],overlayEdits:[overlayEdit]});
+ }});
+ const edited=await run(overlayId);
+ assert.deepEqual(edited.pointStyleEdits,[pointEdit]);
+ assert.deepEqual(edited.overlayEdits,[{operation:'update',overlayId,type:'text',fontSize:12,position:'above',blockId:panelId,rowIndex:0,seriesIndex:1}]);
+ await assert.rejects(()=>run('unknown-block'),/could not resolve a target in the request plan/);
+ const markReply={message:'Updated the East bar.',chart:null,pointStylesOnly:true,pointStyleEdits:[{...pointEdit,blockId:''}]};
+ const [panel]=recreated.infographic.blocks;
+ const withSecondPanel=series=>({...recreated,infographic:{...recreated.infographic,blocks:[panel,{...panel,id:'another-chart',series}]}});
+ assert.deepEqual(validateChartResponse(markReply,withSecondPanel(1)).pointStyleEdits,[pointEdit]);
+ assert.throws(()=>validateChartResponse(markReply,withSecondPanel(0)),/exact ID of the chart panel/);
+ assert.throws(()=>validateChartResponse({...markReply,pointStyleEdits:[{...pointEdit,blockId:'unknown-panel'}]},recreated),/mark that is not available/);
+ const withAppearance={...markReply,appearanceEdits:[{blockId:'',field:'title',value:'New title'}]};
+ assert.deepEqual(validateChartResponse(withAppearance,recreated).pointStyleEdits,[pointEdit]);
+ console.log('Recreated chart edit planning passed: exact overlay IDs are allowed for manual checks and unknown targets still fail.');
+}
 
 {
  const labels=validateChartResponse({message:'Created',chart:{...chart,dataLabels:true,dataLabelPosition:'above',dataLabelSize:'20',legendPosition:'bottom'}});

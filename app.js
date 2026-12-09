@@ -2660,7 +2660,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
     if(stacked)stacks[i][side]+=v;
     const y1=y(from),y2=y(from+v);
     dataLabel(normalized?rows[i][column]:v,rows[i][0],j,bx+w/2,(y1+y2)/2,{width:w,height:Math.abs(y1-y2),endX:bx+w/2,endY:y2,negative:v<0,inside:stacked,share:normalized?v:null,buildKey:'bar:'+i+':'+j});
-    const barMarkup='<rect class="markpoint"'+delay+rowAttr+barDragBinding(state,i,j,editable)+' x="'+bx+'" y="'+Math.min(y1,y2)+'" width="'+Math.max(.5,w-1)+'" height="'+Math.max(0,Math.abs(y1-y2))+'" rx="'+(stacked?0:2)+'" fill="'+markColor+'">'+title+'</rect>';
+    const barMarkup='<rect class="markpoint"'+delay+rowAttr+' data-overlay-tip="'+(v<0?'bottom':'top')+'"'+barDragBinding(state,i,j,editable)+' x="'+bx+'" y="'+Math.min(y1,y2)+'" width="'+Math.max(.5,w-1)+'" height="'+Math.max(0,Math.abs(y1-y2))+'" rx="'+(stacked?0:2)+'" fill="'+markColor+'">'+title+'</rect>';
     body+=buildWrap(barMarkup,'bar:'+i+':'+j,{axis:'y',base:y1});
    }
    else {
@@ -2668,8 +2668,8 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
     const visible=state.points||colorHex(state.pointColors?.[i+':'+j])||type==='scatter'||type==='lollipop'||i===focusIndex;
     if(type==='lollipop')body+='<path class="markpoint" data-chart-row="'+i+'" data-chart-series="'+j+'"'+delay+' d="M'+px+' '+y(0)+'V'+py+'" stroke="'+markColor+'" stroke-width="2"/>';
     const radius=i===focusIndex?6:rows.length>70?2.5:4.1;
-    if(visible)body+='<circle class="markpoint"'+delay+rowAttr+' cx="'+px+'" cy="'+py+'" r="'+radius+'" fill="'+markColor+'" stroke="'+(state.transparentBackground?'none':state.background)+'" stroke-width="1.4">'+title+'</circle>';
-    else body+='<circle'+rowAttr+' cx="'+px+'" cy="'+py+'" r="5" fill="transparent">'+title+'</circle>';
+    if(visible)body+='<circle class="markpoint"'+delay+rowAttr+' data-overlay-tip="center" cx="'+px+'" cy="'+py+'" r="'+radius+'" fill="'+markColor+'" stroke="'+(state.transparentBackground?'none':state.background)+'" stroke-width="1.4">'+title+'</circle>';
+    else body+='<circle'+rowAttr+' data-overlay-tip="center" cx="'+px+'" cy="'+py+'" r="5" fill="transparent">'+title+'</circle>';
    }
   }
   if(['line','step','area'].includes(type)||(type==='combo'&&j>0)){
@@ -2892,7 +2892,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
     if(row[j+1]===null)continue;
     const v=row[j+1],px=scale(v),zero=scale(0);
     dataLabel(v,row[0],j,(px+zero)/2,cy+(j-series/2)*bw+bw*.45,{width:Math.abs(px-zero),height:bw*.9,endX:px,endY:cy+(j-series/2)*bw+bw*.45,horizontal:true,negative:v<0,buildKey:'bar:'+i+':'+j});
-    marks+=buildWrap(rect(Math.min(px,zero),cy+(j-series/2)*bw,Math.abs(px-zero),bw*.9,pointColor(state,i,j),delayAt(i)+' data-chart-row="'+i+'" data-chart-series="'+j+'"'+barDragBinding(state,i,j,editable),row[0]+' · '+headers[j+1]+': '+num(v)),'bar:'+i+':'+j,{axis:'x',base:zero});
+    marks+=buildWrap(rect(Math.min(px,zero),cy+(j-series/2)*bw,Math.abs(px-zero),bw*.9,pointColor(state,i,j),delayAt(i)+' data-chart-row="'+i+'" data-chart-series="'+j+'" data-overlay-tip="'+(v<0?'left':'right')+'"'+barDragBinding(state,i,j,editable),row[0]+' · '+headers[j+1]+': '+num(v)),'bar:'+i+':'+j,{axis:'x',base:zero});
    }
   }
   return {axes,marks};
@@ -3020,7 +3020,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
     continue;
    }
    const markY=Math.min(scale(from),level),markHeight=Math.abs(scale(from)-level);
-   const stepMarkup=rect(cx-width/2,markHeight?markY:markY-1,width,Math.max(2,markHeight),fill,delayAt(i,entries.length)+(opening?' data-waterfall-opening=""':closing?' data-waterfall-total=""':' data-chart-row="'+rowIndex+'"'),balanceMark?name+' · '+num(to):name+' · change '+num(to-from)+' · running total '+num(to));
+   const stepMarkup=rect(cx-width/2,markHeight?markY:markY-1,width,Math.max(2,markHeight),fill,delayAt(i,entries.length)+(opening?' data-waterfall-opening=""':closing?' data-waterfall-total=""':' data-chart-row="'+rowIndex+'" data-overlay-tip="'+(to<from?'bottom':'top')+'"'),balanceMark?name+' · '+num(to):name+' · change '+num(to-from)+' · running total '+num(to));
    marks+=buildWrap(stepMarkup,key,{axis:'y',base});
   }else if(!missing){
    const bar=rect(cx-width/2,Math.min(scale(from),scale(to)),width,Math.abs(scale(from)-scale(to)),fill,delayAt(i,entries.length)+' data-histogram-bin="'+i+'"',interval+' · '+count+' '+(count===1?'observation':'observations')+(percentHistogram&&!histogramEmptyRange?' · '+num(to)+'%':''));
@@ -4254,12 +4254,22 @@ function overlayAnchorBounds(root,project,{blockId,rowIndex,seriesIndex}){
  });
  const matrix=root.getScreenCTM()?.inverse();
  if(!nodes.length||!matrix)return null;
- const rects=nodes.map(node=>node.getBoundingClientRect())
-  .filter(rect=>rect.width>0||rect.height>0)
-  .flatMap(rect=>[new DOMPoint(rect.left,rect.top),new DOMPoint(rect.right,rect.bottom)].map(point=>point.matrixTransform(matrix)));
- if(!rects.length)return null;
- return {left:Math.min(...rects.map(point=>point.x)),right:Math.max(...rects.map(point=>point.x)),
-  top:Math.min(...rects.map(point=>point.y)),bottom:Math.max(...rects.map(point=>point.y))};
+ const marks=nodes.map(node=>({side:rowIndex===null?undefined:node.dataset.overlayTip,rect:node.getBoundingClientRect()}))
+  .filter(({rect})=>rect.width>0||rect.height>0);
+ if(!marks.length)return null;
+ const toChart=(x,y)=>new DOMPoint(x,y).matrixTransform(matrix);
+ const corners=marks.flatMap(({rect})=>[toChart(rect.left,rect.top),toChart(rect.right,rect.bottom)]);
+ const bounds={left:Math.min(...corners.map(point=>point.x)),right:Math.max(...corners.map(point=>point.x)),
+  top:Math.min(...corners.map(point=>point.y)),bottom:Math.max(...corners.map(point=>point.y))};
+ const tips=marks.filter(({side})=>side);
+ if(tips.length===1){
+  const [{side,rect}]=tips;
+  const x=side==='left'?rect.left:side==='right'?rect.right:(rect.left+rect.right)/2;
+  const y=side==='top'?rect.top:side==='bottom'?rect.bottom:(rect.top+rect.bottom)/2;
+  const point=toChart(x,y);
+  bounds.tip={x:point.x,y:point.y,side};
+ }
+ return bounds;
 }
 function overlayAtAnchor(edit,bounds,project){
  const {type,lineStyle,color,text,position,fontSize=16}=edit;
@@ -4284,11 +4294,13 @@ function overlayAtAnchor(edit,bounds,project){
    y=clamp(top>32?top-10:bottom+fontSize+8,fontSize+2,height-8);
   }
  }else if(type==='arrow'){
-  const pointLeft=right+70>820;
-  const endX=clamp(pointLeft?left-6:right+6,8,812);
+  const tip=bounds.tip;
+  const pointLeft=tip?.side==='left'||(tip?.side!=='right'&&right+70>820);
+  const endX=clamp(tip?.x??(pointLeft?left-6:right+6),8,812);
+  const endY=clamp(tip?.y??centerY,8,height-8);
   x=clamp(endX+(pointLeft?-54:54),8,812);
-  y=clamp(centerY-25,8,height-8);
-  width=endX-x;depth=centerY-y;
+  y=clamp(endY+(tip?.side==='bottom'?25:-25),8,height-8);
+  width=endX-x;depth=endY-y;
  }else{
   const factor=type==='ellipse'?Math.SQRT2:1;
   width=Math.min(810,Math.max(12,(right-left)*factor+14));
