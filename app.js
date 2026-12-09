@@ -459,6 +459,13 @@ const InfographicStudio=(()=>{
      return '<g><title>'+esc(name)+'</title><circle cx="'+x+'" cy="'+(y-3)+'" r="3" fill="'+hex(entry.fill,mini.color)+'"/><text x="'+(x+8)+'" y="'+y+'" font-size="'+fontSize+'" fill="'+hex(style.color,color)+'">'+esc(label)+'</text></g>';
     }).join('')+(capacity&&more?text('+'+more+' more '+(round?'categories':'series'),b.x+18+(visible.length%legendColumns)*cellWidth,legendY+12+Math.floor(visible.length/legendColumns)*legendRowHeight,cellWidth,10,color,400,16):'');
     const availableHeight=Math.max(1,b.height-headerSpace-8-(round?legendHeight:0));
+    const chartWidth=b.width-16,cropTop=placedLegend?0:84;
+    mini._panelWidth=b.width;
+    const positioned=placedLegend||mini.overlays.length||mini.markers.length||Object.keys(mini.elementPositions).length||project.overlays?.some(overlay=>overlay.anchorBlockId===b.id);
+    const savedHeight=Number(b.chartOptions?.chartHeight);
+    if(!positioned&&!['pie','donut','radar','radarFilled'].includes(b.chartType)&&!(savedHeight>=320&&savedHeight<=480)){
+     mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*790/chartWidth,230,480,480));
+    }
     let chart=renderChart(mini,markBuild&&animated,markBuild?progress:null);
     if(b.chartOptions?.categoryOrder){
      const order=chartColors.chartCategoryOrder({rows:project.rows,categoryOrder:b.chartOptions.categoryOrder});
@@ -466,10 +473,9 @@ const InfographicStudio=(()=>{
     }
     chart=chart.replace(/^<svg\b[^>]*>/,root=>{
      const chartHeight=Number(root.match(/viewBox="0 0 820 (\d+)"/)?.[1])||480;
-     const cropTop=placedLegend?0:84;
      const viewBox=round?'250 106 320 320':'20 '+cropTop+' 790 '+(chartHeight-cropTop);
      return root.replace('<svg ','<svg x="'+(b.x+8)+'" y="'+(b.y+headerSpace)+'" ')
-      .replace('width="820"','width="'+(b.width-16)+'"').replace(/height="\d+"/,'height="'+availableHeight+'"')
+      .replace('width="820"','width="'+chartWidth+'"').replace(/height="\d+"/,'height="'+availableHeight+'"')
       .replace(/viewBox="0 0 820 \d+"/,'viewBox="'+viewBox+'"');
     });
     // Panel overlays belong to the embedded chart editor.
@@ -1054,6 +1060,7 @@ const chartAliases={'100% stacked column':'normalized','stock':'candlestick','st
 const chartTypeNames='100% stacked column|ohlc bars|stock chart|stock|horizontal bar|stacked column|stacked bar|step line|column \\+ line|doughnut|filled radar|spider chart|spider|box and whisker|'+chartTypes.join('|')+'|column';
 const chartTypeFor=name=>chartAliases[name.toLowerCase()]||name.toLowerCase();
 const axislessTypes=['pie','donut','radar','radarFilled','treemap','funnel','box'];
+const supportsAxisLabelSize=type=>type==='box'||!axislessTypes.includes(type);
 const categoricalColors=chartSliceTypes;
 const sliceColors=chartSlicePalette;
 const lineTypes=['line','step','area','combo'];
@@ -1325,12 +1332,11 @@ function render(){
  $('scatterResidualsField').hidden=state.type!=='scatter'||!state.scatterTrendline;
  $('histogramPercentField').hidden=state.type!=='histogram';
  $('histogramBinFields').hidden=state.type!=='histogram';
- $('barProportions').hidden=Boolean(state.infographic)||!['bar','horizontal'].includes(state.type);
- if(!$('barProportions').hidden){
-  $('barWidth').placeholder=String(barSlotWidth(state)??(state.type==='bar'?.74:.72));
-  $('axisLabelSize').placeholder=String(chartTickSize(state));
-  $('chartHeight').placeholder=String(chartCanvasHeight(state));
- }
+ $('barProportions').hidden=Boolean(state.infographic)||!supportsAxisLabelSize(state.type);
+ $('barOnlySizing').hidden=!['bar','horizontal'].includes(state.type);
+ $('barWidth').placeholder=String(barSlotWidth(state)??(state.type==='bar'?.74:.72));
+ $('axisLabelSize').placeholder=String(chartTickSize(state));
+ $('chartHeight').placeholder=String(chartCanvasHeight(state));
  $('dimensions').textContent='820 × '+chartHeight(state);
  $('canvasBackground').value=state.background;
  $('canvasTransparent').checked=state.transparentBackground===true;
@@ -1635,7 +1641,7 @@ function dataLabelLayer(project,records,animationClass='',animationAttrs='',buil
  const red=(isDark>>16)&255,green=(isDark>>8)&255,blue=isDark&255;
  const ink=red*.299+green*.587+blue*.114<128?'#fff':'#202020';
  const labels=[];
- const resized=plot&&['bar','horizontal'].includes(project.type)&&(chartCanvasHeight(project)<480||chartTickSize(project)!==11);
+ const resized=plot&&(project._panelChartHeight||['bar','horizontal'].includes(project.type)&&(chartCanvasHeight(project)<480||chartTickSize(project)!==11));
  const top=resized?plot.top-15:119,bottom=resized?plot.bottom+8:442;
  for(const record of records){
   const {value,category,series}=record;
@@ -1756,6 +1762,8 @@ function isSparseBarChart(project){
  return ['bar','horizontal'].includes(project.type)&&project.rows?.length<=3;
 }
 function chartCanvasHeight(project){
+ const panelHeight=proportionSetting(project._panelChartHeight,230,480);
+ if(panelHeight!==undefined)return panelHeight;
  if(!['bar','horizontal'].includes(project.type))return 480;
  const compact=proportionSetting(project.chartHeight,320,480)??(isSparseBarChart(project)?360:480);
  // Preserve absolute positions in charts with manually placed titles, legends or notes.
@@ -1767,8 +1775,11 @@ function chartCanvasHeight(project){
  return Math.max(compact,...placed.filter(([y])=>Number.isFinite(y)).map(([y,size])=>Math.min(480,Math.ceil(y+(Number(size)||14)+8))));
 }
 function chartTickSize(project){
- return ['bar','horizontal'].includes(project.type)?
-  proportionSetting(project.axisLabelSize,10,24)??(project.rows?.length<=8?16:project.rows?.length<=20?14:12):11;
+ if(project.type!=='box'&&axislessTypes.includes(project.type))return 11;
+ const requested=proportionSetting(project.axisLabelSize,10,24);
+ if(requested!==undefined)return requested;
+ if(['bar','horizontal'].includes(project.type))return project.rows?.length<=8?16:project.rows?.length<=20?14:12;
+ return project._panelWidth>=520?16:project.type==='box'?12:11;
 }
 function barSlotWidth(project){
  return proportionSetting(project.barWidth,.2,.9)??(isSparseBarChart(project)?.58:undefined);
@@ -2671,7 +2682,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
 }
 function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bottom,color,num,short,label,muted,rule,delayAt,gridHorizontal,dataLabel,buildWrap}){
  let axes='',marks='';
- const caption=(x,y,text,anchor='middle')=>label(x,y,text,'font-size="12" fill="'+muted+'" text-anchor="'+anchor+'"');
+ const caption=(x,y,text,anchor='middle',size=12)=>label(x,y,text,'font-size="'+size+'" fill="'+muted+'" text-anchor="'+anchor+'"');
  const hint=text=>({axes:caption(410,250,text),marks:''});
  const title=text=>'<title>'+escape(text)+'</title>';
  const attr=index=>' class="markpoint" data-chart-row="'+index+'"'+delayAt(index);
@@ -2776,7 +2787,8 @@ function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bo
  for(let i=0;i<=(min===max?0:5);i++){
   const t=i/5,value=min*(1-t)+max*t,py=y(value);
   if(gridHorizontal)axes+='<path d="M'+left+' '+py+'H'+right+'" stroke="'+rule+'"/>';
-  axes+=caption(left-8,py+4,num(value),'end');
+  const size=chartTickSize(state);
+  axes+=caption(left-8,py+Math.round(size*.35),num(value),'end',size);
  }
  const step=(right-left)/series;
  for(let j=0;j<series;j++){
@@ -2784,8 +2796,9 @@ function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bo
   const custom=state.pointColors?.['-1:'+j];
   const cx=left+step*(j+.5),w=Math.min(54,step*.55),fill=colorHex(custom)?custom:color(j);
   const name=headers[j+1];
-  axes+=caption(cx,bottom+18,short(name,13));
-  axes+=caption(cx,bottom+33,stats?'n = '+stats.count+(stats.outliers.length?' · '+stats.outliers.length+' flagged':''):'No values');
+  const size=chartTickSize(state),baseline=bottom+Math.max(18,size+2);
+  axes+=caption(cx,baseline,short(name,13),'middle',size);
+  axes+=caption(cx,baseline+15,stats?'n = '+stats.count+(stats.outliers.length?' · '+stats.outliers.length+' flagged':''):'No values');
   if(!stats)continue;
   const {q1,median,q3,low,high}=stats;
   const bottomY=y(low),topY=y(high);
@@ -2810,7 +2823,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
  if(['radar','radarFilled','treemap','funnel','box'].includes(type))return renderAdditionalChart({state,rows,headers,type,series,left,right,top,bottom,color,num,short,label,muted,rule,delayAt,gridHorizontal,dataLabel,buildWrap});
  if(!['pie','donut','horizontal','histogram','heatmap','waterfall'].includes(type))return null;
  let axes='',marks='';
- const caption=(px,py,text,anchor='start')=>label(px,py,text,'font-size="11" fill="'+muted+'" text-anchor="'+anchor+'"');
+ const caption=(px,py,text,anchor='start',size=11)=>label(px,py,text,'font-size="'+size+'" fill="'+muted+'" text-anchor="'+anchor+'"');
  const tooltip=text=>'<title>'+escape(text)+'</title>';
  const rect=(px,py,w,h,fill,delay,title,extra='')=>'<rect class="markpoint"'+delay+' x="'+px+'" y="'+py+'" width="'+Math.max(0,w)+'" height="'+Math.max(0,h)+'" fill="'+fill+'"'+extra+'>'+tooltip(title)+'</rect>';
  if(type==='pie'||type==='donut'){
@@ -2885,7 +2898,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   return {axes,marks};
  }
  if(type==='heatmap'){
-  const cw=(right-left)/rows.length,rh=(bottom-top)/series;
+  const cw=(right-left)/rows.length,rh=(bottom-top)/series,size=chartTickSize(state);
   const values=rows.flatMap(row=>row.slice(1)).filter(v=>v!==null);
   if(!values.length)return {axes:caption(410,245,'Add numeric values to show the heatmap.','middle'),marks};
   const lo=Math.min(...values),hi=Math.max(...values),maximum=Math.max(-lo,hi);
@@ -2902,7 +2915,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   }else axes+=caption(left,top-8,'Intensity: '+num(lo)+' to '+num(hi)+' · blanks are unfilled');
   const seriesMarks=Array(series).fill('');
   for(const [i,row] of rows.entries()){
-   if(i%Math.ceil(rows.length/10)===0)axes+=caption(left+cw*(i+.5),xLabelY,short(row[0],12),'middle');
+   if(i%Math.ceil(rows.length/10)===0)axes+=caption(left+cw*(i+.5),xLabelY,short(row[0],12),'middle',size);
    row.slice(1).forEach((v,j)=>{
     if(v===null)return;
     const intensity=signed?.25+.75*Math.min(1,Math.abs(v)/extent):hi===lo?1:.15+.85*(v-lo)/(hi-lo);
@@ -2922,7 +2935,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   }
   for(let j=0;j<series;j++){
    const key='heatmap:'+j;
-   axes+=buildWrap(caption(left-8,top+(j+.5)*rh+4,short(headers[j+1],10),'end'),key,{labelAt:.8});
+   axes+=buildWrap(caption(left-8,top+(j+.5)*rh+Math.round(size*.35),short(headers[j+1],10),'end',size),key,{labelAt:.8});
    marks+=buildWrap(seriesMarks[j],key);
   }
   if(focusIndex>=0)marks+='<rect x="'+(left+cw*focusIndex)+'" y="'+top+'" width="'+cw+'" height="'+(bottom-top)+'" fill="none" stroke="'+state.color+'" stroke-width="2"/>';
@@ -2979,12 +2992,12 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
  }
  const histogramTickStep=type==='histogram'?Math.max(1,Math.ceil(high/5)):null;
  if(histogramTickStep)high=Math.ceil(high/histogramTickStep)*histogramTickStep;
- const tickCount=histogramTickStep?high/histogramTickStep:5;
+ const tickCount=histogramTickStep?high/histogramTickStep:5,size=chartTickSize(state);
  const scale=v=>bottom-(v-low)/(high-low||1)*(bottom-top),step=(right-left)/entries.length;
  for(let i=0;i<=tickCount;i++){
   const v=low+i*(high-low||1)/tickCount,py=scale(v);
   if(gridHorizontal)axes+='<path d="M'+left+' '+py+'H'+right+'" stroke="'+rule+'"/>';
-  axes+=caption(left-8,py+4,num(v)+(percentHistogram?'%':''),'end');
+  axes+=caption(left-8,py+Math.round(size*.35),num(v)+(percentHistogram?'%':''),'end',size);
  }
  axes+='<path d="M'+left+' '+scale(0)+'H'+right+'" stroke="'+rule+'"/>';
  const histogramTicks=type==='histogram'?new Set(categoryTickIndices(entries.length,8)):null;
@@ -2993,7 +3006,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   const rowIndex=i-(entries[0]?.opening?1:0);
   const balanceMark=opening||closing;
   const waterfallKey=opening?'waterfall-opening':closing?'waterfall-total':'bar:'+rowIndex+':0';
-  if(histogramTicks?histogramTicks.has(i):balanceMark||i%Math.ceil(entries.length/9)===0)axes+=caption(cx,xLabelY,short(name,16),'middle');
+  if(histogramTicks?histogramTicks.has(i):balanceMark||i%Math.ceil(entries.length/9)===0)axes+=caption(cx,xLabelY,short(name,16),'middle',size);
   if(type==='waterfall'&&!balanceMark&&rowIndex===focusIndex)axes+='<path d="M'+cx+' '+top+'V'+bottom+'" stroke="'+state.color+'" stroke-dasharray="4 4"/>';
   if(!missing&&!histogramEmptyRange)dataLabel(to-from,name,0,cx,(scale(from)+scale(to))/2,{width,height:Math.abs(scale(from)-scale(to)),endX:cx,endY:scale(to),negative:to-from<0,percentageValue:percentHistogram,runningTotal:type==='waterfall'?to:undefined,buildKey:type==='waterfall'?waterfallKey:type==='histogram'&&count>0?'histogram:'+i:undefined});
   if(type==='waterfall'){
@@ -3753,7 +3766,11 @@ function aiAppearanceContext(project){
  };
  const context=Object.fromEntries(keys.filter(key=>project[key]!==undefined).map(key=>[key,safe(project[key])]));
  context.textStyles={...context.textStyles,title:{fontSize:30,...context.textStyles?.title},subtitle:{fontSize:13,...context.textStyles?.subtitle}};
- if(['bar','horizontal'].includes(project.type)&&typeof barSlotWidth==='function'&&typeof chartTickSize==='function'&&typeof chartCanvasHeight==='function'){context.barWidth=barSlotWidth(project)??(project.type==='bar'?.74:.72);context.axisLabelSize=chartTickSize(project);context.chartHeight=chartCanvasHeight(project);}
+ if(['bar','horizontal'].includes(project.type)&&typeof barSlotWidth==='function'&&typeof chartCanvasHeight==='function'){
+  context.barWidth=barSlotWidth(project)??(project.type==='bar'?.74:.72);
+  context.chartHeight=chartCanvasHeight(project);
+ }
+ if(typeof chartTickSize==='function')context.axisLabelSize=chartTickSize(project);
  const overlayFields=['id','type','text','color','x','y','width','height','angle','lineStyle','strokeWidth','fontSize','font','highlight','outline','opacity','anchorCategory','anchorSeries','anchorBlockId'];
  context.overlays=(project.overlays||[]).slice(0,50).map((overlay,index)=>({index,...Object.fromEntries(overlayFields.filter(key=>overlay[key]!==undefined).map(key=>[key,safe(overlay[key])]))}));
  return context;
@@ -3763,7 +3780,7 @@ function aiContextChart(project){
  const blocks=infographic?.blocks?.slice(0,24).map(block=>{
   const {id,kind,title,body,chartType,series,secondarySeries,chartSeries,stat,operation,formula,completeRows,metricFormat,x,y,width,height,fontSize,fontWeight,italic,underline,textAlign,animateChart,color,fill,transparentBackground}=block;
   return {id,kind,title,body:kind==='image'?'':body,chartType,series,secondarySeries,chartSeries,stat,operation,formula,completeRows,metricFormat,x,y,width,height,fontSize,fontWeight,italic,underline,textAlign,animateChart,color,fill,transparentBackground,
-   ...(kind==='chart'?{chartOptions:aiAppearanceContext({...project,...block.chartOptions,...(typeof chartPanelData==='function'?chartPanelData(project,block):{}),type:block.chartType,infographic:null})}:{}),
+   ...(kind==='chart'?{chartOptions:aiAppearanceContext({...project,...block.chartOptions,...(typeof chartPanelData==='function'?chartPanelData(project,block,InfographicStudio.panelColumns(project,block)):{}),type:block.chartType,infographic:null,_panelWidth:block.width})}:{}),
   };
  });
  return {...aiAppearanceContext(project),title:title?.slice(0,150),subtitle:subtitle?.slice(0,250),type,headers:headers.map(header=>header.slice(0,120)),rows,color,background,grid,legend,motion,motionTrigger,motionSequence,motionDuration,decimals,histogramMin,histogramMax,histogramBinCount,source:source?.slice(0,200),
@@ -3945,7 +3962,7 @@ function aiPlannedAppearance(project,blockId,field){
   if(field==='background')return block.kind==='chart'?block.chartOptions?.background??block.fill:block.fill;
   if(field==='color'&&block.kind==='chart')return block.chartOptions?.color??project.color;
   if(['title','body','fontSize','fontWeight','italic','underline','textAlign','fill','x','y','width','height','transparentBackground','animateChart'].includes(field))return block[field];
-  const mini={...project,...block.chartOptions,...(typeof chartPanelData==='function'?chartPanelData(project,block):{}),type:block.chartType,infographic:null};
+  const mini={...project,...block.chartOptions,...(typeof chartPanelData==='function'?chartPanelData(project,block,InfographicStudio.panelColumns(project,block)):{}),type:block.chartType,infographic:null,_panelWidth:block.width};
   return aiPlannedAppearance(mini,'',field);
  }
  if(field==='type')return project.type;
@@ -8275,7 +8292,7 @@ function openChartContext(kind,event,mark){
  const heading={labels:'Data labels',title:'Chart title',xAxis:'Horizontal axis',yAxis:'Vertical axis',grid:'Gridlines',mark:binColorKey?'Histogram bin':'Data mark',legend:'Legend',chart:'Chart options'};
  $('chartContextTitle').textContent=heading[kind];
  const controls={labels:['dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity'],title:['title','subtitle','chartFont'],xAxis:['xTitle','showXAxis'],yAxis:['yTitle','showYAxis'],grid:['grid','gridHorizontal','gridVertical'],mark:[],legend:['legend'],chart:['title','legend','grid','background']}[kind];
- if(['xAxis','yAxis'].includes(kind)&&['bar','horizontal'].includes(state.type))controls.push('axisLabelSize');
+ if(['xAxis','yAxis'].includes(kind)&&supportsAxisLabelSize(state.type))controls.push('axisLabelSize');
  const ranges=[];
  if(kind==='xAxis'&&!axislessTypes.includes(state.type)){
   if(hasNumericScatter(state))ranges.push('xMin','xMax');
