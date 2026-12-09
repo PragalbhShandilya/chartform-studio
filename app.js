@@ -998,7 +998,7 @@ const undoStack=Array.isArray(recoveredStudio?.undo)?recoveredStudio.undo.slice(
 let studioRecoveryReady=false,datasetRestoring=false,recoveryFilesPending=0,recoveryStorageFailed=false,recoveryFileSaveFailed=false;
 const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked', 'lollipop', 'waterfall', 'pie', 'donut', 'scatter', 'histogram', 'heatmap','radar','radarFilled','treemap','funnel','box','candlestick','ohlc','bubble','normalized'];
 function recoverableProject(value){return value&&Array.isArray(value.headers)&&value.headers.length>=2&&value.headers.length<=9&&Array.isArray(value.rows)&&value.rows.length>0&&value.rows.length<=500&&chartTypes.includes(value.type)&&/^#[0-9a-f]{6}$/i.test(value.color)&&/^#[0-9a-f]{6}$/i.test(value.background)&&(!value.infographic||!!InfographicStudio.normalize(value.infographic))&&value.rows.every(row=>Array.isArray(row)&&row.length===value.headers.length&&typeof row[0]==='string'&&row.slice(1).every(n=>n===null||Number.isFinite(n)))}
-if(recoverableProject(recoveredProject))state={...structuredClone(initial),...recoveredProject};
+if(recoverableProject(recoveredProject))state={...structuredClone(initial),...recoveredProject,overlays:identifyOverlays(recoveredProject.overlays)};
 if(!recoverableProject(baseline))baseline=null;
 const maxProjectSlides=30;
 let slideDeck=[{}],activeSlide=0,removedSlide=null;
@@ -1116,7 +1116,20 @@ function parseSeriesValue(value){
  if(!Number.isFinite(number)||Math.abs(number)>1e100)throw Error('Series values must be numbers or blank.');
  return number;
 }
+function identifyOverlays(overlays){
+ if(!Array.isArray(overlays))return [];
+ const seen=new Set();
+ return overlays.filter(item=>item&&typeof item==='object').map(item=>{
+  let id=item.id;
+  if(typeof id!=='string'||!/^overlay-[a-z0-9-]{1,72}$/i.test(id)||seen.has(id)){
+   id='overlay-'+Array.from(crypto.getRandomValues(new Uint32Array(4)),number=>number.toString(16).padStart(8,'0')).join('');
+  }
+  seen.add(id);
+  return id===item.id?item:{...item,id};
+ });
+}
 function applyState(next,preserveRedo=false){
+ if(next.overlays!==state.overlays&&Array.isArray(next.overlays))next={...next,overlays:identifyOverlays(next.overlays)};
  if(next.infographic)next={...next,infographic:InfographicStudio.normalize(next.infographic)};
  if(!preserveRedo)redoStack.length=0;
  if(next.rows!==state.rows){stopPlayback();playIndex=0;showPlayhead=false;lastInspectedRow=null}
@@ -2372,6 +2385,19 @@ function scatterFitSummary(project){
  return fits.length?'<details><summary>Linear fit details</summary><ul>'+
   fits.map(fit=>'<li>'+escape(scatterFitDescription(fit))+'</li>').join('')+'</ul></details>':'';
 }
+// Each edge belongs to its starting observation, so recolouring a mark also
+// recolours its outgoing line without changing the series or the data.
+function chartLineColorRuns(points,project,series,type){
+ const runs=[];
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],color=pointColor(project,a[2],series);
+  const edge=type==='step'?' H'+b[0]+' V'+b[1]:' L'+b[0]+','+b[1];
+  const last=runs.at(-1);
+  if(last?.color===color)last.path+=edge;
+  else runs.push({row:a[2],color,path:'M'+a[0]+','+a[1]+edge});
+ }
+ return runs;
+}
 function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null){
  if(stateSnapshot.infographic){
   const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{editable,animated,progress,buildPlan:preparedBuildPlan||chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup,buildEasing:motionKey(stateSnapshot),categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
@@ -2597,7 +2623,11 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
    if(value===null){if(segment.length)segments.push(segment);segment=[]}
    else segment.push([x(i),y(value),i,value]);
   });if(segment.length)segments.push(segment);
-  if(['line','step','area'].includes(type)||(type==='combo'&&j>0))for(const s of segments){const path=type==='step'?s.slice(1).reduce((d,p)=>d+' H'+p[0]+' V'+p[1],s[0][0]+','+s[0][1]):s.map(p=>p[0]+','+p[1]).join(' L');if(type==='area')body+='<path class="series-path"'+pathOpacity+' d="M'+s[0][0]+','+y(0)+' L'+path+' L'+s.at(-1)[0]+','+y(0)+'Z" fill="'+c+'" fill-opacity=".18"/>';body+='<path class="series-path"'+pathOpacity+' d="M'+path+'" fill="none" stroke="'+c+'" stroke-width="2.5"/>'}
+  if(['line','step','area'].includes(type)||(type==='combo'&&j>0))for(const s of segments){
+   const path=type==='step'?s.slice(1).reduce((d,p)=>d+' H'+p[0]+' V'+p[1],s[0][0]+','+s[0][1]):s.map(p=>p[0]+','+p[1]).join(' L');
+   if(type==='area')body+='<path class="series-path"'+pathOpacity+' d="M'+s[0][0]+','+y(0)+' L'+path+' L'+s.at(-1)[0]+','+y(0)+'Z" fill="'+c+'" fill-opacity=".18"/>';
+   for(const run of chartLineColorRuns(s,state,j,type))body+='<path class="series-path" data-line-start-row="'+run.row+'"'+pathOpacity+' d="'+run.path+'" fill="none" stroke="'+run.color+'" stroke-width="2.5"/>';
+  }
   for(const [px,py,i,v] of segments.flat()){
    const title='<title>'+escape(rows[i][0]+' · '+headers[column]+': '+(normalized?num(rows[i][column])+' ('+num(v)+'%'+(partialShares[i]?' of recorded values':'')+')':num(v)))+'</title>';
    const delay=delayAt(i);
@@ -3533,13 +3563,14 @@ function parseMarkColorEdit(command,project){
 function anchoredOverlayCommand(command){
  const slide=command.match(/\s+(?:on|in)\s+(?:the\s+)?(?:slide\s*#?\s*(\d+)|(first|last|previous|next|current|active|this)\s+slide)[.!]?$/i);
  const body=(slide?command.slice(0,slide.index):command).trim().replace(/[.!?]$/,'');
+ const circle=body.match(/^(?:please\s+)?circle\s+(.+)$/i);
  const shape=body.match(/^(?:please\s+)?(?:add|draw|put|place)\s+(?:an?\s+)?(?:(dotted|dashed|solid)\s+)?(rectangle|rectangular(?: box)?|box|circle|ellipse|oval|arrow)(?:\s+overlay)?\s+(?:around|over|on|at|pointing (?:to|at)|next to|beside)\s+(.+)$/i);
  const text=body.match(/^(?:please\s+)?(?:add|put|place)\s+(?:an?\s+)?(?:text overlay|label|annotation)\s+(?:saying\s+)?["“]([^"”]+)["”]\s+(?:over|near|next to|beside|at)\s+(.+)$/i);
- if(!shape&&!text)return null;
- const requested=shape?.[2].toLowerCase();
+ if(!shape&&!text&&!circle)return null;
+ const requested=circle?'circle':shape?.[2].toLowerCase();
  const type=text?'text':requested==='arrow'?'arrow':/circle|ellipse|oval/.test(requested)?'ellipse':'rectangle';
  return {type,lineStyle:shape?.[1]?.toLowerCase()||'solid',text:text?.[1].slice(0,100)||'',
-  target:(shape?.[3]||text[2]).trim(),slide:slide?.[1]?Number(slide[1])-1:slide?.[2]?.toLowerCase()};
+  target:(shape?.[3]||text?.[2]||circle[1]).trim(),slide:slide?.[1]?Number(slide[1])-1:slide?.[2]?.toLowerCase()};
 }
 function anchoredOverlayEdit(command,project){
  const {type,lineStyle,text,target}=command;
@@ -3557,7 +3588,8 @@ function anchoredOverlayEdit(command,project){
   const named=blocks.filter(block=>panelMatches(block,wanted));
   if(named.length===1)return {type,lineStyle,text,color:'#a6afe0',blockId:named[0].id,rowIndex:null,seriesIndex:null};
  }
- const top=/^(?:most common|highest|largest)(?:\s+(?:cloud|bar|category|value|point|word|slice))?$/.test(wanted);
+ const ranked=wanted.match(/^(?:.+?\s+with\s+(?:the\s+)?)?(most common|least common|highest|largest|lowest|smallest|minimum|maximum)(?:\s+(.+))?$/);
+ const minimum=ranked&&/^(?:least common|lowest|smallest|minimum)$/.test(ranked[1]);
  const candidates=project.infographic?selected.length?selected:blocks.filter(block=>
   /\bbar$/.test(wanted)?block.kind==='chart'&&['bar','horizontal','stacked','normalized','combo'].includes(block.chartType):
   /\bslice$/.test(wanted)?block.kind==='chart'&&['pie','donut'].includes(block.chartType):
@@ -3565,22 +3597,50 @@ function anchoredOverlayEdit(command,project){
  if(candidates.length!==1)return null;
  const block=candidates[0];
  const panelColumns=block?.kind==='chart'?InfographicStudio.panelColumns(project,block):[];
+ const chartType=block?.chartType||project.type;
  const columns=panelColumns.length?panelColumns:block&&['wordcloud','timeline'].includes(block.kind)?[block.series||1]:project.headers.slice(1).map((_,index)=>index+1);
- let matches=[];
- if(top&&columns.length===1){
-  const column=columns[0];
-  const maximum=project.rows.reduce((highest,row)=>Number.isFinite(row[column])?Math.max(highest,row[column]):highest,-Infinity);
-  matches=project.rows.flatMap((row,index)=>row[column]===maximum?[index]:[]);
- }else if(!top){
+ const visibleColumns=['pie','donut','treemap','funnel','waterfall','bubble','candlestick','ohlc','histogram'].includes(chartType)?columns.slice(0,1):columns;
+ let matches=[],column=visibleColumns.length===1?visibleColumns[0]:null;
+ if(ranked){
+  const metric=ranked[2]?.replace(/\s+(?:bar|mark|point|slice|value|month|category|word)$/,'');
+  if(column===null&&metric&&!/^(?:cloud|bar|mark|category|month|value|point|word|slice)$/.test(metric)){
+   const exact=visibleColumns.filter(index=>name(project.headers[index])===metric);
+   const selectedColumns=exact.length?exact:visibleColumns.filter(index=>(' '+name(project.headers[index])+' ').includes(' '+metric+' '));
+   if(selectedColumns.length!==1)return null;
+   column=selectedColumns[0];
+  }
+  if(column===null)return null;
+  const positiveOnly=['pie','donut','treemap','funnel'].includes(chartType)||block?.kind==='wordcloud';
+  const candidates=project.rows.flatMap((row,index)=>Number.isFinite(row[column])&&(!positiveOnly||row[column]>0)?[{index,value:row[column]}]:[]);
+  const extreme=(minimum?Math.min:Math.max)(...candidates.map(entry=>entry.value));
+  matches=candidates.filter(entry=>entry.value===extreme).map(entry=>entry.index);
+ }else{
   const find=label=>project.rows.flatMap((row,index)=>name(row[0])===label?[index]:[]);
   matches=find(wanted);
   if(!matches.length)matches=find(wanted.replace(/\s+(?:bar|mark|word|point|slice|category|cloud)$/,''));
  }
  if(matches.length!==1)return null;
  const rowIndex=matches[0];
- return {type,lineStyle,text,color:'#a6afe0',blockId:block?.id||'',rowIndex,seriesIndex:columns.length===1?columns[0]-1:null};
+ return {type,lineStyle,text,color:'#a6afe0',blockId:block?.id||'',rowIndex,seriesIndex:column===null?null:column-1};
 }
 function parseChartEdit(command){
+ const restyle=command.match(/^(?:please\s+)?(?:make|turn|change|set) (?:the |that )?(circle|ellipse|oval|box|rectangle|arrow|overlay) (?:to )?(dotted|dashed|solid|#[0-9a-f]{6}|red|blue|green|yellow|orange|purple|pink|black|white|teal)(?: in colou?r)?[.!?]?$/i);
+ const removal=command.match(/^(?:please\s+)?(?:remove|delete) (?:the |that )?(circle|ellipse|oval|box|rectangle|arrow|overlay)[.!?]?$/i);
+ if(restyle||removal){
+  const type={circle:'oval',ellipse:'oval',box:'rectangle'}[(restyle||removal)[1].toLowerCase()]||(restyle||removal)[1].toLowerCase();
+  const matching=(state.overlays||[]).filter(item=>type==='overlay'||canonicalOverlayType(item.type)===type);
+  const selected=typeof selectedChartObjects==='undefined'?[]:matching.filter(item=>selectedChartObjects.has('overlay:'+state.overlays.indexOf(item)));
+  const target=selected.length===1?selected[0]:matching.length===1?matching[0]:null;
+  if(!target?.id)return null;
+  const edit={operation:restyle?'update':'remove',overlayId:target.id,type:target.type};
+  if(restyle){
+   const value=restyle[2].toLowerCase();
+   const colors={red:'#ff0000',blue:'#0000ff',green:'#008000',yellow:'#ffff00',orange:'#ffa500',purple:'#800080',pink:'#ffc0cb',black:'#000000',white:'#ffffff',teal:'#008080'};
+   if(['dotted','dashed','solid'].includes(value))edit.lineStyle=value;
+   else edit.color=colors[value]||value;
+  }
+  return {changes:{},anchorOverlay:edit,message:overlayEditReply([edit],state)};
+ }
  const overlay=anchoredOverlayCommand(command);
  if(overlay){
   const edit=anchoredOverlayEdit(overlay,state);
@@ -3680,7 +3740,7 @@ function aiAppearanceContext(project){
  const context=Object.fromEntries(keys.filter(key=>project[key]!==undefined).map(key=>[key,safe(project[key])]));
  context.textStyles={...context.textStyles,title:{fontSize:30,...context.textStyles?.title},subtitle:{fontSize:13,...context.textStyles?.subtitle}};
  if(['bar','horizontal'].includes(project.type)&&typeof barSlotWidth==='function'&&typeof chartTickSize==='function'&&typeof chartCanvasHeight==='function'){context.barWidth=barSlotWidth(project)??(project.type==='bar'?.74:.72);context.axisLabelSize=chartTickSize(project);context.chartHeight=chartCanvasHeight(project);}
- const overlayFields=['type','text','color','x','y','width','height','angle','lineStyle','strokeWidth','fontSize','font','highlight','outline','opacity'];
+ const overlayFields=['id','type','text','color','x','y','width','height','angle','lineStyle','strokeWidth','fontSize','font','highlight','outline','opacity','anchorCategory','anchorSeries','anchorBlockId'];
  context.overlays=(project.overlays||[]).slice(0,50).map((overlay,index)=>({index,...Object.fromEntries(overlayFields.filter(key=>overlay[key]!==undefined).map(key=>[key,safe(overlay[key])]))}));
  return context;
 }
@@ -3696,15 +3756,18 @@ function aiContextChart(project){
   ...(project===state?{selection:{objects:typeof selectedChartObjects==='undefined'?[]:[...selectedChartObjects].slice(0,50),blockIds:typeof selectedInfoBlocks==='undefined'?[]:[...selectedInfoBlocks].slice(0,24)}}:{}),
   infographic:blocks?{format:infographic.format,blocks}:null};
 }
+function hasAIChart(){
+ return aiHasResult||slideDeck.length>1||Object.entries(state).some(([key,value])=>key!=='projectName'&&!sameTableEntries(value,initial[key]));
+}
 function isBlankAIConversation(){
- return typeof location!=='undefined'&&location.hash==='#ai'&&typeof aiHasResult!=='undefined'&&!aiHasResult;
+ return typeof location!=='undefined'&&location.hash==='#ai'&&!hasAIChart();
 }
 function aiRequestPayload(prompt,newSlide){
  const outputMode=preferredAIFormat();
- const chart=aiContextChart(state);
  const conversation=chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length)
   .slice(-24).map(({role,message})=>({role,message:message.slice(0,role==='user'?2000:1500)}));
  if(isBlankAIConversation())return {prompt,outputMode,destination:'new',chart:null,conversation,slides:[]};
+ const chart=aiContextChart(state);
  const projects=slideDeck.map((slide,index)=>index===activeSlide?aiContextChart(currentSlideProject()):aiContextChart(slide.project));
  const slides=projects.map(({rows,infographic,headers,title,subtitle,source,type,color,background},index)=>{
   const active=index===activeSlide;
@@ -3854,8 +3917,10 @@ function applyAIChartChanges(changes,newSlide,verification){
 }
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
- if(isBlankAIConversation()&&parseChartEdit(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
+ const blankAI=isBlankAIConversation();
+ const needsChart='Create or open a chart first, then send the edit again.';
  const overlay=anchoredOverlayCommand(prompt);
+ if(blankAI&&overlay)return needsChart;
  if(overlay?.slide!==undefined){
   const index=Number.isInteger(overlay.slide)?overlay.slide:{
    first:0,last:slideDeck.length-1,previous:activeSlide-1,next:activeSlide+1,current:activeSlide,active:activeSlide,this:activeSlide
@@ -3873,6 +3938,7 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
  if(templateName)return startGalleryTemplate(templateName[1]);
   const currentBudget=/^(?:please )?(?:build|create|make) (?:an? )?budget variance (?:review|infographic|slide) (?:from|using) (?:my|this|the current) (?:spreadsheet|data|table)[.!]?$/i.test(prompt.trim());
  if(currentBudget&&!editingInfoChart){
+  if(blankAI)return needsChart;
   requireAppliedChartDrafts();
   if(state.headers.length<3)return 'Add actuals and budget as the first two numeric columns, after the category column.';
   composeInfographic('budget');
@@ -3884,6 +3950,7 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
   && /\b(?:review|infographic|one[- ]pager|slide)\b/i.test(prompt)
   && /\b(?:build|create|make|compose|turn|convert)\b/i.test(prompt);
  if(currentPipeline&&!editingInfoChart&&!/\b(?:online|web|internet|search|forecast|filter|exclude|only|instead|group by)\b/i.test(prompt)){
+  if(blankAI)return needsChart;
   requireAppliedChartDrafts();
   if(state.headers.length<3)return 'Which stages should I compare? Add a starting count and at least one later stage as separate columns in the spreadsheet.';
   if(state.rows.some(row=>row.slice(1).some(value=>Number.isFinite(value)&&value<0)))return 'The stage counts include a negative value. Correct it in the spreadsheet before calculating conversion rates.';
@@ -3901,7 +3968,7 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
  }
  const wants=/\b(?:infographic|one[- ]pager|earnings flow|data poster)\b/i.test(prompt)||(preferredAIFormat()==='infographic'&&!/\b(?:single|one) chart\b/i.test(prompt));
  const layout=/earnings|flow|income statement/i.test(prompt)?'flow':/comparison|compare/i.test(prompt)?'comparison':/mix|breakdown|share of/i.test(prompt)?'mix':/timeline|milestone/i.test(prompt)?'timeline':/poster/i.test(prompt)?'poster':'report';
- if(/^(?:make|turn|convert|change|compose|create) (?:this|it|the chart|the data)(?: (?:to|into|as))? (?:an? )?(?:interactive )?(?:infographic|one[- ]pager)(?:[.!])?$/i.test(prompt.trim())){if(editingInfoChart)return 'Return to the infographic first to change the whole page. This view edits the selected chart panel.';requireAppliedChartDrafts();composeInfographic(layout);return 'I composed an editable infographic from the current data. The figures and charts are linked to the table; click a data mark to highlight it across the page.';}
+ if(/^(?:make|turn|convert|change|compose|create) (?:this|it|the chart|the data)(?: (?:to|into|as))? (?:an? )?(?:interactive )?(?:infographic|one[- ]pager)(?:[.!])?$/i.test(prompt.trim())){if(blankAI)return needsChart;if(editingInfoChart)return 'Return to the infographic first to change the whole page. This view edits the selected chart panel.';requireAppliedChartDrafts();composeInfographic(layout);return 'I composed an editable infographic from the current data. The figures and charts are linked to the table; click a data mark to highlight it across the page.';}
  return chartAssistant(prompt,signal,progress,wants&&!editingInfoChart?layout:null);
 }
 function presentLocalChart(reply,layout){
@@ -3937,12 +4004,14 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
  signal?.throwIfAborted();
  const decimals=requestedDecimalPlaces(prompt);
  if(!deckRequest){
-  if(/^(?:summari[sz]e|describe|explain) (?:this|the|my) chart[.!]?$/i.test(prompt))return summarize();
-  if(/^undo(?: last (?:edit|change))?[.!]?$/i.test(prompt)){requireAppliedChartDrafts();return undo()?'Undid the last edit.':'There are no edits to undo.';}
-  if(/^(?:pin|save) (?:this|the|current) (?:chart|version)[.!]?$/i.test(prompt)){requireAppliedChartDrafts();pinReference();return 'Pinned this revision for comparison.'}
+  const blankAI=isBlankAIConversation();
+  if(/^(?:summari[sz]e|describe|explain) (?:this|the|my) chart[.!]?$/i.test(prompt))return blankAI?'Create or open a chart first, then ask for a summary.':summarize();
+  if(/^undo(?: last (?:edit|change))?[.!]?$/i.test(prompt)){if(blankAI)return 'There are no edits to undo.';requireAppliedChartDrafts();return undo()?'Undid the last edit.':'There are no edits to undo.';}
+  if(/^(?:pin|save) (?:this|the|current) (?:chart|version)[.!]?$/i.test(prompt)){if(blankAI)return 'Create or open a chart first, then pin it for comparison.';requireAppliedChartDrafts();pinReference();return 'Pinned this revision for comparison.'}
   const commands=splitChartEdits(prompt);
   const first=parseChartEdit(commands[0]??'');
   if(first){
+   if(blankAI)return 'Create or open a chart first, then send the edit again.';
    requireAppliedChartDrafts();
    progress(first.anchorOverlay?'Formatting the chart':'Applying chart edits');
    const edits=[first,...commands.slice(1).map(parseChartEdit)];
@@ -3952,7 +4021,7 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
    const overlays=edits.flatMap(edit=>edit.overlay?[edit.overlay]:[]);
    if(overlays.length){
     if((state.overlays?.length||0)+overlays.length>50)throw Error('A chart can have up to 50 overlays. Remove an overlay before adding another.');
-    changes.overlays=[...(state.overlays||[]),...overlays];
+    changes.overlays=identifyOverlays([...(state.overlays||[]),...overlays]);
    }
    const anchored=edits.flatMap(edit=>edit.anchorOverlay?[edit.anchorOverlay]:[]);
    const overlayChanges=applyAIOverlayEdits(changes,state,anchored);
@@ -4071,7 +4140,9 @@ function applyPointStyleEdits(changes,base,edits=[]){
 }
 function overlayEditReply(edits,project){
  return edits.map(edit=>{
-  const shape={rectangle:'box',ellipse:'circle',arrow:'arrow',text:'label'}[edit.type];
+  const shape={rectangle:'box',ellipse:'circle',oval:'circle',arrow:'arrow',text:'label'}[edit.type]||'overlay';
+  if(edit.operation==='remove')return 'I removed the '+shape+'.';
+  if(edit.operation==='update')return 'I updated the '+shape+'.';
   const block=project.infographic?.blocks.find(item=>item.id===edit.blockId);
   const target=project.rows[edit.rowIndex]?.[0]||block?.title||'the selected panel';
   const relation=edit.type==='arrow'?' pointing to ':edit.type==='text'?' next to ':' around ';
@@ -4126,13 +4197,32 @@ function overlayAtAnchor(edit,bounds,project){
   x=clamp(centerX,width/2+4,816-width/2);
   y=clamp(centerY,depth/2+4,height-4-depth/2);
  }
- return {type:canonicalOverlayType(type),lineStyle,color,text,outline:type==='rectangle'||type==='ellipse',x:x/8.2,y:y/overlayUnitY(project),width:width/8.2,height:depth/overlayUnitY(project),strokeWidth:2.5,fontSize:16};
+ const anchor={};
+ if(edit.blockId)anchor.anchorBlockId=edit.blockId;
+ if(edit.rowIndex!==null&&project.rows?.[edit.rowIndex])anchor.anchorCategory=project.rows[edit.rowIndex][0];
+ if(edit.seriesIndex!==null&&project.headers?.[edit.seriesIndex+1])anchor.anchorSeries=project.headers[edit.seriesIndex+1];
+ return {...anchor,type:canonicalOverlayType(type),lineStyle,color,text,outline:type==='rectangle'||type==='ellipse',x:x/8.2,y:y/overlayUnitY(project),width:width/8.2,height:depth/overlayUnitY(project),strokeWidth:2.5,fontSize:16};
 }
 function applyAIOverlayEdits(changes,base,edits=[]){
  if(!edits.length)return changes;
  const project={...base,...changes};
- const overlays=project.overlays||[];
- if(overlays.length+edits.length>50)throw Error('A chart can have up to 50 overlays. Remove an overlay before adding another.');
+ let overlays=identifyOverlays(project.overlays);
+ const additions=[];
+ for(const edit of edits){
+  if(!edit.operation||edit.operation==='add'){
+   additions.push(edit);
+   continue;
+  }
+  const index=overlays.findIndex(item=>item.id===edit.overlayId);
+  if(index<0)throw Error('The selected overlay has changed. No changes were applied.');
+  if(edit.operation==='remove')overlays=overlays.filter((_,position)=>position!==index);
+  else if(edit.operation==='update'){
+   const patch=Object.fromEntries(['lineStyle','color','text'].filter(key=>edit[key]!=null).map(key=>[key,edit[key]]));
+   overlays[index]={...overlays[index],...patch};
+  }else throw Error('The overlay operation is not supported. No changes were applied.');
+ }
+ if(overlays.length+additions.length>50)throw Error('A chart can have up to 50 overlays. Remove an overlay before adding another.');
+ if(!additions.length)return {...changes,overlays};
  const measuring=document.createElement('div');
  measuring.style.cssText='position:fixed;top:0;left:-10000px;width:820px;visibility:hidden;pointer-events:none';
  measuring.setAttribute('aria-hidden','true');
@@ -4140,12 +4230,12 @@ function applyAIOverlayEdits(changes,base,edits=[]){
  document.body.append(measuring);
  try{
   const root=measuring.querySelector('svg');
-  const additions=edits.map(edit=>{
+  for(const edit of additions){
    const bounds=root&&overlayAnchorBounds(root,project,edit);
    if(!bounds)throw Error('The requested mark is not visible on this chart. No overlay was added.');
-   return overlayAtAnchor(edit,bounds,project);
-  });
-  return {...changes,overlays:[...overlays,...additions]};
+   overlays.push(overlayAtAnchor(edit,bounds,project));
+  }
+  return {...changes,overlays:identifyOverlays(overlays)};
  }finally{measuring.remove();}
 }
 async function readHostedChartResponse(response,onProgress){
@@ -4200,7 +4290,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
  const markColorsOnly=!newSlide&&result.pointStylesOnly&&result.pointStyleEdits?.length;
  if(result.appearanceEdits?.length){
   requireAppliedChartDrafts();
-  if(newSlide||state!==before)throw Error('The formatting request needs the original chart on the current slide.');
+  if(payload.chart===null||newSlide||state!==before)throw Error('The formatting request needs the original chart on the current slide.');
   progress('Formatting the chart');
   let changes=applyAIAppearanceEdits(state,result.appearanceEdits);
   changes=applyPointStyleEdits(changes,state,result.pointStyleEdits);
@@ -4212,7 +4302,8 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   requireAppliedChartDrafts();
   if(newSlide||state!==before)throw Error('The overlay needs the original chart on the current slide.');
   progress('Formatting the chart');
-  applyAIChartChanges(applyAIOverlayEdits({},state,result.overlayEdits),false,result);
+  const changes=applyPointStyleEdits({},state,result.pointStyleEdits);
+  applyAIChartChanges(applyAIOverlayEdits(changes,state,result.overlayEdits),false,result);
   return overlayEditReply(result.overlayEdits,state);
  }
  if(anchoredOverlayCommand(prompt)){
@@ -4789,8 +4880,9 @@ function archiveAIChat(){
   const recent=recentAIChats();
   const previousTitle=recent.find(entry=>entry.id===aiChatId)?.title;
   const topics=previousTitle&&previousTitle!=='Chart conversation'?[{role:'user',message:previousTitle},...chatHistory]:chatHistory;
-  const title=summarizeAIChat(topics,aiHasResult?project.title:null);
-  const record={id:aiChatId,title,titleVersion:1,messages:chatHistory.slice(-50),project,hasResult:aiHasResult};
+  const hasResult=hasAIChart();
+  const title=summarizeAIChat(topics,hasResult?project.title:null);
+  const record={id:aiChatId,title,titleVersion:1,messages:chatHistory.slice(-50),project,hasResult};
   localStorage.setItem(aiChatArchiveKey,JSON.stringify([record,...recent.filter(entry=>entry.id!==aiChatId)].slice(0,8)));
   return true;
  }catch{
@@ -5134,7 +5226,7 @@ function replaceAIChart(project,animate){
 }
 function renderAIChart(){
  hideAIHoverReadout();
- const hasChart=aiHasResult||state.source!=='Illustrative dataset'||state.title!==initial.title;
+ const hasChart=hasAIChart();
  const workspace=$('aiView');
  const empty=!hasChart&&!chatHistory.length;
  const result=workspace.querySelector('.ai-result');
@@ -5577,6 +5669,7 @@ let lastChatTrigger,chatOpen=false,chatAnimation=null;
 function setChatOpen(open,restoreFocus=false){
  if(chatOpen===open)return;
  const panel=$('chatPanel');
+ const composer=$('floatingPromptForm');
  const interrupted=chatAnimation?getComputedStyle(panel):null;
  const starting=interrupted?{opacity:interrupted.opacity,transform:interrupted.transform}:null;
  if(chatAnimation){chatAnimation.cancel();chatAnimation=null}
@@ -5590,10 +5683,14 @@ function setChatOpen(open,restoreFocus=false){
   resizeStudioChatPrompt();
   const focusTarget=window.matchMedia('(max-width: 610px)').matches?'closeChat':'prompt';
   $(focusTarget).focus({preventScroll:true});
- }else if(restoreFocus)(lastChatTrigger??$('openChat')).focus({preventScroll:true});
- if(!animate){panel.hidden=!open;return}
+ }
  const trigger=lastChatTrigger?.closest('.floating-composer')||lastChatTrigger;
- const from=trigger?.getBoundingClientRect(),to=$('promptForm').getBoundingClientRect();
+ const from=trigger?.getBoundingClientRect();
+ $('studioView').classList.toggle('studio-chat-open',open);
+ composer.inert=open;
+ if(!open&&restoreFocus)(lastChatTrigger??$('openChat')).focus({preventScroll:true});
+ if(!animate){panel.hidden=!open;return}
+ const to=$('promptForm').getBoundingClientRect();
  const shift=(origin,destination)=>Math.max(-26,Math.min(26,(origin-destination)/4));
  const x=from?.width?shift(from.left+from.width/2,to.left+to.width/2):12;
  const y=from?.height?shift(from.top+from.height/2,to.top+to.height/2):10;

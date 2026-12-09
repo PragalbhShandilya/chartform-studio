@@ -591,3 +591,48 @@ console.log('Ordered request checks passed: planning, sequential checks, omitted
  assert.equal(generations,2);assert.equal(repaired.chart.chartHeight,340);assert.equal(progress.filter(event=>event.stage==='repairing').length,1);assert.equal(progress.at(-1).stage,'verified');
  console.log('Bounded self-correction passed: one failed check, one correction, and verification before return.');
 }
+
+{
+ const sales={...chart,type:'bar',headers:['Month','Passenger vehicle sales'],rows:[
+  ['Apr 2026',493650],['May 2026',508500],['Jun 2026',388144],['Jul 2026',null],
+ ],overlays:[]};
+ const first='add a circle over the month with the lowest sales';
+ const second='add a circle over the lowest sales month';
+ for(const prompt of [first,second]){
+  assert.equal(asOverlay(prompt,sales).rowIndex,2);
+  const guessed={type:'ellipse',lineStyle:'solid',color:'#a6afe0',text:'',blockId:'',rowIndex:0,seriesIndex:0};
+  const result=await generateChart({prompt,chart:sales},{key:'test-only',fetcher:async()=>mockProviderJSON({
+   message:'Circled Apr 2026.',chart:null,dataOrigin:'provided',overlayEdits:[guessed],
+  })});
+  assert.equal(result.overlayEdits[0].rowIndex,2);
+  assert.match(result.message,/Jun 2026/);
+ }
+ const original={id:'overlay-summer',type:'oval',x:40,y:60,width:20,height:10,lineStyle:'solid',color:'#a6afe0'};
+ const annotated={...sales,overlays:[original]};
+ const {parseChartEdit,applyAIOverlayEdits}=runInNewContext(
+  studioCode.slice(studioCode.indexOf('function identifyOverlays('),studioCode.indexOf('function applyState('))+
+  studioCode.slice(studioCode.indexOf('function parseChartEdit('),studioCode.indexOf('function splitChartEdits('))+
+  studioCode.slice(studioCode.indexOf('function applyAIOverlayEdits('),studioCode.indexOf('async function readHostedChartResponse('))+
+  '\n({parseChartEdit,applyAIOverlayEdits})',
+  {state:annotated,canonicalOverlayType:type=>type==='ellipse'?'oval':type,overlayEditReply:()=>''},
+ );
+ let edits=applyAIOverlayEdits({},annotated,[parseChartEdit('make the circle dotted').anchorOverlay]);
+ edits=applyAIOverlayEdits(edits,annotated,[parseChartEdit('make the circle black in colour').anchorOverlay]);
+ assert.equal(edits.overlays.length,1);
+ assert.deepEqual({...edits.overlays[0]},{...original,lineStyle:'dotted',color:'#000000'});
+ assert.equal(original.lineStyle,'solid');
+ assert.equal(applyAIOverlayEdits(edits,annotated,[parseChartEdit('remove the circle').anchorOverlay]).overlays.length,0);
+
+ const reply={message:'Updated the circle.',chart:null,overlayEdits:[{
+  operation:'update',overlayId:original.id,type:'ellipse',lineStyle:'dotted',color:'#ffffff',text:'',
+  blockId:'',rowIndex:null,seriesIndex:null,updateFields:['lineStyle'],
+ }]};
+ const result=await generateChart({prompt:'Make the circle dotted',chart:annotated},{key:'test-only',fetcher:async(_url,{body})=>{
+  const input=JSON.parse(JSON.parse(body).input);
+  assert.equal(input.chart.overlays[0].id,original.id);
+  return mockProviderJSON(reply);
+ }});
+ assert.deepEqual(result.overlayEdits,[{operation:'update',overlayId:original.id,type:'ellipse',lineStyle:'dotted'}]);
+ assert.throws(()=>validateChartResponse({...reply,overlayEdits:[{...reply.overlayEdits[0],overlayId:'overlay-missing'}]},annotated),/could not be updated/);
+ console.log('Lowest-sales annotation and in-place circle follow-ups passed.');
+}

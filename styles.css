@@ -661,6 +661,13 @@ button{font-weight:550}
 .floating-composer button{border:0;flex-shrink:0;background:#303030}
 .floating-composer #floatingSend{background:#fff;color:#000;border-radius:50%;width:30px;height:30px;padding:3px}
 #studioView .stage{padding-bottom:72px}
+#studioView.studio-chat-open .stage{padding-bottom:18px}
+#studioView.studio-chat-open .floating-composer{opacity:0;visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+ #studioView .stage{transition:padding-bottom .24s cubic-bezier(.2,.72,.26,1)}
+ #studioView .floating-composer{transition:opacity .18s ease-out}
+ #studioView.studio-chat-open .floating-composer{transition:opacity .18s ease-out,visibility 0s .18s}
+}
 .full-data .floating-composer{display:none}
 
 .chart-values th,.chart-values td,.chart-values caption,#datasetTable th,#datasetTable td,#datasetTable th button{text-align:center;vertical-align:middle}

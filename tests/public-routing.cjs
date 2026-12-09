@@ -158,5 +158,35 @@ vm.createContext(context);vm.runInContext(code,context);
  assert.equal(edits[3].wordStyles[0].color,'#0033ff');
  assert.throws(()=>workflow.applyPointStyleEdits({},panels,[{blockId:'a',rowIndex:1,seriesIndex:0,color:'#0033ff'}]),/no longer in this chart panel/);
 
+ // Entering Chartform AI from Studio must retain the chart even when its title and source match the example.
+ workflow.initial={...project,title:'Example',source:'Illustrative dataset',color:'#849cff'};
+ const studioChart={...workflow.initial,color:'#112233'};
+ workflow.aiHasResult=false;
+ for(const hash of ['#studio','#ai']){
+  workflow.location={hostname:'example.github.io',hash};
+  workflow.state={...studioChart};
+  assert.equal(await workflow.assistant('Hide the legend; Make South bar red'),'Hid the legend. I changed the color of the South mark.');
+  assert.equal(workflow.state.legend,false);
+  assert.equal(workflow.state.pointColors['1:0'],'#ff0000');
+  assert.equal(workflow.state.rows,studioChart.rows);
+ }
+ workflow.location={hostname:'example.com',hash:'#ai'};
+ const hostedPrompt='Give the chart a clearer headline and move its legend underneath';
+ responses.push({prompt:hostedPrompt,result:{message:'I updated the chart.',dataOrigin:'provided',chart:null,
+  appearanceEdits:[{blockId:'',field:'title',value:'Sales by region'},{blockId:'',field:'legendPosition',value:'bottom'}]}});
+ assert.equal(workflow.aiRequestPayload(hostedPrompt,false).chart.color,'#112233');
+ assert.equal(await workflow.assistant(hostedPrompt),'I updated the chart.');
+ assert.equal(workflow.state.title,'Sales by region');
+ assert.equal(workflow.state.legendPosition,'bottom');
+ assert.equal(workflow.state.rows,studioChart.rows);
+
+ workflow.state=structuredClone(workflow.initial);
+ const blankChart=workflow.state;
+ assert.equal(workflow.aiRequestPayload('Chart regional sales',false).chart,null);
+ for(const prompt of ['Hide the legend; Show data labels','Summarize this chart','Turn this into an infographic']){
+  assert.match(await workflow.assistant(prompt),/Create or open a chart first/);
+  assert.equal(workflow.state,blankChart);
+ }
+
  console.log('Public routing passed: explicit publisher and frequency are preserved; local supplied values, text-only replies, explicit creation and edits still work.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

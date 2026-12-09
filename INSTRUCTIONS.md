@@ -38,8 +38,26 @@ Chartform is a single-page application built with HTML, CSS, and browser JavaScr
 | --- | --- |
 | [chart-ai.mjs](scripts/chart-ai.mjs) | Server-side AI requests and response validation. `generateChart` handles structured chart and infographic generation, source evidence, blank-chat context, ordered request planning, outcome checks, and validated edits. |
 | [chart-design-guide.mjs](scripts/chart-design-guide.mjs) | Shared AI prompt guidance for chart and infographic formatting, palettes, and readability. |
-| [serve.mjs](scripts/serve.mjs) | Local Node development server for browser assets and AI API routes, including `POST /api/chart`. |
-| [version-assets.mjs](scripts/version-assets.mjs) | Refreshes browser asset version hashes and synchronizes the embedded infographic engine and recovery fallback in `app.js`. Edit their source modules before running this command. |
+| [serve.mjs](scripts/serve.mjs) | Local Compatibility launcher for the Python preview server. |
+| [version-assets.mjs](scripts/version-assets.mjs) | Compatibility launcher for Python asset versioning. |
+
+## Python and hosting source
+
+| Path | Role |
+| --- | --- |
+| [PYTHON_MIGRATION.md](PYTHON_MIGRATION.md) | Migration decisions, runtime boundaries, analysis behavior and commands. |
+| [scripts/serve.py](scripts/serve.py) | Local HTTP server, static routes, origin/body/rate limits, streaming and child-process cleanup. |
+| [scripts/ai_bridge.mjs](scripts/ai_bridge.mjs) | Server-only JSON-lines bridge from Python to the shared JavaScript AI engine. |
+| [scripts/version_assets.py](scripts/version_assets.py) | Canonical asset hashes and synchronization of embedded browser modules. |
+| [scripts/build_host.py](scripts/build_host.py) | Reproducible Python build of the JavaScript hosting Worker and browser assets. |
+| [hosting/worker.mjs](hosting/worker.mjs) | Production Worker request handler and streaming AI route. |
+| [scripts/analyze_data.py](scripts/analyze_data.py) | CLI for offline CSV and exported-project analysis. |
+| [python/chartform_data/__init__.py](python/chartform_data/__init__.py) | Streaming data-quality counts and precise decimal summaries. |
+| [scripts/chart-capabilities.mjs](scripts/chart-capabilities.mjs) | Schema-derived AI capability reference, separating engine actions from Studio tools. |
+| [tests/test_server.py](tests/test_server.py) | Python HTTP, streaming, validation and subprocess lifecycle tests. |
+| [tests/test_build_tools.py](tests/test_build_tools.py) | Asset parity and deterministic hosting bundle tests. |
+| [tests/test_data_analysis.py](tests/test_data_analysis.py) | Independent exact-decimal and data-quality tests. |
+| [tests/chart-capabilities.mjs](tests/chart-capabilities.mjs) | Capability reference and provider-prompt integration checks. |
 
 ## Tests
 
@@ -84,6 +102,8 @@ The `tests/` folder contains Node checks. The fixture supplies a workbook to Exc
 
 ## Run and publish
 
-From the repository root, start the local server with `node --run dev` and open [localhost:4173](http://localhost:4173). Run `node --run check` for syntax and automated tests. After changing browser assets or the source of an embedded module, run `node --run version-assets`. To verify asset versions without updating files, use `node scripts/version-assets.mjs --check`.
+With Python 3.9+ and Node.js 24+ installed, start the Python local server from the repository root with `node --run dev` and open [localhost:4173](http://localhost:4173). Run `node --run check` for syntax and automated tests. After changing browser assets or the source of an embedded module, run `node --run version-assets`. To verify asset versions without updating files, use `python3 scripts/version_assets.py --check`.
+
+`node --run check` includes Python HTTP tests and needs loopback sockets. `python3 scripts/build_host.py` produces the production Worker in `dist/server/index.js`.
 
 The public website is served as static files from the root of the GitHub Pages `main` branch. The public site can run browser-side workflows. Open-ended AI generation runs on the separate, invite-only Chartform Studio host. Backend changes require deployment to that host. Keep credentials in the local environment or hosting secrets. The local `.env.local` file is ignored by Git. [Public Chartform](https://pragalbhshandilya.github.io/chartform-studio/) · [Protected Studio](https://chartform-studio.shandilya-pragalbh.chatgpt.site/)
