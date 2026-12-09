@@ -778,6 +778,7 @@ console.log('Ordered request checks passed: planning, sequential checks, omitted
  assert.deepEqual(validateChartResponse(withAppearance,recreated).pointStyleEdits,[pointEdit]);
  const compactPanel={blockId:panelId,field:'chartHeight',value:320};
  assert.deepEqual(validateChartResponse(appearanceReply([compactPanel]),recreated).appearanceEdits,[compactPanel]);
+ assert.throws(()=>validateChartResponse(appearanceReply([{blockId:overlayId,field:'fontSize',value:12}]),recreated),/fontSize on east-callout requires an overlay edit/);
  assert.throws(()=>validateChartResponse(appearanceReply([{...compactPanel,value:319}]),recreated),/cannot be applied/);
  const linePanel={...recreated,infographic:{...recreated.infographic,blocks:[{...panel,chartType:'line'}]}};
  assert.throws(()=>validateChartResponse(appearanceReply([compactPanel]),linePanel),/cannot be applied/);

@@ -124,8 +124,15 @@ const compactPanel={...panel,headers:['Planet','Radius','Comparison'],rows:[['Ju
  infographic:{format:'landscape',blocks:[compactBlock]}};
 assert.equal(InfographicStudio.normalize(compactPanel.infographic).blocks[0].chartOptions.compactPanel,true);
 const compactMarkup=InfographicStudio.render(compactPanel,mini=>context.svg(-1,mini));
-assert.match(compactMarkup,/<svg x="33" y="52"[^>]*width="704" height="325" viewBox="20 84 790 236"/);
+assert.match(compactMarkup,/<svg x="33" y="52"[^>]*width="704" height="325" viewBox="20 84 790 236" preserveAspectRatio="xMidYMin meet"/);
 assert.match(compactMarkup,/<title>Comparison<\/title>/);
+const adaptiveBlock={...compactBlock,chartOptions:{...compactBlock.chartOptions,chartHeight:undefined}};
+const adaptivePanel={...compactPanel,infographic:{...compactPanel.infographic,blocks:[adaptiveBlock]}};
+const renderAdaptive=project=>InfographicStudio.render(project,mini=>context.svg(-1,mini));
+const adaptiveMarkup=renderAdaptive(adaptivePanel);
+assert.match(adaptiveMarkup,/<svg x="33" y="52"[^>]*width="704" height="325" viewBox="20 84 790 365" preserveAspectRatio="xMidYMin meet"/);
+const chartViewport=markup=>markup.match(/<svg x="33" y="52"[^>]*>/)[0];
+assert.equal(chartViewport(renderAdaptive({...adaptivePanel,overlays:[{anchorBlockId:adaptiveBlock.id}]})),chartViewport(adaptiveMarkup));
 const manualPanel={...compactPanel,infographic:{...compactPanel.infographic,blocks:[{...compactBlock,
  chartOptions:{...compactBlock.chartOptions,legendPositions:{'series:0':{x:34,y:70}}}}]}};
 assert.match(InfographicStudio.render(manualPanel,mini=>context.svg(-1,mini)),/<svg x="33" y="61"[^>]*viewBox="20 0 790 320"/);

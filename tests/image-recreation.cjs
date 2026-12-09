@@ -42,7 +42,8 @@ vm.runInContext(source.slice(source.indexOf('function recreateChartImagePage('),
  assert.equal(blocks[2].series,0);
  assert.equal(blocks[2].chartType,'bar');
  assert.equal(blocks[2].chartOptions.legend,true);
- assert.equal(blocks[2].chartOptions.chartHeight,320);
+ assert.equal(blocks[2].chartOptions.chartHeight,undefined);
+ assert.equal(blocks[2].chartOptions.compactPanel,true);
  assert.equal(context.recreateChartImagePage({...chart,chartHeight:400}).infographic.blocks[2].chartOptions.chartHeight,400);
  assert.equal(committed.seriesColors[1],'#e65926');
  assert.equal(result.pointStyleEdits[0].blockId,'');

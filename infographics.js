@@ -352,8 +352,9 @@ const InfographicStudio=(()=>{
     mini._panelWidth=b.width;
     const positioned=placedLegend||mini.overlays.length||mini.markers.length||Object.keys(mini.elementPositions).length||project.overlays?.some(overlay=>overlay.anchorBlockId===b.id);
     const savedHeight=Number(b.chartOptions?.chartHeight);
-    if(!positioned&&!['pie','donut','radar','radarFilled'].includes(b.chartType)&&!(savedHeight>=320&&savedHeight<=480)){
-     mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*790/chartWidth,230,480,480));
+    const compactBar=compact&&['bar','horizontal'].includes(b.chartType);
+    if((compactBar||!positioned&&!['pie','donut','radar','radarFilled'].includes(b.chartType))&&!(savedHeight>=320&&savedHeight<=480)){
+     mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*790/chartWidth,compactBar?320:230,480,480));
     }
     let chart=renderChart(mini,markBuild&&animated,markBuild?progress:null);
     if(b.chartOptions?.categoryOrder){
@@ -365,7 +366,7 @@ const InfographicStudio=(()=>{
      const viewBox=round?'250 106 320 320':'20 '+cropTop+' 790 '+(chartHeight-cropTop);
      return root.replace('<svg ','<svg x="'+(b.x+8)+'" y="'+(b.y+headerSpace)+'" ')
       .replace('width="820"','width="'+chartWidth+'"').replace(/height="\d+"/,'height="'+availableHeight+'"')
-      .replace(/viewBox="0 0 820 \d+"/,'viewBox="'+viewBox+'"');
+      .replace(/viewBox="0 0 820 \d+"/,'viewBox="'+viewBox+'"'+(compact?' preserveAspectRatio="xMidYMin meet"':''));
     });
     // Panel overlays belong to the embedded chart editor.
     if(editable)chart=chart.replace(/ data-(overlay|note-index|chart-element)=/g,' data-panel-$1=');
