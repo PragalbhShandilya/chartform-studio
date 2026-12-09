@@ -150,12 +150,13 @@ const InfographicStudio=(()=>{
   for(const key of objects)if(value[key]&&typeof value[key]==='object')output[key]=value[key];
   return output;
  }
+ const minimumBlockHeight=kind=>['chart','flow','timeline'].includes(kind)?80:kind==='metric'?40:20;
  function normalize(value){
   if(!value||!Array.isArray(value.blocks))return null;
   const format=Object.hasOwn(formats,value.format)?value.format:'portrait',height=formats[format],seen=new Set();
   const blocks=value.blocks.slice(0,24).filter(b=>b&&kinds.includes(b.kind)).map((b,i)=>{
    let id=String(b.id||'block-'+i).replace(/[^a-z0-9_-]/gi,'').slice(0,40)||'block-'+i;if(seen.has(id))id+='-'+i;seen.add(id);
-   const width=clamp(b.width,80,780,350),h=clamp(b.height,['chart','flow','timeline'].includes(b.kind)?80:b.kind==='metric'?40:20,height-40,180);
+   const width=clamp(b.width,80,780,350),h=clamp(b.height,minimumBlockHeight(b.kind),height-40,180);
    return {id,kind:b.kind,wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,10,88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:b.crop||{x:clamp(b.x/820*100,0,100,0),y:clamp(b.y/height*100,0,100,0),width:clamp(b.width/820*100,1,100,100),height:clamp(b.height/height*100,1,100,100)},imageFit:b.imageFit==='contain'?'contain':'cover'};
   });
   return {format,blocks};
@@ -350,7 +351,7 @@ const InfographicStudio=(()=>{
    a.o+=h;b.i+=h;
    const x1=a.x+12,x2=b.x,c=(x1+x2)/2;
    const stroke=Math.max(1,h);
-   const mark='<path class="markpoint info-flow-link" data-chart-row="'+e.row+'" data-chart-series="'+e.series+'" d="M'+x1+' '+sy+' C'+c+' '+sy+','+c+' '+ty+','+x2+' '+ty+'" fill="none" stroke="'+hex(pointColors[e.row+':'+e.series],a.color)+'" stroke-opacity=".35" stroke-width="'+stroke+'"><title>'+esc(e.source+' → '+e.target+': '+number(e.value,false,project.decimals))+'</title></path>';
+   const mark='<path class="markpoint info-flow-link" tabindex="0" role="button" data-chart-row="'+e.row+'" data-chart-series="'+e.series+'" d="M'+x1+' '+sy+' C'+c+' '+sy+','+c+' '+ty+','+x2+' '+ty+'" fill="none" stroke="'+hex(pointColors[e.row+':'+e.series],a.color)+'" stroke-opacity=".35" stroke-width="'+stroke+'"><title>'+esc(e.source+' → '+e.target+': '+number(e.value,false,project.decimals))+'</title></path>';
    const x=Math.max(0,Math.min(x1,x2)-stroke/2),right=Math.min(width,Math.max(x1,x2)+stroke/2);
    out+=wrapLink(mark,e,{x,width:right-x,height});
   }
@@ -471,6 +472,8 @@ const InfographicStudio=(()=>{
       .replace('width="820"','width="'+(b.width-16)+'"').replace(/height="\d+"/,'height="'+availableHeight+'"')
       .replace(/viewBox="0 0 820 \d+"/,'viewBox="'+viewBox+'"');
     });
+    // Panel overlays belong to the embedded chart editor.
+    if(editable)chart=chart.replace(/ data-(overlay|note-index|chart-element)=/g,' data-panel-$1=');
     body=text(b.title,b.x+18,b.y+Math.min(25,b.height-5),b.width-36,15,color,600,24)+legend+'<g class="info-panel-chart">'+chart+'</g>';
    }else if(b.kind==='flow'){
     const width=b.width-16,height=b.height-50;
@@ -487,7 +490,7 @@ const InfographicStudio=(()=>{
    }
    else if(b.kind==='timeline'){
     const rows=project.rows.slice(0,12),gap=(b.height-48)/Math.max(1,rows.length);body=text(b.title,b.x+18,b.y+24,b.width-36,17,color,650,28)+'<path d="M'+(b.x+25)+' '+(b.y+48)+'V'+(b.y+b.height-12)+'" stroke="'+color+'" opacity=".25"/>';
-    rows.forEach((row,i)=>{const y=b.y+50+i*gap;body+='<circle class="markpoint" tabindex="0" role="button" data-chart-row="'+i+'" cx="'+(b.x+25)+'" cy="'+y+'" r="5" fill="'+hex(b.chartOptions?.pointColors?.[i+':'+(Math.max(1,b.series)-1)],hex(project.color,'#849cff'))+'"><title>'+esc(row[0]+': '+row.slice(1).map(formatNumber).join(' · '))+'</title></circle>'+text(row[0],b.x+44,y+4,b.width-60,13,color,600,20)+text(project.headers[Math.max(1,b.series)]+': '+formatNumber(row[Math.max(1,b.series)]),b.x+44,y+22,b.width-60,12,'#aaa',400,20);});
+    rows.forEach((row,i)=>{const y=b.y+50+i*gap;body+='<circle class="markpoint" tabindex="0" role="button" data-chart-row="'+i+'" data-chart-series="'+(Math.max(1,b.series)-1)+'" cx="'+(b.x+25)+'" cy="'+y+'" r="5" fill="'+hex(b.chartOptions?.pointColors?.[i+':'+(Math.max(1,b.series)-1)],hex(project.color,'#849cff'))+'"><title>'+esc(row[0]+': '+row.slice(1).map(formatNumber).join(' · '))+'</title></circle>'+text(row[0],b.x+44,y+4,b.width-60,13,color,600,20)+text(project.headers[Math.max(1,b.series)]+': '+formatNumber(row[Math.max(1,b.series)]),b.x+44,y+22,b.width-60,12,'#aaa',400,20);});
    }else if(b.kind==='image'){const asset=b.asset||(b.body==='reference'?project.referenceImage:'');body=asset&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(asset)?(b.body==='reference'&&!b.asset?'<svg x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" viewBox="'+[clamp(b.crop?.x,0,99,0),clamp(b.crop?.y,0,99,0),clamp(b.crop?.width,1,100,100),clamp(b.crop?.height,1,100,100)].join(' ')+'" preserveAspectRatio="xMidYMid slice"><image width="100" height="100" preserveAspectRatio="none" href="'+asset+'"/></svg>':'<image x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" href="'+asset+'" preserveAspectRatio="'+(b.imageFit==='contain'?'xMidYMid meet':'xMidYMid slice')+'"/>'):text('Add an image',b.x+20,b.y+35,b.width-40,18,'#aaa',400,40);}
    const bounds=' x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'"';
    const radius=b.kind==='shape'?Math.min(20,b.height/2):b.kind==='image'?12:14;
@@ -617,22 +620,26 @@ const InfographicStudio=(()=>{
  function bindEditor(container,api){
   let drag=null,lastWordTap=null;
   container.addEventListener('pointerdown',event=>{
-   if(!api.project().infographic||!event.target.closest('[data-info-id]'))return;
+   if(drag||api.isPlacingOverlay?.()||event.button!==0||!api.project().infographic||!event.target.closest('[data-info-id]'))return;
    if(event.target.closest('[data-info-edit-chart]'))return;
-   const group=event.target.closest('[data-info-id]'),id=group.dataset.infoId;if(!api.selection?.().has(id)||event.shiftKey||event.metaKey||event.ctrlKey)api.select(id,event.shiftKey||event.metaKey||event.ctrlKey);
-   if(event.button!==0)return;
+   const group=event.target.closest('[data-info-id]'),id=group.dataset.infoId;
+   if(event.shiftKey||event.metaKey||event.ctrlKey){api.select(id,true);return;}
+   if(!api.selection?.().has(id))api.select(id,false);
    const word=event.target.closest('[data-info-word]');
    if(word){const now=Date.now(),key=id+':'+word.dataset.infoWord;if(lastWordTap?.key===key&&now-lastWordTap.time<450){lastWordTap=null;event.preventDefault();event.stopImmediatePropagation();api.editWord?.(id,Number(word.dataset.infoWord),event);return;}lastWordTap={key,time:now};}
    const handle=word||event.target.closest('[data-info-drag],[data-info-resize]');
-   if(!handle&&!event.altKey)return;
+   if(!handle&&!event.altKey&&event.target.closest('.markpoint'))return;
    if(!word)event.preventDefault();event.stopImmediatePropagation();const root=container.querySelector(':scope > svg');
    const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(root.getScreenCTM().inverse()),blocks=normalize(api.project().infographic).blocks;
-   drag={point,root,group,wordNode:word,wordIndex:word?Number(word.dataset.infoWord):null,block:blocks.find(b=>b.id===id),id,resize:!!event.target.closest('[data-info-resize]'),pointer:event.pointerId,changes:null,selected:blocks.filter(b=>api.selection?.().has(b.id)).map(b=>({block:b,group:container.querySelector('[data-info-id="'+b.id+'"]')}))};drag.targets=blocks.filter(b=>b.id!==id&&!drag.selected.some(item=>item.block.id===b.id));if(word)drag.wordOriginal=word.getAttribute('transform')||'';container.setPointerCapture(event.pointerId);
+   drag={point,root,group,wordNode:word,wordIndex:word?Number(word.dataset.infoWord):null,block:blocks.find(b=>b.id===id),id,resize:!!event.target.closest('[data-info-resize]'),pointer:event.pointerId,changes:null,selected:blocks.filter(b=>api.selection?.().has(b.id)).map(b=>({block:b,group:container.querySelector('[data-info-id="'+b.id+'"]')}))};drag.targets=blocks.filter(b=>b.id!==id&&!drag.selected.some(item=>item.block.id===b.id));if(word)drag.wordOriginal=word.getAttribute('transform')||'';
   },true);
-  container.addEventListener('pointermove',event=>{if(!drag)return;event.preventDefault();event.stopImmediatePropagation();const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(drag.root.getScreenCTM().inverse()),dx=point.x-drag.point.x,dy=point.y-drag.point.y,b=drag.block;
-   if(drag.wordNode){drag.changes={dx,dy};drag.wordNode.setAttribute('transform','translate('+dx+' '+dy+') '+(drag.wordOriginal||''));return;}
+  container.addEventListener('pointermove',event=>{if(!drag||event.pointerId!==drag.pointer)return;const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(drag.root.getScreenCTM().inverse()),dx=point.x-drag.point.x,dy=point.y-drag.point.y,b=drag.block;
+   if(!drag.changes&&Math.hypot(dx,dy)<2)return;
+   if(!container.hasPointerCapture(event.pointerId))container.setPointerCapture(event.pointerId);
+   event.preventDefault();event.stopImmediatePropagation();
+   if(drag.wordNode){lastWordTap=null;drag.changes={dx,dy};drag.wordNode.setAttribute('transform','translate('+dx+' '+dy+') '+(drag.wordOriginal||''));return;}
    if(drag.resize){
-    const limits={x:[80-b.width,804-b.x-b.width],y:[40-b.height,formats[api.project().infographic.format]-24-b.y-b.height]};
+    const limits={x:[80-b.width,Math.min(780,804-b.x)-b.width],y:[minimumBlockHeight(b.kind)-b.height,formats[api.project().infographic.format]-24-b.y-b.height]};
     const edge=snapAlignment(drag.root,b,drag.targets,clamp(dx,...limits.x,0),clamp(dy,...limits.y,0),limits,event.shiftKey,{x:1,y:1});
     drag.changes={width:b.width+edge.x,height:b.height+edge.y};
    }else{
@@ -648,8 +655,9 @@ const InfographicStudio=(()=>{
    if(!drag.resize&&drag.selected.length>1){for(const item of drag.selected)item.group?.setAttribute('transform','translate('+(drag.changes.x-b.x)+' '+(drag.changes.y-b.y)+')');}
    drag.group.setAttribute('transform',drag.resize?'translate('+b.x+' '+b.y+') scale('+(drag.changes.width/b.width)+' '+(drag.changes.height/b.height)+') translate('+(-b.x)+' '+(-b.y)+')':'translate('+(drag.changes.x-b.x)+' '+(drag.changes.y-b.y)+')');
   },true);
-  for(const name of ['pointerup','pointercancel'])container.addEventListener(name,event=>{if(!drag)return;event.stopImmediatePropagation();const previous=drag;drag=null;clearAlignment(previous.root);if(container.hasPointerCapture(event.pointerId))container.releasePointerCapture(event.pointerId);previous.group.removeAttribute('transform');for(const item of previous.selected)item.group?.removeAttribute('transform');if(previous.wordNode){previous.wordNode.setAttribute('transform',previous.wordOriginal);if(name==='pointerup'&&previous.changes&&Math.abs(previous.changes.dx)+Math.abs(previous.changes.dy)>1){const word=String(api.project().rows[previous.wordIndex][0]),saved=previous.block.wordStyles.find(w=>w.word===word)||{word};api.change(previous.id,{wordStyles:[...previous.block.wordStyles.filter(w=>w.word!==word),{...saved,dx:(saved.dx||0)+previous.changes.dx,dy:(saved.dy||0)+previous.changes.dy}]});}return;}if(name==='pointerup'&&previous.changes){if(!previous.resize&&previous.selected.length>1)api.moveMany(previous.selected.map(item=>item.block.id),previous.changes.x-previous.block.x,previous.changes.y-previous.block.y);else api.change(previous.id,previous.changes);}},true);
-  container.addEventListener('contextmenu',event=>{const block=event.target.closest('[data-info-id]');if(api.project().infographic&&block){event.preventDefault();event.stopImmediatePropagation();api.select(block.dataset.infoId,false);const word=event.target.closest('[data-info-word]');if(word&&api.editWord)api.editWord(block.dataset.infoId,Number(word.dataset.infoWord),event);else api.edit(block.dataset.infoId,event);}},true);
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])container.addEventListener(name,event=>{if(!drag||event.pointerId!==drag.pointer)return;if(drag.changes)event.stopImmediatePropagation();const previous=drag;drag=null;clearAlignment(previous.root);if(container.hasPointerCapture(event.pointerId))container.releasePointerCapture(event.pointerId);previous.group.removeAttribute('transform');for(const item of previous.selected)item.group?.removeAttribute('transform');if(previous.wordNode){previous.wordNode.setAttribute('transform',previous.wordOriginal);if(name==='pointerup'&&previous.changes&&Math.abs(previous.changes.dx)+Math.abs(previous.changes.dy)>1){const word=String(api.project().rows[previous.wordIndex][0]),saved=previous.block.wordStyles.find(w=>w.word===word)||{word};api.change(previous.id,{wordStyles:[...previous.block.wordStyles.filter(w=>w.word!==word),{...saved,dx:(saved.dx||0)+previous.changes.dx,dy:(saved.dy||0)+previous.changes.dy}]});}return;}if(name==='pointerup'&&previous.changes){if(!previous.resize&&previous.selected.length>1)api.moveMany(previous.selected.map(item=>item.block.id),previous.changes.x-previous.block.x,previous.changes.y-previous.block.y);else api.change(previous.id,previous.changes);}},true);
+  container.addEventListener('pointerleave',event=>{if(drag?.pointer===event.pointerId&&!drag.changes)drag=null;});
+  container.addEventListener('contextmenu',event=>{const block=event.target.closest('[data-info-id]');if(api.project().infographic&&block){event.preventDefault();event.stopImmediatePropagation();api.select(block.dataset.infoId,false);const word=event.target.closest('[data-info-word]');if(word&&api.editWord)api.editWord(block.dataset.infoId,Number(word.dataset.infoWord),event);else api.edit(block.dataset.infoId,event,event.target.closest('.markpoint[data-chart-row]'));}},true);
   const openChart=event=>{
    const button=event.target.closest('[data-info-edit-chart]');
    if(!button||!api.project().infographic||event.type==='keydown'&&!['Enter',' '].includes(event.key))return;
@@ -660,7 +668,7 @@ const InfographicStudio=(()=>{
   container.addEventListener('keydown',openChart,true);
   container.addEventListener('click',event=>{const word=event.target.closest('[data-info-word]'),group=event.target.closest('[data-info-id]');if(word&&group&&event.detail>=2&&api.editWord){event.preventDefault();event.stopImmediatePropagation();api.editWord(group.dataset.infoId,Number(word.dataset.infoWord),event);}},true);
   container.addEventListener('dblclick',event=>{const group=event.target.closest('[data-info-id]');if(!api.project().infographic||!group)return;const block=normalize(api.project().infographic).blocks.find(b=>b.id===group.dataset.infoId);const word=event.target.closest('[data-info-word]');if(word&&api.editWord){event.preventDefault();event.stopImmediatePropagation();api.editWord(block.id,Number(word.dataset.infoWord),event);return;}if(block.kind!=='text')return;event.preventDefault();event.stopImmediatePropagation();const bounds=group.getBoundingClientRect(),input=document.createElement('textarea');input.className='infographic-inline-text';input.value=block.body==='{{title}}'?api.project().title:block.body==='{{subtitle}}'?api.project().subtitle:block.body;Object.assign(input.style,{left:bounds.x+'px',top:bounds.y+'px',width:Math.max(160,bounds.width)+'px',height:Math.max(60,bounds.height)+'px',fontSize:Math.max(14,block.fontSize*bounds.width/block.width)+'px'});document.body.append(input);input.focus();input.select();let finished=false;const done=save=>{if(finished)return;finished=true;const value=input.value;input.remove();if(save){if(block.body==='{{title}}')api.update({title:value});else if(block.body==='{{subtitle}}')api.update({subtitle:value});else api.change(block.id,{body:value});}};input.onblur=()=>done(true);input.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();done(false);}else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();done(true);}};},true);
-  container.addEventListener('keydown',event=>{const group=event.target.closest('[data-info-id]');if(!api.project().infographic||!group)return;const b=normalize(api.project().infographic).blocks.find(b=>b.id===group.dataset.infoId);const wordNode=event.target.closest('[data-info-word]');if(wordNode){const index=Number(wordNode.dataset.infoWord),word=String(api.project().rows[index][0]),saved=b.wordStyles.find(w=>w.word===word)||{word};if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();api.editWord?.(b.id,index,event);return;}if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Backspace'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const step=event.shiftKey?10:1;api.change(b.id,{wordStyles:[...b.wordStyles.filter(w=>w.word!==word),{...saved,dx:(saved.dx||0)+(event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0),dy:(saved.dy||0)+(event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0),hidden:['Delete','Backspace'].includes(event.key)}]});return;}}if(['Delete','Backspace'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();api.remove(b.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const step=event.shiftKey?10:1;const dx=event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0,dy=event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0;if(api.selection?.().size>1)api.moveMany([...api.selection()],dx,dy);else api.change(b.id,{x:b.x+dx,y:b.y+dy});}},true);
+  container.addEventListener('keydown',event=>{const group=event.target.closest('[data-info-id]');if(!api.project().infographic||!group)return;const b=normalize(api.project().infographic).blocks.find(b=>b.id===group.dataset.infoId);const mark=event.target.closest('.markpoint[data-chart-row]');if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();event.stopImmediatePropagation();const bounds=event.target.getBoundingClientRect(),position={clientX:bounds.left,clientY:bounds.bottom};api.select(b.id,false);if(mark?.matches('[data-info-word]'))api.editWord?.(b.id,Number(mark.dataset.infoWord),position);else api.edit(b.id,position,mark);return;}const wordNode=event.target.closest('[data-info-word]');if(wordNode){const index=Number(wordNode.dataset.infoWord),word=String(api.project().rows[index][0]),saved=b.wordStyles.find(w=>w.word===word)||{word};if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();api.editWord?.(b.id,index,event);return;}if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Delete','Backspace'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const step=event.shiftKey?10:1;api.change(b.id,{wordStyles:[...b.wordStyles.filter(w=>w.word!==word),{...saved,dx:(saved.dx||0)+(event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0),dy:(saved.dy||0)+(event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0),hidden:['Delete','Backspace'].includes(event.key)}]});return;}}if(['Delete','Backspace'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();api.remove(b.id);}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const step=event.shiftKey?10:1;const dx=event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0,dy=event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0;if(api.selection?.().size>1)api.moveMany([...api.selection()],dx,dy);else api.change(b.id,{x:b.x+dx,y:b.y+dy});}},true);
  }
  const block=(id,kind,x,y,width,height,title='',extra={})=>({id,kind,x,y,width,height,title,...extra});
  function layout(name='report',headers=['Category','Revenue','Cost'],baseColumn=1){
@@ -960,7 +968,7 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+','+updateFilter.toString()+');</script>';
  }
 
- return {normalize,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
+ return {normalize,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
 
@@ -1760,7 +1768,7 @@ function chartCanvasHeight(project){
 }
 function chartTickSize(project){
  return ['bar','horizontal'].includes(project.type)?
-  proportionSetting(project.axisLabelSize,10,24)??(isSparseBarChart(project)?16:11):11;
+  proportionSetting(project.axisLabelSize,10,24)??(project.rows?.length<=8?16:project.rows?.length<=20?14:12):11;
 }
 function barSlotWidth(project){
  return proportionSetting(project.barWidth,.2,.9)??(isSparseBarChart(project)?.58:undefined);
@@ -2899,7 +2907,8 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
     if(v===null)return;
     const intensity=signed?.25+.75*Math.min(1,Math.abs(v)/extent):hi===lo?1:.15+.85*(v-lo)/(hi-lo);
     const custom=state.pointColors?.[i+':'+j];
-    const fill=colorHex(custom)?custom:signed?(v<0?negative:v>0?positive:neutral):positive;
+    const seriesPositive=seriesColor(state,j);
+    const fill=colorHex(custom)?custom:signed?(v<0?negative:v>0?seriesPositive:neutral):seriesPositive;
     const cellX=left+i*cw,cellY=top+j*rh;
     const ink=heatmapLabelInk(fill,intensity,state.background),outside=fixed&&Math.abs(v)>extent;
     dataLabel(v,row[0],j,cellX+cw/2,cellY+rh/2,{width:cw,height:rh,inside:true,cellInk:ink,buildKey:'heatmap:'+j});
@@ -4154,7 +4163,7 @@ function overlayAnchorBounds(root,project,{blockId,rowIndex,seriesIndex}){
  const block=blockId?InfographicStudio.normalize(project.infographic)?.blocks.find(item=>item.id===blockId):null;
  const scope=block?[...root.querySelectorAll('[data-info-id]')].find(node=>node.dataset.infoId===blockId):project.infographic?null:root;
  if(!scope)return null;
- const nodes=rowIndex===null?[scope]:[...scope.querySelectorAll('.markpoint[data-chart-row]')].filter(node=>{
+ const nodes=rowIndex===null?[scope]:[...scope.querySelectorAll('[data-chart-row]')].filter(node=>{
   if(Number(node.dataset.chartRow)!==rowIndex)return false;
   if(seriesIndex===null)return true;
   const index=Number(node.dataset.chartSeries??0);
@@ -5354,7 +5363,11 @@ async function recreateChartImage(prompt,image,signal,newSlide=false){
  signal.throwIfAborted();
  if(before!==state||hasWorkingDataDraft())throw Error('The current chart changed during this request. Review your edits and try again.');
  if(!result.chart)return result.message;
- applyAIChartChanges({...initial,...result.chart,...(preferredAIFormat()==='infographic'&&!result.chart.infographic?{infographic:InfographicStudio.layout('report')}:{}),...image,projectName:before.projectName,source:'Recreated from a chart image',link:'',sourceNote:'Image recreation · verify extracted values'},newSlide);
+ const recreated={...initial,...result.chart,...(preferredAIFormat()==='infographic'&&!result.chart.infographic?{infographic:InfographicStudio.layout('report')}:{}),...image,projectName:before.projectName,source:'Recreated from a chart image',link:'',sourceNote:'Image recreation · verify extracted values'};
+ // Use the same validated style and annotation engine as normal generation.
+ const styled=applyPointStyleEdits(recreated,initial,result.pointStyleEdits);
+ const annotated=applyAIOverlayEdits(styled,initial,result.overlayEdits);
+ applyAIChartChanges(annotated,newSlide,result);
  return (newSlide?'Created slide '+(activeSlide+1)+'. ':'')+result.message+' You can review and correct the extracted values in Studio.';
 }
 function researchSourceCount(count){
@@ -5760,7 +5773,7 @@ function syncColorControls(){
  let [series,point]=selectedColorTarget();
  if(point!==''&&priceChartTypes.includes(state.type))series=0;
  const hasPoint=point!=='';
- $('color').value=hasPoint?pointColor(state,Number(point),series):seriesColor(state,series);
+ $('color').value=hasPoint?chartMarkPointColor(state,Number(point),series):seriesColor(state,series);
  $('resetPointColor').hidden=!hasPoint||!Object.hasOwn(state.pointColors??{},point+':'+series);
 }
 $('colorSeries').onchange=$('colorPoint').onchange=syncColorControls;
@@ -7016,10 +7029,11 @@ function prepareChartKeyboardMarks(){
  if(state.infographic)return;
  const unique=new Map();
  for(const node of chartExplorer.querySelectorAll('[data-chart-row],[data-histogram-bin],.markpoint[data-chart-series]')){
-  if(node.closest('[data-overlay],[data-chart-element]')||state.type==='box'&&node.dataset.chartRow!==undefined)continue;
+  if(node.closest('[data-overlay],[data-chart-element]'))continue;
   const key=state.type==='histogram'?'bin:'+node.dataset.histogramBin:state.type==='box'?'series:'+(node.dataset.chartSeries||0):'point:'+node.dataset.chartRow+':'+(node.dataset.chartSeries||0);
   node.tabIndex=-1;
-  if(!unique.has(key)||node.tagName.toLowerCase()==='circle')unique.set(key,node);
+  const preferred=state.type==='box'?node.dataset.chartRow===undefined:node.tagName.toLowerCase()==='circle';
+  if(!unique.has(key)||preferred)unique.set(key,node);
  }
  const items=[...unique];if(!items.some(([key])=>key===keyboardMarkKey))keyboardMarkKey=items[0]?.[0]||'';
  for(const [key,node] of items){
@@ -7049,9 +7063,9 @@ function chartMarkKeyboard(event){
  let changes=null,nextKey=key;
  const horizontal=['ArrowLeft','ArrowRight'].includes(event.key),step=event.shiftKey?10:1;
  if(node.matches('[data-draggable-bar]')&&horizontal){const count=state.rows.length,insertion=Math.max(0,Math.min(count,row+(direction>0?2:-1)));commitCategoryMove(row,series,insertion);focusChartMark('point:'+(state.rows.length>count?insertion:Math.max(0,Math.min(count-1,row+direction)))+':'+series);return true}
- const numericX=['scatter','bubble'].includes(type)&&state.rows.every(r=>String(r[0]).trim()&&Number.isFinite(Number(r[0])));
+ const numericX=hasNumericScatter(state);
  if(type==='histogram'){
-  const count=Number(state.histogramBinCount)||Math.ceil(Math.sqrt(state.rows.filter(r=>Number.isFinite(r[1])).length));
+  const count=histogramDragBinCount(state);
   changes={histogramBinCount:Math.max(1,Math.min(40,count+direction))};nextKey='bin:0';
  }else if(type==='box'){
   if(!horizontal){notice('Use Alt+Left or Alt+Right to reorder distributions');return true}
@@ -7067,16 +7081,26 @@ function chartMarkKeyboard(event){
 }
 // Data gestures keep raw values intact when changing order or binning.
 let chartMarkDrag=null;
+function histogramDragBinCount(project){
+ return histogramBins(project,project.rows.map(row=>row[1]).filter(Number.isFinite)).bins.length;
+}
 function startChartMarkDrag(event){
  const node=event.target.closest('[data-chart-row],[data-histogram-bin],.markpoint[data-chart-series]');
  if(!node||node.closest('[data-overlay],[data-chart-element]')||event.button!==0||event.shiftKey||event.ctrlKey||event.metaKey||placementType||motionPresentation)return false;
  if(node.matches('[data-draggable-bar]')&&!event.altKey)return false;
  if(previewProject().rows!==state.rows){notice('Apply or discard data edits before moving chart data');return true}
  const root=chartExplorer.querySelector(':scope>svg'),matrix=root?.getScreenCTM();if(!matrix)return false;
- const row=Number(node.dataset.chartRow),series=Number(node.dataset.chartSeries||0),numeric=['scatter','bubble','candlestick','ohlc'].includes(state.type)||event.altKey;
+ const row=Number(node.dataset.chartRow),series=Number(node.dataset.chartSeries||0);
+ const numericX=hasNumericScatter(state),numeric=numericX||priceChartTypes.includes(state.type)||event.altKey;
  if(state.type!=='histogram'&&state.type!=='box'&&!state.rows[row])return false;
+ let valueScale=root.dataset;
+ if(numeric&&state.type==='waterfall'){
+  const opening=waterfallOpeningValue(state);
+  const balances=[0,opening??0,...waterfallBalances(state.rows,opening).map(entry=>entry.to)];
+  valueScale={domain:[Math.min(...balances),Math.max(...balances)].join(',')};
+ }
  pauseMotion();clearChartReadout();
- chartMarkDrag={node,root,row,series,numeric,pointer:event.pointerId,start:new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse()),project:state,moved:false};
+ chartMarkDrag={node,root,row,series,numeric,numericX,valueScale,pointer:event.pointerId,start:new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse()),project:state,moved:false};
  chartExplorer.setPointerCapture(event.pointerId);event.preventDefault();return true;
 }
 function moveChartMarkDrag(event){
@@ -7087,14 +7111,21 @@ function moveChartMarkDrag(event){
  if(!d.moved){d.moved=true;d.ghost=d.node.cloneNode(true);d.ghost.style.pointerEvents='none';d.ghost.style.opacity='.7';d.root.append(d.ghost);d.node.style.opacity='.25'}
  d.ghost.setAttribute('transform','translate('+dx+' '+dy+')');
  const [left,top,right,bottom]=d.root.dataset.plot.split(',').map(Number),type=d.project.type;
- d.point=p;d.dx=dx;d.dy=dy;
  if(type==='histogram'){
-  const current=Number(d.project.histogramBinCount)||Math.ceil(Math.sqrt(d.project.rows.filter(r=>Number.isFinite(r[1])).length));
+  const current=histogramDragBinCount(d.project);
   d.bins=Math.max(1,Math.min(40,current+Math.round(dx/18)));d.message=d.bins+' bins · observations unchanged';
  }else if(type==='box'){
   d.target=Math.max(0,Math.min(d.project.headers.length-2,Math.floor((p.x-left)/(right-left)*(d.project.headers.length-1))));d.message='Move distribution to position '+(d.target+1);
  }else if(d.numeric){
-  const [lo,hi]=d.root.dataset.domain.split(',').map(Number);d.delta=-dy/(bottom-top)*(hi-lo);
+  const plot={left,top,right,bottom};
+  const {x,y}=chartValueDragDelta(d.project,plot,d.valueScale,dx,dy,d.numericX);
+  d.delta=y;d.deltaX=x;
+  if(['radar','radarFilled'].includes(type)){
+   const {r}=roundChartGeometry(type,plot);
+   const angle=d.row*2*Math.PI/d.project.rows.length-Math.PI/2;
+   const maximum=Math.max(0,...d.project.rows.flatMap(row=>row.slice(1)).filter(Number.isFinite));
+   d.delta=(dx*Math.cos(angle)+dy*Math.sin(angle))/r*maximum;
+  }
   d.message='Adjust data · '+Number(d.delta.toPrecision(4));
  }else{
   let target;
@@ -7120,23 +7151,12 @@ function finishChartMarkDrag(event,cancel=false){
  const d=chartMarkDrag;if(!d||event.pointerId!==undefined&&event.pointerId!==d.pointer)return;
  chartMarkDrag=null;d.ghost?.remove();d.node.style.opacity='';d.root.querySelectorAll('.mark-drop-target').forEach(n=>n.classList.remove('mark-drop-target'));
  if(chartExplorer.hasPointerCapture(d.pointer))chartExplorer.releasePointerCapture(d.pointer);
- if(cancel||!d.moved)return;
+ if(cancel||!d.moved||d.project!==state)return;
  let changes=null;const project=d.project,type=project.type;
  if(type==='histogram')changes={histogramBinCount:d.bins};
  else if(type==='box')changes=chartSeriesMove(project,d.series,d.target);
- else if(d.numeric){
-  const rows=project.rows.map(r=>[...r]),row=rows[d.row];
-  if(['candlestick','ohlc'].includes(type)){for(let j=1;j<=4;j++)row[j]+=d.delta}
-  else{
-   const column=type==='bubble'?1:d.series+1;
-   if(!Number.isFinite(row[column]))return;
-   row[column]=Number((row[column]+d.delta).toPrecision(10));
-   if(['pie','donut','treemap','funnel','radar','radarFilled','normalized'].includes(type))row[column]=Math.max(0,row[column]);
-   if(['scatter','bubble'].includes(type)&&Number.isFinite(Number(row[0]))){const [lo,hi]=d.root.dataset.xDomain.split(',').map(Number),[left,,right]=d.root.dataset.plot.split(',').map(Number);row[0]=String(Number((Number(row[0])+d.dx/(right-left)*(hi-lo||1)).toPrecision(10)))}
-  }
-  if(rows.some(r=>r.slice(1).some(v=>v!==null&&!Number.isFinite(v))))return;
-  changes={rows,pointColors:project.pointColors,categoryColorSlots:project.categoryColorSlots};
- }else changes=chartCategoryMove(project,d.row,d.target>d.row?d.target+1:d.target);
+ else if(d.numeric)changes=chartPointNudge(project,d.row,d.series,d.deltaX,d.delta);
+ else changes=chartCategoryMove(project,d.row,d.target>d.row?d.target+1:d.target);
  if(!changes)return;
  if(type==='treemap')changes.treemapManualOrder=true;
  const previous=[...d.root.querySelectorAll('[data-chart-row]')].map(n=>({row:Number(n.dataset.chartRow),series:n.dataset.chartSeries||'0',box:n.getBoundingClientRect()}));
@@ -7151,7 +7171,7 @@ function finishChartMarkDrag(event,cancel=false){
 }
 
 chartExplorer.onpointerdown=event=>{
- if(state.infographic&&!event.target.closest('[data-overlay]'))return;
+ if(state.infographic&&!placementType&&!event.target.closest('[data-overlay]'))return;
  if(motionPresentation&&state.motion==='build'&&event.button===0){event.preventDefault();advanceBuildElement();return}
  if(startChartMarkDrag(event))return;
  if(startCategoryDrag(event))return;
@@ -7216,10 +7236,17 @@ chartExplorer.onkeydown=event=>{
   if(event.key==='Escape'){event.preventDefault();$('finishMotion').click();return}
  }
 
- if(chartMarkKeyboard(event))return;
  if(chartMarkDrag&&event.key==='Escape'){event.preventDefault();finishChartMarkDrag(event,true);return}
+ if(chartMarkKeyboard(event))return;
  if(chartCategoryDrag&&event.key==='Escape'){event.preventDefault();finishCategoryDrag(event);return}
  const category=event.target.closest('[data-category-index]'),bar=event.target.closest('[data-draggable-bar]');
+ const mark=event.target.closest('[data-keyboard-mark]');
+ if(!motionPresentation&&mark&&(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')){
+  event.preventDefault();
+  const bounds=mark.getBoundingClientRect();
+  openChartContext('mark',{clientX:bounds.left,clientY:bounds.bottom},mark);
+  return;
+ }
  if(!motionPresentation&&(category||bar)){
   const row=Number(category?.dataset.categoryIndex??bar.dataset.chartRow),series=category?null:Number(bar.dataset.chartSeries);
   if(event.key==='Enter'||event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();const box=event.target.getBoundingClientRect();openCategoryMoveMenu(row,series,{clientX:box.x,clientY:box.bottom});return}
@@ -7386,8 +7413,9 @@ function drawPlayhead(){
  $('chart').innerHTML=svg(focus,display,false,null,true);prepareChartKeyboardMarks();
  bindInfographicView($('chart'),display);
  refreshInfoSelection();
- const gestureHints={histogram:'Drag a bin horizontally to change bin count · original observations stay unchanged',box:'Drag a distribution left or right to reorder series',candlestick:'Drag a session vertically to shift its prices together',ohlc:'Drag a session vertically to shift its prices together',scatter:'Drag points to adjust their values',bubble:'Drag bubbles to adjust X and Y · size stays unchanged',pie:'Drag slices around the circle to reorder',donut:'Drag slices around the ring to reorder',radar:'Drag points around the centre to reorder categories',radarFilled:'Drag points around the centre to reorder categories'};
- $('chartInteractionHelp').textContent=display.infographic?'Drag block handles · resize corners · Shift-click to select several · double-click text · right-click for properties':(gestureHints[display.type]||'Drag marks to rearrange · Alt-drag to adjust values')+' | Shift-drag lines to compare | Right-click to format';
+ const gestureHints={histogram:'Drag a bin horizontally to change bin count',box:'Drag a distribution horizontally to reorder series',candlestick:'Drag a session vertically to shift all its prices',ohlc:'Drag a session vertically to shift all its prices',horizontal:'Drag bars vertically to rearrange · Alt-drag horizontally to adjust values',bubble:'Drag bubbles to adjust X and Y',pie:'Drag slices around the circle to reorder',donut:'Drag slices around the ring to reorder',radar:'Drag around the centre to reorder categories · Alt-drag along a spoke to adjust values',radarFilled:'Drag around the centre to reorder categories · Alt-drag along a spoke to adjust values'};
+ const gesture=display.type==='scatter'&&hasNumericScatter(display)?'Drag points to adjust X and Y':gestureHints[display.type]||'Drag marks to rearrange · Alt-drag to adjust values';
+ $('chartInteractionHelp').textContent=display.infographic?'Drag blocks · resize from the bottom-right corner · Shift-click to select several · right-click to format':gesture+(lineTypes.includes(display.type)?' | Shift-drag lines to compare':'')+' | Right-click or Shift+F10 to format';
 
  fitChartCanvas();
  selectChartOverlay(overlayIndex);
@@ -8152,13 +8180,35 @@ function contextField(form,id){
  form.append(field);
  return control;
 }
+function chartMarkPointColor(project,row,series){
+ const custom=project.pointColors?.[row+':'+series];
+ if(colorHex(custom))return custom;
+ const value=project.rows[row]?.[series+1];
+ if(priceChartTypes.includes(project.type)){
+  const prices=project.rows[row];
+  return seriesColor(project,prices?.[4]<prices?.[1]?1:0);
+ }
+ if(project.type==='waterfall'&&value<0)return '#bd5164';
+ if(project.type==='heatmap'){
+  if(value<0)return '#e26b7a';
+  const signed=Number(project.heatmapLimit)>0&&Number(project.heatmapLimit)<=1e100||
+   project.rows.some(values=>values.slice(1).some(number=>number<0));
+  if(value===0&&signed)return '#8b8b8b';
+ }
+ return pointColor(project,row,series);
+}
 function openChartContext(kind,event,mark){
  clearChartReadout();
  selectChartOverlay(-1);
  const form=$('chartContextForm');
  form.className='';
  form.replaceChildren();
- const heading={labels:'Data labels',title:'Chart title',xAxis:'Horizontal axis',yAxis:'Vertical axis',grid:'Gridlines',mark:'Data mark',legend:'Legend',chart:'Chart options'};
+ const histogramRows=mark?.dataset.histogramBin===undefined?[]:histogramBinRows(state,Number(mark.dataset.histogramBin));
+ const histogramKeys=new Set(histogramRows.map(row=>row+':0'));
+ const binColorKeys=Object.keys(state.pointColors??{}).filter(key=>histogramKeys.has(key)&&colorHex(state.pointColors[key]));
+ const binColorKey=binColorKeys.at(-1)??(histogramRows.length?histogramRows[0]+':0':null);
+ const binColor=binColorKey&&state.pointColors?.[binColorKey]||state.color;
+ const heading={labels:'Data labels',title:'Chart title',xAxis:'Horizontal axis',yAxis:'Vertical axis',grid:'Gridlines',mark:binColorKey?'Histogram bin':'Data mark',legend:'Legend',chart:'Chart options'};
  $('chartContextTitle').textContent=heading[kind];
  const controls={labels:['dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity'],title:['title','subtitle','chartFont'],xAxis:['xTitle','showXAxis'],yAxis:['yTitle','showYAxis'],grid:['grid','gridHorizontal','gridVertical'],mark:[],legend:['legend'],chart:['title','legend','grid','background']}[kind];
  if(['xAxis','yAxis'].includes(kind)&&['bar','horizontal'].includes(state.type))controls.push('axisLabelSize');
@@ -8177,16 +8227,18 @@ function openChartContext(kind,event,mark){
   input.value=colorHex(state.gridColor)?state.gridColor:'#e7e8ef';
   label.append(input);form.append(label);
  }
- if(kind==='mark'||kind==='legend'){
+ if(binColorKey){
+  contextField(form,'color').value=binColor;
+ }else if(kind==='mark'||kind==='legend'){
   const series=contextField(form,'colorSeries');
-  const row=kind==='mark'?mark?.dataset.chartRow:undefined;
+  const row=kind==='mark'&&state.type!=='box'?mark?.dataset.chartRow:undefined;
   const point=row===undefined?null:contextField(form,'colorPoint');
   const color=contextField(form,'color');
   series.value=mark?.dataset.chartSeries??'0';
   if(point)point.value=row;
   const refreshColor=()=>{
    const index=Number(series.value),value=point?.value;
-   color.value=value!==undefined&&value!==''?pointColor(state,Number(value),index):seriesColor(state,index);
+   color.value=value!==undefined&&value!==''?chartMarkPointColor(state,Number(value),priceChartTypes.includes(state.type)?0:index):seriesColor(state,index);
   };
   series.onchange=refreshColor;
   if(point)point.onchange=refreshColor;
@@ -8197,6 +8249,18 @@ function openChartContext(kind,event,mark){
  const button=document.createElement('button');
  button.className='primary';button.textContent='Apply';
  form.append(button,status);
+ if(binColorKeys.length){
+  const reset=document.createElement('button');
+  reset.type='button';reset.textContent='Reset bin color';
+  reset.onclick=()=>{
+   const pointColors={...state.pointColors};
+   binColorKeys.forEach(key=>delete pointColors[key]);
+   update({pointColors});
+   chartContext.hidePopover();
+   chartExplorer.focus({preventScroll:true});
+  };
+  form.append(reset);
+ }
  if(kind==='mark'&&mark?.matches('[data-draggable-bar]')){const move=document.createElement('button');move.type='button';move.textContent='Rearrange bar…';move.onclick=()=>openCategoryMoveMenu(Number(mark.dataset.chartRow),Number(mark.dataset.chartSeries),event);form.append(move)}
  const removable={grid:{grid:false},xAxis:{showXAxis:false},yAxis:{showYAxis:false},labels:{dataLabels:false},legend:{legend:false}};
  if(removable[kind]){
@@ -8220,11 +8284,15 @@ function openChartContext(kind,event,mark){
    const gridColor=form.elements.namedItem('gridColor').value;
    if(gridColor!==(state.gridColor||'#e7e8ef'))changes.gridColor=gridColor;
   }
-  if(kind==='mark'||kind==='legend'){
+  if(binColorKey){
+   const color=form.elements.namedItem('color').value;
+   if(color!==binColor)changes.pointColors={...state.pointColors,[binColorKey]:color};
+  }else if(kind==='mark'||kind==='legend'){
    const series=Number(form.elements.namedItem('colorSeries').value);
    const point=form.elements.namedItem('colorPoint')?.value;
    const color=form.elements.namedItem('color').value;
-   if(point!==undefined&&point!==''&&color!==pointColor(state,Number(point),series)){changes.pointColors={...state.pointColors,[point+':'+series]:color};changes.legend=true;}
+   const pointSeries=priceChartTypes.includes(state.type)?0:series;
+   if(point!==undefined&&point!==''&&color!==chartMarkPointColor(state,Number(point),pointSeries)){changes.pointColors={...state.pointColors,[point+':'+pointSeries]:color};changes.legend=true;}
    else if((point===undefined||point==='')&&color!==seriesColor(state,series)){
     if(series===0)changes.color=color;
     else changes.seriesColors={...state.seriesColors,[series]:color};
@@ -9393,6 +9461,7 @@ function syncInfographicControls(){
  transparency.checked=b?.transparentBackground===true;
  transparency.indeterminate=doc?.blocks.some(block=>selectedInfoBlocks.has(block.id)&&block.transparentBackground!==b?.transparentBackground)??false;
  if($('infoAnimateMarks'))$('infoAnimateMarks').checked=!!b?.animateChart;
+ if(b)$('infoHeight').min=InfographicStudio.minimumBlockHeight(b.kind);
  $('infoKind').textContent=b?b.kind:'';for(const key of ['infoBold','infoItalic','infoUnderline'])if($(key))$(key).setAttribute('aria-pressed',String(key==='infoBold'?b?.fontWeight===700:key==='infoItalic'?!!b?.italic:!!b?.underline));if($('infoTextAlign'))$('infoTextAlign').value=b?.textAlign||'left';
  const chartSeries=$('infoChartSeries');
  chartSeries.closest('fieldset').hidden=b?.kind!=='chart';
@@ -9586,21 +9655,42 @@ function openInfoWordContext(id,rowIndex,event){
  form.onsubmit=e=>{e.preventDefault();const nextWord=fields.word.value.trim(),weight=Number(fields.weight.value);if(!nextWord||nextWord.length>120||!Number.isFinite(weight)||weight<0){notice('Enter a word and a nonnegative weight.');return;}const rows=state.rows.map((r,i)=>i===rowIndex?r.map((value,j)=>j===0?nextWord:j===Math.max(1,block.series)?weight:value):r);const wordStyles=[...(block.wordStyles||[]).filter(w=>w.word!==word),{...style,word:nextWord,size:Number(fields.size.value),color:fields.color.value,rotation:Number(fields.rotation.value)}];update({rows,infographic:{...state.infographic,blocks:state.infographic.blocks.map(b=>b.id===id?{...b,wordStyles}:b)}});chartContext.hidePopover();};showChartContextAt(event);
 }
 
-function openInfoContext(id,event){
+function infoMarkColor(project,block,mark){
+ if(!mark||!['chart','flow','timeline'].includes(block.kind))return null;
+ const row=Number(mark.dataset.chartRow),series=Number(mark.dataset.chartSeries??0);
+ if(!Number.isInteger(row)||!Number.isInteger(series)||row<0||series<0)return null;
+ const ink=mark.getAttribute('fill'),stroke=mark.getAttribute('stroke');
+ const color=colorHex(ink)?ink:colorHex(stroke)?stroke:null;
+ if(block.kind!=='chart')return color?{key:row+':'+series,color,colors:block.chartOptions?.pointColors}:null;
+ const orderedRows=chartCategoryOrder({rows:project.rows,categoryOrder:block.chartOptions?.categoryOrder});
+ const panelRow=orderedRows.indexOf(row);
+ if(panelRow<0)return null;
+ const panel=chartPanelData(project,block,InfographicStudio.panelColumns(project,block));
+ if(series>=panel.headers.length-1)return null;
+ return {key:panelRow+':'+series,color:color||chartMarkPointColor({...block.chartOptions,...panel,type:block.chartType},panelRow,series),colors:panel.pointColors};
+}
+function openInfoContext(id,event,mark){
  const block=state.infographic?.blocks.find(b=>b.id===id);if(!block)return;
  const form=$('chartContextForm');form.replaceChildren();form.className='info-context-form';$('chartContextTitle').textContent=block.title||block.kind;
  const fields={};
  function field(key,label,type='text',wide=false){const l=document.createElement('label');l.textContent=label;const input=document.createElement(type==='textarea'?'textarea':'input');if(type!=='textarea')input.type=type;if(type==='checkbox')input.checked=block[key]===true;else input.value=block[key]??'';input.name=key;if(wide)l.className='info-context-wide';l.append(input);form.append(l);fields[key]=input;}
- field('title','Label','text',true);
- if(block.kind==='text')field('body','Text','textarea',true);
- field('color','Text colour','color');field('fill','Background','color');
- field('transparentBackground','Transparent background','checkbox',true);
- field('x','X','number');field('y','Y','number');field('width','Width','number');field('height','Height','number');field('fontSize','Text size','number');
- const position=document.createElement('button');position.type='button';position.textContent='More properties';position.onclick=()=>{chartContext.hidePopover();selectStudioSection('infographicPanel');};form.append(position);
+ const point=infoMarkColor(state,block,mark);
+ if(point){
+  $('chartContextTitle').textContent=mark.querySelector('title')?.textContent||block.title||block.kind;
+  field('markColor','Mark colour','color');
+  fields.markColor.value=point.color;
+ }else{
+  field('title','Label','text',true);
+  if(block.kind==='text')field('body','Text','textarea',true);
+  field('color',block.kind==='shape'?'Outline colour':'Text colour','color');field('fill','Background','color');
+  field('transparentBackground','Transparent background','checkbox',true);
+  field('x','X','number');field('y','Y','number');field('width','Width','number');field('height','Height','number');field('fontSize','Text size','number');
+  const position=document.createElement('button');position.type='button';position.textContent='More properties';position.onclick=()=>{chartContext.hidePopover();selectStudioSection('infographicPanel');};form.append(position);
+ }
  if(block.kind==='chart'){const chart=document.createElement('button');chart.type='button';chart.textContent='Full chart editor';chart.onclick=()=>{chartContext.hidePopover();editInfoChart(id);};form.append(chart);}
  if(block.kind==='image'){const image=document.createElement('button');image.type='button';image.textContent='Replace image';image.onclick=()=>{$('infoImageFile').click();chartContext.hidePopover();};form.append(image);}
- const actions=document.createElement('div');actions.className='info-context-actions info-context-wide';const apply=document.createElement('button'),remove=document.createElement('button');apply.type='submit';apply.className='primary';apply.textContent='Apply';remove.type='button';remove.className='danger-action';remove.textContent='Remove';remove.onclick=()=>{removeInfoBlock(id);chartContext.hidePopover();};actions.append(apply,remove);form.append(actions);
- form.onsubmit=e=>{e.preventDefault();const changes=Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,input.type==='checkbox'?input.checked:input.type==='number'?Number(input.value):input.value]));changeInfoBlock(id,changes);chartContext.hidePopover();};
+ const actions=document.createElement('div');actions.className='info-context-actions info-context-wide';const apply=document.createElement('button'),remove=document.createElement('button');apply.type='submit';apply.className='primary';apply.textContent='Apply';remove.type='button';remove.className='danger-action';remove.textContent='Remove';remove.onclick=()=>{removeInfoBlock(id);chartContext.hidePopover();};actions.append(apply);if(!point)actions.append(remove);form.append(actions);
+ form.onsubmit=e=>{e.preventDefault();if(point){if(fields.markColor.value!==point.color)changeInfoBlock(id,{chartOptions:{...block.chartOptions,pointColors:{...point.colors,[point.key]:fields.markColor.value}}});chartContext.hidePopover();return;}const changes=Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,input.type==='checkbox'?input.checked:input.type==='number'?Number(input.value):input.value]));changeInfoBlock(id,changes);chartContext.hidePopover();};
  showChartContextAt(event);
 }
 async function attachInfographicReference(file){
@@ -9701,7 +9791,7 @@ function setupInfographicStudio(){
   }catch(error){notice(error.message);}
   finally{input.value='';}
  };
- InfographicStudio.bindEditor($('chart'),{project:()=>state,selection:()=>selectedInfoBlocks,moveMany:(ids,dx,dy)=>update({infographic:InfographicStudio.normalize({...state.infographic,blocks:state.infographic.blocks.map(b=>ids.includes(b.id)?{...b,x:b.x+dx,y:b.y+dy}:b)})}),select:selectInfoBlock,change:changeInfoBlock,remove:removeInfoBlock,update,edit:openInfoContext,editChart:editInfoChart,editWord:openInfoWordContext});
+ InfographicStudio.bindEditor($('chart'),{project:()=>state,isPlacingOverlay:()=>Boolean(placementType),selection:()=>selectedInfoBlocks,moveMany:(ids,dx,dy)=>update({infographic:InfographicStudio.normalize({...state.infographic,blocks:state.infographic.blocks.map(b=>ids.includes(b.id)?{...b,x:b.x+dx,y:b.y+dy}:b)})}),select:selectInfoBlock,change:changeInfoBlock,remove:removeInfoBlock,update,edit:openInfoContext,editChart:editInfoChart,editWord:openInfoWordContext});
  const recreate=document.createElement('button');recreate.type='button';recreate.textContent='Recreate reference with AI';recreate.onclick=async()=>{if(!state.referenceImage){notice('Import a reference image first.');return;}try{const blob=await (await fetch(state.referenceImage)).blob();await attachInfographicReference(new File([blob],state.referenceName||'reference.webp',{type:blob.type}));$('aiPrompt').value='Recreate this infographic as editable charts, text, metrics and images. Preserve the layout and flag estimates.';}catch(error){notice(error.message);}};$('referencePanel').append(recreate);
  renderInfographicTemplates();
  $('homeExampleCards').replaceChildren(...['report','flow','mix'].map(infographicCard));

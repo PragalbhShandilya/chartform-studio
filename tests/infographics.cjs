@@ -11,7 +11,7 @@ for(const [name] of I.galleryPresets){const p=I.example(name,initial),copy=JSON.
   ]}};
  const markup=I.render(project,()=>'<svg/>');
  assert.match(markup,/<circle[^>]*data-chart-row="1"[^>]*fill="#cf12ab"/);
- assert.match(markup,/<path class="markpoint info-flow-link" data-chart-row="1"[^>]*stroke="#cf12ab"/);
+ assert.match(markup,/<path class="markpoint info-flow-link"[^>]*data-chart-row="1"[^>]*stroke="#cf12ab"/);
  assert.doesNotMatch(markup,/<(?:circle|path)[^>]*data-chart-row="0"[^>]*(?:fill|stroke)="#cf12ab"/);
 }
 {
@@ -623,3 +623,64 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
 }
 
 console.log('Embedded chart save checks passed: linked drafts, style and formula preservation, recovery, validation, undo and discard.');
+
+{
+ const project={...initial,infographic:{format:'portrait',blocks:[
+  {kind:'shape',id:'shape',x:30,y:40,width:120,height:70},
+  {kind:'chart',id:'panel',x:200,y:30,width:350,height:180,chartSeries:[2],
+   chartOptions:{categoryOrder:[2,0,1,3]}},
+ ]},pointColors:{'2:1':'#048abc'}};
+ const {chartCategoryOrder,chartPanelData}=require('../category-layout.js');
+ const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
+ const readColor=vm.runInNewContext(app.slice(app.indexOf('function infoMarkColor('),app.indexOf('function openInfoContext('))+'; infoMarkColor',
+  {chartCategoryOrder,chartPanelData,InfographicStudio:I,colorHex:value=>/^#[0-9a-f]{6}$/i.test(value)});
+ const point=readColor(project,project.infographic.blocks[1],{dataset:{chartRow:'2',chartSeries:'0'},getAttribute:()=> '#048abc'});
+ assert.equal(point.key,'0:0');
+ assert.equal(point.colors['0:0'],'#048abc');
+
+ const listeners={},attributes={},changes=[],selection=new Set(['shape']);
+ let captured,placing=false;
+ const root={getScreenCTM:()=>({inverse:()=>({})}),querySelector:()=>null};
+ const group={dataset:{infoId:'shape'},setAttribute:(key,value)=>attributes[key]=value,removeAttribute:key=>delete attributes[key]};
+ const target=selector=>({closest:key=>key==='[data-info-id]'?group:key===selector?{}:null});
+ const container={
+  addEventListener:(name,callback)=>listeners[name]=callback,
+  querySelector:selector=>selector===':scope > svg'?root:group,
+  setPointerCapture:id=>captured=id,
+  hasPointerCapture:id=>captured===id,
+  releasePointerCapture:()=>captured=null
+ };
+ const dispatch=(name,node,x=0,y=0,extra={})=>listeners[name]({
+  target:node,clientX:x,clientY:y,pointerId:1,button:0,
+  preventDefault(){},stopImmediatePropagation(){},...extra
+ });
+ global.DOMPoint=class{constructor(x,y){Object.assign(this,{x,y});}matrixTransform(){return this;}};
+ try{
+  I.bindEditor(container,{project:()=>project,isPlacingOverlay:()=>placing,selection:()=>selection,
+   select:(id,multiple)=>multiple&&selection.has(id)?selection.delete(id):selection.add(id),
+   change:(id,value)=>changes.push({id,value})});
+  const body=target();
+  dispatch('pointerdown',body);
+  dispatch('pointermove',body,1);
+  assert.equal(captured,undefined);
+  dispatch('pointermove',body,31,8,{shiftKey:true});
+  assert.equal(attributes.transform,'translate(31 8)');
+  dispatch('pointercancel',body);
+  assert.equal(attributes.transform,undefined);
+  assert.equal(changes.length,0);
+  dispatch('pointerdown',body);
+  dispatch('pointermove',body,31,8,{shiftKey:true});
+  dispatch('pointerup',body);
+  assert.deepEqual(changes,[{id:'shape',value:{x:61,y:48}}]);
+  placing=true;
+  dispatch('pointerdown',body);
+  dispatch('pointermove',body,31,8);
+  dispatch('pointerup',body);
+  assert.equal(changes.length,1);
+  placing=false;
+  dispatch('pointerdown',body,0,0,{shiftKey:true});
+  dispatch('pointermove',body,31,8);
+  assert.equal(selection.size,0);
+  assert.equal(changes.length,1);
+ }finally{delete global.DOMPoint;}
+}

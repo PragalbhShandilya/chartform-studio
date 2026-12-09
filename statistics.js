@@ -137,6 +137,17 @@ function histogramBins(project,observations){
 }
 if(typeof module!=='undefined')module.exports.histogramBins=histogramBins;
 
+function histogramBinRows(project,index){
+ const {bins}=histogramBins(project,project.rows.map(row=>row[1]).filter(Number.isFinite));
+ const bin=bins[index];
+ if(!bin)return [];
+ return project.rows.flatMap((row,i)=>{
+  const value=row[1];
+  return Number.isFinite(value)&&value>=bin.lower&&(value<bin.upper||index===bins.length-1&&value===bin.upper)?[i]:[];
+ });
+}
+if(typeof module!=='undefined')module.exports.histogramBinRows=histogramBinRows;
+
 
 function chartBoxStatistics(observations){
  const values=observations.flatMap((value,index)=>Number.isFinite(value)?[{value,index}]:[]).sort((a,b)=>a.value-b.value);
