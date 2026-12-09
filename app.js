@@ -4262,15 +4262,27 @@ function overlayAnchorBounds(root,project,{blockId,rowIndex,seriesIndex}){
   top:Math.min(...rects.map(point=>point.y)),bottom:Math.max(...rects.map(point=>point.y))};
 }
 function overlayAtAnchor(edit,bounds,project){
- const {type,lineStyle,color,text}=edit;
+ const {type,lineStyle,color,text,position,fontSize=16}=edit;
  const {left,right,top,bottom}=bounds;
  const height=chartHeight(project);
  const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
  const centerX=(left+right)/2,centerY=(top+bottom)/2;
  let x=centerX,y=centerY,width=0,depth=0;
  if(type==='text'){
-  x=clamp(left,8,Math.max(8,812-text.length*9));
-  y=clamp(top>32?top-10:bottom+24,18,height-8);
+  if(position){
+   overlayTextMetrics.font='650 '+fontSize+'px '+(chartFonts[edit.font]??chartFonts.system);
+   const textWidth=overlayTextMetrics.measureText(text).width;
+   const gap=8;
+   x=clamp(position==='left'?left-gap-textWidth:position==='right'?right+gap:centerX-textWidth/2,8,Math.max(8,812-textWidth));
+   y=clamp(position==='above'?top-gap:position==='below'?bottom+gap+fontSize:centerY+fontSize*.35,fontSize+4,height-8);
+   if((position==='above'&&y>top-gap)||(position==='below'&&y-fontSize<bottom+gap)||
+    (position==='left'&&x+textWidth>left-gap)||(position==='right'&&x<right+gap)){
+    throw Error('There is not enough room for the label on that side of the selected mark.');
+   }
+  }else{
+   x=clamp(left,8,Math.max(8,812-text.length*fontSize*.5625));
+   y=clamp(top>32?top-10:bottom+fontSize+8,fontSize+2,height-8);
+  }
  }else if(type==='arrow'){
   const pointLeft=right+70>820;
   const endX=clamp(pointLeft?left-6:right+6,8,812);
@@ -4288,42 +4300,52 @@ function overlayAtAnchor(edit,bounds,project){
  if(edit.blockId)anchor.anchorBlockId=edit.blockId;
  if(edit.rowIndex!==null&&project.rows?.[edit.rowIndex])anchor.anchorCategory=project.rows[edit.rowIndex][0];
  if(edit.seriesIndex!==null&&project.headers?.[edit.seriesIndex+1])anchor.anchorSeries=project.headers[edit.seriesIndex+1];
- return {...anchor,type:canonicalOverlayType(type),lineStyle,color,text,outline:type==='rectangle'||type==='ellipse',x:x/8.2,y:y/overlayUnitY(project),width:width/8.2,height:depth/overlayUnitY(project),strokeWidth:2.5,fontSize:16};
+ return {...anchor,type:canonicalOverlayType(type),lineStyle,color,text,outline:type==='rectangle'||type==='ellipse',x:x/8.2,y:y/overlayUnitY(project),width:width/8.2,height:depth/overlayUnitY(project),strokeWidth:2.5,fontSize};
 }
 function applyAIOverlayEdits(changes,base,edits=[]){
  if(!edits.length)return changes;
  const project={...base,...changes};
  let overlays=identifyOverlays(project.overlays);
- const additions=[];
- for(const edit of edits){
-  if(!edit.operation||edit.operation==='add'){
-   additions.push(edit);
-   continue;
+ let measuring;
+ const anchorBounds=target=>{
+  if(!measuring){
+   measuring=document.createElement('div');
+   measuring.style.cssText='position:fixed;top:0;left:-10000px;width:820px;visibility:hidden;pointer-events:none';
+   measuring.setAttribute('aria-hidden','true');
+   measuring.innerHTML=svg(-1,project);
+   document.body.append(measuring);
   }
-  const index=overlays.findIndex(item=>item.id===edit.overlayId);
-  if(index<0)throw Error('The selected overlay has changed. No changes were applied.');
-  if(edit.operation==='remove')overlays=overlays.filter((_,position)=>position!==index);
-  else if(edit.operation==='update'){
-   const patch=Object.fromEntries(['lineStyle','color','text'].filter(key=>edit[key]!=null).map(key=>[key,edit[key]]));
-   overlays[index]={...overlays[index],...patch};
-  }else throw Error('The overlay operation is not supported. No changes were applied.');
- }
- if(overlays.length+additions.length>50)throw Error('A chart can have up to 50 overlays. Remove an overlay before adding another.');
- if(!additions.length)return {...changes,overlays};
- const measuring=document.createElement('div');
- measuring.style.cssText='position:fixed;top:0;left:-10000px;width:820px;visibility:hidden;pointer-events:none';
- measuring.setAttribute('aria-hidden','true');
- measuring.innerHTML=svg(-1,project);
- document.body.append(measuring);
- try{
   const root=measuring.querySelector('svg');
-  for(const edit of additions){
-   const bounds=root&&overlayAnchorBounds(root,project,edit);
-   if(!bounds){const panel=project.infographic?.blocks.find(block=>block.id===edit.blockId);throw Error('The requested mark '+(project.rows?.[edit.rowIndex]?.[0]||'')+' · '+(project.headers?.[edit.seriesIndex+1]||'category')+' is not visible in '+(panel?.title||'this chart')+'. No overlay was added.');}
-   overlays.push(overlayAtAnchor(edit,bounds,project));
+  const bounds=root&&overlayAnchorBounds(root,project,target);
+  if(!bounds){
+   const panel=project.infographic?.blocks.find(block=>block.id===target.blockId);
+   throw Error('The requested mark '+(project.rows?.[target.rowIndex]?.[0]||'')+' · '+(project.headers?.[target.seriesIndex+1]||'category')+' is not visible in '+(panel?.title||'this chart')+'. No overlay changes were applied.');
   }
+  return bounds;
+ };
+ try{
+  for(const edit of edits){
+   if(!edit.operation||edit.operation==='add'){
+    overlays.push(overlayAtAnchor(edit,anchorBounds(edit),project));
+    continue;
+   }
+   const index=overlays.findIndex(item=>item.id===edit.overlayId);
+   if(index<0)throw Error('The selected overlay has changed. No changes were applied.');
+   if(edit.operation==='remove')overlays=overlays.filter((_,position)=>position!==index);
+   else if(edit.operation==='update'){
+    const patch=Object.fromEntries(['lineStyle','color','text','fontSize'].filter(key=>edit[key]!=null).map(key=>[key,edit[key]]));
+    const updated={...overlays[index],...patch};
+    if(edit.position){
+     const placed=overlayAtAnchor({...updated,...edit,fontSize:updated.fontSize??20},anchorBounds(edit),project);
+     const {x,y,anchorCategory,anchorSeries,anchorBlockId}=placed;
+     Object.assign(updated,{x,y,anchorCategory,anchorSeries,anchorBlockId});
+    }
+    overlays[index]=updated;
+   }else throw Error('The overlay operation is not supported. No changes were applied.');
+  }
+  if(overlays.length>50)throw Error('A chart can have up to 50 overlays. Remove an overlay before adding another.');
   return {...changes,overlays:identifyOverlays(overlays)};
- }finally{measuring.remove();}
+ }finally{measuring?.remove();}
 }
 async function readHostedChartResponse(response,onProgress){
  const type=response.headers.get('content-type')||'';

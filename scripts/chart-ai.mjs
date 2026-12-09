@@ -30,14 +30,19 @@ schema.properties.pointStyleEdits={type:'array',maxItems:100,items:{type:'object
 schema.required.push('pointStylesOnly','pointStyleEdits');
 const aiOverlayTypes=['rectangle','ellipse','arrow','text'];
 const aiOverlayLineStyles=['solid','dashed','dotted'];
+const aiOverlayPositions=['above','below','left','right'];
+const aiOverlayUpdateFields=['color','lineStyle','text','fontSize','position'];
+const validOverlayFontSize=size=>Number.isInteger(size)&&size>=8&&size<=48;
 schema.properties.overlayEdits={type:'array',maxItems:10,items:{type:'object',additionalProperties:false,properties:{
  operation:{type:'string',enum:['add','update','remove']},overlayId:{type:'string'},
- updateFields:{type:'array',items:{type:'string',enum:['color','lineStyle','text']},maxItems:3},
+ updateFields:{type:'array',items:{type:'string',enum:aiOverlayUpdateFields},maxItems:aiOverlayUpdateFields.length},
  type:{type:'string',enum:aiOverlayTypes},lineStyle:{type:'string',enum:aiOverlayLineStyles},
  color:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},text:{type:'string',maxLength:100},blockId:{type:'string'},
+ fontSize:{anyOf:[{type:'integer',minimum:8,maximum:48},{type:'null'}]},
+ position:{anyOf:[{type:'string',enum:aiOverlayPositions},{type:'null'}]},
  rowIndex:{anyOf:[{type:'integer',minimum:0,maximum:499},{type:'null'}]},
  seriesIndex:{anyOf:[{type:'integer',minimum:0,maximum:7},{type:'null'}]},
-},required:['operation','overlayId','updateFields','type','lineStyle','color','text','blockId','rowIndex','seriesIndex']}};
+},required:['operation','overlayId','updateFields','type','lineStyle','color','text','blockId','rowIndex','seriesIndex','fontSize','position']}};
 schema.required.push('overlayEdits');
 const appearanceTextLengths={title:150,subtitle:250,xTitle:90,yTitle:48,body:2000};
 const appearanceColors=['color','background','gridColor','fill'];
@@ -211,7 +216,7 @@ function validateAIOverlayEdits(edits,chart){
  if(!Array.isArray(edits)||edits.length>10||!chart)throw Error('An overlay needs an existing chart on the target slide.');
  const existing=new Map(chart.overlays?.map(overlay=>[overlay.id,overlay]));
  return edits.map(edit=>{
-  const {type,lineStyle,color,text,blockId,rowIndex,seriesIndex,operation='add',overlayId,updateFields}=edit||{};
+  const {type,lineStyle,color,text,blockId,rowIndex,seriesIndex,fontSize,position,operation='add',overlayId,updateFields}=edit||{};
   if(operation==='update'||operation==='remove'){
    const overlay=existing.get(overlayId);
    const fail=()=>{throw Error('The existing overlay could not be updated. No changes were applied.');};
@@ -221,17 +226,32 @@ function validateAIOverlayEdits(edits,chart){
     existing.delete(overlayId);
     return {operation,overlayId,type:targetType};
    }
-   if(!Array.isArray(updateFields)||!updateFields.length||updateFields.length>3)fail();
+   if(!Array.isArray(updateFields)||!updateFields.length||updateFields.length>aiOverlayUpdateFields.length||new Set(updateFields).size!==updateFields.length)fail();
    const patch={};
    for(const field of updateFields){
     if(field==='lineStyle'&&aiOverlayLineStyles.includes(lineStyle))patch.lineStyle=lineStyle;
     else if(field==='color'&&typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color))patch.color=color.toLowerCase();
     else if(field==='text'&&targetType==='text'&&typeof text==='string'&&text.trim()&&text.length<=100)patch.text=text;
+    else if(field==='fontSize'&&targetType==='text'&&validOverlayFontSize(fontSize))patch.fontSize=fontSize;
+    else if(field==='position'&&targetType==='text'&&aiOverlayPositions.includes(position)){
+     const targetBlock=overlay.anchorBlockId??blockId??'';
+     const matches=typeof overlay.anchorCategory==='string'?chart.rows.flatMap((row,index)=>row[0]===overlay.anchorCategory?[index]:[]):[rowIndex];
+     const series=overlay.anchorSeries?chart.headers.flatMap((header,index)=>index>0&&header===overlay.anchorSeries?[index-1]:[]):[seriesIndex??null];
+     const [row]=matches,[index]=series;
+     const panel=targetBlock?chart.infographic?.blocks.find(item=>item.id===targetBlock):null;
+     if(matches.length!==1||!Number.isInteger(row)||row<0||!chart.rows[row]||series.length!==1||
+      (index!==null&&(!Number.isInteger(index)||index<0||!Number.isFinite(chart.rows[row][index+1])))||
+      ((targetBlock||chart.infographic)&&!['chart','flow','timeline','wordcloud'].includes(panel?.kind)))fail();
+     Object.assign(patch,{position,blockId:targetBlock,rowIndex:row,seriesIndex:index});
+    }
     else fail();
    }
    return {operation,overlayId,type:targetType,...patch};
   }
-  if(operation!=='add'||overlayId||updateFields?.length)throw Error('The overlay operation is invalid. No changes were applied.');
+  if(operation!=='add'||overlayId||updateFields?.length||
+   (fontSize!=null&&(type!=='text'||!validOverlayFontSize(fontSize)))||
+   (position!=null&&(type!=='text'||!aiOverlayPositions.includes(position)||rowIndex===null)))throw Error('The overlay operation is invalid. No changes were applied.');
+  const textStyle={...(fontSize==null?{}:{fontSize}),...(position==null?{}:{position})};
   const block=blockId?chart.infographic?.blocks.find(item=>item.id===blockId):null;
   const row=rowIndex===null?null:chart.rows?.[rowIndex];
   const column=seriesIndex===null?null:seriesIndex+1;
@@ -247,11 +267,11 @@ function validateAIOverlayEdits(edits,chart){
     const columns=block.chartSeries?.length?block.chartSeries:block.series?[block.series]:chart.headers.slice(1).map((_,i)=>i+1);
     if(column!==null&&!columns.includes(column)){
      if(columns.length!==1)throw Error('The annotation series is not displayed in the selected chart panel. Use its shared-table series index.');
-     return {type,lineStyle,color:color.toLowerCase(),text,blockId,rowIndex,seriesIndex:columns[0]-1};
+     return {type,lineStyle,color:color.toLowerCase(),text,blockId,rowIndex,seriesIndex:columns[0]-1,...textStyle};
     }
    }
   }
-  return {type,lineStyle,color:color.toLowerCase(),text,blockId,rowIndex,seriesIndex};
+  return {type,lineStyle,color:color.toLowerCase(),text,blockId,rowIndex,seriesIndex,...textStyle};
  });
 }
 function groundRankedOverlay(result,input){
@@ -761,7 +781,7 @@ const conversationInstructions=[
  'Chartform supports changing the color of individual chart marks and editable infographic marks. For a color edit to one bar, slice, point, candle, cell, word, milestone or flow link, return pointStyleEdits with only the requested marks and do not change the primary color or any other styles or data. On line, step and area charts, or on a line series in a combo chart, the connecting segment uses the colour of its starting mark. To colour the segment between two adjacent points use the starting mark in plotted order. A mark selector uses zero-based rowIndex and seriesIndex in the shared project table before any chart panel filtering or reordering. Use blockId equal to the infographic panel ID or empty for a standalone chart. For single-series plots, select the plotted series. For a histogram bin, select an observation in the requested bin. For box plots, use rowIndex -1 to color the summary box for a series, or a regular row index to color an individual plotted outlier. For the sole kind of edit being one or more individual mark colors on the current visual, set pointStylesOnly true, use the current chart or infographic to identify the marks, and return chart:null with dataOrigin:provided and currentDataUse:unchanged. The app patches the current design directly. Match the requested category and series to the plotted value. If several marks match and the request gives no way to distinguish them, ask which one in a focused question. Do not search the web for a style edit. An edit to a whole series or the overall chart color is not a point edit. Return an empty pointStyleEdits array and pointStylesOnly false when the user did not request individual mark colors.',
  'A qualitative ranking, a descriptive comparison, or statements such as most common or often seen provide no numeric magnitude or denominator. Never turn them into invented counts, percentages, 1–10 ratings, sample weights or approximate slice sizes, even with an illustrative disclaimer. Synthetic data is allowed only when the user explicitly asks for a synthetic example. A pie or donut needs additive, mutually exclusive shares of a clearly defined complete total in a common frame. When categories may co-occur or separately measured occurrence rates add to more than the whole, use a sourced frequency bar chart and briefly explain the choice. In particular, cloud types may co-occur in the same observation, their frequencies vary by location, season, method and altitude, and rank is not an occurrence weight. For a visual request based on public facts, retrieve comparable measurements from a suitable published source first. If comparable data cannot be verified, explain the missing measure or denominator and ask one focused scope question when it would enable the work. Do not ask the user to provide figures merely because a previous attempt failed.',
  'When the user asks to recolor pie or donut slices, treat each visible slice as a separate mark. For all slices or a named slice palette, return pointStyleEdits for every requested visible slice, with distinct colors unless the user explicitly wants matching colors. A lighter or pastel slice palette uses light distinct hues. Preserve the chart and panel backgrounds and the other formatting. A slice palette never means applying one base color to the entire chart.',
- 'When the user asks to add a box, rectangle, circle, ellipse, arrow or text around or near a plotted mark or an infographic panel, use overlayEdits. Set operation add, overlayId empty and updateFields empty to add a real editable shape. For follow-up requests to recolor, restyle, change the text of, or remove an existing overlay, use operation update or remove with its exact ID from chart.overlays. Choose the overlay based on its type, anchorCategory, anchorSeries, anchorBlockId, selection and conversation. For a follow-up about the overlay just added, use the last matching overlay when it is the clear conversational referent. An oval in the current overlays is an ellipse or circle. Never add a second copy to edit an existing overlay. For update, list only the requested fields in updateFields and put the new values in those fields. For update and remove use an empty blockId and null rowIndex and seriesIndex because the existing overlay keeps its geometry. For remove use updateFields empty. For overlay-only edits return chart:null, dataOrigin:provided and currentDataUse:unchanged. If the same request creates or replaces a chart or its data, return both chart and overlayEdits and anchor the overlays to the rows in the final chart, series and blocks. Use type rectangle for a box and ellipse for a circle, lineStyle dotted or dashed when requested, and an empty text field for nontext shapes. Rectangles are outlines around the anchor and cannot contain text or float above a mark. When a requested annotation needs unsupported placement or combined shape and text, explain the missing capability and ask whether a supported annotation would work. Do not return a partial visual as if it fulfilled that request. An exact category uses its zero-based rowIndex in chart.rows; find highest, most common, lowest, and least common by comparing nonmissing values of the relevant displayed series. Look up the winning category in the original chart.rows array and use that row index, not its rank or its place on the rendered axis. If multiple marks tie and the user requested one, ask which category to annotate. Mark seriesIndex is zero-based in the shared numeric columns, and null can enclose the full category group. Use the exact displayed blockId for an infographic, or the empty string for a standalone chart. To surround a whole infographic panel, use its blockId with both indexes null. If the mark or panel cannot be identified, ask one focused question. For other requests return overlayEdits:[]. Never claim an overlay was added without returning a valid overlay edit.',
+ 'When the user asks to add a box, rectangle, circle, ellipse, arrow or text around or near a plotted mark or an infographic panel, use overlayEdits. Set operation add, overlayId empty and updateFields empty to add a real editable shape. For follow-up requests to recolor, restyle, resize, reposition, change the text of, or remove an existing overlay, use operation update or remove with its exact ID from chart.overlays. Choose the overlay based on its type, anchorCategory, anchorSeries, anchorBlockId, selection and conversation. For a follow-up about the overlay just added, use the last matching overlay when it is the clear conversational referent. An oval in the current overlays is an ellipse or circle. Never add a second copy to edit an existing overlay. For update, list only the requested fields in updateFields and put the new values in those fields. For a text label, set fontSize to an integer from 8 to 48 and use position above, below, left or right for placement beside a plotted mark. Use null for unused fontSize and position. Prefer a small label below a marked point when the text fits there with clearance. In updates, use the current fontSize to resolve relative requests such as smaller. When updating its position, use the existing mark anchor if present. For a freeform text label without an anchor, supply the intended mark coordinates via blockId, rowIndex and seriesIndex. For other updates and removals use empty blockId and null rowIndex and seriesIndex. For remove use updateFields empty. For overlay-only edits return chart:null, dataOrigin:provided and currentDataUse:unchanged. If the same request creates or replaces a chart or its data, return both chart and overlayEdits and anchor the overlays to the rows in the final chart, series and blocks. Use type rectangle for a box and ellipse for a circle, lineStyle dotted or dashed when requested, and an empty text field for nontext shapes. Rectangles are outlines around the anchor and cannot contain text or float above a mark. When a requested annotation needs unsupported placement or combined shape and text, explain the missing capability and ask whether a supported annotation would work. Do not return a partial visual as if it fulfilled that request. An exact category uses its zero-based rowIndex in chart.rows; find highest, most common, lowest, and least common by comparing nonmissing values of the relevant displayed series. Look up the winning category in the original chart.rows array and use that row index, not its rank or its place on the rendered axis. If multiple marks tie and the user requested one, ask which category to annotate. Mark seriesIndex is zero-based in the shared numeric columns, and null can enclose the full category group. Use the exact displayed blockId for an infographic, or the empty string for a standalone chart. To surround a whole infographic panel, use its blockId with both indexes null. If the mark or panel cannot be identified, ask one focused question. For other requests return overlayEdits:[]. Never claim an overlay was added without returning a valid overlay edit.',
  'Round displayed figures in conversational replies and generated display text to at most two decimal places by default. Follow any precision the user requests and use the chart’s decimals setting for existing chart values. Keep supplied and retrieved numeric row values at full available precision.',
  'For greetings, thanks, ordinary questions, research, explanations, and advice, reply directly in message and return chart:null, dataOrigin:conversation, sources:[], and rowSources:[]. Verify facts with web search as appropriate and name the publisher in plain text when useful.',
  'Return a chart only for a user request to create, recreate, or edit a visual, including a reply that clearly answers a clarification for a pending visual request. A question about a chart or its data calls for a text answer unless the user asks you to change or create the visual. “How do I hide the legend?” asks for instructions; “Hide the legend” asks for an edit.',
