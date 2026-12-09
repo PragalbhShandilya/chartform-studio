@@ -83,6 +83,43 @@ await assert.rejects(()=>datasetTurn(mixedReply,[{...datasets[0],rows:[['Q1',{}]
 const structuredRows=await generateChart({prompt:'Plot the supplied values',chart,conversation:[]},{key:'test-only',fetcher:async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({message:'Created',dataOrigin:'provided',sources:[],rowSources:[],chart:{...chart,rows:chart.rows.map(row=>({category:row[0],values:row.slice(1)}))}})}]}]}),{status:200})});
 assert.deepEqual(structuredRows.chart.rows,chart.rows);
 
+{
+ const panel={id:'regional-bars',kind:'chart',title:'',body:'',chartType:'bar',series:0,chartColumns:['Original','New'],
+  stat:'last',x:32,y:90,width:756,height:352,fontSize:16,color:'#222222',fill:'#FFFFFF'};
+ const grouped={...chart,title:'Regional sales',subtitle:'Units sold',headers:['Region','Original','New'],
+  rows:[['North',120,145],['East',160,195]],seriesPalette:['#1D7ED8','#E65926']};
+ const edit={blockId:'',rowIndex:1,seriesIndex:1};
+ const pointStyleEdits=[{...edit,color:'#003399'}];
+ const overlayEdits=[
+  {...edit,type:'text',lineStyle:'solid',text:'East leads',color:'#222222',position:'above',fontSize:14},
+  {...edit,type:'arrow',lineStyle:'solid',text:'',color:'#222222'},
+ ];
+ const recreate=(blocks,extra={})=>generateChart({prompt:'Recreate the attached visual',outputMode:'infographic',
+  image:'data:image/png;base64,test'},{key:'test-only',fetcher:async(_url,{body})=>{
+  const request=JSON.parse(body);
+  assert.ok(request.instructions.includes('separate editable text and arrow overlays'));
+  assert.ok(request.text.format.schema.properties.chart.anyOf[1].required.includes('seriesPalette'));
+  return mockProviderJSON({message:'Recreated.',chart:{...grouped,infographic:blocks?{format:'landscape',blocks}:null},
+   pointStyleEdits,overlayEdits,...extra});
+ }});
+ const native=await recreate([panel]);
+ assert.equal(native.chart.color,'#1d7ed8');
+ assert.deepEqual(native.chart.seriesColors,{1:'#e65926'});
+ assert.deepEqual(native.chart.rows,grouped.rows);
+ assert.deepEqual(native.chart.infographic.blocks[0].chartSeries,[1,2]);
+ assert.deepEqual(native.pointStyleEdits,[{...pointStyleEdits[0],blockId:panel.id}]);
+ assert.deepEqual(native.overlayEdits,overlayEdits.map(edit=>({...edit,blockId:panel.id})));
+ const standalone=await recreate(null);
+ assert.equal(standalone.chart.infographic,null);
+ assert.equal(standalone.pointStyleEdits[0].blockId,'');
+ assert.deepEqual(standalone.overlayEdits,overlayEdits);
+ await assert.rejects(()=>recreate([panel,{...panel,id:'second-chart'}]),/exact ID of the chart panel/);
+ const unique=await recreate([panel,{...panel,id:'first-series-only',chartColumns:['Original']}]);
+ assert.equal(unique.pointStyleEdits[0].blockId,panel.id);
+ assert.equal(unique.overlayEdits[0].blockId,panel.id);
+ await assert.rejects(()=>recreate([{...panel,chartColumns:['Original']}]),/exact ID of the chart panel/);
+}
+
 const animated={...chart,motion:'build',motionTrigger:'click',motionSequence:'elements',motionDuration:'0.5'};
 assert.deepEqual(validateChartResponse({message:'Animated',chart:animated}).chart,animated);
 assert.throws(()=>validateChartResponse({message:'Invalid',chart:{...animated,motionTrigger:'unsupported'}}),/invalid animation/);
