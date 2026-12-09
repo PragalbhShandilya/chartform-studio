@@ -98,6 +98,10 @@ assert.deepEqual(structuredRows.chart.rows,chart.rows);
   image:'data:image/png;base64,test'},{key:'test-only',fetcher:async(_url,{body})=>{
   const request=JSON.parse(body);
   assert.ok(request.instructions.includes('separate editable text and arrow overlays'));
+  assert.match(request.instructions,/use seriesPalette for whole-series colours/);
+  assert.match(request.instructions,/six native blocks or fewer/);
+  assert.equal(request.reasoning.effort,'medium');
+  assert.equal(request.max_output_tokens,48000);
   assert.ok(request.text.format.schema.properties.chart.anyOf[1].required.includes('seriesPalette'));
   return mockProviderJSON({message:'Recreated.',chart:{...grouped,infographic:blocks?{format:'landscape',blocks}:null},
    pointStyleEdits,overlayEdits,...extra});
