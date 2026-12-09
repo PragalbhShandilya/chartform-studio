@@ -13,9 +13,10 @@ assert.equal(next.background,'#000000');assert.equal(next.textStyles.title.color
 assert.deepEqual(JSON.parse(JSON.stringify(next.legendPositions)),{'series:0':{width:180}});
 assert.equal(base.legendPositions['series:0'].x,80);assert.equal(base.textStyles.title.fontSize,30);
 const infographic={...base,infographic:{format:'landscape',blocks:[{id:'trend',kind:'chart',chartType:'bar',x:16,y:100,width:360,height:300,color:'#ffffff',chartOptions:{color:'#123456',legend:true}},{id:'copy',kind:'text',title:'Headline',body:'Old',x:400,y:100,width:360,height:100,fontSize:24}]}};
-changes=context.applyAIAppearanceEdits(infographic,[edit('color','#abcdef','trend'),edit('legendPosition','bottom','trend'),edit('body','Clear headline','copy')]);
+changes=context.applyAIAppearanceEdits(infographic,[edit('color','#abcdef','trend'),edit('legendPosition','bottom','trend'),edit('chartHeight',320,'trend'),edit('body','Clear headline','copy')]);
 assert.equal(changes.infographic.blocks[0].chartOptions.color,'#abcdef');assert.equal(changes.infographic.blocks[0].color,'#ffffff');assert.equal(changes.infographic.blocks[0].chartOptions.legend,true);
 assert.equal(changes.infographic.blocks[1].body,'Clear headline');assert.equal(infographic.infographic.blocks[1].body,'Old');
+assert.equal(changes.infographic.blocks[0].chartOptions.chartHeight,320);assert.equal(changes.infographic.blocks[0].height,300);
 assert.throws(()=>context.applyAIAppearanceEdits(base,[edit('title','Changed'),edit('valueMin','50'),edit('valueMax','20')]),/maximum/);assert.equal(base.title,'Revenue');
 assert.throws(()=>context.applyAIAppearanceEdits(infographic,[edit('x',700,'trend')]),/outside/);
 assert.throws(()=>context.applyAIAppearanceEdits(infographic,[edit('color','#ffffff','missing')]),/no longer/);

@@ -118,6 +118,17 @@ const panel={...planets,infographic:{format:'landscape',blocks:[{
 const panelMarkup=InfographicStudio.render(panel,mini=>context.svg(-1,mini));
 assert.match(panelMarkup,/<svg x="33" y="61"[^>]*width="704" height="316" viewBox="20 84 790 236"/);
 assert.match(panelMarkup,/data-chart-edit="xAxis"[^>]*font-size="20"[^>]*><title>Jupiter<\/title>/);
+const compactBlock={...panel.infographic.blocks[0],title:'',series:0,
+ chartOptions:{chartHeight:320,legend:true,legendPosition:'top',compactPanel:true}};
+const compactPanel={...panel,headers:['Planet','Radius','Comparison'],rows:[['Jupiter',69911,60000],['Saturn',58232,50000]],
+ infographic:{format:'landscape',blocks:[compactBlock]}};
+assert.equal(InfographicStudio.normalize(compactPanel.infographic).blocks[0].chartOptions.compactPanel,true);
+const compactMarkup=InfographicStudio.render(compactPanel,mini=>context.svg(-1,mini));
+assert.match(compactMarkup,/<svg x="33" y="52"[^>]*width="704" height="325" viewBox="20 84 790 236"/);
+assert.match(compactMarkup,/<title>Comparison<\/title>/);
+const manualPanel={...compactPanel,infographic:{...compactPanel.infographic,blocks:[{...compactBlock,
+ chartOptions:{...compactBlock.chartOptions,legendPositions:{'series:0':{x:34,y:70}}}}]}};
+assert.match(InfographicStudio.render(manualPanel,mini=>context.svg(-1,mini)),/<svg x="33" y="61"[^>]*viewBox="20 0 790 320"/);
 console.log('Sparse bars fit the canvas with wider marks and readable labels across chart and panel renders.');
 
 const fourCategories={...planets,rows:[['North',120],['South',75],['East',160],['West',95]],headers:['Region','Units sold']};
