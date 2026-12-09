@@ -126,6 +126,12 @@ assert.equal(context.chartTickSize({...fourCategories,axisLabelSize:18}),18);
 const fourMarkup=context.svg(-1,fourCategories);
 assert.match(fourMarkup,/<text[^>]*font-size="16"[^>]*>[\s\S]*?North/);
 console.log('Four-category image recreations use readable axis labels and preserve explicit sizes.');
+const signedBars={...fourCategories,headers:['Region','Original','New'],rows:[['North',120,-145],['East',-160,195]]};
+for(const [type,positive,negative] of [['bar','top','bottom'],['horizontal','right','left'],['stacked','top','bottom'],['combo','top','bottom']]){
+ const output=context.svg(-1,{...signedBars,type});
+ assert.match(output,new RegExp('data-chart-row="0" data-chart-series="0" data-overlay-tip="'+positive+'"'));
+ assert.match(output,new RegExp('data-chart-row="1" data-chart-series="0" data-overlay-tip="'+negative+'"'));
+}
 
 const trendPanel={...panel,infographic:{format:'landscape',blocks:[{
  id:'trend',kind:'chart',chartType:'line',series:1,title:'Trend',x:25,y:25,width:740,height:257,
