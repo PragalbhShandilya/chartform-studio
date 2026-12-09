@@ -5453,6 +5453,22 @@ if($('aiPickChartImage')){
   finally{aiImageLoading=false;setAITaskProgress('')}
  };
 }
+function recreateChartImagePage(chart){
+ const color=heatmapLabelInk(chart.background,1,chart.background);
+ const blocks=[];
+ let y=24;
+ for(const [key,fontSize,height] of [['title',32,48],['subtitle',15,32]]){
+  if(!chart[key])continue;
+  blocks.push({id:'reference-'+key,kind:'text',title:'',body:'{{'+key+'}}',x:32,y,width:756,height,fontSize,
+   fontWeight:key==='title'?700:400,color,transparentBackground:true});
+  y+=height;
+ }
+ const panelId='reference-chart';
+ blocks.push({id:panelId,kind:'chart',title:'',x:32,y,width:756,height:448-y,color,fill:chart.background,transparentBackground:true,
+  chartType:chart.type,series:0,animateChart:chart.motion==='build',
+  chartOptions:{legend:chart.legend,legendPosition:chart.legendPosition,chartHeight:chartCanvasHeight(chart)}});
+ return {panelId,infographic:{format:'landscape',blocks}};
+}
 async function recreateChartImage(prompt,image,signal,newSlide=false){
  if(newSlide)requireNewAISlide();
  if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before recreating a chart.');
@@ -5466,10 +5482,12 @@ async function recreateChartImage(prompt,image,signal,newSlide=false){
  signal.throwIfAborted();
  if(before!==state||hasWorkingDataDraft())throw Error('The current chart changed during this request. Review your edits and try again.');
  if(!result.chart)return result.message;
- const recreated={...initial,...result.chart,...(preferredAIFormat()==='infographic'&&!result.chart.infographic?{infographic:InfographicStudio.layout('report')}:{}),...image,projectName:before.projectName,source:'Recreated from a chart image',link:'',sourceNote:'Image recreation · verify extracted values'};
+ const fallback=preferredAIFormat()==='infographic'&&!result.chart.infographic?recreateChartImagePage(result.chart):null;
+ const recreated={...initial,...result.chart,...(fallback?{infographic:fallback.infographic}:{}),...image,projectName:before.projectName,source:'Recreated from a chart image',link:'',sourceNote:'Image recreation · verify extracted values'};
+ const panelEdits=edits=>fallback?edits?.map(edit=>edit.blockId===''?{...edit,blockId:fallback.panelId}:edit):edits;
  // Use the same validated style and annotation engine as normal generation.
- const styled=applyPointStyleEdits(recreated,initial,result.pointStyleEdits);
- const annotated=applyAIOverlayEdits(styled,initial,result.overlayEdits);
+ const styled=applyPointStyleEdits(recreated,initial,panelEdits(result.pointStyleEdits));
+ const annotated=applyAIOverlayEdits(styled,initial,panelEdits(result.overlayEdits));
  applyAIChartChanges(annotated,newSlide,result);
  return (newSlide?'Created slide '+(activeSlide+1)+'. ':'')+result.message+' You can review and correct the extracted values in Studio.';
 }
