@@ -61,6 +61,8 @@ async function load(send,path,text){await send('load',{path,file:{name:path,size
  const large=worker();
  const lines=['Region,Amount'];for(let i=0;i<80000;i++)lines.push((i%211?['North','South','East','West'][i%4]:'')+','+(i%97?i%100+1:'NA'));
  await load(large,'large.csv',lines.join('\n'));await load(large,'control.csv','Region,Amount\nNorth,10000');
+ const metadata=await large('aiContext',{request:{tables:[{path:'large.csv',table:0}]}});
+ assert.equal(metadata[0].rowCount,80000);assert.equal(metadata[0].complete,false);assert.deepEqual(metadata[0].rows,[]);
  const largeResult=await large('query',{request:{operation:'average',measure:'Amount',group:'Region',tableSources:[{path:'large.csv',table:0}]}});
  assert.deepEqual(largeResult.rows,[['East',50.994923857868024],['North',48.99695416010965],['South',49.99005076142132],['West',51.99979695431472]]);
  assert.deepEqual([largeResult.audit.inputRows,largeResult.audit.usedRows,largeResult.audit.missingMeasure,largeResult.audit.missingGroup],[80000,78799,821,380]);

@@ -59,6 +59,7 @@ function datasetTurn(reply=mixedReply, context=datasets, observed=evidence.outpu
   assert.deepEqual(input.datasets[0].rows,datasets[0].rows);
   assert.equal(input.datasets[1].complete,false);
   assert.equal(input.datasets[1].rows.length,0);
+  assert.equal(body.max_output_tokens,48000);
   assert.ok(body.text.format.schema.required.includes('datasetReferences'));
   assert.ok(body.instructions.includes('Web searches may use public research terms only'));
   return new Response(JSON.stringify({status:'completed',output:[...observed,...providerPayload(reply).output]}));
@@ -666,3 +667,4 @@ console.log('Ordered request checks passed: planning, sequential checks, omitted
  assert.throws(()=>validateChartResponse({...reply,overlayEdits:[{...reply.overlayEdits[0],overlayId:'overlay-missing'}]},annotated),/could not be updated/);
  console.log('Lowest-sales annotation and in-place circle follow-ups passed.');
 }
+
