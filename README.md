@@ -26,14 +26,25 @@ Chat supports commands such as `sum Sales by Region`, `compare sum Sales by Regi
 
 ## Run locally
 
-The app uses `index.html` for markup, `styles.css` for layout, and `app.js` for browser logic. Node.js runs the local development server. The project has no package dependencies.
+The browser editor uses JavaScript, HTML and CSS. Python 3.9+ runs the local HTTP server, asset versioning, hosting builds and offline data analysis. Node.js 24+ runs the shared AI engine through a server-only bridge. No Python or npm packages need to be installed.
 
 ```sh
-npm run dev
-npm run check
+node --run dev
+node --run check
+node --run version-assets
 ```
 
-Open [localhost:4173](http://localhost:4173).
+You can also start the preview directly with `python3 scripts/serve.py`. Open [localhost:4173](http://localhost:4173). Tests include an isolated local HTTP server, so the environment must permit loopback connections.
+
+For offline CSV analysis:
+
+```sh
+python3 scripts/analyze_data.py --input data.csv --format csv --output report.json
+```
+
+Reports distinguish valid numbers, missing values and invalid cells. Decimal totals are serialized as strings to preserve precision. Use `--numeric-columns Revenue Cost` to select measures explicitly. Exported Chartform project JSON is supported with `--format project`.
+
+See [INSTRUCTIONS.md](INSTRUCTIONS.md) for the source map and [PYTHON_MIGRATION.md](PYTHON_MIGRATION.md) for the architecture decisions.
 
 ## Deploy updates
 
@@ -43,7 +54,7 @@ GitHub Pages serves the root of the `main` branch. Update the site files on `mai
 
 ## Chartform AI
 
-The dedicated `#ai` page keeps conversation and chart preview side by side. Existing sample-data and rule-based edits work without credentials. Open-ended generation uses the server-only `POST /api/chart` route in the Node preview server, with structured JSON responses, shape validation, request limits, and `store:false`. Set credentials only through secure setup; `.env.local` is ignored. GitHub Pages cannot run this server route. The protected workspace is deployed at https://chartform-studio.shandilya-pragalbh.chatgpt.site/ and requires an invited account. The public Pages navigation links there for open-ended AI. Live generation and follow-up editing have been verified using illustrative regional values; automated boundary tests use a mock provider. The server key is held as a hosting secret.
+The dedicated `#ai` page keeps conversation and chart preview side by side. Existing sample-data and rule-based edits work without credentials. Open-ended generation uses the server-only `POST /api/chart` route in the Python preview server, forwarded to the shared Node AI engine, with structured JSON responses, shape validation, request limits, and `store:false`. Set credentials only through secure setup; `.env.local` is ignored. GitHub Pages cannot run this server route. The protected workspace is deployed at https://chartform-studio.shandilya-pragalbh.chatgpt.site/ and requires an invited account. The public Pages navigation links there for open-ended AI. `python3 scripts/build_host.py` produces the JavaScript Worker required by that hosting service; it does not upload Python source for runtime execution. Live generation and follow-up editing have been verified using illustrative regional values; automated boundary tests use a mock provider. The server key is held as a hosting secret.
 
 Save browser projects explicitly from the Studio header; use JSON export for a portable project file.
 

@@ -1,0 +1,21 @@
+import { text } from 'node:stream/consumers';
+import { generateChart } from './chart-ai.mjs';
+
+function emit(event, data, status) {
+  process.stdout.write(JSON.stringify({ event, data, status }) + '\n');
+}
+
+try {
+  const payload = JSON.parse(await text(process.stdin));
+  const result = await generateChart(payload, {
+    key: process.env.OPENAI_API_KEY,
+    model: process.env.OPENAI_MODEL || 'gpt-5.4-mini',
+    ...(payload?.stream === true && { onProgress: data => emit('progress', data) }),
+  });
+  emit('done', result);
+} catch (error) {
+  const timedOut = error.name === 'TimeoutError';
+  emit('error', {
+    error: timedOut ? 'AI timed out. Try again.' : error.message,
+  }, timedOut ? 504 : error.status || 400);
+}

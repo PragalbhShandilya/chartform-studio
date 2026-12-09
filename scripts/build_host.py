@@ -1,0 +1,108 @@
+"""Build the Chartform hosting Worker and its embedded browser assets."""
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+from version_assets import ROOT, versioned_assets
+
+CLIENT_ASSETS = (
+    "index.html",
+    "app.js",
+    "deck-export.js",
+    "vendor/pptxgen.bundle.js",
+    "vendor/jspdf.umd.min.js",
+    "vendor/LICENSE.pptxgenjs.txt",
+    "vendor/LICENSE.jspdf.txt",
+    "styles.css",
+    "statistics.js",
+    "motion-build.js",
+    "category-layout.js",
+    "datasets-worker.js",
+    "studio-recovery.js",
+    "vendor/xlsx.full.min.js",
+    "vendor/NOTICE.txt",
+    "vendor/LICENSE.sheetjs.txt",
+)
+CONTENT_TYPES = {
+    ".html": "text/html",
+    ".css": "text/css",
+    ".txt": "text/plain",
+    ".js": "text/javascript",
+}
+AI_IMPORTS = {
+    "import MetricFormulas from '../metric-formulas.js';",
+    "import statistics from '../statistics.js';",
+    "import {chartDesignInstructions} from './chart-design-guide.mjs';",
+    "import {chartCapabilityInstructions} from './chart-capabilities.mjs';",
+}
+
+
+def bundle_ai(source: str) -> str:
+    # chart-ai.mjs has a fixed dependency graph. Reject import changes so the
+    # hosted Worker cannot silently build with dependencies it won't resolve.
+    lines = source.split("\n", len(AI_IMPORTS))
+    imports = [line.strip() for line in lines[:-1]]
+    if set(imports) != AI_IMPORTS or len(imports) != len(AI_IMPORTS):
+        raise ValueError("Update the hosting bundler for the changed chart-ai.mjs imports")
+    body = lines[-1]
+    if re.search(r"(?m)^\s*import\b|\bimport\s*\(", body):
+        raise ValueError("The hosted chart-ai.mjs must be self-contained after bundling")
+    return body
+
+
+def commonjs_module(name: str, source: str) -> str:
+    return (
+        f"const {name} = (() => {{\n"
+        "const module = {exports: {}};\n"
+        f"{source}\n"
+        "return module.exports;\n"
+        "})();"
+    )
+
+
+def build(root: Path, output_dir: Path) -> Path:
+    def source(name: str) -> str:
+        return (root / name).read_bytes().decode("utf-8")
+
+    html, app = versioned_assets(root, (root / "index.html").read_bytes(), (root / "app.js").read_bytes())
+    versioned = {"index.html": html.decode("utf-8"), "app.js": app.decode("utf-8")}
+    assets = {
+        "/" + name: {
+            "content": versioned[name] if name in versioned else source(name),
+            "type": CONTENT_TYPES[Path(name).suffix],
+        }
+        for name in CLIENT_ASSETS
+    }
+    # JSON string escaping preserves asset text through JavaScript parsing.
+    # Escape '<' as well so embedded HTML cannot close a script around the bundle.
+    asset_json = json.dumps(assets, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c")
+    bundle = "\n".join(
+        (
+            source("scripts/chart-design-guide.mjs"),
+            source("scripts/chart-capabilities.mjs"),
+            commonjs_module("statistics", assets["/statistics.js"]["content"]),
+            commonjs_module("MetricFormulas", source("metric-formulas.js")),
+            bundle_ai(source("scripts/chart-ai.mjs")),
+            f"const assets = {asset_json};",
+            source("hosting/worker.mjs"),
+        )
+    )
+
+    output_path = output_dir / "server" / "index.js"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_bytes(bundle.encode("utf-8"))
+    return output_path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "dist")
+    args = parser.parse_args()
+    output_path = build(ROOT, args.output_dir)
+    print(f"Built Chartform hosting Worker with {len(CLIENT_ASSETS)} client assets at {output_path}")
+
+
+if __name__ == "__main__":
+    main()

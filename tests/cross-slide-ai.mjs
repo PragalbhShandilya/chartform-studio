@@ -50,6 +50,7 @@ assert.equal(slideConversationContext([{...payload.slides[0],id:'fake'}]).length
 console.log('Cross-slide AI checks passed: source context, precision, asset exclusion, new-slide isolation and validated references.');
 
 context.location={hash:'#ai'};context.aiHasResult=false;
+context.state=structuredClone(base);context.slideDeck=[{}];context.activeSlide=0;
 const emptyAI=vm.runInContext("aiRequestPayload('Chart passenger-car sales',false)",context);
 assert.equal(emptyAI.chart,null);assert.equal(emptyAI.destination,'new');assert.equal(emptyAI.slides.length,0);
 assert.ok(!JSON.stringify(emptyAI).includes('Revenue'),'The demo must not enter a blank AI request');

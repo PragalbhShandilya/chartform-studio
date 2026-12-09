@@ -488,7 +488,7 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
   infographic:I.normalize({blocks:[
    {kind:'chart',id:'other',title:'Cost',series:1,chartOptions:{color:'#0000ff'}},
    {kind:'chart',id:'edit',title:'Actual and plan',series:0,chartSeries:[3,2],chartOptions:{
-    overlays:[{kind:'line',x:20,y:40}],markers:[{index:0,text:'Start'}],gridColor:'#ffffff',
+    overlays:[{id:'overlay-panel-line',kind:'line',x:20,y:40}],markers:[{index:0,text:'Start'}],gridColor:'#ffffff',
     textStyles:{xTitle:{fill:'#000000'}},pointColors:{'0:0':'#009999'}
    }},
    {kind:'metric',id:'calculation',title:'Balance',operation:'formula',formula:'SUM([Actual]) - SUM([Cost])'}
@@ -498,7 +498,7 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
   InfographicStudio:I,MetricFormulas:require('../metric-formulas.js'),...require('../category-layout.js'),state:fixture,
   undoStack:[...history],redoStack:[...redo],editingInfoChart:null,selectedInfoBlocks:new Set(),
   $:id=>messages[id]??={textContent:''},
-  stopPlayback(){},render(){},persistStudioRecovery(){},localStorage:{setItem(){}},
+  stopPlayback(){},render(){},persistStudioRecovery(){},localStorage:{setItem(){}},crypto:require('node:crypto').webcrypto,
   selectStudioSection(section){messages.section=section},
   hasFormulaDrafts:()=>false,hasWorkingDataDraft:()=>!!context.sheetDraft,
   clearSheetDraft(){context.sheetDraft=null},
