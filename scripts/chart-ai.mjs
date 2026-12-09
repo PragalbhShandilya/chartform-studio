@@ -353,20 +353,26 @@ function appearanceFieldFits(field,block,infographic){
  return blockTextAppearance.includes(field)&&['text','metric','wordcloud'].includes(block.kind);
 }
 function validateAppearanceEdits(edits,chart){
- const fail=()=>{throw Error('The appearance edit cannot be applied to the current visual. No changes were applied.');};
+ const fail=(detail='')=>{throw Error('The appearance edit cannot be applied to the current visual'+(detail?' ('+detail+')':'')+'. No changes were applied.');};
+ const targetLabel=id=>/^[-a-z0-9_]{1,80}$/i.test(id)?id:id?'the selected target':'the overall visual';
  if(!Array.isArray(edits)||edits.length>24||!chart)fail();
  const targets=new Map();
  const validated=edits.map(edit=>{
   const {blockId,field,value}=edit||{};
   if(Object.keys(edit||{}).length!==3||typeof blockId!=='string'||blockId.length>120||!appearanceFields.includes(field))fail();
   const block=blockId?chart.infographic?.blocks?.find(item=>item.id===blockId):null;
-  if(blockId&&!block||!appearanceFieldFits(field,block,chart.infographic))fail();
+  const target=targetLabel(blockId);
+  if(blockId&&!block){
+   const overlay=chart.overlays?.some(item=>item.id===blockId);
+   fail(field+' on '+target+(overlay?' requires an overlay edit':' is not an available block'));
+  }
+  if(!appearanceFieldFits(field,block,chart.infographic))fail(field+' is unavailable on '+target);
   const normalized=normalizeAppearanceValue(field,value);
-  if(normalized===undefined)fail();
+  if(normalized===undefined)fail('invalid '+field+' value on '+target);
   if(!targets.has(blockId))targets.set(blockId,{block,changes:{}});
   const {changes}=targets.get(blockId);
   const key=block&&field==='background'?'fill':field;
-  if(Object.hasOwn(changes,key))fail();
+  if(Object.hasOwn(changes,key))fail('duplicate '+field+' on '+target);
   changes[key]=normalized;
   return {blockId,field,value:normalized};
  });
@@ -381,7 +387,8 @@ function validateAppearanceEdits(edits,chart){
    if(min==='xMin'&&(!['scatter','bubble'].includes(type)||!chart.rows?.length||chart.rows.some(row=>!String(row[0]).trim()||!Number.isFinite(Number(row[0])))))fail();
    if(min==='valueMin'&&['pie','donut','radar','radarFilled','treemap','funnel','box','heatmap','histogram','waterfall','normalized'].includes(type))fail();
   }
-  if(Object.keys(chartSizeOptions).some(field=>Object.hasOwn(changes,field)&&!supportsChartSize(type,field)))fail();
+  const unsupportedSize=Object.keys(chartSizeOptions).find(field=>Object.hasOwn(changes,field)&&!supportsChartSize(type,field));
+  if(unsupportedSize)fail(unsupportedSize+' is unavailable on '+targetLabel(block?.id));
   if(block&&['x','y','width','height'].some(field=>Object.hasOwn(changes,field))){
    const {x,y,width,height}={...block,...changes};
    const canvasHeight={portrait:1060,landscape:480,square:820}[chart.infographic.format];
@@ -477,7 +484,7 @@ export function validateChartResponse(result,currentChart,{imageRecreation=false
  if(recreatedPanels?.length===1){
   const [panel]=recreatedPanels;
   panel.chartOptions={
-   legend:c.legend,legendPosition:chartLabels.legendPosition,chartHeight:chartSizes.chartHeight??(['bar','horizontal'].includes(panel.chartType)?320:480),compactPanel:true,
+   legend:c.legend,legendPosition:chartLabels.legendPosition,chartHeight:chartSizes.chartHeight,compactPanel:true,
   };
  }
  return {message:result.message.slice(0,3000),...(overlayEdits.length?{overlayEdits}:{}),...(pointStyleEdits.length?{pointStyleEdits,pointStylesOnly}:{}),...(currentDataUse?{currentDataUse}:{}),...(calculationCorrections.length?{calculationCorrections}:{}),...(result.dataOrigin?{dataOrigin:result.dataOrigin,sources:Array.isArray(result.sources)?result.sources:[],rowSources:Array.isArray(result.rowSources)?result.rowSources:[]}:{}),chart:{...chartSizes,...(Object.hasOwn(c,'infographic')?{infographic}:{}),title:c.title.slice(0,150),subtitle:c.subtitle.slice(0,250),type:c.type,headers:c.headers,rows:c.rows,color:c.color,background:c.background,grid:c.grid,legend:c.legend,motion:c.motion,...chartLabels,...Object.fromEntries(Object.keys(motionOptions).filter(key=>c[key]!==undefined).map(key=>[key,c[key]]))}};
