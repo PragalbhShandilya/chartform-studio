@@ -139,7 +139,7 @@
 </section>
 <section class="home-section home-questions" aria-labelledby="questionsHeading">
 <h2 id="questionsHeading">Before you start</h2>
-<details><summary>Where do my uploaded files go?</summary><p>CSV and Excel files are processed in your browser tab; save a project file to keep your slides and data</p></details>
+<details><summary>Where do my uploaded files go?</summary><p>CSV and Excel files are processed in your browser. Requests that reference uploaded tables share bounded table data with the AI provider; save a project file to keep your slides and data</p></details>
 <details><summary>Can I bring data from a spreadsheet?</summary><p>Paste cells into the Data editor, or add CSV and Excel files from Datasets</p></details>
 <details><summary>Can I change a template after opening it?</summary><p>Every example opens in Studio with editable data and formatting</p></details>
 </section>
@@ -191,7 +191,7 @@
 </dialog>
 <dialog id="aiUploadDialog" data-compact-close="true" aria-labelledby="aiUploadHeading">
 <div class="dialog-header"><h2 id="aiUploadHeading">Add data or a reference</h2><form method="dialog"><button type="submit" class="dialog-close" aria-label="Close add datasets">×</button></form></div>
-<div class="file-drop" data-file-drop="datasetFiles"><p>Drop CSV or Excel files</p><button data-select-file="datasetFiles" type="button" autofocus>Select files</button><p class="drop-status" role="status"></p></div>
+<div class="file-drop" data-file-drop="datasetFiles"><p>Drop CSV or Excel files</p><p>Requests referencing uploaded tables share their data with the AI provider.</p><button data-select-file="datasetFiles" type="button" autofocus>Select files</button><p class="drop-status" role="status"></p></div>
 <div class="file-drop"><p>Recreate an infographic or chart from an image</p><button id="aiPickChartImage" type="button">Select reference image</button><input id="aiChartImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden><p>Sending the request shares the image with Chartform’s AI provider.</p></div>
 </dialog>
 <dialog data-compact-close="true" id="aiSaveDialog" aria-labelledby="aiSaveHeading">
@@ -445,4 +445,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=00464e56cd6a" defer></script><script src="./motion-build.js?v=c5c36d2498f0" defer></script><script src="./statistics.js?v=4e64e6aa9490" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=fa54843e84dd" defer></script></body></html>
+<script src="./category-layout.js?v=00464e56cd6a" defer></script><script src="./motion-build.js?v=c5c36d2498f0" defer></script><script src="./statistics.js?v=4e64e6aa9490" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=d3e42480bb94" defer></script></body></html>

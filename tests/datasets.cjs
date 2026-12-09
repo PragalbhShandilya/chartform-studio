@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 function worker(){
- let reply;const context=vm.createContext({Intl,self:{postMessage:value=>{reply=JSON.parse(JSON.stringify(value))}}});
+ let reply;const context=vm.createContext({Intl,TextEncoder,self:{postMessage:value=>{reply=JSON.parse(JSON.stringify(value))}}});
  vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../datasets-worker.js'),'utf8'),context);
  return async function request(action,extra={}){reply=null;await context.self.onmessage({data:{id:1,action,...extra}});if(reply.error)throw Error(reply.error);return reply.result};
 }
@@ -9,6 +9,8 @@ async function load(send,path,text){await send('load',{path,file:{name:path,size
  const send=worker();
  await load(send,'sales.csv','Customer ID,Sales\nC1,100\nC1,\nC2,50\nC2,150\nC3,200\nC4,80\nC5,90');
  await load(send,'regions.csv','Customer ID,Region\nC1,North\nC2,South\nC3,North\nC5,');
+ const ai=await send('aiContext',{request:{tables:[{path:'sales.csv',table:0},{path:'regions.csv',table:0}]}});
+ assert.equal(ai.length,2);assert.equal(ai[0].complete,true);assert.equal(ai[0].rowCount,7);assert.equal(ai[0].rows[0][1],'100');assert.equal(ai[1].rows[3][1],'');
  const q={operation:'average',measure:'Sales',group:'Region',join:'Customer ID'};
  const a=await send('query',{request:q});assert.deepEqual(a.rows,[['North',150],['South',100]]);
  assert.deepEqual(a.audit.groups,[['North',2],['South',2]]);
