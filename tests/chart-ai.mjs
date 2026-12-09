@@ -415,15 +415,22 @@ assert.equal(aiChartMotionTransform(oldMark,newMark,{...displayMatrix,b:.25}),''
 console.log('AI transition checks passed: label-based matching and motion geometry under scaled SVGs.');
 
 const cloudChart={...chart,title:'Cloud commonness',headers:['Cloud','Commonness weight'],rows:[['Cirrus',35],['Cumulus',68],['Stratus',47]]};
-const {anchoredOverlayCommand,anchoredOverlayEdit,overlayAnchorBounds,overlayAtAnchor}=runInNewContext(
+const {anchoredOverlayCommand,anchoredOverlayEdit,overlayAnchorBounds,overlayAtAnchor,applyAIOverlayEdits:placeOverlayEdits}=runInNewContext(
  studioCode.slice(studioCode.indexOf('function anchoredOverlayCommand('),studioCode.indexOf('function parseChartEdit('))+
- studioCode.slice(studioCode.indexOf('function overlayEditReply('),studioCode.indexOf('function applyAIOverlayEdits('))+
- '\n({anchoredOverlayCommand,anchoredOverlayEdit,overlayAnchorBounds,overlayAtAnchor})',
+ studioCode.slice(studioCode.indexOf('function overlayEditReply('),studioCode.indexOf('async function readHostedChartResponse('))+
+ '\n({anchoredOverlayCommand,anchoredOverlayEdit,overlayAnchorBounds,overlayAtAnchor,applyAIOverlayEdits})',
  {
   InfographicStudio:{normalize:value=>value,panelColumns:(_project,block)=>block.chartSeries||[]},
   unquoteColumn:value=>value.replace(/^["“]|["”]$/g,''),
   chartHeight:project=>project.infographic?1060:480,overlayUnitY:project=>project.infographic?10.6:4.8,
   canonicalOverlayType:type=>type==='ellipse'?'oval':type,
+  chartFonts:{system:'sans-serif'},overlayTextMetrics:{measureText:()=>({width:100})},
+  identifyOverlays:overlays=>overlays.slice(),
+  svg:()=>'<svg></svg>',
+  document:{
+   createElement:()=>({style:{},setAttribute(){},querySelector:()=>marginRoot,remove(){}}),
+   body:{append(){}},
+  },
   DOMPoint:class{
    constructor(x,y){Object.assign(this,{x,y});}
    matrixTransform(matrix){return {x:(this.x-matrix.left)/matrix.scale,y:(this.y-matrix.top)/matrix.scale};}
@@ -478,6 +485,53 @@ const marginScope={dataset:{infoId:'margin'},querySelectorAll:()=>[marginMark]};
 const marginRoot={querySelectorAll:()=>[marginScope],getScreenCTM:root.getScreenCTM};
 assert.ok(overlayAnchorBounds(marginRoot,marginPanel,{...localSeriesOverlay,seriesIndex:4}));
 console.log('AI overlay checks passed: exact categories, top value, infographic panel geometry and validation.');
+
+{
+ const original={id:'overlay-margin',type:'text',text:'Lowest margin',font:'serif',fontSize:16,color:'#112233',x:40,y:50};
+ const project={...marginPanel,overlays:[original]};
+ const update={operation:'update',overlayId:original.id,type:'text',updateFields:['fontSize','position'],fontSize:12,
+  position:'below',blockId:'margin',rowIndex:1,seriesIndex:4};
+ const validate=(edit,target=project)=>validateChartResponse({message:'Updated the label.',chart:null,overlayEdits:[edit]},target).overlayEdits;
+ const validated=validate(update);
+ assert.deepEqual(validated,[{operation:'update',overlayId:original.id,type:'text',fontSize:12,position:'below',blockId:'margin',rowIndex:1,seriesIndex:4}]);
+ const result=placeOverlayEdits({},project,validated).overlays;
+ assert.equal(result.length,1);
+ assert.equal(result[0].id,original.id);
+ assert.equal(result[0].font,original.font);
+ assert.equal(result[0].fontSize,12);
+ assert.equal(result[0].color,original.color);
+ assert.equal(result[0].text,original.text);
+ assert.equal(original.y,50);
+ assert.equal(result[0].anchorCategory,'2024-02');
+ assert.equal(result[0].anchorSeries,'Margin');
+ assert.equal(result[0].anchorBlockId,'margin');
+ const bounds=overlayAnchorBounds(marginRoot,marginPanel,validated[0]);
+ assert.ok(result[0].y*10.6-12>=bounds.bottom+7.99);
+ for(const [position,check] of [
+  ['above',item=>item.y*10.6<=bounds.top-7.99],
+  ['left',item=>item.x*8.2+100<=bounds.left-7.99],
+  ['right',item=>item.x*8.2>=bounds.right+7.99],
+ ]){
+  const anchored={...project,overlays:result};
+  const edits=validate({...update,updateFields:['position'],position,fontSize:null,blockId:'',rowIndex:null,seriesIndex:null},anchored);
+  const [item]=placeOverlayEdits({},anchored,edits).overlays;
+  assert.ok(check(item),position);
+  assert.equal(item.fontSize,12);
+ }
+ const standalone={...cloudChart,overlays:[{...original,anchorCategory:'Cumulus',anchorSeries:'Commonness weight'}]};
+ assert.deepEqual(validate({...update,blockId:'',rowIndex:null,seriesIndex:null},standalone)[0],
+  {...validated[0],blockId:'',rowIndex:1,seriesIndex:0});
+ for(const invalid of [{fontSize:7},{fontSize:49},{fontSize:12.5},{position:'under'},{blockId:'missing'},{rowIndex:null}]){
+  assert.throws(()=>validate({...update,...invalid}),/could not be updated/);
+ }
+ assert.throws(()=>validate(update,{...project,overlays:[{...original,type:'oval'}]}),/could not be updated/);
+ assert.equal(validate({...update,updateFields:['fontSize'],position:null,rowIndex:null})[0].fontSize,12);
+ const [addition]=validate({...localSeriesOverlay,type:'text',text:'Margin',position:'below',fontSize:12});
+ assert.equal(addition.position,'below');
+ assert.equal(addition.fontSize,12);
+ assert.equal(addition.seriesIndex,4);
+ assert.ok(request.body.text.format.schema.properties.overlayEdits.items.required.includes('position'));
+}
 
 {
  const reply={message:'Recoloured the margin point.',chart:null,dataOrigin:'provided',pointStylesOnly:true};
