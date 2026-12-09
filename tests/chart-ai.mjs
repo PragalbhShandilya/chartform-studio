@@ -470,6 +470,13 @@ assert.throws(()=>validateChartResponse({...annotation,overlayEdits:[{...dotted,
 assert.throws(()=>validateChartResponse({...annotation,overlayEdits:[{...dotted,blockId:'missing'}]},cloudChart),/not available/);
 assert.equal(validateChartResponse({...annotation,overlayEdits:[donut]},donutProject).overlayEdits[0].blockId,'revenue');
 assert.ok(request.body.text.format.schema.required.includes('overlayEdits'));
+const marginPanel={...donutProject,headers:['Month','Revenue','Cost','Transactions','Profit','Margin'],rows:[['2024-01',120,72,24,48,40],['2024-02',118,72.5,23,45.5,38.5593]],infographic:{format:'portrait',blocks:[{id:'margin',kind:'chart',chartType:'line',chartSeries:[5],series:5}]}};
+const localSeriesOverlay={...donut,blockId:'margin',rowIndex:1,seriesIndex:0};
+assert.equal(validateChartResponse({...annotation,overlayEdits:[localSeriesOverlay]},marginPanel).overlayEdits[0].seriesIndex,4);
+const marginMark={dataset:{chartRow:'1',chartSeries:'0'},getBoundingClientRect:()=>({width:8,height:8,left:400,right:408,top:150,bottom:158})};
+const marginScope={dataset:{infoId:'margin'},querySelectorAll:()=>[marginMark]};
+const marginRoot={querySelectorAll:()=>[marginScope],getScreenCTM:root.getScreenCTM};
+assert.ok(overlayAnchorBounds(marginRoot,marginPanel,{...localSeriesOverlay,seriesIndex:4}));
 console.log('AI overlay checks passed: exact categories, top value, infographic panel geometry and validation.');
 
 const {chartOverlays,normalizeProjectFileSlide}=runInNewContext(

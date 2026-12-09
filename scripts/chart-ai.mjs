@@ -236,6 +236,16 @@ function validateAIOverlayEdits(edits,chart){
    (column!==null&&(!Number.isInteger(seriesIndex)||seriesIndex<0||!row||!Number.isFinite(row[column])))){
    throw Error('The overlay target is not available on this chart. No changes were applied.');
   }
+  if(rowIndex!==null&&block){
+   if(!['chart','wordcloud','flow','timeline'].includes(block.kind))throw Error('Anchor the annotation to a chart, word cloud, flow or timeline data mark, not a text or metric block.');
+   if(block.kind==='chart'){
+    const columns=block.chartSeries?.length?block.chartSeries:block.series?[block.series]:chart.headers.slice(1).map((_,i)=>i+1);
+    if(column!==null&&!columns.includes(column)){
+     if(columns.length!==1)throw Error('The annotation series is not displayed in the selected chart panel. Use its shared-table series index.');
+     return {type,lineStyle,color:color.toLowerCase(),text,blockId,rowIndex,seriesIndex:columns[0]-1};
+    }
+   }
+  }
   return {type,lineStyle,color:color.toLowerCase(),text,blockId,rowIndex,seriesIndex};
  });
 }

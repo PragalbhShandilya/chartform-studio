@@ -4302,7 +4302,7 @@ function applyAIOverlayEdits(changes,base,edits=[]){
   const root=measuring.querySelector('svg');
   for(const edit of additions){
    const bounds=root&&overlayAnchorBounds(root,project,edit);
-   if(!bounds)throw Error('The requested mark is not visible on this chart. No overlay was added.');
+   if(!bounds){const panel=project.infographic?.blocks.find(block=>block.id===edit.blockId);throw Error('The requested mark '+(project.rows?.[edit.rowIndex]?.[0]||'')+' · '+(project.headers?.[edit.seriesIndex+1]||'category')+' is not visible in '+(panel?.title||'this chart')+'. No overlay was added.');}
    overlays.push(overlayAtAnchor(edit,bounds,project));
   }
   return {...changes,overlays:identifyOverlays(overlays)};
