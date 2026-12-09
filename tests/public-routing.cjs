@@ -15,7 +15,7 @@ vm.createContext(context);vm.runInContext(code,context);
   ...context,state:project,editingInfoChart:false,chatHistory:[],draft:true,
   TextEncoder,...layout,InfographicStudio:{panelColumns:(_,block)=>block.chartSeries||[]},activeSlide:0,slideDeck:[{}],currentSlideProject:()=>workflow.state,
   $:()=>({value:'infographic'}),hasFormulaDrafts:()=>workflow.draft,hasWorkingDataDraft:()=>false,
-  parseDatasetPrompt:()=>null,mergeInfographicAssets:infographic=>infographic,location:{hostname:'example.com'},
+  parseDatasetPrompt:()=>null,datasetChartTables:()=>[],mergeInfographicAssets:infographic=>infographic,location:{hostname:'example.com'},
   fetch:async(_url,options)=>{
    const {prompt}=JSON.parse(options.body);
    const reply=responses.shift();

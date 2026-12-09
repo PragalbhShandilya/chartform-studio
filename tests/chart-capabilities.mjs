@@ -39,7 +39,7 @@ assert.match(capabilityLines[1], /histogram \(frequency distribution of raw obse
 assert.match(capabilityLines[1], /bubble \(numeric X categories followed by numeric Y and positive Size series\)/);
 assert.match(capabilityLines[1], /candlestick \(ordered Date categories and four numeric series in Open, High, Low, Close order\)/);
 assert.match(capabilityLines[7], /Other supplied slides are read-only/);
-assert.match(capabilityLines[8], /cannot directly inspect raw imported files, run local dataset commands/);
+assert.match(capabilityLines[8], /bounded rows from explicitly referenced uploaded CSV or Excel tables and combine them with verified public data/);
 assert.match(capabilityLines[9], /Studio-only controls include the full PowerPoint-style freeform shape library/);
 assert.match(capabilityLines[9], /AI response itself cannot .* export files/);
 console.log('AI capability catalog checks passed for generation, planning, schema allowlists, and Studio-only controls.');

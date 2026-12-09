@@ -259,6 +259,25 @@ self.onmessage = async ({ data }) => {
    }
    const page=matches.slice(start,start+200);
    result={columns:table.columns,rows:page.map(item=>item.row),rowNumbers:page.map(item=>item.index+1),count:matches.length,total:table.rows.length};
+  } else if (action === 'aiContext') {
+   const selected=Array.isArray(request.tables)?request.tables.slice(0,6):[];
+   const bytes=value=>new TextEncoder().encode(JSON.stringify(value)).length;
+   const limit=Math.max(4096,Math.min(90000,Number(request.maxBytes)||90000));
+   result=[];
+   for(const [position,ref] of selected.entries()){
+    const table=files.get(ref.path)?.[ref.table||0];
+    if(!table)throw Error('An uploaded table is no longer available. Upload it again.');
+    const columns=table.columns.slice(0,32);
+    if(columns.some(name=>name.length>120))throw Error('Shorten uploaded column names to 120 characters before using them with AI.');
+    const item={id:'dataset-'+position,name:table.name.slice(0,240),columns,rows:[],rowCount:table.rows.length,complete:false};
+    if(table.columns.length<=32&&table.rows.length<=500){
+     const rows=table.rows.map(row=>columns.map((_,i)=>row[i]??null));
+     const valid=rows.every(row=>row.every(cell=>cell===null||typeof cell==='boolean'||typeof cell==='number'&&Number.isFinite(cell)||typeof cell==='string'&&cell.length<=1000));
+     const complete={...item,rows,complete:true};
+     if(valid&&bytes([...result,complete])<=limit)Object.assign(item,complete);
+    }
+    result.push(item);
+   }
   } else if (action === 'query') result = runQuery(request);
   self.postMessage({ id, result });
  } catch (error) {

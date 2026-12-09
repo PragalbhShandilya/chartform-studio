@@ -46,6 +46,36 @@ assert.equal(sourcedChart.sources[0].url,webResult.sources[0].url);
 assert.deepEqual(sourcedChart.rowSources,webResult.rowSources);
 assert.equal(validateChartResponse({message:linkedMessage,chart:null,dataOrigin:'conversation'}).message,cleanMessage);
 console.log('Web evidence checks passed: actual retrieved URLs required, row coverage enforced, fabricated and unsafe sources rejected');
+const datasets=[
+ {id:'revenue-0',name:'Revenue.csv',columns:['Quarter','Revenue'],rows:[['Q1',24],['Q2',31]],rowCount:2,complete:true,unused:'ignore'},
+ {id:'large-0',name:'Archive.csv',columns:['Quarter','Revenue'],rows:[],rowCount:600,complete:false},
+];
+const mixedReply={...webResult,dataOrigin:'mixed',datasetReferences:['revenue-0','revenue-0']};
+function datasetTurn(reply=mixedReply, context=datasets, observed=evidence.output){
+ return generateChart({prompt:'Chart uploaded quarterly revenue with a public benchmark',datasets:context},{key:'test-only',fetcher:async(_url,options)=>{
+  const body=JSON.parse(options.body);
+  const input=JSON.parse(body.input);
+  assert.equal(input.datasets[0].unused,undefined);
+  assert.deepEqual(input.datasets[0].rows,datasets[0].rows);
+  assert.equal(input.datasets[1].complete,false);
+  assert.equal(input.datasets[1].rows.length,0);
+  assert.ok(body.text.format.schema.required.includes('datasetReferences'));
+  assert.ok(body.instructions.includes('Web searches may use public research terms only'));
+  return new Response(JSON.stringify({status:'completed',output:[...observed,...providerPayload(reply).output]}));
+ }});
+}
+const mixedChart=await datasetTurn();
+assert.equal(mixedChart.dataOrigin,'mixed');
+assert.deepEqual(mixedChart.datasetReferences,['revenue-0']);
+assert.deepEqual(mixedChart.rowSources,webResult.rowSources);
+assert.equal((await datasetTurn(mixedReply,datasets,[])).dataOrigin,'clarification');
+await assert.rejects(()=>datasetTurn({...mixedReply,datasetReferences:['large-0']}),/complete uploaded tables/);
+await assert.rejects(()=>datasetTurn({...mixedReply,datasetReferences:['invented-0']}),/complete uploaded tables/);
+await assert.rejects(()=>datasetTurn({...mixedReply,datasetReferences:[]}),/identify the uploaded tables/);
+await assert.rejects(()=>datasetTurn({...mixedReply,dataOrigin:'web',datasetReferences:[]}),/identify the uploaded tables/);
+await assert.rejects(()=>datasetTurn({...mixedReply,dataOrigin:'provided'}),/classified as mixed/);
+await assert.rejects(()=>datasetTurn(mixedReply,[{...datasets[0],rowCount:3},datasets[1]]),error=>error.status===400);
+await assert.rejects(()=>datasetTurn(mixedReply,[{...datasets[0],rows:[['Q1',{}],['Q2',31]]},datasets[1]]),error=>error.status===400);
 const structuredRows=await generateChart({prompt:'Plot the supplied values',chart,conversation:[]},{key:'test-only',fetcher:async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({message:'Created',dataOrigin:'provided',sources:[],rowSources:[],chart:{...chart,rows:chart.rows.map(row=>({category:row[0],values:row.slice(1)}))}})}]}]}),{status:200})});
 assert.deepEqual(structuredRows.chart.rows,chart.rows);
 

@@ -3119,7 +3119,7 @@ const datasetRequests=new Map();
 let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
 function datasetRequest(action,payload){
  if(!datasetWorker){
-  datasetWorker=new Worker('./datasets-worker.js?v=7027e5065793');
+  datasetWorker=new Worker('./datasets-worker.js?v=9e87ba12c59e');
   datasetWorker.onmessage=({data})=>{
    const pending=datasetRequests.get(data.id);
    if(!pending)return;
@@ -3771,11 +3771,25 @@ function hasAIChart(){
 function isBlankAIConversation(){
  return typeof location!=='undefined'&&location.hash==='#ai'&&!hasAIChart();
 }
-function aiRequestPayload(prompt,newSlide){
+async function aiUploadedDatasetContext(prompt,signal,progress){
+ const referencesUploads=/\b(?:uploaded|datasets?|csvs?|excel|files?|spreadsheets?|workbooks?)\b/i.test(prompt)
+  ||datasetChartTables().some(table=>table.name?.length>3&&prompt.toLowerCase().includes(table.name.toLowerCase()));
+ if(!referencesUploads)return [];
+ await waitForDatasetImports(signal,progress);
+ signal?.throwIfAborted();
+ const tables=datasetChartTables();
+ if(!tables.length)return [];
+ if(tables.length>6)throw Error('This request can reference up to six uploaded tables. Remove unused files or sheets first.');
+ progress('Reading uploaded datasets');
+ const context=await datasetRequest('aiContext',{request:{tables:tables.map(table=>({path:table.path,table:table.index})),maxBytes:90000}});
+ signal?.throwIfAborted();
+ return context;
+}
+function aiRequestPayload(prompt,newSlide,datasets=[]){
  const outputMode=preferredAIFormat();
  const conversation=chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length)
   .slice(-24).map(({role,message})=>({role,message:message.slice(0,role==='user'?2000:1500)}));
- if(isBlankAIConversation())return {prompt,outputMode,destination:'new',chart:null,conversation,slides:[]};
+ if(isBlankAIConversation())return {prompt,outputMode,destination:'new',chart:null,conversation,slides:[],...(datasets.length?{datasets}:{})};
  const chart=aiContextChart(state);
  const projects=slideDeck.map((slide,index)=>index===activeSlide?aiContextChart(currentSlideProject()):aiContextChart(slide.project));
  const slides=projects.map(({rows,infographic,headers,title,subtitle,source,type,color,background},index)=>{
@@ -3789,7 +3803,7 @@ function aiRequestPayload(prompt,newSlide){
  chart.rows=[];chart.rowCount=chartRows.length;
  const chartBlocks=chart.infographic?.blocks||[];
  if(chart.infographic){chart.infographic.blockCount=chartBlocks.length;chart.infographic.blocks=[];}
- const payload={prompt,outputMode,destination:newSlide?'new':'current',chart,conversation,slides};
+ const payload={prompt,outputMode,destination:newSlide?'new':'current',chart,conversation,slides,...(datasets.length?{datasets}:{})};
  const encoder=new TextEncoder(),size=value=>encoder.encode(JSON.stringify(value)).length;
  let available=155000-size(payload);
  if(available<0)throw Error('This project has too much slide metadata for AI. Shorten long slide titles or column labels.');
@@ -4078,10 +4092,12 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
  return presentLocalChart(explainCreatedChart(state,chart.source==='User-provided data'),layout);
 }
 function aiChartSourceChanges(result,payload,permutation){
- if(result.dataOrigin==='web')return {
-  source:'Web-sourced data',link:result.sources[0]?.url||'',sourceLinks:result.sources,sourceRows:result.rowSources,
-  sourceRetrievedAt:new Date().toISOString(),webDataEdited:false,sourceNote:('Source: '+result.sources.map(source=>source.title).join('; ')).slice(0,105),
+ if(['web','mixed'].includes(result.dataOrigin))return {
+  source:result.dataOrigin==='mixed'?'Uploaded datasets and web research':'Web-sourced data',link:result.sources[0]?.url||'',sourceLinks:result.sources,sourceRows:result.rowSources,
+  sourceRetrievedAt:new Date().toISOString(),webDataEdited:false,sourceNote:('Source: '+(result.dataOrigin==='mixed'?(payload.datasets||[]).filter(table=>result.datasetReferences?.includes(table.id)).map(table=>table.name).join(', ')+'; ':'')+result.sources.map(source=>source.title).join('; ')).slice(0,240),
  };
+ const uploaded=(payload.datasets||[]).filter(table=>result.datasetReferences?.includes(table.id));
+ if(uploaded.length)return {source:'Uploaded datasets',link:'',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,sourceNote:('Files: '+uploaded.map(table=>table.name).join('; ')).slice(0,240)};
  const sameData=project=>sameTableEntries(result.chart.rows,project.rows)&&sameTableEntries(result.chart.headers,project.headers);
  const references=(result.referenceSlides||[]).map(id=>payload.slides.find(slide=>slide.id===id))
   .filter(slide=>slide&&(result.currentDataUse!=='none'||!slide.usesActiveChartRows));
@@ -4286,7 +4302,8 @@ async function readHostedChartResponse(response,onProgress){
 async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace for public research or open-ended requests. Pasted values, spreadsheet commands and supported edits work here.');
  progress('Processing request');
- const payload=aiRequestPayload(prompt,newSlide);
+ const datasets=await aiUploadedDatasetContext(prompt,signal,progress);
+ const payload=aiRequestPayload(prompt,newSlide,datasets);
  const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,stream:true}),signal});
  const stageLabels={reading:'Processing request',planning:'Breaking down your request',applying:'Working through the plan',searching:'Finding data',sources:'Reading sources',
   building:'Building the chart',formatting:'Formatting the chart',verifying:'Checking the requested changes',checked:'Checking each requirement',verified:'Request checks passed',repairing:'Refining the result'};
@@ -4327,7 +4344,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
    applyAIChartChanges(applyPointStyleEdits({},state,result.pointStyleEdits),false,result);
   }else{
    const usesOtherSlide=(result.referenceSlides||[]).some(id=>payload.slides.some(slide=>slide.id===id&&!slide.usesActiveChartRows));
-   const permutation=!newSlide&&!usesOtherSlide&&result.dataOrigin!=='web'&&result.currentDataUse==='derived'?
+   const permutation=!newSlide&&!usesOtherSlide&&!['web','mixed'].includes(result.dataOrigin)&&result.currentDataUse==='derived'?
     chartTablePermutation(state,result.chart.rows,result.chart.headers):null;
    const sourceChanges=aiChartSourceChanges(result,payload,permutation);
    const keepMarkColors=!newSlide&&sourceChanges.rows===state.rows&&sourceChanges.headers===state.headers;
