@@ -7001,7 +7001,6 @@ function openCategoryMoveMenu(row,series,event){
  showChartContextAt(event);
 }
 chartExplorer.onpointermove=event=>{
- if(state.infographic){const title=event.target.closest('.markpoint')?.querySelector('title')?.textContent;if(title){chartReadout.textContent=title;chartReadout.hidden=false;placeChartReadout(event);}else clearChartReadout();return;}
  if(chartMarkDrag){moveChartMarkDrag(event);return}
  if(chartCategoryDrag){moveCategoryDrag(event);return}
 
@@ -7009,6 +7008,7 @@ chartExplorer.onpointermove=event=>{
  if(chartElementDrag){moveChartElement(event);refreshMultipleSelection();return}
  if(placement){moveOverlayPlacement(event);return}
  if(overlayDrag){moveChartOverlay(event);refreshMultipleSelection();return}
+ if(state.infographic){const title=event.target.closest('.markpoint')?.querySelector('title')?.textContent;if(title){chartReadout.textContent=title;chartReadout.hidden=false;placeChartReadout(event);}else clearChartReadout();return;}
  if(event.target.closest('[data-overlay],.canvas-overlay-text')){clearChartReadout();return}
  if(comparisonPointer===null&&compareStart!==null)return;
  if(comparisonPointer!==null&&event.pointerId!==comparisonPointer)return;
