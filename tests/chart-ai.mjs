@@ -60,6 +60,7 @@ function datasetTurn(reply=mixedReply, context=datasets, observed=evidence.outpu
   assert.equal(input.datasets[1].complete,false);
   assert.equal(input.datasets[1].rows.length,0);
   assert.equal(body.max_output_tokens,48000);
+  assert.equal(body.reasoning.effort,'medium');
   assert.ok(body.text.format.schema.required.includes('datasetReferences'));
   assert.ok(body.instructions.includes('Web searches may use public research terms only'));
   return new Response(JSON.stringify({status:'completed',output:[...observed,...providerPayload(reply).output]}));
