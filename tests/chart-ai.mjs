@@ -580,6 +580,12 @@ assert.equal(chartChatMessage('I used NASA figures. ([nssdc.gsfc.nasa.gov](https
   assert.throws(()=>validateChartResponse(appearanceReply([edit]),chart),/cannot be applied/);
  }
  assert.throws(()=>validateChartResponse(appearanceReply([appearance('barWidth',.72)]),{...chart,type:'pie'}),/cannot be applied/);
+ const line={...chart,type:'line'};
+ assert.equal(validateChartResponse({message:'Created',chart:{...line,axisLabelSize:20}}).chart.axisLabelSize,20);
+ const largerTicks=[appearance('axisLabelSize',20)];
+ assert.deepEqual(validateChartResponse(appearanceReply(largerTicks),line).appearanceEdits,largerTicks);
+ assert.throws(()=>validateChartResponse(appearanceReply(largerTicks),{...chart,type:'pie'}),/cannot be applied/);
+
 }
 {
  const steps=[planStep('Create the chart','visual','','chart'),{...planStep('Outline the Q2 bar','overlay','','rectangle'),category:'Q2'}];

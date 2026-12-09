@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import layout from '../category-layout.js';
+import InfographicStudio from '../infographics.js';
 import {generateChart,slideConversationContext} from '../scripts/chart-ai.mjs';
 const base={title:'Revenue',subtitle:'USD',type:'bar',headers:['Region','Revenue'],rows:[['North',1.234567],['South',28]],color:'#849cff',background:'#000000',grid:true,legend:true,motion:'none',source:'Project data',infographic:null};
 const publication={title:'Slide 1 publisher',url:'https://example.com/slide-1'};
@@ -10,7 +12,7 @@ const second={...base,title:'Costs',rows:[['North',8],['South',12]]};
 const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const code=source.slice(source.indexOf('function preferredAIFormat('),source.indexOf('async function assistant('));
 const deck=[{project:first},{}];
-const context={state:second,slideDeck:deck,activeSlide:1,editingInfoChart:null,maxProjectSlides:30,chatHistory:[],olderAIConversation:[],TextEncoder,structuredClone,initial:base,
+const context={...layout,InfographicStudio,state:second,slideDeck:deck,activeSlide:1,editingInfoChart:null,maxProjectSlides:30,chatHistory:[],olderAIConversation:[],TextEncoder,structuredClone,initial:base,
  $:()=>({value:'new-chart'}),currentSlideProject:()=>context.state,requireAppliedChartDrafts(){},update(changes){context.state={...context.state,...changes}},
  addProjectSlides(projects){deck.push(...projects.map(project=>({project})));context.state=projects[0];}};
 vm.createContext(context);vm.runInContext(
@@ -88,3 +90,9 @@ console.log('Blank AI context checks passed: no revenue demo or slide context un
  assert.equal(sourceChanges.sourceLinks.length,0);
  console.log('Blank source merge checks passed: misclassified model edits cannot substitute revenue demo data.');
 }
+
+const realPanel={...base,headers:['Month','Revenue','Margin'],rows:[['Jan',100,40],['Feb',90,35]],pointColors:{'1:1':'#ff0000'},infographic:{format:'portrait',blocks:[{id:'margin',kind:'chart',chartType:'line',chartSeries:[2],series:2}]}};
+context.realPanel=realPanel;
+const panelContext=vm.runInContext('aiContextChart(realPanel)',context);
+assert.equal(panelContext.infographic.blocks[0].chartOptions.pointColors['1:0'],'#ff0000');
+console.log('Real embedded chart context maps selected columns before follow-up AI edits.');

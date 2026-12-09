@@ -3,13 +3,14 @@ const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const vm=require('node:vm');
 const InfographicStudio=require('../infographics.js');
+const statistics=require('../statistics.js');
 const {categoryTickIndices,categoryTickLines}=require('../category-layout.js');
 
 const app=readFileSync(join(__dirname,'../app.js'),'utf8');
 const section=(start,end)=>app.slice(app.indexOf(start),app.indexOf(end));
 const axislessTypes=['pie','donut','radar','radarFilled','treemap','funnel','box'];
 const context=vm.createContext({
- InfographicStudio,categoryTickLines,categoryTickIndices,barDragBinding:()=>'',categoryDragBinding:()=>'',
+ ...statistics,InfographicStudio,categoryTickLines,categoryTickIndices,barDragBinding:()=>'',categoryDragBinding:()=>'',
  axislessTypes,priceChartTypes:[],chartFonts:{system:'sans-serif'},
  chartLabelMetrics:{measureText:text=>({width:text.length*6})},
  escape:String,colorHex:()=>false,pointColor:()=> '#1597a5',seriesColor:()=> '#1597a5',
@@ -17,9 +18,10 @@ const context=vm.createContext({
  valueRangeTypes:()=>false,hasNumericScatter:()=>false,editableGridMarkup:value=>value,
  chartNoteLayer:()=>'',chartOverlays:()=>'',
 });
-vm.runInContext(section('function dataLabelLayer(','function editableGridMarkup(')+
+vm.runInContext(section('function heatmapLabelInk(','function editableGridMarkup(')+
  section('function chartHeight(','function elementPlacement(')+section('function elementPlacement(','const selectedChartObjects=')+
- section('function svg(','const indicators='),context);
+ section('function chartLineColorRuns(','const indicators=')+
+ section('function waterfallBalances(','function chartValuesWithRunningBalance('),context);
 
 const project={
  type:'pie',title:'Cloud types by commonness',subtitle:'Cloud identification guide',legend:true,
@@ -124,3 +126,16 @@ assert.equal(context.chartTickSize({...fourCategories,axisLabelSize:18}),18);
 const fourMarkup=context.svg(-1,fourCategories);
 assert.match(fourMarkup,/<text[^>]*font-size="16"[^>]*>[\s\S]*?North/);
 console.log('Four-category image recreations use readable axis labels and preserve explicit sizes.');
+
+const trendPanel={...panel,infographic:{format:'landscape',blocks:[{
+ id:'trend',kind:'chart',chartType:'line',series:1,title:'Trend',x:25,y:25,width:740,height:257,
+ chartOptions:{legend:false}
+}]}};
+const trendMarkup=InfographicStudio.render(trendPanel,mini=>context.svg(-1,mini));
+assert.match(trendMarkup,/<svg x="33" y="61"[^>]*width="724" height="213" viewBox="20 84 790 232"/);
+assert.match(trendMarkup,/data-chart-edit="xAxis"[^>]*font-size="16"[^>]*><title>Jupiter<\/title>/);
+for(const type of ['line','heatmap','histogram','waterfall','box']){
+ const output=context.svg(-1,{...planets,type,axisLabelSize:22});
+ assert.match(output,/font-size="22"[^>]*data-chart-edit="yAxis"|data-chart-edit="yAxis"[^>]*font-size="22"/,type);
+}
+console.log('Wide chart panels fit their plot to the panel aspect ratio and Cartesian axis ticks honor explicit sizes.');

@@ -344,6 +344,13 @@ const InfographicStudio=(()=>{
      return '<g><title>'+esc(name)+'</title><circle cx="'+x+'" cy="'+(y-3)+'" r="3" fill="'+hex(entry.fill,mini.color)+'"/><text x="'+(x+8)+'" y="'+y+'" font-size="'+fontSize+'" fill="'+hex(style.color,color)+'">'+esc(label)+'</text></g>';
     }).join('')+(capacity&&more?text('+'+more+' more '+(round?'categories':'series'),b.x+18+(visible.length%legendColumns)*cellWidth,legendY+12+Math.floor(visible.length/legendColumns)*legendRowHeight,cellWidth,10,color,400,16):'');
     const availableHeight=Math.max(1,b.height-headerSpace-8-(round?legendHeight:0));
+    const chartWidth=b.width-16,cropTop=placedLegend?0:84;
+    mini._panelWidth=b.width;
+    const positioned=placedLegend||mini.overlays.length||mini.markers.length||Object.keys(mini.elementPositions).length||project.overlays?.some(overlay=>overlay.anchorBlockId===b.id);
+    const savedHeight=Number(b.chartOptions?.chartHeight);
+    if(!positioned&&!['pie','donut','radar','radarFilled'].includes(b.chartType)&&!(savedHeight>=320&&savedHeight<=480)){
+     mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*790/chartWidth,230,480,480));
+    }
     let chart=renderChart(mini,markBuild&&animated,markBuild?progress:null);
     if(b.chartOptions?.categoryOrder){
      const order=chartColors.chartCategoryOrder({rows:project.rows,categoryOrder:b.chartOptions.categoryOrder});
@@ -351,10 +358,9 @@ const InfographicStudio=(()=>{
     }
     chart=chart.replace(/^<svg\b[^>]*>/,root=>{
      const chartHeight=Number(root.match(/viewBox="0 0 820 (\d+)"/)?.[1])||480;
-     const cropTop=placedLegend?0:84;
      const viewBox=round?'250 106 320 320':'20 '+cropTop+' 790 '+(chartHeight-cropTop);
      return root.replace('<svg ','<svg x="'+(b.x+8)+'" y="'+(b.y+headerSpace)+'" ')
-      .replace('width="820"','width="'+(b.width-16)+'"').replace(/height="\d+"/,'height="'+availableHeight+'"')
+      .replace('width="820"','width="'+chartWidth+'"').replace(/height="\d+"/,'height="'+availableHeight+'"')
       .replace(/viewBox="0 0 820 \d+"/,'viewBox="'+viewBox+'"');
     });
     // Panel overlays belong to the embedded chart editor.
