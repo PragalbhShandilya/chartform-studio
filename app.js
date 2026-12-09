@@ -4351,7 +4351,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
  const payload=aiRequestPayload(prompt,newSlide,datasets);
  const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,stream:true}),signal});
  const stageLabels={reading:'Processing request',planning:'Breaking down your request',applying:'Working through the plan',searching:'Finding data',sources:'Reading sources',
-  building:'Building the chart',formatting:'Formatting the chart',verifying:'Checking the requested changes',checked:'Checking each requirement',verified:'Request checks passed',repairing:'Refining the result'};
+  calculating:'Calculating and cross-checking data',building:'Building the chart',formatting:'Formatting the chart',verifying:'Checking the requested changes',checked:'Checking each requirement',verified:'Request checks passed',repairing:'Refining the result'};
  const result=await readHostedChartResponse(response,task=>{
   if(stageLabels[task.stage])progress(stageLabels[task.stage],task.sources,task);
  });
