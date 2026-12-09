@@ -3772,14 +3772,20 @@ function isBlankAIConversation(){
  return typeof location!=='undefined'&&location.hash==='#ai'&&!hasAIChart();
 }
 async function aiUploadedDatasetContext(prompt,signal,progress){
- const referencesUploads=/\b(?:uploaded|datasets?|csvs?|excel|files?|spreadsheets?|workbooks?)\b/i.test(prompt)
-  ||datasetChartTables().some(table=>table.name?.length>3&&prompt.toLowerCase().includes(table.name.toLowerCase()));
+ const retry=/^(?:please[ ,]+)?(?:retry|try(?: it| that)? again|run(?: it| that)? again)(?: now| please)?[.!?]*$/i.test(prompt.trim());
+ const previous=retry?chatHistory.filter(entry=>entry.role==='user'&&entry.message!==prompt).at(-1)?.message:'';
+ const request=previous||prompt;
+ const lower=request.toLowerCase();
+ const named=tables=>tables.filter(table=>table.name?.length>3&&lower.includes(table.name.toLowerCase()));
+ const referencesUploads=/\b(?:uploaded|datasets?|csvs?|excel|files?|spreadsheets?|workbooks?)\b/i.test(request)
+  ||named(datasetChartTables()).length;
  if(!referencesUploads)return [];
  await waitForDatasetImports(signal,progress);
  signal?.throwIfAborted();
- const tables=datasetChartTables();
+ const available=datasetChartTables(),explicit=named(available);
+ const tables=explicit.length&&!/\b(?:all|both)\b/i.test(request)?explicit:available;
  if(!tables.length)return [];
- if(tables.length>6)throw Error('This request can reference up to six uploaded tables. Remove unused files or sheets first.');
+ if(tables.length>6)throw Error('This request can reference up to six uploaded tables. Name the tables you need, or remove unused files or sheets.');
  progress('Reading uploaded datasets');
  const context=await datasetRequest('aiContext',{request:{tables:tables.map(table=>({path:table.path,table:table.index})),maxBytes:90000}});
  signal?.throwIfAborted();

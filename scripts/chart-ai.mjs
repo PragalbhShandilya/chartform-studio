@@ -838,7 +838,7 @@ function normalizePlannedAppearance(field,expected){
  }
  return normalizeAppearanceValue(field,value);
 }
-function validateRequestPlan(plan,chart){
+function validateRequestPlan(plan,chart,datasets=[]){
  if(!Array.isArray(plan?.steps)||!plan.steps.length||plan.steps.length>12)throw Error('The AI could not plan the request. Your chart has not changed.');
  return plan.steps.map(step=>{
   const {check,blockId,field,expected,category,series}=step??{};
@@ -873,6 +873,7 @@ function validateRequestPlan(plan,chart){
    }
    return {description,check,expected:type,blockId,category,series};
   }
+  if(check==='preserveData'&&datasets.some(table=>table.complete))return {description,check:'preserveUploadedData'};
   if(check==='preserveData'&&(!Array.isArray(chart?.rows)||chart.rowCount>chart.rows.length))throw Error('The AI could not identify the data to preserve. Your chart has not changed.');
   return {description,check,...(['visual','blockKind'].includes(check)?{expected}:{})};
  });
@@ -889,7 +890,31 @@ function requestAppearance(chart,blockId,field){
  if(field==='titleFontSize'||field==='subtitleFontSize')return chart?.textStyles?.[field==='titleFontSize'?'title':'subtitle']?.fontSize??(field==='titleFontSize'?30:13);
  return chart?.[field]??chartSizeDefaults[field];
 }
-function verifyRequestPlan(plan,result,currentChart,onProgress){
+export function uploadedDataPreserved(chart,datasets){
+ if(!chart?.rows?.length)return false;
+ const key=value=>String(value??'').trim().toLowerCase();
+ const headers=chart.headers.map(key),rows=new Map(chart.rows.map(row=>[key(row[0]),row]));
+ if(rows.size!==chart.rows.length)return false;
+ const numeric=value=>value===null||String(value).trim()===''?null:Number(value);
+ for(const table of datasets.filter(table=>table.complete)){
+  if(key(table.columns[0])!==headers[0])return false;
+  const seen=new Set();
+  for(const source of table.rows){
+   const category=key(source[0]);
+   if(!category||seen.has(category)||!rows.has(category))return false;
+   seen.add(category);
+  }
+  for(let column=1;column<table.columns.length;column++){
+   const values=table.rows.map(row=>numeric(row[column]));
+   if(!values.some(Number.isFinite)||values.some(value=>value!==null&&!Number.isFinite(value)))continue;
+   const output=headers.indexOf(key(table.columns[column]));
+   if(output<1)return false;
+   if(table.rows.some((row,index)=>numeric(rows.get(key(row[0]))[output])!==values[index]))return false;
+  }
+ }
+ return true;
+}
+function verifyRequestPlan(plan,result,currentChart,onProgress,datasets=[]){
  if(!plan.length||result.chart===null&&result.dataOrigin==='clarification')return result;
  const checks=plan.map((step,stepIndex)=>({...step,stepIndex})).filter(({check})=>check!=='manual');
  const annotatedResult={...result,requestPlan:plan};
@@ -903,11 +928,12 @@ function verifyRequestPlan(plan,result,currentChart,onProgress){
   if(!delivered)return true;
   if(check==='visual')return !result.chart||Boolean(result.chart.infographic)!==(expected==='infographic');
   if(check==='blockKind')return !finalChart?.infographic?.blocks?.some(block=>block.kind===expected);
-  if(check==='overlay')return !result.overlayEdits?.some(edit=>!edit.operation&&edit.type===expected&&
+  if(check==='overlay')return !result.overlayEdits?.some(edit=>(!edit.operation||edit.operation==='add')&&edit.type===expected&&
    (!blockId||edit.blockId===blockId)&&
    (!category||labelsMatch(finalChart?.rows?.[edit.rowIndex]?.[0],category))&&
    (!series||edit.seriesIndex!==null&&labelsMatch(finalChart?.headers?.[edit.seriesIndex+1],series))
   );
+  if(check==='preserveUploadedData')return !uploadedDataPreserved(finalChart,datasets);
   if(check==='preserveData')return Boolean(result.chart)&&(
    JSON.stringify(result.chart.headers)!==JSON.stringify(currentChart.headers)||
    JSON.stringify(result.chart.rows)!==JSON.stringify(currentChart.rows)
@@ -959,7 +985,7 @@ async function planChartRequest(input,{key,model,fetcher,signal}){
  if(!response.ok)throw providerError(response,result);
  let plan;
  try{plan=JSON.parse(providerText(result));}catch{throw Error('The AI could not plan the request. Your chart has not changed.');}
- return validateRequestPlan(plan,chart);
+ return validateRequestPlan(plan,chart,input.datasets||[]);
 }
 
 export async function generateChart(body,{key,model='gpt-5.4-mini',fetcher=fetch,onProgress,signal}={}){
@@ -1038,7 +1064,7 @@ export async function generateChart(body,{key,model='gpt-5.4-mini',fetcher=fetch
    message:'A ranking or general description cannot determine slice sizes. A pie chart needs measured, non-overlapping parts of the same total. Comparable published occurrence rates can be shown as a bar chart when categories overlap.',
    chart:null,dataOrigin:'clarification',sources:[],rowSources:[],
   };
-  return verifyRequestPlan(requestPlan,attachWebEvidence(validated,{...result,output:observedOutput}),input.destination==='current'?input.chart:undefined,onProgress);
+  return verifyRequestPlan(requestPlan,attachWebEvidence(validated,{...result,output:observedOutput}),input.destination==='current'?input.chart:undefined,onProgress,datasets);
  }catch(error){
   if(attempt===0&&!requestSignal.aborted){
    onProgress?.({stage:'repairing'});
