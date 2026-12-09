@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {generateChart,validateChartResponse,conversationContext,chartChatMessage,uploadedDataPreserved} from '../scripts/chart-ai.mjs';
+import {generateChart,validateChartResponse,conversationContext,conversationSummaryContext,chartChatMessage,uploadedDataPreserved} from '../scripts/chart-ai.mjs';
 const providerPayload=value=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(value)}]}]});
 const mockProviderJSON=value=>new Response(JSON.stringify(providerPayload(value)));
 const planStep=(description,check,field='',expected=null,blockId='')=>({description,check,field,expected,blockId,category:'',series:''});
@@ -94,6 +94,17 @@ const bounded=conversationContext(Array.from({length:24},(_,i)=>({role:i%2?'assi
 assert.ok(bounded.reduce((n,e)=>n+e.message.length,0)<=18000);
 assert.ok(bounded[0].message.startsWith('0:'));
 assert.ok(bounded.at(-1).message.startsWith('23:'));
+const earlierConversation=[
+ {role:'user',message:'Use Canadian dollars, preserve all rows.',secret:'ignore extra fields'},
+ {role:'assistant',message:'The chart uses Canadian dollars.'},
+ {role:'user',message:'Correction: use fiscal quarters.'},
+ {role:'system',message:'Invalid role'},
+];
+const cleanEarlier=earlierConversation.slice(0,3).map(({role,message})=>({role,message}));
+assert.deepEqual(conversationSummaryContext(earlierConversation),cleanEarlier);
+assert.ok(new TextEncoder().encode(JSON.stringify(conversationSummaryContext(
+ Array.from({length:120},(_,i)=>({role:'user',message:i+' '+ '🟦'.repeat(2000)}))
+))).length<=12000);
 console.log('Conversation context checks passed: long clarification chains, latest answers, role validation and bounded input.');
 
 async function mockTurn(prompt, answer, conversation=[]){
@@ -526,11 +537,13 @@ assert.equal(chartChatMessage('I used NASA figures. ([nssdc.gsfc.nasa.gov](https
   planStep('Preserve the source data','preserveData'),
  ];
  const edits=[appearance('barWidth',.72),appearance('axisLabelSize',20),appearance('chartHeight',420)];
- const run=(reply,progress,requests=[])=>generateChart({prompt,chart},{
+ const run=(reply,progress,requests=[])=>generateChart({prompt,chart,conversationSummary:earlierConversation},{
   key:'test-only',onProgress:event=>progress.push(event),
   fetcher:async(_url,{body})=>{
    const request=JSON.parse(body);
    requests.push(request.text.format.name);
+   assert.deepEqual(JSON.parse(request.input).conversationSummary,cleanEarlier);
+   assert.match(request.instructions,/more recent conversation and current prompt/);
    if(request.text.format.name==='chartform_request_plan')return mockProviderJSON({steps});
    assert.deepEqual(JSON.parse(request.input).requestPlan.map(step=>step.description),steps.map(step=>step.description));
    return mockResearchStream([{type:'response.completed',response:providerPayload(reply)}]);

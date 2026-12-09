@@ -12,7 +12,7 @@ vm.createContext(context);vm.runInContext(code,context);
  const updates=[];
  const responses=[];
  const workflow={
-  ...context,state:project,editingInfoChart:false,chatHistory:[],draft:true,
+  ...context,state:project,editingInfoChart:false,chatHistory:[],olderAIConversation:[],draft:true,
   TextEncoder,...layout,InfographicStudio:{panelColumns:(_,block)=>block.chartSeries||[]},activeSlide:0,slideDeck:[{}],currentSlideProject:()=>workflow.state,
   $:()=>({value:'infographic'}),hasFormulaDrafts:()=>workflow.draft,hasWorkingDataDraft:()=>false,
   parseDatasetPrompt:()=>null,datasetChartTables:()=>[],mergeInfographicAssets:infographic=>infographic,location:{hostname:'example.com'},

@@ -10,7 +10,7 @@ const second={...base,title:'Costs',rows:[['North',8],['South',12]]};
 const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const code=source.slice(source.indexOf('function preferredAIFormat('),source.indexOf('async function assistant('));
 const deck=[{project:first},{}];
-const context={state:second,slideDeck:deck,activeSlide:1,editingInfoChart:null,maxProjectSlides:30,chatHistory:[],TextEncoder,structuredClone,initial:base,
+const context={state:second,slideDeck:deck,activeSlide:1,editingInfoChart:null,maxProjectSlides:30,chatHistory:[],olderAIConversation:[],TextEncoder,structuredClone,initial:base,
  $:()=>({value:'new-chart'}),currentSlideProject:()=>context.state,requireAppliedChartDrafts(){},update(changes){context.state={...context.state,...changes}},
  addProjectSlides(projects){deck.push(...projects.map(project=>({project})));context.state=projects[0];}};
 vm.createContext(context);vm.runInContext(
@@ -54,6 +54,28 @@ context.state=structuredClone(base);context.slideDeck=[{}];context.activeSlide=0
 const emptyAI=vm.runInContext("aiRequestPayload('Chart passenger-car sales',false)",context);
 assert.equal(emptyAI.chart,null);assert.equal(emptyAI.destination,'new');assert.equal(emptyAI.slides.length,0);
 assert.ok(!JSON.stringify(emptyAI).includes('Revenue'),'The demo must not enter a blank AI request');
+const firstRequirement={role:'user',message:'Use quarterly revenue from the audited filings only, in Canadian dollars.'};
+const correction={role:'user',message:'Correction: show fiscal quarters and keep the values in Canadian dollars.'};
+const outcome={role:'assistant',message:'The chart uses fiscal quarters.'};
+const intervening=Array.from({length:60},(_,i)=>({role:i%2?'assistant':'user',message:'Follow-up '+i}));
+const longChat=[firstRequirement,correction,outcome,...intervening];
+const turn='Apply the same methodology to the comparison.';
+context.chatHistory=[...longChat,{role:'user',message:turn}];
+const memoryPayload=context.aiRequestPayload(turn,false);
+assert.equal(memoryPayload.conversation.length,24);
+assert.equal(memoryPayload.conversation[0].message,'Follow-up 36');
+assert.deepEqual(JSON.parse(JSON.stringify(memoryPayload.conversationSummary.slice(0,3))),[firstRequirement,correction,outcome]);
+assert.ok(!memoryPayload.conversation.some(entry=>entry.message===turn));
+context.olderAIConversation=JSON.parse(JSON.stringify(context.compactAIConversation([],longChat.slice(0,-50))));
+context.chatHistory=longChat.slice(-50);
+assert.equal(context.aiRequestPayload(turn,false).conversationSummary[0].message,firstRequirement.message);
+const longText={role:'user',message:'Start '+ '🟦'.repeat(2000)+' Keep approved colours.'};
+const boundedSummary=context.compactAIConversation([], [longText,...Array.from({length:120},(_,i)=>({role:i%2?'user':'assistant',message:i+' '+ 'x'.repeat(2000)}))]);
+assert.match(boundedSummary[0].message,/^Start .*\[excerpt\].* Keep approved colours\.$/s);
+assert.ok(new TextEncoder().encode(JSON.stringify(boundedSummary)).length<=12000);
+context.chatHistory=[];context.olderAIConversation=[];
+console.log('Long AI chats retain earlier requirements and corrections through transcript limits, with bounded excerpts.');
+
 context.aiHasResult=true;
 assert.ok(vm.runInContext("aiRequestPayload('Format this chart',false)",context).chart.rows.length);
 console.log('Blank AI context checks passed: no revenue demo or slide context until a real result is opened.');
