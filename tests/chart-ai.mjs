@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {generateChart,validateChartResponse,conversationContext,chartChatMessage} from '../scripts/chart-ai.mjs';
+import {generateChart,validateChartResponse,conversationContext,chartChatMessage,uploadedDataPreserved} from '../scripts/chart-ai.mjs';
 const providerPayload=value=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(value)}]}]});
 const mockProviderJSON=value=>new Response(JSON.stringify(providerPayload(value)));
 const planStep=(description,check,field='',expected=null,blockId='')=>({description,check,field,expected,blockId,category:'',series:''});
@@ -668,3 +668,11 @@ console.log('Ordered request checks passed: planning, sequential checks, omitted
  console.log('Lowest-sales annotation and in-place circle follow-ups passed.');
 }
 
+
+const uploadRows=[{complete:true,columns:['Month','Revenue USD'],rows:[['2024-01','120000'],['2024-02','118000']]}];
+const joinedUpload={headers:['Month','Revenue USD','Transactions'],rows:[['2024-01',120000,2400],['2024-02',118000,2300]]};
+assert.equal(uploadedDataPreserved(joinedUpload,uploadRows),true);
+assert.equal(uploadedDataPreserved({...joinedUpload,rows:[['2024-01',120001,2400],['2024-02',118000,2300]]},uploadRows),false);
+assert.equal(uploadedDataPreserved({...joinedUpload,rows:joinedUpload.rows.slice(1)},uploadRows),false);
+assert.equal(uploadedDataPreserved(joinedUpload,[{...uploadRows[0],rows:[['2024-01','120000'],['2024-01','118000']]}]),false);
+console.log('Uploaded preservation checks verify joined original columns by unique category keys.');
