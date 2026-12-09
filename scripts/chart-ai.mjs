@@ -1044,7 +1044,7 @@ export async function generateChart(body,{key,model='gpt-5.4-mini',fetcher=fetch
  const conversationSummary=conversationSummaryContext(body.conversationSummary);
  const input={today:new Date().toISOString().slice(0,10),prompt:body.prompt,chart,slides,destination:body.destination==='new'?'new':'current',conversation:conversationContext(body.conversation),...(conversationSummary.length?{conversationSummary}:{}),...(datasets.length?{datasets}:{})};
  if(new TextEncoder().encode(JSON.stringify(input)).byteLength>maxChartInputBytes)throw Error('This chart is too large for AI editing. Use the data editor or a smaller selection.');
- const requestSignal=AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(240000)]);
+ const requestSignal=AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(datasets.length?480000:240000)]);
  const requestPlan=composite?await planChartRequest(input,{key,model,fetcher,signal:requestSignal}):[];
  if(requestPlan.length){
   input.requestPlan=requestPlan;

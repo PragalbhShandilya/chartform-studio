@@ -5419,8 +5419,9 @@ async function recreateChartImage(prompt,image,signal,newSlide=false){
  if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before recreating a chart.');
  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace to recreate images.');
  const before=state;
+ const {conversation,conversationSummary}=aiRequestPayload(prompt,newSlide);
  setAITaskProgress('Reading chart labels and values');
- const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,outputMode:preferredAIFormat(),destination:newSlide?'new':'current',image:image.referenceImage}),signal});
+ const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,outputMode:preferredAIFormat(),destination:newSlide?'new':'current',image:image.referenceImage,conversation,conversationSummary}),signal});
  const result=await response.json();
  if(!response.ok)throw Error(result.error||'Could not recreate the chart.');
  signal.throwIfAborted();
