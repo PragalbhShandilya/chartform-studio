@@ -3518,6 +3518,7 @@ $('aiMessages').append($('aiProgress'));
 const historyKey='chartform-chat-history';
 const initialChat=recoveredStudio?.chatHistory||(legacyReload?stored(historyKey,[]):[]);
 const chatHistory=Array.isArray(initialChat)?initialChat.filter(item=>item&&['assistant','user'].includes(item.role)&&typeof item.message==='string').slice(-150):[];
+let olderAIConversation=compactAIConversation(recoveredStudio?.conversationSummary);
 for(const item of chatHistory)chatMessage(item.role,item.message,false,item.research,item.checks);
 function chatMessage(role,message,remember=true,research,checks){
  const line=document.createElement('p');
@@ -3531,7 +3532,11 @@ function chatMessage(role,message,remember=true,research,checks){
  log.insertBefore(line,$('studioChatProgress'));
  if(remember){
   chatHistory.push({role,message,...(research?{research}:{}),...(checks?.length?{checks}:{} )});
-  if(chatHistory.length>150){chatHistory.shift();log.querySelector('[data-role]')?.remove();}
+  if(chatHistory.length>150){
+   const oldest=chatHistory.shift();
+   olderAIConversation=compactAIConversation(olderAIConversation,[oldest]);
+   log.querySelector('[data-role]')?.remove();
+  }
   try{localStorage.setItem(historyKey,JSON.stringify(chatHistory))}catch{}
   persistStudioRecovery();
  }
@@ -3791,11 +3796,45 @@ async function aiUploadedDatasetContext(prompt,signal,progress){
  signal?.throwIfAborted();
  return context;
 }
+function compactAIConversation(previous,older=[]){
+ const encoder=new TextEncoder(),size=entry=>encoder.encode(JSON.stringify(entry)).length+1;
+ const excerpts=(Array.isArray(previous)?previous:[]).concat(older)
+  .filter(entry=>entry&&['user','assistant'].includes(entry.role)&&typeof entry.message==='string'&&entry.message.trim())
+  .filter(({message})=>!/^(?:hi|hello|hey|thanks|thank you|retry|try again)[.!?]*$/i.test(message.trim()))
+  .map(({role,message})=>{
+   const marker=' [excerpt] ';
+   let limit=role==='user'?2000:500;
+   const extract=()=>message.length<=limit?message:message.slice(0,limit*.75)+marker+message.slice(-(limit-Math.floor(limit*.75)-marker.length));
+   let entry={role,message:extract()};
+   while(size(entry)>4000){limit=Math.floor(limit/2);entry={role,message:extract()};}
+   return entry;
+  });
+ const anchor=excerpts.find(entry=>entry.role==='user');
+ const budget={user:9999-(anchor?size(anchor):0),assistant:2000};
+ const selected=excerpts.reverse().filter((entry,index,newest)=>{
+  if(entry===anchor)return true;
+  const next=newest[index-1];
+  if(next?.role===entry.role&&next.message===entry.message)return false;
+  const cost=size(entry);
+  if(cost>budget[entry.role])return false;
+  budget[entry.role]-=cost;
+  return true;
+ });
+ return selected.reverse();
+}
 function aiRequestPayload(prompt,newSlide,datasets=[]){
  const outputMode=preferredAIFormat();
- const conversation=chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length)
-  .slice(-24).map(({role,message})=>({role,message:message.slice(0,role==='user'?2000:1500)}));
- if(isBlankAIConversation())return {prompt,outputMode,destination:'new',chart:null,conversation,slides:[],...(datasets.length?{datasets}:{})};
+ const history=chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length);
+ let recentStart=Math.max(0,history.length-24),budget=18000;
+ const conversation=[];
+ for(let i=history.length-1;i>=recentStart;i--){
+  const {role,message}=history[i],excerpt=message.slice(0,role==='user'?2000:1500);
+  if(excerpt.length>budget){recentStart=i+1;break;}
+  conversation.unshift({role,message:excerpt});budget-=excerpt.length;
+ }
+ const conversationSummary=compactAIConversation(olderAIConversation,history.slice(0,recentStart));
+ const context={conversation,...(conversationSummary.length?{conversationSummary}:{})};
+ if(isBlankAIConversation())return {prompt,outputMode,destination:'new',chart:null,...context,slides:[],...(datasets.length?{datasets}:{})};
  const chart=aiContextChart(state);
  const projects=slideDeck.map((slide,index)=>index===activeSlide?aiContextChart(currentSlideProject()):aiContextChart(slide.project));
  const slides=projects.map(({rows,infographic,headers,title,subtitle,source,type,color,background},index)=>{
@@ -3809,7 +3848,7 @@ function aiRequestPayload(prompt,newSlide,datasets=[]){
  chart.rows=[];chart.rowCount=chartRows.length;
  const chartBlocks=chart.infographic?.blocks||[];
  if(chart.infographic){chart.infographic.blockCount=chartBlocks.length;chart.infographic.blocks=[];}
- const payload={prompt,outputMode,destination:newSlide?'new':'current',chart,conversation,slides,...(datasets.length?{datasets}:{})};
+ const payload={prompt,outputMode,destination:newSlide?'new':'current',chart,...context,slides,...(datasets.length?{datasets}:{})};
  const encoder=new TextEncoder(),size=value=>encoder.encode(JSON.stringify(value)).length;
  let available=155000-size(payload);
  if(available<0)throw Error('This project has too much slide metadata for AI. Shorten long slide titles or column labels.');
@@ -4650,7 +4689,7 @@ function resetWorkingProject(){
  installSlideDeck(readSlideDeck(null));
  editingInfoChart=null;selectedInfoBlocks.clear();formulaDrafts.clear();
  persistedSheetDraft=null;aiHasResult=false;assistantRequest?.abort();undoStack.length=0;baseline=null;selectedChartObjects.clear();overlayIndex=-1;setOverlayPlacement('');
- chatHistory.splice(0);setStudioChatProgress('');$('chatLog').replaceChildren($('studioChatProgress'));
+ chatHistory.splice(0);olderAIConversation=[];setStudioChatProgress('');$('chatLog').replaceChildren($('studioChatProgress'));
  try{localStorage.removeItem(historyKey);localStorage.removeItem('chartform-sheet-draft');}catch{}
  applyState(structuredClone(initial));
 }
@@ -4914,7 +4953,7 @@ function archiveAIChat(){
   const topics=previousTitle&&previousTitle!=='Chart conversation'?[{role:'user',message:previousTitle},...chatHistory]:chatHistory;
   const hasResult=hasAIChart();
   const title=summarizeAIChat(topics,hasResult?project.title:null);
-  const record={id:aiChatId,title,titleVersion:1,messages:chatHistory.slice(-50),project,hasResult};
+  const record={id:aiChatId,title,titleVersion:1,messages:chatHistory.slice(-50),conversationSummary:compactAIConversation(olderAIConversation,chatHistory.slice(0,-50)),project,hasResult};
   localStorage.setItem(aiChatArchiveKey,JSON.stringify([record,...recent.filter(entry=>entry.id!==aiChatId)].slice(0,8)));
   return true;
  }catch{
@@ -4937,6 +4976,7 @@ function switchAIChat(record){
  $('aiStatus').textContent='';
  if(record){
   aiHasResult=record.hasResult;
+  olderAIConversation=compactAIConversation(record.conversationSummary);
   for(const message of record.messages)chatMessage(message.role,message.message,true,message.research,message.checks);
   openDeckProject(record.project);
  }
@@ -9262,7 +9302,7 @@ document.addEventListener('drop',event=>{
 function persistStudioRecovery(){
  if(!studioRecoveryReady)return;
  const ui={formulaDrafts:Object.fromEntries(formulaDrafts),infographicSelection:[...selectedInfoBlocks],infographicEditing:editingInfoChart,aiChatId,section:$('inspectorSection').value,zoom:$('zoom').value,datasetsCollapsed:$('studioView').classList.contains('datasets-collapsed'),inspectorCollapsed:$('studioView').classList.contains('inspector-collapsed'),focused:$('studioView').classList.contains('viewer-focused'),comparisonOpen:$('pointCompare').open,activeCell:[...activeCell],sheetPage,chatOpen,prompt:$('prompt').value,aiPrompt:$('aiPrompt').value,floatingPrompt:$('floatingPrompt').value};
- const saved=StudioRecovery.writeSession({project:state,deck:serializeSlideDeck(),baseline,undo:undoStack,redo:redoStack,chatHistory,sheetDraft:persistedSheetDraft,aiHasResult,datasetPaths:datasetRestoring?recoveredStudio?.datasetPaths||[...datasetFiles.keys()]:[...datasetFiles.keys()],ui});
+ const saved=StudioRecovery.writeSession({project:state,deck:serializeSlideDeck(),baseline,undo:undoStack,redo:redoStack,chatHistory,conversationSummary:olderAIConversation,sheetDraft:persistedSheetDraft,aiHasResult,datasetPaths:datasetRestoring?recoveredStudio?.datasetPaths||[...datasetFiles.keys()]:[...datasetFiles.keys()],ui});
  recoveryStorageFailed=!saved;
  if(!saved){notice('Browser recovery storage is full. Save or export this project before refreshing')}
 }
