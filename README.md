@@ -79,3 +79,5 @@ Metric cards support one-column aggregation, rowwise differences/addition, ratio
 ### Mixed uploaded and public data
 
 Open-ended AI requests can reference up to six uploaded CSV/Excel tables and combine them with retrieved public sources. Complete tables with at most 500 rows and 32 columns are sent within a shared 90 KB dataset budget and 155 KB overall request budget. Oversized tables are metadata-only; the AI must ask for an extract rather than treat a preview as complete. Files are sent only when the prompt references uploaded files, datasets or a table name. Public web searches must use public research terms, not private values or file names. Mixed outputs preserve uploaded-file references and retrieved row-level public sources. These checks validate provenance and input completeness; live arithmetic should still be verified for complex analysis.
+
+Mixed uploaded-data requests can use OpenAI’s hosted Python Code Interpreter to join tables, calculate derived series and cross-check figures. This is an AI-controlled calculation tool; the browser editor and deployed request handler stay JavaScript. Standard provider tool charges apply.
