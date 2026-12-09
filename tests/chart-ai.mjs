@@ -479,6 +479,22 @@ const marginRoot={querySelectorAll:()=>[marginScope],getScreenCTM:root.getScreen
 assert.ok(overlayAnchorBounds(marginRoot,marginPanel,{...localSeriesOverlay,seriesIndex:4}));
 console.log('AI overlay checks passed: exact categories, top value, infographic panel geometry and validation.');
 
+{
+ const reply={message:'Recoloured the margin point.',chart:null,dataOrigin:'provided',pointStylesOnly:true};
+ const edit={...pointEdit,blockId:'margin'};
+ const validate=(target,seriesIndex)=>validateChartResponse({...reply,pointStyleEdits:[{...edit,seriesIndex}]},target).pointStyleEdits[0];
+ const expected={...edit,seriesIndex:4,color:'#ff0099'};
+ assert.deepEqual(validate(marginPanel,0),expected);
+ assert.deepEqual(validate(marginPanel,4),expected);
+ const withPanel=block=>({...marginPanel,infographic:{...marginPanel.infographic,blocks:[block]}});
+ const [block]=marginPanel.infographic.blocks;
+ assert.deepEqual(validate(withPanel({...block,chartSeries:[]}),0),expected);
+ assert.throws(()=>validate(withPanel({...block,chartSeries:[4,5],series:0}),0),/mark that is not available/);
+ assert.throws(()=>validate(marginPanel,1),/mark that is not available/);
+ const missingMargin={...marginPanel,rows:[marginPanel.rows[0],marginPanel.rows[1].map((value,index)=>index===5?null:value)]};
+ assert.throws(()=>validate(missingMargin,0),/mark that is not available/);
+}
+
 const {chartOverlays,normalizeProjectFileSlide}=runInNewContext(
  studioCode.slice(studioCode.indexOf('const shapeGroups='),studioCode.indexOf('const chartLabelMetrics='))+
  studioCode.slice(studioCode.indexOf('function normalizeProjectFileSlide('),studioCode.indexOf("$('projectFile').onchange="))+

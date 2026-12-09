@@ -189,19 +189,22 @@ function validatePointStyleEdits(edits,chart){
   if(typeof blockId!=='string'||!Number.isInteger(rowIndex)||rowIndex< -1||!Number.isInteger(seriesIndex)||seriesIndex<0||!/^#[0-9a-f]{6}$/i.test(color))fail();
   const block=blockId?chart.infographic?.blocks.find(item=>item.id===blockId):null;
   if(blockId&&!['chart','flow','timeline','wordcloud'].includes(block?.kind)||!blockId&&chart.infographic)fail();
-  const column=seriesIndex+1,type=block?.chartType||chart.type,row=chart.rows?.[rowIndex];
+  const columns=block?.kind==='chart'||!block
+   ?(block?.chartSeries?.length?block.chartSeries:block?.series?[block.series]:chart.headers.slice(1).map((_,i)=>i+1))
+   :null;
+  const column=block?.kind==='chart'&&columns.length===1&&seriesIndex===0?columns[0]:seriesIndex+1;
+  const type=block?.chartType||chart.type,row=chart.rows?.[rowIndex];
   const boxSummary=rowIndex===-1&&type==='box'&&(!block||block.kind==='chart');
   if(column>=chart.headers.length||(!boxSummary&&(!row||!Number.isFinite(row[column]))))fail();
   if(block?.kind==='timeline'&&(rowIndex>=12||column!==(block.series||1)))fail();
   if(block?.kind==='wordcloud'&&(row[column]<=0||column!==(block.series||1)||chart.rows.filter(item=>item[0]===row[0]).length!==1))fail();
   if(block?.kind==='flow'&&(row[column]<=0||row[0]===chart.headers[column]))fail();
-  if(block?.kind==='chart'||!block){
-   const columns=block?.chartSeries?.length?block.chartSeries:block?.series?[block.series]:chart.headers.slice(1).map((_,i)=>i+1);
+  if(columns){
    if(!columns.includes(column)||(['pie','donut','treemap','funnel','waterfall','bubble','candlestick','ohlc','histogram'].includes(type)&&column!==columns[0]))fail();
    if(['pie','donut','treemap','funnel'].includes(type)&&row[column]<=0)fail();
    if(type==='box'&&!boxSummary&&!statistics.chartBoxStatistics(chart.rows.map(item=>item[column]))?.outliers.some(item=>item.index===rowIndex))fail();
   }
-  return {blockId,rowIndex,seriesIndex,color:color.toLowerCase()};
+  return {blockId,rowIndex,seriesIndex:column-1,color:color.toLowerCase()};
  });
 }
 function validateAIOverlayEdits(edits,chart){
