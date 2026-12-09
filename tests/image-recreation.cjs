@@ -5,7 +5,7 @@ const chart={title:'Regional sales',type:'bar',headers:['Region','Units sold'],r
 const result={message:'Recreated.',chart,pointStyleEdits:[{blockId:'',rowIndex:2,seriesIndex:0,color:'#e65926'}],overlayEdits:[{type:'ellipse',rowIndex:2,seriesIndex:0}],requestPlan:[]};
 let committed;
 const context=vm.createContext({initial,state:{...initial,projectName:'Image project'},location:{hostname:'example.com'},
- hasWorkingDataDraft:()=>false,preferredAIFormat:()=>'chart',setAITaskProgress:()=>{},
+ aiRequestPayload:()=>({conversation:[{role:'user',message:'Use readable labels'}],conversationSummary:[]}),hasWorkingDataDraft:()=>false,preferredAIFormat:()=>'chart',setAITaskProgress:()=>{},
  fetch:async()=>({ok:true,json:async()=>result}),
  applyPointStyleEdits:(changes,base,edits)=>{assert.equal(changes.rows,chart.rows);assert.equal(base,initial);assert.equal(edits,result.pointStyleEdits);return {...changes,pointColors:{'2:0':edits[0].color}};},
  applyAIOverlayEdits:(changes,base,edits)=>{assert.equal(changes.pointColors['2:0'],'#e65926');assert.equal(edits,result.overlayEdits);return {...changes,overlays:edits};},
