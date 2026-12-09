@@ -4,7 +4,7 @@ const chartSliceTypes=['pie','donut','treemap','funnel'];
 const chartValidColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
 function chartSeriesColor(project,series){
  const custom=project.seriesColors?.[series];
- return series===0?project.color:chartValidColor(custom)?custom:['candlestick','ohlc'].includes(project.type)?'#b44b60':chartSeriesPalette[(series-1)%chartSeriesPalette.length];
+ return series===0?project.color:chartValidColor(custom)?custom:project.type==='heatmap'?project.color:['candlestick','ohlc'].includes(project.type)?'#b44b60':chartSeriesPalette[(series-1)%chartSeriesPalette.length];
 }
 function chartPointColor(project,row,series){
  const custom=project.pointColors?.[row+':'+series];
@@ -274,9 +274,22 @@ function chartPointNudge(project,row,series,dx=0,dy=0){
  }
  if(values.slice(1).some(value=>value!==null&&!Number.isFinite(value)))return null;
  if(JSON.stringify(values)===JSON.stringify(project.rows[row]))return null;
- return {rows,pointColors:project.pointColors||{},markers:project.markers||[],motionElements:project.motionElements||{},motionElementOrder:project.motionElementOrder||[],sourceNote:''};
+ return {rows,pointColors:project.pointColors||{},markers:project.markers||[],motionElements:project.motionElements||{},motionElementOrder:project.motionElementOrder||[],categoryColorSlots:project.categoryColorSlots||[],dataBases:project.dataBases||[],detachedLegends:project.detachedLegends||{},sourceNote:''};
 }
 if(typeof module!=='undefined')module.exports.chartPointNudge=chartPointNudge;
+
+function chartValueDragDelta(project,{left,top,right,bottom},dataset,dx,dy,numericX){
+ const scale=(domain,fraction)=>{
+  if(!fraction)return 0;
+  const [min,max]=domain.split(',').map(Number),span=max-min;
+  return span===0?fraction:Number.isFinite(span)?fraction*span:fraction*max-fraction*min;
+ };
+ const horizontal=project.type==='horizontal';
+ const x=numericX?scale(dataset.xDomain,dx/(right-left)):0;
+ const y=scale(dataset.domain,horizontal?dx/(right-left):-dy/(bottom-top));
+ return {x,y};
+}
+if(typeof module!=='undefined')module.exports.chartValueDragDelta=chartValueDragDelta;
 
 
 function categoryTickLines(value,capacity,maxLines=2){

@@ -107,3 +107,7 @@ With Python 3.9+ and Node.js 24+ installed, start the Python local server from t
 `node --run check` includes Python HTTP tests and needs loopback sockets. `python3 scripts/build_host.py` produces the production Worker in `dist/server/index.js`.
 
 The public website is served as static files from the root of the GitHub Pages `main` branch. The public site can run browser-side workflows. Open-ended AI generation runs on the separate, invite-only Chartform Studio host. Backend changes require deployment to that host. Keep credentials in the local environment or hosting secrets. The local `.env.local` file is ignored by Git. [Public Chartform](https://pragalbhshandilya.github.io/chartform-studio/) · [Protected Studio](https://chartform-studio.shandilya-pragalbh.chatgpt.site/)
+
+## Template interaction checks
+
+[TEMPLATE_FLEXIBILITY.md](TEMPLATE_FLEXIBILITY.md) maps the shared editing controls across all gallery presets. `tests/template-flexibility.cjs` renders every template and verifies colour, overlay and tooltip targets. `tests/image-recreation.cjs` checks that recreated images retain AI-returned per-mark colours and annotations.

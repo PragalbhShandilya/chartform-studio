@@ -117,3 +117,10 @@ const panelMarkup=InfographicStudio.render(panel,mini=>context.svg(-1,mini));
 assert.match(panelMarkup,/<svg x="33" y="61"[^>]*width="704" height="316" viewBox="20 84 790 236"/);
 assert.match(panelMarkup,/data-chart-edit="xAxis"[^>]*font-size="20"[^>]*><title>Jupiter<\/title>/);
 console.log('Sparse bars fit the canvas with wider marks and readable labels across chart and panel renders.');
+
+const fourCategories={...planets,rows:[['North',120],['South',75],['East',160],['West',95]],headers:['Region','Units sold']};
+assert.equal(context.chartTickSize(fourCategories),16);
+assert.equal(context.chartTickSize({...fourCategories,axisLabelSize:18}),18);
+const fourMarkup=context.svg(-1,fourCategories);
+assert.match(fourMarkup,/<text[^>]*font-size="16"[^>]*>[\s\S]*?North/);
+console.log('Four-category image recreations use readable axis labels and preserve explicit sizes.');

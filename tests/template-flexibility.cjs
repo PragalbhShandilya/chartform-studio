@@ -1,0 +1,151 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const vm = require('node:vm');
+const InfographicStudio = require('../infographics.js');
+
+const read = name => readFileSync(join(__dirname, '..', name), 'utf8');
+const app = read('app.js');
+const section = (start, end) => {
+ const from = app.indexOf(start);
+ const to = app.indexOf(end, from + start.length);
+ assert.ok(from >= 0 && to > from, 'Could not locate renderer section ' + start);
+ return app.slice(from, to);
+};
+const metrics = { measureText: text => ({ width: text.length * 7 }) };
+const context = vm.createContext({
+ InfographicStudio,
+ document: { createElement: () => ({ getContext: () => metrics }) },
+ DOMPoint: class {
+  constructor(x, y) {
+   this.x = x;
+   this.y = y;
+  }
+
+  matrixTransform(transform) {
+   return transform(this.x, this.y);
+  }
+ },
+});
+vm.runInContext([
+ read('statistics.js'), read('category-layout.js'), read('motion-build.js'),
+ section('const chartNumberFormats=', 'function stored('),
+ section('const axislessTypes=', 'function notice('),
+ section('function motionKey(', 'function drawMotionCurve('),
+ section('const shapeGroups=', 'function openNoteContext('),
+ section('function chartHeight(', 'const selectedChartObjects='),
+ section('const categoryReorderTypes=', 'const indicators='),
+ section('const overlayLimit=', 'function selectChartOverlay('),
+ section('function waterfallBalances(', 'function chartValuesWithRunningBalance('),
+ section('function applyPointStyleEdits(', 'function applyAIOverlayEdits('),
+ section('const templateGroups=', 'function openTemplateProject('),
+].join('\n'), context);
+
+const { initial, chartProjects } = vm.runInContext('({initial, chartProjects:templateEntries.map(projectFromTemplate)})', context);
+const infographicProjects = InfographicStudio.galleryPresets.map(([id]) => InfographicStudio.example(id, initial));
+const editColor = '#d139b7';
+const overlayColor = '#185fc9';
+const geometryAttributes = /\b(?:d|points|x|y|cx|cy|r|rx|ry|width|height|transform|viewBox|data-plot)="([^"]*)"/g;
+function assertValidGeometry(markup, label) {
+ assert.match(markup, /^<svg\b/, label);
+ for (const [, value] of markup.matchAll(geometryAttributes)) {
+  assert.doesNotMatch(value, /NaN|Infinity|undefined/, label);
+ }
+}
+function tooltipTargets(markup) {
+ return [...markup.matchAll(/<[^>]+\b(?:data-chart-row|data-histogram-bin|data-chart-description)="[^"]+"[^>]*>\s*<title>[^<]+<\/title>/g)];
+}
+
+assert.equal(chartProjects.length, 48);
+assert.equal(infographicProjects.length, 22);
+for (const project of chartProjects) {
+ const { title, type } = project;
+ const before = JSON.stringify(project);
+ const markup = context.svg(-1, project, false, null, true);
+ assertValidGeometry(markup, title);
+ assert.match(markup, /data-chart-element="title"[^>]+tabindex="0"/, title);
+ const targets = tooltipTargets(markup);
+ assert.ok(targets.length, title + ' has no chart mark with a tooltip and data identifier');
+
+ const row = type === 'box' ? -1 : 0;
+ const edit = { type: 'ellipse', lineStyle: 'dashed', color: overlayColor, text: '', rowIndex: row, seriesIndex: 0 };
+ const height = context.chartHeight(project);
+ const bounds = { left: 2, top: 9, right: 95, bottom: height - 2 };
+ const overlay = context.overlayAtAnchor(edit, bounds, project);
+ assert.equal(overlay.anchorSeries, project.headers[1], title);
+ if (row >= 0) assert.equal(overlay.anchorCategory, project.rows[row][0], title);
+ assert.ok(overlay.x - overlay.width / 2 >= 0 && overlay.x + overlay.width / 2 <= 100, title);
+ assert.ok(overlay.y - overlay.height / 2 >= 0 && overlay.y + overlay.height / 2 <= 100, title);
+
+ const changes = context.applyPointStyleEdits({ overlays: [overlay] }, project, [{
+  blockId: '', rowIndex: row, seriesIndex: 0, color: editColor,
+ }]);
+ const edited = { ...project, ...changes };
+ const editedMarkup = context.svg(-1, edited, false, null, true);
+ const exportMarkup = context.svg(-1, edited);
+ assertValidGeometry(editedMarkup, title + ' edited');
+ assert.match(editedMarkup, /data-overlay="0"[^>]+tabindex="0"/, title);
+ assert.match(editedMarkup, /data-overlay-outline=""[^>]+stroke="#185fc9"[^>]+stroke-dasharray=/, title);
+ assert.match(exportMarkup, /data-overlay-outline=""[^>]+stroke="#185fc9"/, title);
+ assert.doesNotMatch(exportMarkup, /data-overlay="0"/, title);
+ assert.match(editedMarkup, /(?:fill|stroke)="#d139b7"/, title + ' mark color did not render');
+ assert.match(exportMarkup, /(?:fill|stroke)="#d139b7"/, title + ' mark color did not survive export rendering');
+ assert.equal(JSON.stringify(project), before, title + ' fixture was mutated');
+}
+
+for (const project of infographicProjects) {
+ const { title } = project;
+ const before = JSON.stringify(project);
+ const blocks = InfographicStudio.normalize(project.infographic).blocks;
+ const overlay = context.overlayAtAnchor(
+  { type: 'arrow', lineStyle: 'solid', color: overlayColor, text: '', blockId: blocks[0].id, rowIndex: null, seriesIndex: null },
+  { left: 730, top: 90, right: 815, bottom: 115 },
+  project
+ );
+ const edited = { ...project, overlays: [overlay] };
+ const markup = context.svg(-1, edited, false, null, true);
+ const exportMarkup = context.svg(-1, edited);
+ assertValidGeometry(markup, title);
+ assert.match(markup, /data-infographic="true"/, title);
+ assert.match(markup, /data-overlay="0"[^>]+tabindex="0"/, title);
+ assert.match(exportMarkup, /stroke="#185fc9"/, title);
+ assert.doesNotMatch(exportMarkup, /data-overlay="0"/, title);
+ for (const block of blocks) {
+  assert.ok(markup.includes('data-info-id="' + block.id + '"'), title + ' ' + block.id);
+  assert.ok(markup.includes('data-info-drag="' + block.id + '"'), title + ' ' + block.id);
+  assert.ok(markup.includes('data-info-resize="' + block.id + '"'), title + ' ' + block.id);
+  if (block.kind === 'chart') assert.ok(markup.includes('data-info-edit-chart="' + block.id + '"'), title + ' ' + block.id);
+ }
+ assert.ok(tooltipTargets(markup).length, title + ' has no chart mark with a tooltip and data identifier');
+ let recolorableBlocks = 0;
+ for (const block of blocks) {
+  if (!['chart', 'timeline', 'flow', 'wordcloud'].includes(block.kind)) continue;
+  const columns = block.kind === 'chart' ? InfographicStudio.panelColumns(project, block) : [];
+  const seriesIndex = (columns[0] || block.series || 1) - 1;
+  const rowIndex = block.chartType === 'box' ? -1 : project.rows.findIndex(row => Number.isFinite(row[seriesIndex + 1]));
+  assert.ok(rowIndex >= 0 || block.chartType === 'box', title + ' ' + block.id + ' has no bound data value');
+  const changes = context.applyPointStyleEdits({}, project, [{ blockId: block.id, rowIndex, seriesIndex, color: editColor }]);
+  const recolored = { ...project, ...changes };
+  const recoloredMarkup = context.svg(-1, recolored, false, null, true);
+  assert.match(recoloredMarkup, /(?:fill|stroke)="#d139b7"/, title + ' ' + block.id + ' mark color did not render');
+  recolorableBlocks++;
+ }
+ assert.ok(recolorableBlocks > 0, title + ' has no recolorable data block');
+ assert.equal(JSON.stringify(project), before, title + ' fixture was mutated');
+}
+// An unpainted line hit target still has data coordinates and a usable bounding box.
+const hiddenLine = { ...chartProjects.find(project => project.type === 'line'), points: false };
+assert.match(context.svg(-1, hiddenLine), /<circle data-chart-row="0" data-chart-series="0"[^>]+fill="transparent"/);
+const hiddenMark = {
+ dataset: { chartRow: '0', chartSeries: '0' },
+ getBoundingClientRect: () => ({ left: 60, top: 72, right: 80, bottom: 92, width: 20, height: 20 }),
+};
+const lineRoot = {
+ querySelectorAll: selector => selector === '[data-chart-row]' ? [hiddenMark] : [],
+ getScreenCTM: () => ({ inverse: () => (x, y) => ({ x: (x - 20) / 2, y: (y - 12) / 2 }) }),
+};
+const anchor = context.overlayAnchorBounds(lineRoot, hiddenLine, { blockId: '', rowIndex: 0, seriesIndex: 0 });
+assert.deepEqual({ ...anchor }, { left: 20, top: 30, right: 30, bottom: 40 });
+assert.equal(context.overlayAnchorBounds(lineRoot, hiddenLine, { blockId: '', rowIndex: 0, seriesIndex: 1 }), null);
+
+console.log('Template flexibility passed for all 48 charts and 22 infographics.');
