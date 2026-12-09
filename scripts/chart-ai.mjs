@@ -466,7 +466,11 @@ export function validateChartResponse(result,currentChart,{imageRecreation=false
  const markEdits=imageRecreation?bindRecreatedMarkPanels(result.pointStyleEdits,c):result.pointStyleEdits;
  const pointStyleEdits=validatePointStyleEdits(markEdits,pointStylesOnly&&currentChart?currentChart:c);
  const currentDataUse=schema.properties.currentDataUse.enum.includes(result.currentDataUse)?result.currentDataUse:undefined;
- const anchoredEdits=imageRecreation?bindRecreatedMarkPanels(result.overlayEdits,c):result.overlayEdits;
+ const anchoredEdits=imageRecreation&&Array.isArray(result.overlayEdits)
+  ?bindRecreatedMarkPanels(result.overlayEdits,c).map(edit=>edit?.operation==='add'
+   ?{...edit,overlayId:'',updateFields:[]}
+   :edit)
+  :result.overlayEdits;
  const overlayEdits=anchoredEdits?.length?validateAIOverlayEdits(anchoredEdits,{...c,infographic}):[];
  const recreatedPanels=imageRecreation?infographic?.blocks.filter(block=>block.kind==='chart'):null;
  if(recreatedPanels?.length===1){
