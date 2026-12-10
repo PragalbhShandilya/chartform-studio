@@ -41,6 +41,44 @@ assert.throws(()=>validateChartResponse({message:'Built',chart:{...formulaChart,
 console.log('AI metric formula checks passed: linked source references and rejection of static or invalid expressions.');
 
 const {default: studioInfographics}=await import('../infographics.js');
+const expectedMaxBlocks=48;
+const infographicSchema=request.text.format.schema.properties.chart.anyOf[1].properties.infographic.anyOf[1];
+const denseBlocks=infographicSchema.properties.blocks;
+assert.equal(denseBlocks.maxItems,expectedMaxBlocks);
+assert.equal(studioInfographics.maxBlocks,expectedMaxBlocks);
+assert.equal(denseBlocks.items.additionalProperties,false);
+for(const key of ['crop','fontWeight','textAlign']){
+ assert.ok(denseBlocks.items.required.includes(key));
+ assert.deepEqual(denseBlocks.items.properties[key].anyOf[0],{type:'null'});
+}
+const cropSchema=denseBlocks.items.properties.crop.anyOf[1];
+assert.equal(cropSchema.additionalProperties,false);
+assert.deepEqual(cropSchema.required,['x','y','width','height']);
+const sourceCrop={x:63,y:36,width:16,height:12};
+const icon={...block,id:'source-icon',kind:'image',body:'reference',crop:sourceCrop,x:440,y:650,width:72,height:56,transparentBackground:true};
+const dense={format:'portrait',blocks:[
+ ...Array.from({length:47},(_,i)=>({...block,id:'text-'+i,body:'$4.5 M+',fontWeight:700,textAlign:'center'})),icon,
+]};
+const transmitted=validateInfographic(structuredClone(dense));
+assert.equal(studioInfographics.normalize(transmitted).blocks.at(-1).id,'source-icon');
+assert.equal(transmitted.blocks[0].body,'$4.5 M+');
+assert.throws(()=>validateInfographic({format:'portrait',blocks:[...dense.blocks,{...block,id:'extra'}]}),/invalid infographic layout/);
+for(const crop of [{...sourceCrop,x:90},{...sourceCrop,height:0},{...sourceCrop,width:'16'},[63,36,16,12]]){
+ assert.throws(()=>validateInfographic({format:'portrait',blocks:[{...icon,crop}]}),/invalid reference image crop/);
+}
+assert.doesNotThrow(()=>validateInfographic({format:'portrait',blocks:[{...icon,crop:null}]}));
+assert.throws(()=>validateInfographic({format:'portrait',blocks:[{...block,fontWeight:900}]}),/invalid infographic typography/);
+const normalizedIcon=studioInfographics.normalize(transmitted).blocks.at(-1);
+assert.deepEqual(normalizedIcon.crop,sourceCrop);
+assert.equal(normalizedIcon.width,72);
+const movedIcon={...normalizedIcon,x:90,y:640,width:84};
+const cropMarkup=studioInfographics.render({...chart,referenceImage:'data:image/png;base64,dGVzdA==',
+ infographic:{format:'portrait',blocks:[transmitted.blocks[0],movedIcon]}},()=>'<svg></svg>',{editable:true});
+assert.match(cropMarkup,/x="90" y="640" width="84" height="56" viewBox="63 36 16 12"/);
+assert.match(cropMarkup,/text-anchor="middle".*font-weight="700"[^>]*>\$4\.5 M\+<\/text>/);
+assert.match(cropMarkup,/data-info-drag="source-icon"/);
+console.log('Dense reference reconstruction preserves the 48th editable block, exact typography and independent source crops.');
+
 const energyTotal={...block,id:'energy-total',kind:'metric',title:'Annual total (MWh)',body:'',stat:'sum',y:125};
 const energyScope={...block,id:'energy-scope',title:'Scope',body:'Quarterly electricity generation · 2025',fontSize:22,y:225};
 const energyChart={...chart,title:'Electricity generation',subtitle:energyScope.body,headers:['Quarter','Generation (MWh)'],
