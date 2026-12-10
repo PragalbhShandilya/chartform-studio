@@ -10,7 +10,10 @@ const result={message:'Recreated.',chart,pointStyleEdits:[{blockId:'',rowIndex:2
 let committed,mode='chart',providerResult=result;
 const context=vm.createContext({initial,InfographicStudio,state:{...initial,projectName:'Image project'},location:{hostname:'example.com'},
  aiRequestPayload:()=>({conversation:[{role:'user',message:'Use readable labels'}],conversationSummary:[]}),hasWorkingDataDraft:()=>false,preferredAIFormat:()=>mode,setAITaskProgress:()=>{},
- fetch:async()=>({ok:true,json:async()=>providerResult}),
+ fetch:async(_url,{body})=>{
+  assert.deepEqual(JSON.parse(body).referenceImageSize,{width:1000,height:1400});
+  return {ok:true,json:async()=>providerResult};
+ },
  heatmapLabelInk:()=> '#000000',chartCanvasHeight:()=>480,
  applyPointStyleEdits:(changes,base,edits)=>{
   assert.equal(changes.rows,chart.rows);
@@ -31,10 +34,11 @@ const context=vm.createContext({initial,InfographicStudio,state:{...initial,proj
 });
 vm.runInContext(source.slice(source.indexOf('function recreateChartImagePage('),source.indexOf('function researchSourceCount(')),context);
 (async()=>{
- const recreate=()=>context.recreateChartImage('Recreate',{referenceImage:'data:image/png;base64,test'},{throwIfAborted(){}});
+ const recreate=()=>context.recreateChartImage('Recreate',{referenceImage:'data:image/png;base64,test',referenceImageSize:{width:1000,height:1400}},{throwIfAborted(){}});
  await recreate();
  assert.equal(committed.pointColors['2:1'],'#e65926');assert.equal(committed.rows,chart.rows);assert.equal(committed.overlays.length,2);
  assert.equal(committed.projectName,'Image project');assert.equal(committed.source,'Recreated from a chart image');
+ assert.equal(committed.referenceImageSize,undefined);
  mode='infographic';
  await recreate();
  const blocks=Array.from(committed.infographic.blocks);
