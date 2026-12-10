@@ -120,7 +120,24 @@ assert.deepEqual(structuredRows.chart.rows,chart.rows);
  const labelAdd={...overlayEdits[0],operation:'add',overlayId:'east-label',updateFields:['fontSize','position']};
  const withAddMetadata=await recreate([panel],{overlayEdits:[labelAdd,overlayEdits[1]]});
  assert.deepEqual(withAddMetadata.overlayEdits,native.overlayEdits);
- assert.throws(()=>validateChartResponse({message:'Added.',chart:null,overlayEdits:[labelAdd]},grouped),/overlay operation is invalid/);
+ const existing={id:'east-label',type:'text',text:'Original label',fontSize:18};
+ const existingChart={...grouped,overlays:[existing]};
+ const validateEdits=edits=>validateChartResponse({message:'Edited.',chart:null,overlayEdits:edits},existingChart).overlayEdits;
+ assert.deepEqual(validateEdits([labelAdd]),[overlayEdits[0]]);
+ assert.deepEqual(existingChart.overlays,[{id:'east-label',type:'text',text:'Original label',fontSize:18}]);
+ assert.throws(()=>validateEdits([{...labelAdd,position:'diagonal'}]),/overlay operation is invalid/);
+ assert.throws(()=>validateEdits([{...labelAdd,blockId:'missing'}]),/overlay target is not available/);
+ for(const operation of ['update','remove']){
+  assert.throws(()=>validateEdits([{...labelAdd,operation,overlayId:'missing'}]),/existing overlay could not be updated/);
+ }
+ const oldArrow={id:'east-arrow',type:'arrow'};
+ const followup=validateChartResponse({message:'Edited callout.',chart:null,overlayEdits:[
+  {...labelAdd,operation:'update',updateFields:['fontSize']},
+  {...overlayEdits[1],operation:'remove',overlayId:oldArrow.id},
+  {...overlayEdits[1],operation:'add',overlayId:oldArrow.id,updateFields:['position']},
+ ]},{...existingChart,overlays:[existing,oldArrow]}).overlayEdits;
+ assert.deepEqual(followup,[{operation:'update',overlayId:existing.id,type:'text',fontSize:14},
+  {operation:'remove',overlayId:oldArrow.id,type:'arrow'},overlayEdits[1]]);
  await assert.rejects(()=>recreate([panel],{overlayEdits:[{...labelAdd,operation:'update'}]}),/existing overlay could not be updated/);
  await assert.rejects(()=>recreate([panel,{...panel,id:'second-chart'}]),/exact ID of the chart panel/);
  const unique=await recreate([panel,{...panel,id:'first-series-only',chartColumns:['Original']}]);
