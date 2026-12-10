@@ -79,6 +79,43 @@ assert.match(cropMarkup,/text-anchor="middle".*font-weight="700"[^>]*>\$4\.5 M\+
 assert.match(cropMarkup,/data-info-drag="source-icon"/);
 console.log('Dense reference reconstruction preserves the 48th editable block, exact typography and independent source crops.');
 
+const cards=Array.from({length:9},(_,index)=>{
+ const x=35+(index%3)*250,y=175+Math.floor(index/3)*248;
+ return [
+  {...block,id:'card-'+index,kind:'shape',body:'',x,y,width:230,height:228},
+  {...block,id:'figure-'+index,body:index===8?'HARBOR CITY':'$'+(index+1)+' M+',fontWeight:700,x:x+12,y:y+12,width:205,height:60},
+  {...block,id:'caption-'+index,body:'Category '+(index+1),x:x+12,y:y+76,width:205,height:50,fontSize:16},
+  {...icon,id:'icon-'+index,x:x+140,y:y+140},
+ ];
+}).flat();
+const poster={...chart,title:'Nine cards',headers:['Value'],categoryLabel:'Category',rows:[],infographic:{format:'portrait',blocks:[
+ {...block,body:'YEAR IN REVIEW'},...cards,{...block,id:'source-note',body:'SOURCE: PUBLISHER',y:955},
+]}};
+let posterRequest;
+const recreatedPoster=await generateChart({prompt:'Recreate the reference as editable cards',image:'data:image/png;base64,dGVzdA==',outputMode:'infographic'},{
+ key:'test-only',
+ fetcher:async(_url,options)=>{
+  posterRequest=JSON.parse(options.body);
+  return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',
+   text:JSON.stringify({message:'Recreated nine cards.',chart:poster,dataOrigin:'provided',sources:[],rowSources:[]})}]}]}));
+ },
+});
+assert.match(posterRequest.instructions,/can have rows:\[\]/);
+assert.deepEqual(recreatedPoster.chart.headers,['Category','Value']);
+assert.deepEqual(recreatedPoster.chart.rows,[]);
+assert.equal(recreatedPoster.chart.infographic.blocks.length,38);
+const posterSvg=studioInfographics.render({...recreatedPoster.chart,referenceImage:'data:image/png;base64,dGVzdA=='},()=>assert.fail('A static poster has no chart panels'));
+assert.equal((posterSvg.match(/data-info-kind="shape"/g)||[]).length,9);
+assert.match(posterSvg,/HARBOR CITY/);
+assert.match(posterSvg,/SOURCE: PUBLISHER/);
+const noData={...chart,rows:[]};
+assert.throws(()=>validateChartResponse({message:'Empty chart',chart:{...noData,infographic:null}}),/No numerical values/);
+for(const kind of ['metric','chart','flow','timeline','wordcloud']){
+ assert.throws(()=>validateChartResponse({message:'Empty data panel',chart:{...noData,infographic:{format:'portrait',blocks:[{...block,kind}]}}}),/No numerical values/);
+}
+console.log('Image recreation accepts and renders static cards from an empty provider table while rejecting empty charts and data-bound panels.');
+
+
 const energyTotal={...block,id:'energy-total',kind:'metric',title:'Annual total (MWh)',body:'',stat:'sum',y:125};
 const energyScope={...block,id:'energy-scope',title:'Scope',body:'Quarterly electricity generation · 2025',fontSize:22,y:225};
 const energyChart={...chart,title:'Electricity generation',subtitle:energyScope.body,headers:['Quarter','Generation (MWh)'],
