@@ -269,7 +269,7 @@ function validateAIOverlayEdits(edits,chart){
    }
    return {operation,overlayId,type:targetType,...patch};
   }
-  if(operation!=='add'||overlayId||updateFields?.length||
+  if(operation!=='add'||
    (fontSize!=null&&(type!=='text'||!validOverlayFontSize(fontSize)))||
    (position!=null&&(type!=='text'||!aiOverlayPositions.includes(position)||rowIndex===null)))throw Error('The overlay operation is invalid. No changes were applied.');
   const textStyle={...(fontSize==null?{}:{fontSize}),...(position==null?{}:{position})};
@@ -474,11 +474,7 @@ export function validateChartResponse(result,currentChart,{imageRecreation=false
  const existingMarkTarget=pointStylesOnly&&currentChart;
  const pointStyleEdits=validatePointStyleEdits(result.pointStyleEdits,existingMarkTarget||c,imageRecreation||Boolean(existingMarkTarget));
  const currentDataUse=schema.properties.currentDataUse.enum.includes(result.currentDataUse)?result.currentDataUse:undefined;
- const anchoredEdits=imageRecreation&&Array.isArray(result.overlayEdits)
-  ?bindUniqueChartPanels(result.overlayEdits,c).map(edit=>edit?.operation==='add'
-   ?{...edit,overlayId:'',updateFields:[]}
-   :edit)
-  :result.overlayEdits;
+ const anchoredEdits=imageRecreation?bindUniqueChartPanels(result.overlayEdits,c):result.overlayEdits;
  const overlayEdits=anchoredEdits?.length?validateAIOverlayEdits(anchoredEdits,{...c,infographic}):[];
  const recreatedPanels=imageRecreation?infographic?.blocks.filter(block=>block.kind==='chart'):null;
  if(recreatedPanels?.length===1){
