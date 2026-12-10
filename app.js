@@ -1022,7 +1022,16 @@ const redoStack=Array.isArray(recoveredStudio?.redo)?recoveredStudio.redo.slice(
 const undoStack=Array.isArray(recoveredStudio?.undo)?recoveredStudio.undo.slice(-40):[];
 let studioRecoveryReady=false,datasetRestoring=false,recoveryFilesPending=0,recoveryStorageFailed=false,recoveryFileSaveFailed=false;
 const chartTypes=['line', 'step', 'area', 'combo', 'bar', 'horizontal', 'stacked', 'lollipop', 'waterfall', 'pie', 'donut', 'scatter', 'histogram', 'heatmap','radar','radarFilled','treemap','funnel','box','candlestick','ohlc','bubble','normalized'];
-function recoverableProject(value){return value&&Array.isArray(value.headers)&&value.headers.length>=2&&value.headers.length<=9&&Array.isArray(value.rows)&&value.rows.length>0&&value.rows.length<=500&&chartTypes.includes(value.type)&&/^#[0-9a-f]{6}$/i.test(value.color)&&/^#[0-9a-f]{6}$/i.test(value.background)&&(!value.infographic||!!InfographicStudio.normalize(value.infographic))&&value.rows.every(row=>Array.isArray(row)&&row.length===value.headers.length&&typeof row[0]==='string'&&row.slice(1).every(n=>n===null||Number.isFinite(n)))}
+function recoverableProject(value){
+ if(!value||!Array.isArray(value.headers)||value.headers.length<2||value.headers.length>9||
+  !Array.isArray(value.rows)||value.rows.length>500||!chartTypes.includes(value.type)||
+  ![value.color,value.background].every(color=>/^#[0-9a-f]{6}$/i.test(color)))return false;
+ const infographic=InfographicStudio.normalize(value.infographic);
+ if(value.infographic&&!infographic)return false;
+ const dataFreeInfographic=infographic?.blocks.length>0&&infographic.blocks.every(block=>['text','image','shape'].includes(block.kind));
+ return (value.rows.length>0||dataFreeInfographic)&&value.rows.every(row=>Array.isArray(row)&&
+  row.length===value.headers.length&&typeof row[0]==='string'&&row.slice(1).every(n=>n===null||Number.isFinite(n)));
+}
 if(recoverableProject(recoveredProject))state={...structuredClone(initial),...recoveredProject,overlays:identifyOverlays(recoveredProject.overlays)};
 if(!recoverableProject(baseline))baseline=null;
 const maxProjectSlides=30;

@@ -23,6 +23,8 @@ vm.runInContext(`
   const initial={title:'Revenue', type:'line', headers:['Quarter','Revenue'], rows:[['Q1',24]], projectName:'Deck'};
   Object.assign(initial,{color:'#000000',background:'#ffffff'});
   const chartTypes=['bar','line','donut'];
+  const colorHex=value=>/^#[0-9a-f]{6}$/i.test(value);
+  function readCsv(){throw Error('No data rows in CSV');}
   let state=structuredClone(initial), editingInfoChart=null, baseline=null, selectedInfoBlocks;
   const undoStack=[], redoStack=[];
   function clearSlideEditor(){}
@@ -34,6 +36,7 @@ vm.runInContext(`
   function update(change){state={...state,...change}}
   function selectStudioSection(){}
   ${section('function recoverableProject(', 'if(recoverableProject(recoveredProject))')}
+  ${section('function projectFileData(', "$('projectFile').onchange=")}
   ${section('function addInfoBlock(', 'function alignInfoBlocks(')}
   ${section('const maxProjectSlides=', 'const chartAliases=')}
   ${section('function openSlideActions(', 'function renderSlideStrip()')}
@@ -158,3 +161,21 @@ assert.equal(run('activeSlide'),1);
 assert.equal(run('state.title'),'Slide 2');
 assert.deepEqual(popover.style,{left:'32px',top:'145px'});
 console.log('Slide context menu checks passed for target selection, dirty draft guard, keyboard anchor, viewport and toolbar.');
+
+run(`
+ const emptyPoster={...initial,title:'Static poster',rows:[],referenceImage:'data:image/png;base64,dGVzdA==',infographic:{format:'portrait',blocks:[
+  {id:'figure',kind:'text',body:'$4 M+'},
+  {id:'motif',kind:'image',body:'reference',crop:{x:10,y:20,width:25,height:25}},
+  {id:'border',kind:'shape'},
+ ]}};
+ addProjectSlides([emptyPoster]);
+`);
+assert.equal(run('recoverableProject(state)'),true);
+assert.equal(run('recoverableProject({...state,infographic:null})'),false);
+assert.equal(run('recoverableProject({...state,infographic:{...state.infographic,blocks:[{kind:"metric"}]}})'),false);
+run('openDeckProject(JSON.parse(JSON.stringify(serializeDeckProject())), normalizeProjectFileSlide)');
+assert.equal(run('state.rows.length'),0);
+assert.equal(run('state.infographic.blocks[0].body'),'$4 M+');
+assert.equal(run('state.referenceImage'),'data:image/png;base64,dGVzdA==');
+assert.equal(run('state.infographic.blocks[1].crop.x'),10);
+console.log('Data-free poster recovery and project export preserve exact editable content and crops.');
