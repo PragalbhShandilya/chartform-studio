@@ -5,6 +5,13 @@ const mockProviderJSON=value=>new Response(JSON.stringify(providerPayload(value)
 const planStep=(description,check,field='',expected=null,blockId='')=>({description,check,field,expected,blockId,category:'',series:''});
 const chart={title:'Revenue',subtitle:'Supplied values',type:'bar',headers:['Quarter','Revenue'],rows:[['Q1',24],['Q2',31]],color:'#849cff',background:'#000000',grid:true,legend:true,motion:'none'};
 assert.deepEqual(validateChartResponse({message:'Created chart',chart}).chart,chart);
+const boundText={id:'growth',kind:'text',title:'Growth',body:'Revenue: {{=LAST([Revenue])-PREVIOUS([Revenue])|0}}',
+ chartType:'bar',series:0,stat:'last',x:32,y:32,width:500,height:60,fontSize:24,animateChart:false,color:'#ffffff',fill:'#000000'};
+const validateBoundText=body=>validateChartResponse({message:'Rendered',chart:{...chart,infographic:{format:'landscape',blocks:[{...boundText,body}]}}});
+assert.equal(validateBoundText(boundText.body).chart.infographic.blocks[0].body,boundText.body);
+assert.throws(()=>validateBoundText('{{=SUM([Unknown])}}'),/numeric column named Unknown/);
+assert.throws(()=>validateBoundText('{{=alert(1)}}'),/PREVIOUS/);
+assert.throws(()=>validateBoundText('{{=LAST([Revenue])|9}}'),/invalid text formula or precision/);
 assert.throws(()=>validateChartResponse({message:'Bad',chart:{...chart,rows:[['Q1','alert(1)']]}}),/invalid data/);
 assert.throws(()=>validateChartResponse({message:'Bad',chart:{...chart,rows:[['Q1',Infinity]]}}),/invalid data/);
 assert.throws(()=>validateChartResponse({message:'Bad',chart:{...chart,headers:['Quarter']}}),/unsupported chart/);
@@ -908,3 +915,25 @@ assert.equal(uploadedDataPreserved({...joinedUpload,rows:[['2024-01',120001,2400
 assert.equal(uploadedDataPreserved({...joinedUpload,rows:joinedUpload.rows.slice(1)},uploadRows),false);
 assert.equal(uploadedDataPreserved(joinedUpload,[{...uploadRows[0],rows:[['2024-01','120000'],['2024-01','118000']]}]),false);
 console.log('Uploaded preservation checks verify joined original columns by unique category keys.');
+
+const dualAxisOptions={comboSecondaryAxis:true,yTitle:'Funding ($Bn)',secondaryTitle:'Deal count',secondaryMin:0,secondaryMax:2000};
+const dualAxisChart={...chart,type:'combo',headers:['Year','Funding ($Bn)','Deal count'],rows:[['2023',10,897],['2024',12,993]]};
+const validatedCombo=validateChartResponse({message:'Created',chart:{...dualAxisChart,...dualAxisOptions}}).chart;
+assert.deepEqual(validatedCombo.rows,dualAxisChart.rows);
+assert.equal(validatedCombo.comboSecondaryAxis,true);
+assert.equal(validatedCombo.secondaryTitle,'Deal count');
+assert.equal(validatedCombo.secondaryMin,'0');
+assert.equal(validatedCombo.secondaryMax,'2000');
+assert.throws(()=>validateChartResponse({message:'Invalid',chart:{...dualAxisChart,secondaryMax:2000}}),/invalid chart axis range/);
+assert.throws(()=>validateChartResponse({message:'Invalid',chart:{...dualAxisChart,type:'bar',comboSecondaryAxis:true}}),/unsupported chart axis settings/);
+const comboPanel={id:'combo',kind:'chart',chartType:'combo',series:0,stat:'last',title:'Funding and deals',body:'',
+ x:30,y:30,width:760,height:350,fontSize:18,color:'#ffffff',fill:'#000000',chartColumns:dualAxisChart.headers.slice(1),...dualAxisOptions};
+const validatedPanel=validateChartResponse({message:'Created',chart:{
+ ...dualAxisChart,infographic:{format:'landscape',blocks:[comboPanel]},
+}}).chart.infographic.blocks[0];
+assert.equal(validatedPanel.chartOptions.comboSecondaryAxis,true);
+assert.equal(validatedPanel.chartOptions.secondaryMax,'2000');
+assert.deepEqual(validatedPanel.chartSeries,[1,2]);
+const autoAxisEdits=['secondaryMin','secondaryMax'].map(field=>({blockId:'',field,value:''}));
+assert.deepEqual(validateChartResponse({message:'Automatic range',chart:null,appearanceEdits:autoAxisEdits},validatedCombo).appearanceEdits,autoAxisEdits);
+console.log('AI dual-axis options preserve native values and support panel settings, custom limits, and automatic scaling.');

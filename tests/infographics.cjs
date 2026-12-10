@@ -1,6 +1,28 @@
 const assert=require('node:assert/strict'),vm=require('node:vm');
 const I=require('../infographics.js'),M=require('../motion-build.js');
 const initial={title:'Revenue',subtitle:'Illustrative data',headers:['Quarter','Actual','Plan'],rows:[['Q1',24,27],['Q2',31,31],['Q3',29,34],['Q4',42,38]],type:'line',color:'#849cff',background:'#000000',motion:'none'};
+{
+ const funding='[Funding Amount ($ BN)]',deals='[Deal Count]';
+ const change=column=>'100*(LAST('+column+')-PREVIOUS('+column+'))/PREVIOUS('+column+')';
+ const body='{{title}}: TO ${{=LAST('+funding+')|0}} BN+ IN 2024\nFunding growth {{='+change(funding)+'|0}}%\nDeal growth {{='+change(deals)+'|0}}%';
+ const project={...initial,title:'Funding',headers:['Year','Funding Amount ($ BN)','Deal Count'],rows:[['2023',10,895],['2024',12,993]],
+  infographic:{format:'landscape',blocks:[{id:'coverage',kind:'text',body,width:760,height:110,fontSize:20}]}};
+ const markup=I.render(project,()=>'<svg/>');
+ assert.match(markup,/Funding: TO \$12 BN\+ IN 2024/);
+ assert.match(markup,/Funding growth 20%/);
+ assert.match(markup,/Deal growth 11%/);
+ const updated={...project,rows:[project.rows[0],['2024',24,1800]]};
+ for(const options of [{editable:true},{}]){
+  const rendered=I.render(updated,()=>'<svg/>',options);
+  assert.match(rendered,/Funding: TO \$24 BN\+ IN 2024/);
+  assert.match(rendered,/Funding growth 140%/);
+  assert.match(rendered,/Deal growth 101%/);
+ }
+ const edgeBody='Literal {{unknown}} · ${{=LAST('+funding+')}} · {{=LAST([Missing])}} · {{=alert(1)}} · {{=LAST('+funding+')|9}} · {{='+change(funding)+'|0}}';
+ const edge={...project,rows:[['2023',0,895],['2024',12.345,993]],infographic:{...project.infographic,blocks:[{...project.infographic.blocks[0],body:edgeBody}]}};
+ assert.match(I.render(edge,()=>'<svg\/>'),/Literal \{\{unknown\}\} · \$12\.35 · — · — · — · —/);
+ assert.match(I.render({...project,rows:[]},()=>'<svg/>'),/Funding growth —%/);
+}
 for(const [name] of I.galleryPresets){const p=I.example(name,initial),copy=JSON.stringify(p);const markup=I.render(p,()=>'<svg width="820" height="480" viewBox="0 0 820 480"></svg>');assert.ok(markup.startsWith('<svg'));assert.ok(markup.includes('data-infographic="true"'));assert.equal(JSON.stringify(p),copy);assert.ok(!/NaN|Infinity|undefined/.test(markup));}
 {
  const customColor='#cf12ab';

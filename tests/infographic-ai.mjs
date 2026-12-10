@@ -115,6 +115,44 @@ for(const kind of ['metric','chart','flow','timeline','wordcloud']){
 }
 console.log('Image recreation accepts and renders static cards from an empty provider table while rejecting empty charts and data-bound panels.');
 
+const sourceBounds={x:60,y:45,width:10,height:8};
+const sourceCard={...cards[0],x:40,y:30,width:35,height:24,crop:null};
+const sourceIcon={...icon,...sourceBounds,crop:null};
+const sourcePoster={...poster,infographic:{format:'square',blocks:[sourceCard,sourceIcon]}};
+const geometryRequests=[];
+const mappedPoster=await generateChart({
+ prompt:'Recreate the attached infographic',image:'data:image/png;base64,dGVzdA==',
+ referenceImageSize:{width:1000,height:1400},outputMode:'infographic',
+},{
+ key:'test-only',
+ fetcher:async(_url,options)=>{
+  const request=JSON.parse(options.body);
+  geometryRequests.push(request);
+  const chart=geometryRequests.length===1?{...sourcePoster,infographic:{...sourcePoster.infographic,
+   blocks:[sourceCard,{...sourceIcon,x:95}],
+  }}:sourcePoster;
+  return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',
+   text:JSON.stringify({message:'Recreated.',chart,dataOrigin:'provided',sources:[],rowSources:[]})}]}]}));
+ },
+});
+assert.equal(geometryRequests.length,2);
+const referenceContext=JSON.parse(geometryRequests[0].input[0].content[0].text);
+assert.deepEqual(referenceContext.referenceLayout,{width:1000,height:1400,format:'portrait'});
+const blockGeometrySchema=geometryRequests[0].text.format.schema.properties.chart.anyOf[1].properties.infographic.anyOf[1].properties.blocks.items;
+assert.deepEqual(blockGeometrySchema.properties.width,{type:'number',minimum:0,maximum:100});
+assert.deepEqual(blockGeometrySchema.properties.crop,{type:'null'});
+assert.match(JSON.parse(geometryRequests[1].input[0].content[0].text).validationFeedback,/Invalid source image bounds/);
+assert.equal(mappedPoster.chart.infographic.format,'portrait');
+const [mappedCard,mappedIcon]=mappedPoster.chart.infographic.blocks;
+assert.deepEqual(mappedIcon.crop,sourceBounds);
+const scale=(1060-48)/1400;
+assert.ok(Math.abs(mappedCard.y-(24+420*scale))<1e-8);
+assert.ok(Math.abs(mappedIcon.x-((820-1000*scale)/2+600*scale))<1e-8);
+assert.ok(Math.abs(mappedIcon.width/mappedIcon.height-100/112)<1e-8);
+assert.ok(Math.abs(mappedCard.fontSize-sourceCard.fontSize*scale)<1e-8);
+assert.equal(sourceIcon.crop,null);
+console.log('Reference geometry uses a uniform source-to-canvas transform, and invalid source bounds receive a repair pass.');
+
 
 const energyTotal={...block,id:'energy-total',kind:'metric',title:'Annual total (MWh)',body:'',stat:'sum',y:125};
 const energyScope={...block,id:'energy-scope',title:'Scope',body:'Quarterly electricity generation · 2025',fontSize:22,y:225};
@@ -165,3 +203,30 @@ assert.equal(pairProject.headers.at(-1),'Opex');
 for(const transparentBackground of [true,false])assert.equal(validateInfographic({format:'portrait',blocks:[{...block,transparentBackground}]}).blocks[0].transparentBackground,transparentBackground);
 assert.throws(()=>validateInfographic({format:'portrait',blocks:[{...block,transparentBackground:'true'}]}),/background setting/);
 console.log('AI element transparency preserves boolean settings and rejects invalid values.');
+
+const outlinedFrame={...block,id:'frame',kind:'shape',shapeType:'rectangle',x:40,y:40,width:720,height:900,
+ transparentBackground:true,stroke:'#771833',strokeWidth:1.25,cornerRadius:0};
+const divider={...outlinedFrame,id:'divider',shapeType:'line',x:84,y:160,width:620,height:1,cornerRadius:null,strokeWidth:.75};
+const verticalRule={...divider,id:'rule',x:112,y:180,width:1,height:75};
+const ellipse={...outlinedFrame,id:'ellipse',shapeType:'ellipse',x:50,y:250,width:160,height:80,cornerRadius:null};
+const quarter={...outlinedFrame,id:'quarter',shapeType:'quarterCircle',x:340,y:250,width:90,height:90,
+ transparentBackground:false,fill:'#771833',strokeWidth:0,cornerRadius:null};
+const shapes={format:'portrait',blocks:[outlinedFrame,divider,verticalRule,ellipse,quarter]};
+const savedShapes=JSON.parse(JSON.stringify(validateInfographic(structuredClone(shapes))));
+assert.equal(studioInfographics.normalize(savedShapes).blocks[1].height,1);
+assert.equal(studioInfographics.normalize(savedShapes).blocks[2].width,1);
+const shapeSvg=studioInfographics.render({...chart,rows:[],infographic:savedShapes},()=>assert.fail('No chart panels'));
+assert.match(shapeSvg,/<rect x="40" y="40" width="720" height="900" rx="0" data-info-shape="rectangle" fill="none" stroke="#771833" stroke-width="1.25"\/>/);
+assert.match(shapeSvg,/<line x1="84" y1="160.5" x2="704" y2="160.5" data-info-shape="line" fill="none" stroke="#771833" stroke-width="0.75"\/>/);
+assert.match(shapeSvg,/<line x1="112.5" y1="180" x2="112.5" y2="255"/);
+assert.match(shapeSvg,/<ellipse cx="130" cy="290" rx="80" ry="40" data-info-shape="ellipse"/);
+assert.match(shapeSvg,/<path d="M430,250 A90,90 0 0 0 340,340 H430 Z" data-info-background="" data-info-shape="quarterCircle" fill="#771833"\/>/);
+for(const invalid of [{shapeType:'star'},{stroke:'url(foo)'},{strokeWidth:25},{cornerRadius:-1},{kind:'text'}]){
+ assert.throws(()=>validateInfographic({format:'portrait',blocks:[{...outlinedFrame,...invalid}]}),/invalid infographic shape styling/);
+}
+for(const key of ['shapeType','stroke','strokeWidth','cornerRadius']){
+ assert.ok(denseBlocks.items.required.includes(key));
+ assert.deepEqual(denseBlocks.items.properties[key].anyOf[0],{type:'null'});
+}
+assert.deepEqual(denseBlocks.items.properties.shapeType.anyOf[1].enum,studioInfographics.shapeTypes);
+console.log('Native vector frame, hairline, ellipse and quarter-circle styles survive validation and project export.');

@@ -11,6 +11,9 @@ assert.equal(F.evaluate('SUM([Cost])',{...source,rows:[['None',null,null,null]]}
 for(const expression of ['alert(1)','Math.random()','SUM([Missing])','[Revenue] / [Cost]','SUM([Revenue]) ; evil()','SUM([Revenue]','1e309','1'.repeat(1001),'('.repeat(30)+'1'+')'.repeat(30)])assert.ok(F.evaluate(expression,source).error,expression);
 assert.ok(F.evaluate('SUM([cost])',{headers:['Row','Cost','COST'],rows:[['A',1,2]]}).error);
 const bracket={headers:['Row','Net [USD]'],rows:[['A',7]]};assert.equal(F.evaluate('SUM('+F.reference('Net [USD]')+')',bracket).value,7);
+assert.equal(F.evaluate('PREVIOUS([Revenue])',source).value,0);
+assert.equal(F.evaluate('PREVIOUS([Revenue])',{...source,rows:source.rows.slice(0,1)}).value,null);
+assert.equal(F.evaluate('PREVIOUS([Revenue])',{...source,rows:[source.rows[0],['Q2',null,5,2],source.rows[2]]}).value,null);
 console.log('Metric formulas passed: complete cohorts, nested arithmetic, zero/missing values, named columns, row filters, parser limits and non-executable input.');
 
 const large={headers:['Row','Value'],rows:Array.from({length:200000},(_,i)=>['Row',i+1])};

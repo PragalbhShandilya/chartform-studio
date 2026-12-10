@@ -1,6 +1,6 @@
 // Shared, bounded arithmetic interpreter for editable metric formulas.
 const MetricFormulas=(()=>{
- const functions=new Set(['SUM','AVG','AVERAGE','MIN','MAX','COUNT','FIRST','LAST','MEDIAN','ABS']);
+ const functions=new Set(['SUM','AVG','AVERAGE','MIN','MAX','COUNT','FIRST','LAST','PREVIOUS','MEDIAN','ABS']);
  const finite=value=>typeof value==='number'&&Number.isFinite(value);
  function compile(source,headers){
   if(typeof source!=='string'||!source.trim()||source.length>1000)throw Error('Enter a formula of up to 1,000 characters.');
@@ -21,7 +21,7 @@ const MetricFormulas=(()=>{
    else if(token.type==='column'){const key=token.value.trim().toLowerCase(),matches=headers.slice(1).map((name,i)=>({name,index:i+1})).filter(item=>item.name.trim().toLowerCase()===key);if(matches.length!==1)throw Error('Choose a unique numeric column named '+token.value+'.');const ref=matches[0];references.set(ref.index,ref.name);left=node({type:'column',index:ref.index});}
    else if(token.type==='+'||token.type==='-')left=node({type:'unary',op:token.type,child:expression(3,depth+1)});
    else if(token.type==='('){left=expression(0,depth+1);if(!take(')'))throw Error('Close the parenthesis.');}
-   else if(token.type==='function'){if(!functions.has(token.value))throw Error('Use SUM, AVG, MIN, MAX, COUNT, FIRST, LAST, MEDIAN or ABS.');if(!take('('))throw Error('Add ( after '+token.value+'.');const child=expression(0,depth+1);if(!take(')'))throw Error('Close the '+token.value+' function.');left=node({type:'function',name:token.value,child});}
+   else if(token.type==='function'){if(!functions.has(token.value))throw Error('Use SUM, AVG, MIN, MAX, COUNT, FIRST, LAST, PREVIOUS, MEDIAN or ABS.');if(!take('('))throw Error('Add ( after '+token.value+'.');const child=expression(0,depth+1);if(!take(')'))throw Error('Close the '+token.value+' function.');left=node({type:'function',name:token.value,child});}
    else throw Error('Add a number, column or calculation here.');
    while(cursor<tokens.length){const op=tokens[cursor].type,precedence=['+','-'].includes(op)?1:['*','/'].includes(op)?2:0;if(!precedence||precedence<min)break;cursor++;left=node({type:'binary',op,left,right:expression(precedence+1,depth+1)});}return left;
   }
@@ -42,7 +42,7 @@ const MetricFormulas=(()=>{
    if(ast.type==='binary'){const a=run(ast.left),b=run(ast.right);return Array.isArray(a)||Array.isArray(b)?rows.map((_,i)=>arithmetic(ast.op,Array.isArray(a)?a[i]:a,Array.isArray(b)?b[i]:b)):arithmetic(ast.op,a,b);}
    const raw=run(ast.child);if(ast.name==='ABS')return map(raw,value=>finite(value)?Math.abs(value):null);
    const ordered=Array.isArray(raw)?raw:[raw],values=ordered.filter(finite);
-   if(ast.name==='COUNT')return values.length;if(ast.name==='FIRST')return finite(ordered[0])?ordered[0]:null;if(ast.name==='LAST')return finite(ordered.at(-1))?ordered.at(-1):null;if(!values.length)return null;
+   if(ast.name==='COUNT')return values.length;if(ast.name==='FIRST')return finite(ordered[0])?ordered[0]:null;if(ast.name==='LAST')return finite(ordered.at(-1))?ordered.at(-1):null;if(ast.name==='PREVIOUS')return finite(ordered.at(-2))?ordered.at(-2):null;if(!values.length)return null;
    if(ast.name==='SUM'){
     const total=stableSum(values);
     if(total!==null)return total;
@@ -63,6 +63,14 @@ const MetricFormulas=(()=>{
  }
  function evaluate(source,project,options){try{return {...calculate(compile(source,project.headers),project.rows,options),error:null};}catch(error){return {value:null,used:0,total:project.rows.length,references:[],error:error.message};}}
  const reference=name=>'['+String(name).replaceAll(']',']]')+']';
- return {compile,calculate,evaluate,reference};
+ // Keep precision outside the expression so column names can contain a pipe.
+ function mapTextBindings(body,replace){
+  return body.replace(/\{\{=((?:\[(?:[^\]\r\n]|\]\])*\]|(?!\}\})[^\r\n])*?)(\}\}|(?=\r?$))/gm,(token,source,closed)=>{
+   const [,formula,digits]=source.match(/^([\s\S]*?)(?:\|\s*(\d+)\s*)?$/);
+   const decimals=digits===undefined?undefined:Number(digits);
+   return replace(closed&&(decimals===undefined||decimals<=8)?formula.trim():null,decimals,token);
+  });
+ }
+ return {compile,calculate,evaluate,reference,mapTextBindings};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=MetricFormulas;
