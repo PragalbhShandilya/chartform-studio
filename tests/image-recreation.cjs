@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
+const InfographicStudio=require('../infographics.js');
 const initial={rows:[['Demo',1]],headers:['Category','Value'],pointColors:{},overlays:[]};
 const chart={title:'Regional sales',subtitle:'Units sold',type:'bar',headers:['Region','Original','New'],
  rows:[['North',120,145],['South',75,100],['East',160,195],['West',95,110]],
@@ -7,7 +8,7 @@ const chart={title:'Regional sales',subtitle:'Units sold',type:'bar',headers:['R
 const result={message:'Recreated.',chart,pointStyleEdits:[{blockId:'',rowIndex:2,seriesIndex:1,color:'#e65926'}],
  overlayEdits:[{blockId:'',type:'text',text:'East leads',rowIndex:2,seriesIndex:1},{blockId:'',type:'arrow',rowIndex:2,seriesIndex:1}],requestPlan:[]};
 let committed,mode='chart',providerResult=result;
-const context=vm.createContext({initial,state:{...initial,projectName:'Image project'},location:{hostname:'example.com'},
+const context=vm.createContext({initial,InfographicStudio,state:{...initial,projectName:'Image project'},location:{hostname:'example.com'},
  aiRequestPayload:()=>({conversation:[{role:'user',message:'Use readable labels'}],conversationSummary:[]}),hasWorkingDataDraft:()=>false,preferredAIFormat:()=>mode,setAITaskProgress:()=>{},
  fetch:async()=>({ok:true,json:async()=>providerResult}),
  heatmapLabelInk:()=> '#000000',chartCanvasHeight:()=>480,
@@ -47,11 +48,65 @@ vm.runInContext(source.slice(source.indexOf('function recreateChartImagePage('),
  assert.equal(context.recreateChartImagePage({...chart,chartHeight:400}).infographic.blocks[2].chartOptions.chartHeight,400);
  assert.equal(committed.seriesColors[1],'#e65926');
  assert.equal(result.pointStyleEdits[0].blockId,'');
- const native={format:'landscape',blocks:[{id:'regional-bars',kind:'chart',chartType:'bar',chartSeries:[1,2]}]};
+ const native={format:'landscape',blocks:[{id:'regional-bars',kind:'chart',chartType:'bar',chartSeries:[1,2]},
+  {kind:'text',body:String.raw`Top lines\nSecond line`}]};
  providerResult={...result,chart:{...chart,infographic:native},
   pointStyleEdits:result.pointStyleEdits.map(edit=>({...edit,blockId:'regional-bars'})),
   overlayEdits:result.overlayEdits.map(edit=>({...edit,blockId:'regional-bars'}))};
  await recreate();
- assert.equal(committed.infographic,native);
+ assert.equal(committed.infographic.blocks[1].body,'Top lines\nSecond line');
+ assert.equal(native.blocks[1].body,String.raw`Top lines\nSecond line`);
  console.log('Image recreation applies per-mark styles, annotations and final verification before commit.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+const poster={...chart,headers:['Category','Value'],rows:[],markers:[],infographic:{format:'portrait',blocks:[
+ {id:'figure',kind:'text',body:'$12 M+',x:48,y:120,width:250,height:80,fontSize:42},
+]}};
+const nodes=new Map();
+const element=()=>({
+ children:[],attributes:{},style:{},classList:{toggle(){}},
+ append(...children){this.children.push(...children)},
+ replaceChildren(...children){this.children=children},
+ setAttribute(name,value){this.attributes[name]=value},
+});
+const node=id=>{
+ if(!nodes.has(id))nodes.set(id,element());
+ return nodes.get(id);
+};
+node('pointCompare').open=true;
+const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end));
+const timeline=vm.createContext({
+ state:poster,$:node,document:{createElement:element},chartExplorer:node('chart'),
+ lineTypes:[],overlayIndex:-1,previewProject:()=>timeline.state,
+ showChartDataIssue(){},clearChartReadout(){},prepareChartKeyboardMarks(){},
+ bindInfographicView(){},refreshInfoSelection(){},fitChartCanvas(){},selectChartOverlay(){},
+ refreshMultipleSelection(){},renderMarkers(){},
+ svg:(_focus,project)=>project.infographic?InfographicStudio.render(project,()=>'<svg/>'):'<svg/>',
+});
+vm.runInContext(section('let comparedProjectRows,','function displayedIssueRow('),timeline);
+vm.runInContext(section('function drawPlayhead(){','function seek(index){'),timeline);
+timeline.renderTimeline();
+timeline.renderTimeline();
+assert.match(node('chart').innerHTML,/\$12 M\+/);
+assert.equal(node('position').value,'0 / 0');
+assert.equal(node('scrub').max,0);
+assert.equal(node('scrub').attributes['aria-valuetext'],'No data points');
+assert.equal(node('playhead').hidden,true);
+for(const id of ['scrub','back','forward','play','addMarker'])assert.equal(node(id).disabled,true);
+assert.equal(node('pointCompareHint').textContent,'Add data points to compare them.');
+assert.equal(node('compareFrom').disabled,true);
+node('pointCompare').open=false;
+timeline.state={...chart,markers:[]};
+timeline.renderTimeline();
+assert.equal(node('position').value,'1 / 4');
+assert.equal(node('scrub').attributes['aria-valuetext'],'North');
+assert.equal(node('playhead').hidden,false);
+for(const id of ['scrub','back','forward','play','addMarker'])assert.equal(node(id).disabled,false);
+
+for(const [name] of [...InfographicStudio.presets,...InfographicStudio.galleryPresets]){
+ const infographic=InfographicStudio.resultLayout(name,poster);
+ assert.ok(infographic.blocks.length,name);
+ assert.match(InfographicStudio.render({...poster,infographic},()=>'<svg/>'),/data-infographic/,name);
+}
+assert.deepEqual(poster.rows,[]);
+console.log('Empty-table image recreations render through timeline and comparison sync without inventing rows.');

@@ -156,6 +156,18 @@ const InfographicStudio=(()=>{
   for(const key of objects)if(value[key]&&typeof value[key]==='object')output[key]=value[key];
   return output;
  }
+ function decodeReferenceLineBreaks(infographic){
+  if(!Array.isArray(infographic?.blocks))return infographic;
+  let changed=false;
+  const blocks=infographic.blocks.map(block=>{
+   if(block?.kind!=='text'||typeof block.body!=='string')return block;
+   const body=block.body.replace(/(?<!\\)\\(?:r\\n|n)/g,'\n');
+   if(body===block.body)return block;
+   changed=true;
+   return {...block,body};
+  });
+  return changed?{...infographic,blocks}:infographic;
+ }
  const minimumBlockHeight=kind=>['chart','flow','timeline'].includes(kind)?80:kind==='metric'?40:20;
  function normalize(value){
   if(!value||!Array.isArray(value.blocks))return null;
@@ -985,7 +997,7 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+','+updateFilter.toString()+');</script>';
  }
 
- return {normalize,maxBlocks,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
+ return {normalize,decodeReferenceLineBreaks,maxBlocks,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
 
@@ -5625,6 +5637,7 @@ async function recreateChartImage(prompt,image,signal,newSlide=false){
  if(!result.chart)return result.message;
  const fallback=preferredAIFormat()==='infographic'&&!result.chart.infographic?recreateChartImagePage(result.chart):null;
  const recreated={...initial,...result.chart,...(fallback?{infographic:fallback.infographic}:{}),...image,projectName:before.projectName,source:'Recreated from a chart image',link:'',sourceNote:'Image recreation · verify extracted values'};
+ if(recreated.infographic)recreated.infographic=InfographicStudio.decodeReferenceLineBreaks(recreated.infographic);
  const panelEdits=edits=>fallback?edits?.map(edit=>edit.blockId===''?{...edit,blockId:fallback.panelId}:edit):edits;
  // Use the same validated style and annotation engine as normal generation.
  const styled=applyPointStyleEdits(recreated,initial,panelEdits(result.pointStyleEdits));
@@ -6224,7 +6237,9 @@ function normalizeProjectFileSlide(project){
  const data=projectFileData(project);
  const markers=Array.isArray(project.markers)?project.markers.filter(marker=>Number.isInteger(marker?.index)&&marker.index>=0&&marker.index<data.rows.length&&typeof marker.note==='string').slice(0,500):[];
  const overlays=Array.isArray(project.overlays)?project.overlays.filter(item=>item&&overlayKinds.includes(canonicalOverlayType(item.type))&&colorHex(item.color)&&[item.x,item.y,item.width,item.height].every(Number.isFinite)).slice(0,50).map(item=>item.type==='ellipse'?{...item,type:'oval'}:item):[];
- return {...project,...data,markers,overlays,transparentBackground:project.transparentBackground===true,link:typeof project.link==='string'?project.link:''};
+ const infographic=project.source==='Recreated from a chart image'&&project.infographic
+  ?{infographic:InfographicStudio.decodeReferenceLineBreaks(project.infographic)}:{};
+ return {...project,...data,...infographic,markers,overlays,transparentBackground:project.transparentBackground===true,link:typeof project.link==='string'?project.link:''};
 }
 $('projectFile').onchange=async event=>{
  const input=event.target,file=input.files[0],original=state;
@@ -7591,6 +7606,14 @@ function renderPointComparison(announce=false){
  comparedProjectType=project.type;
  comparedProjectScale=scale;
  const start=project.rows[Number(from.value)],end=project.rows[Number(to.value)];
+ from.disabled=to.disabled=$('comparisonScale').disabled=!start||!end;
+ if(!start||!end){
+  $('pointCompareCaption').textContent='';
+  $('pointCompareHint').textContent='Add data points to compare them.';
+  $('pointCompareStatus').textContent='';
+  $('pointCompareRows').replaceChildren();
+  return;
+ }
  const rate=scale!=='values';
  $('compareFromHeader').textContent=rate?'From (%)':'From';
  $('compareToHeader').textContent=rate?'To (%)':'To';
@@ -7663,10 +7686,12 @@ function showChartDataIssue(project){
 function drawPlayhead(){
  const last=state.rows.length-1;
  const progress=last>0?playIndex/last:0;
+ const row=state.rows[playIndex];
  $('scrub').value=playIndex;
- $('scrub').setAttribute('aria-valuetext',state.rows[playIndex][0]);
+ $('scrub').setAttribute('aria-valuetext',row?.[0]??'No data points');
+ $('playhead').hidden=!row;
  $('playhead').style.left='calc(7px + (100% - 14px) * '+progress+')';
- $('position').value=(playIndex+1)+' / '+state.rows.length;
+ $('position').value=row?(playIndex+1)+' / '+state.rows.length:'0 / 0';
  const display=previewProject();
  showChartDataIssue(display);
  const focus=showPlayhead&&playIndex<display.rows.length?playIndex:-1;
@@ -7719,7 +7744,8 @@ function renderTimeline(){
   labels.append(label);
   clips.append(track);
  }
- $('scrub').max=rowCount-1;
+ $('scrub').max=Math.max(0,rowCount-1);
+ for(const id of ['scrub','back','forward','play','addMarker'])$(id).disabled=rowCount===0;
  renderMarkers();
  drawPlayhead();
 }
@@ -8588,6 +8614,7 @@ function chartContextTarget(event){
 $('closeChartContext').onclick=()=>chartContext.hidePopover();
 let editingAnnotation=null;
 function openAnnotation(index,editIndex=null){
+ if(!state.rows.length)return;
  stopPlayback();
  pauseMotion();
  editingAnnotation=editIndex===null?null:state.markers[editIndex];
@@ -8939,7 +8966,7 @@ function loadSheet(){
  const saved=persistedSheetDraft;
  const restored=saved?.base===sheetBase&&Array.isArray(saved.cells);
  sheetDraft=restored?saved.cells:[sheetHeaders,...sheetRows].map(row=>row.map(value=>String(value??'')));
- activeCell=[1,0];
+ activeCell=[Math.min(1,sheetDraft.length-1),0];
  sheetPage=0;
  sheetAnchor=null;
  $('discardSheet').hidden=!restored;

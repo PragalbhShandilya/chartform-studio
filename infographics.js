@@ -41,6 +41,18 @@ const InfographicStudio=(()=>{
   for(const key of objects)if(value[key]&&typeof value[key]==='object')output[key]=value[key];
   return output;
  }
+ function decodeReferenceLineBreaks(infographic){
+  if(!Array.isArray(infographic?.blocks))return infographic;
+  let changed=false;
+  const blocks=infographic.blocks.map(block=>{
+   if(block?.kind!=='text'||typeof block.body!=='string')return block;
+   const body=block.body.replace(/(?<!\\)\\(?:r\\n|n)/g,'\n');
+   if(body===block.body)return block;
+   changed=true;
+   return {...block,body};
+  });
+  return changed?{...infographic,blocks}:infographic;
+ }
  const minimumBlockHeight=kind=>['chart','flow','timeline'].includes(kind)?80:kind==='metric'?40:20;
  function normalize(value){
   if(!value||!Array.isArray(value.blocks))return null;
@@ -870,6 +882,6 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+','+updateFilter.toString()+');</script>';
  }
 
- return {normalize,maxBlocks,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
+ return {normalize,decodeReferenceLineBreaks,maxBlocks,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
