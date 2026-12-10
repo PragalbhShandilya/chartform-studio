@@ -178,4 +178,16 @@ assert.equal(run('state.rows.length'),0);
 assert.equal(run('state.infographic.blocks[0].body'),'$4 M+');
 assert.equal(run('state.referenceImage'),'data:image/png;base64,dGVzdA==');
 assert.equal(run('state.infographic.blocks[1].crop.x'),10);
+run(`
+ const oldReference={...emptyPoster,source:'Recreated from a chart image',infographic:{format:'portrait',blocks:[
+  {id:'heading',kind:'text',x:40,y:30,width:500,height:100,fontSize:28,body:String.raw\`Heading\\nSecond Line\\r\\nThird line\`},
+  {id:'literal',kind:'text',body:String.raw\`literal \\\\n\`},
+ ]}};
+ openDeckProject(JSON.parse(JSON.stringify(oldReference)),normalizeProjectFileSlide);
+`);
+assert.equal(run('state.infographic.blocks[0].body'),'Heading\nSecond Line\nThird line');
+assert.equal(run('state.infographic.blocks[1].body'),String.raw`literal \\n`);
+assert.match(InfographicStudio.render(run('state'),()=>'<svg/>'),/>Heading<\/text>.*>Second Line<\/text>.*>Third line<\/text>/);
+assert.equal(run('normalizeProjectFileSlide({...oldReference,source:"Custom data"}).infographic.blocks[0].body'),
+ String.raw`Heading\nSecond Line\r\nThird line`);
 console.log('Data-free poster recovery and project export preserve exact editable content and crops.');
