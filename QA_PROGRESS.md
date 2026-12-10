@@ -351,3 +351,11 @@ Pass11 release: protected source9d468fdf803e7eb94a142f9e5dc3103d97d1aec7 saved a
 - Browser tests used Jupiter 69,911 km and Saturn 58,232 km: a single request widened bars, enlarged labels, reduced canvas height and displayed values while preserving the table/background. An explicit 70%/20 px/340 px request passed all five requirements.
 - A fresh AI chat then created the two-planet chart and a real dotted Saturn outline together, with two verified requirements and no revenue-demo reference. Infographic conversion retained the compact comparison geometry.
 - Verification describes supported property/data/target checks; subjective design quality still requires visual review.
+
+## Image recreation and callout layout — 2026-12-10
+
+- Live grouped-column image recreation preserved all eight printed values, category/series labels, headline and subtitle. Both series remained editable. Extracted colours were close approximations, not exact sampled matches.
+- Follow-up edits changed only East 2026 to red. The final internal plot height is 414 inside the existing 756 × 344 panel; the graph extends vertically rather than centring a short plot.
+- Live callout verification found exactly one 12 px text label and one arrow. The label does not intersect marks or chart text, and the arrow routes to the bar corner clear of the 63 value label. All 15 header/data cells matched the reference after formatting.
+- Published repairs cover image-to-panel mark binding, sufficient image response budget, fresh overlay IDs, collision-aware text placement, label-to-mark arrow routing, and adaptive compact panel sizing.
+- Separate custom-reference stress test used a synthetic freight operating review absent from the template gallery: three KPIs, grouped quarterly volume/capacity, signed regional ranking and four milestones. The live AI returned “The AI selected a missing data column. No changes were applied.” No editable custom infographic was committed. This test FAILED; complex mixed-panel image replication remains unverified and must not be described as supported based on this test.
