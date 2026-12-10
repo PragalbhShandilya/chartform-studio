@@ -4243,7 +4243,7 @@ function overlayEditReply(edits,project){
   return 'I added an editable '+style+shape+relation+target+'.';
  }).join(' ');
 }
-function overlayAnchorBounds(root,project,{blockId,rowIndex,seriesIndex},measureObstacles=false){
+function overlayAnchorBounds(root,project,{blockId,rowIndex,seriesIndex,type},measureObstacles=false){
  const block=blockId?InfographicStudio.normalize(project.infographic)?.blocks.find(item=>item.id===blockId):null;
  const scope=block?[...root.querySelectorAll('[data-info-id]')].find(node=>node.dataset.infoId===blockId):project.infographic?null:root;
  if(!scope)return null;
@@ -4274,20 +4274,45 @@ function overlayAnchorBounds(root,project,{blockId,rowIndex,seriesIndex},measure
   const y=side==='top'?rect.top:side==='bottom'?rect.bottom:(rect.top+rect.bottom)/2;
   const point=toChart(x,y);
   bounds.tip={x:point.x,y:point.y,side};
+  if(type==='arrow'&&side!=='center'){
+   const vertical=side==='top'||side==='bottom';
+   const inset=Math.min(vertical?rect.width:rect.height,4)/4;
+   bounds.tipEdges=vertical
+    ?[toChart(rect.left+inset,y),toChart(rect.right-inset,y)]
+    :[toChart(x,rect.top+inset),toChart(x,rect.bottom-inset)];
+  }
  }
+ const measureBoxes=selector=>[...root.querySelectorAll(selector)].flatMap(node=>{
+  if(node.closest?.('[data-overlay]'))return [];
+  const rect=node.getBoundingClientRect?.();
+  if(!rect||!rect.width||!rect.height)return [];
+  const start=toChart(rect.left,rect.top),end=toChart(rect.right,rect.bottom);
+  return [{left:Math.min(start.x,end.x),right:Math.max(start.x,end.x),top:Math.min(start.y,end.y),bottom:Math.max(start.y,end.y)}];
+ });
+ if(type==='arrow'&&bounds.tipEdges)bounds.valueLabels=measureBoxes('text.data-label');
  if(measureObstacles){
-  bounds.obstacles=[...root.querySelectorAll('text,.markpoint,[data-chart-row],[data-histogram-bin],.chart-legend')].flatMap(node=>{
-   if(node.closest?.('[data-overlay]'))return [];
-   const rect=node.getBoundingClientRect?.();
-   if(!rect||!rect.width||!rect.height)return [];
-   const start=toChart(rect.left,rect.top),end=toChart(rect.right,rect.bottom);
-   return [{left:Math.min(start.x,end.x),right:Math.max(start.x,end.x),top:Math.min(start.y,end.y),bottom:Math.max(start.y,end.y)}];
-  });
+  bounds.obstacles=measureBoxes('text,.markpoint,[data-chart-row],[data-histogram-bin],.chart-legend');
   if(block&&[block.x,block.y,block.width,block.height].every(Number.isFinite)){
    bounds.panel={left:block.x,right:block.x+block.width,top:block.y,bottom:block.y+block.height};
   }
  }
  return bounds;
+}
+function arrowIntersectsLabel(start,end,box){
+ let enter=0,exit=1;
+ for(const [axis,low,high] of [['x',box.left,box.right],['y',box.top,box.bottom]]){
+  const delta=end[axis]-start[axis];
+  const min=low-6,max=high+6;
+  if(Math.abs(delta)<1e-8){
+   if(start[axis]<min||start[axis]>max)return false;
+   continue;
+  }
+  const first=(min-start[axis])/delta,last=(max-start[axis])/delta;
+  enter=Math.max(enter,Math.min(first,last));
+  exit=Math.min(exit,Math.max(first,last));
+  if(enter>exit)return false;
+ }
+ return true;
 }
 function overlayTextWidth(edit,fontSize){
  overlayTextMetrics.font='650 '+fontSize+'px '+(chartFonts[edit.font]??chartFonts.system);
@@ -4348,18 +4373,24 @@ function overlayAtAnchor(edit,bounds,project){
  }else if(type==='arrow'){
   const tip=bounds.tip;
   const pointLeft=tip?.side==='left'||(tip?.side!=='right'&&right+70>820);
-  const endX=clamp(tip?.x??(pointLeft?left-6:right+6),8,812);
-  const endY=clamp(tip?.y??centerY,8,height-8);
+  let endX=clamp(tip?.x??(pointLeft?left-6:right+6),8,812);
+  let endY=clamp(tip?.y??centerY,8,height-8);
   x=clamp(endX+(pointLeft?-54:54),8,812);
   y=clamp(endY+(tip?.side==='bottom'?25:-25),8,height-8);
   if(bounds.label){
    const label=bounds.label;
-   const edgeX=clamp(endX,label.left,label.right),edgeY=clamp(endY,label.top,label.bottom);
-   const distance=Math.hypot(endX-edgeX,endY-edgeY);
-   if(distance>=6){
+   const candidates=[{x:endX,y:endY},...(bounds.tipEdges??[])].flatMap(point=>{
+    const end={x:clamp(point.x,8,812),y:clamp(point.y,8,height-8)};
+    const edgeX=clamp(end.x,label.left,label.right),edgeY=clamp(end.y,label.top,label.bottom);
+    const distance=Math.hypot(end.x-edgeX,end.y-edgeY);
+    if(distance<6)return [];
     const gap=Math.min(4,distance/3);
-    x=edgeX+(endX-edgeX)*gap/distance;
-    y=edgeY+(endY-edgeY)*gap/distance;
+    return [{end,start:{x:edgeX+(end.x-edgeX)*gap/distance,y:edgeY+(end.y-edgeY)*gap/distance}}];
+   });
+   const route=candidates.find(({start,end})=>!bounds.valueLabels?.some(box=>arrowIntersectsLabel(start,end,box)))??candidates[0];
+   if(route){
+    ({x,y}=route.start);
+    ({x:endX,y:endY}=route.end);
    }
   }
   width=endX-x;depth=endY-y;

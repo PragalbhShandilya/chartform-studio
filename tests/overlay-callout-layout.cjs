@@ -10,12 +10,12 @@ const mark=(left,top,right,bottom,dataset={})=>({
 });
 const target=mark(324,220,374,370,{chartRow:'0',chartSeries:'1',overlayTip:'top'});
 const otherBar=mark(370,145,430,370,{chartRow:'0',chartSeries:'0',overlayTip:'top'});
-const valueLabel=mark(320,189,370,213);
+const valueLabel=mark(337,189,361,213);
 const heading=mark(245,90,445,112);
 const scope={dataset:{infoId:'sales'},querySelectorAll:()=>[target,otherBar]};
 const boxes=[target,otherBar,valueLabel,heading];
 const root={
- querySelectorAll:selector=>selector==='[data-info-id]'?[scope]:selector==='[data-chart-row]'?[target,otherBar]:boxes,
+ querySelectorAll:selector=>selector==='[data-info-id]'?[scope]:selector==='[data-chart-row]'?[target,otherBar]:selector==='text.data-label'?[valueLabel]:boxes,
  getScreenCTM:()=>({inverse:()=>({})}),
 };
 const api=vm.runInNewContext(
@@ -52,8 +52,14 @@ for(const [project,blockId] of [[chart,''],[infographic,'sales']]){
  assert.ok(labelBox.bottom<=bounds.top-20);
  assert.ok(bounds.obstacles.every(box=>!overlaps(labelBox,box)),JSON.stringify(labelBox));
  assert.ok(!overlaps(labelBox,api.overlayPlacementBox(arrow,project)));
- assert.ok(Math.abs((arrow.x+arrow.width)*8.2-349)<1e-8);
+ const arrowBox=api.overlayPlacementBox(arrow,project);
+ const labelObstacle={left:337,right:361,top:189,bottom:213};
+ assert.ok(!overlaps(arrowBox,labelObstacle));
+ assert.ok(Math.abs((arrow.x+arrow.width)*8.2-326)<1e-8);
  assert.ok(Math.abs((arrow.y+arrow.height)*(blockId?8.2:4.8)-220)<1e-8);
+ const arrowEdit={...labelEdit,type:'arrow',text:''};
+ const clear=api.overlayAtAnchor(arrowEdit,{...api.overlayAnchorBounds(root,project,arrowEdit),label:labelBox,valueLabels:[]},project);
+ assert.ok(Math.abs((clear.x+clear.width)*8.2-349)<1e-8);
  const existing={...label,id:'overlay-existing'};
  const next=api.applyAIOverlayEdits({},{...project,overlays:[existing]},[{...labelEdit,position:undefined}]).overlays[1];
  assert.ok(!overlaps(api.overlayPlacementBox(existing,project),api.overlayPlacementBox(next,project)));
