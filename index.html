@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=85b8d20ee318">
+<link rel="stylesheet" href="./styles.css?v=8e0841f11869">
+<link rel="stylesheet" href="./home.css?v=02f15ea5fe0d">
+<link rel="stylesheet" href="./gallery.css?v=9151722e092a">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
@@ -40,15 +42,66 @@
 <main class="intro">
 <section class="home-hero" aria-labelledby="homeHeading">
 <div class="intro-copy">
-<h1 id="homeHeading" tabindex="-1">Turn data into <span>presentations</span></h1>
-<p>Build a presentation with editable charts and interactive infographics. Start with a prompt or open Studio to build your slides.</p>
+<h1 id="homeHeading" tabindex="-1">From numbers <span>to narrative</span></h1>
+<p>Create editable charts, infographics and slide decks from a spreadsheet, a screenshot or a few words</p>
 <form id="introForm">
 <label for="introPrompt" class="visually-hidden">What would you like to explain?</label>
-<div class="intro-composer"><textarea id="introPrompt" required rows="2" placeholder="Describe the infographic you want to create"></textarea><button class="primary" type="submit">Create infographic <span aria-hidden="true">↗</span></button></div>
+<div class="intro-composer"><textarea id="introPrompt" required rows="2" placeholder="What would you like to show?"></textarea><button class="primary" type="submit">Create</button></div>
 </form>
 
 </div>
-<div class="hero-plot" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<figure class="cf-finance" aria-label="Illustrative quarterly revenue in millions of dollars, rising from 12 million to 38 million">
+<figcaption><span>Quarterly revenue</span><small>Illustrative · USD millions</small></figcaption>
+<svg viewBox="0 0 540 382" aria-hidden="true">
+<defs>
+<linearGradient id="cf-silver" x2="1" y2=".3"><stop stop-color="#f8f8f8"/><stop offset=".6" stop-color="#c5c5c5"/><stop offset="1" stop-color="#929292"/></linearGradient>
+<linearGradient id="cf-edge" x2="0" y2="1"><stop stop-color="#808080"/><stop offset="1" stop-color="#252525"/></linearGradient>
+</defs>
+<g fill="none" stroke="#383838" stroke-dasharray="2 6"><path d="M0 67H540M0 132H540M0 197H540M0 262H540"/></g>
+<path d="M0 327H540" stroke="#666"/>
+<g transform="translate(5 0)"><g class="cf-column" style="--delay:0ms" opacity="0.48">
+ <rect x="0" y="243" width="43" height="84" fill="url(#cf-silver)"/>
+ <path d="M43 243l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 243l14 -9h43l-14 9Z" fill="#fff"/>
+ </g><text class="cf-amount" style="--delay:0ms" x="27" y="220">12</text><text x="27" y="356">Q1</text></g>
+<g transform="translate(72 0)"><g class="cf-column" style="--delay:75ms" opacity="0.55">
+ <rect x="0" y="208" width="43" height="119" fill="url(#cf-silver)"/>
+ <path d="M43 208l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 208l14 -9h43l-14 9Z" fill="#fff"/>
+ </g><text class="cf-amount" style="--delay:75ms" x="27" y="185">17</text><text x="27" y="356">Q2</text></g>
+<g transform="translate(139 0)"><g class="cf-column" style="--delay:150ms" opacity="0.63">
+ <rect x="0" y="222" width="43" height="105" fill="url(#cf-silver)"/>
+ <path d="M43 222l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 222l14 -9h43l-14 9Z" fill="#fff"/>
+ </g><text class="cf-amount" style="--delay:150ms" x="27" y="199">15</text><text x="27" y="356">Q3</text></g>
+<g transform="translate(206 0)"><g class="cf-column" style="--delay:225ms" opacity="0.70">
+ <rect x="0" y="173" width="43" height="154" fill="url(#cf-silver)"/>
+ <path d="M43 173l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 173l14 -9h43l-14 9Z" fill="#fff"/>
+ </g><text class="cf-amount" style="--delay:225ms" x="27" y="150">22</text><text x="27" y="356">Q4</text></g>
+<g transform="translate(273 0)"><g class="cf-column" style="--delay:300ms" opacity="0.78">
+ <rect x="0" y="159" width="43" height="168" fill="url(#cf-silver)"/>
+ <path d="M43 159l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 159l14 -9h43l-14 9Z" fill="#fff"/>
+ </g><text class="cf-amount" style="--delay:300ms" x="27" y="136">24</text><text x="27" y="356">Q1</text></g>
+<g transform="translate(340 0)"><g class="cf-column" style="--delay:375ms" opacity="0.85">
+ <rect x="0" y="124" width="43" height="203" fill="url(#cf-silver)"/>
+ <path d="M43 124l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 124l14 -9h43l-14 9Z" fill="#fff"/>
+ </g><text class="cf-amount" style="--delay:375ms" x="27" y="101">29</text><text x="27" y="356">Q2</text></g>
+<g transform="translate(407 0)"><g class="cf-column" style="--delay:450ms" opacity="0.92">
+ <rect x="0" y="145" width="43" height="182" fill="url(#cf-silver)"/>
+ <path d="M43 145l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 145l14 -9h43l-14 9Z" fill="#fff"/>
+ </g><text class="cf-amount" style="--delay:450ms" x="27" y="122">26</text><text x="27" y="356">Q3</text></g>
+<g transform="translate(474 0)"><g class="cf-column" style="--delay:525ms" opacity="1.00">
+ <rect x="0" y="61" width="43" height="266" fill="url(#cf-silver)"/>
+ <path d="M43 61l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 61l14 -9h43l-14 9Z" fill="#fff"/>
+ </g><text class="cf-amount" style="--delay:525ms" x="27" y="38">38</text><text x="27" y="356">Q4</text></g>
+<path d="M266 344V379" stroke="#555"/>
+<text x="128" y="380">2024</text><text x="400" y="380">2025</text>
+</svg></figure>
 </section>
 <section class="home-scroll-sequence" id="homeScrollSequence" aria-labelledby="scrollStoryHeading">
 <div class="home-scroll-stage">
@@ -153,19 +206,25 @@
 </header>
 <main class="template-library" aria-labelledby="templatesHeading">
 <header class="library-header">
+<div class="gallery-title">
 <h1 id="templatesHeading" tabindex="-1">Templates</h1>
-<p>Start with a composed page or a single chart and replace its sample data in Studio</p>
-</header>
+<p>Choose a layout and add your data in Studio</p>
+</div>
 <section class="recreate-template" data-file-drop="aiChartImageFile" aria-labelledby="recreateTemplateHeading">
-<div><h2 id="recreateTemplateHeading">Have an infographic to recreate?</h2><p>Upload a reference to recreate its charts, text and layout as editable blocks</p></div>
-<button id="templateImageUpload" type="button">Upload a reference image</button>
+<svg class="gallery-stack" width="83" height="68" viewBox="0 0 83 68" fill="none" aria-hidden="true">
+<g transform="rotate(-13 34 34)"><rect x="8" y="10" width="47" height="47" rx="7" fill="#161616" stroke="#696969"/><path d="M14 41l9-10 7 5 15-16" stroke="#aaa" stroke-width="2"/></g>
+<g transform="rotate(8 49 34)"><rect x="25" y="12" width="48" height="46" rx="7" fill="#282828" stroke="#999"/><path d="M33 48V37h6v11zm9 0V25h6v23zm9 0V32h6v16zm9 0V21h6v27z" fill="#eee"/></g>
+</svg>
+<div><h2 id="recreateTemplateHeading">Start from an image</h2><p>Drop a chart or infographic here</p></div>
+<button id="templateImageUpload" type="button" aria-label="Upload a reference image">Upload image</button>
 </section>
+</header>
 <div class="library-controls" role="group" aria-label="Filter templates">
-<label>Search templates<input id="templateSearch" type="search" placeholder="Search by chart, topic or purpose"></label>
-<label>Purpose<select id="templateFilter">
+<label class="gallery-search"><span class="visually-hidden">Search templates</span><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6" stroke-linecap="round"/></svg><input id="templateSearch" type="search" placeholder="Search by chart, topic or purpose"></label>
+<label><span class="visually-hidden">Purpose</span><select id="templateFilter">
 <option value="all">All purposes</option><option value="compare">Comparison</option><option value="trend">Trends</option><option value="parts">Parts of a whole</option><option value="distribution">Distribution</option><option value="relationship">Relationships</option>
 </select></label>
-<label>Format<select id="templateFormat"><option value="all">All formats</option><option value="chart">Charts</option><option value="infographic">Infographics</option></select></label>
+<label><span class="visually-hidden">Format</span><select id="templateFormat"><option value="all">All formats</option><option value="chart">Charts</option><option value="infographic">Infographics</option></select></label>
 </div>
 <div class="template-results"><p id="templateCount" class="template-count" role="status"></p><button id="clearTemplateFilters" type="button" hidden>Clear filters</button></div>
 <section class="template-section" aria-labelledby="infographicTemplatesHeading" hidden>

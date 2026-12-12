@@ -17,6 +17,8 @@ CLIENT_ASSETS = (
     "vendor/LICENSE.jspdf.txt",
     "vendor/OFL.BebasNeue.txt",
     "styles.css",
+    "home.css",
+    "gallery.css",
     "statistics.js",
     "motion-build.js",
     "category-layout.js",

@@ -28,6 +28,8 @@ ASSETS = {
     "/": ("index.html", "text/html"),
     "/index.html": ("index.html", "text/html"),
     "/styles.css": ("styles.css", "text/css"),
+    "/home.css": ("home.css", "text/css"),
+    "/gallery.css": ("gallery.css", "text/css"),
     **{
         "/" + name: (name, "text/javascript")
         for name in (

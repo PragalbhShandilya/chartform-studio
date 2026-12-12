@@ -11,6 +11,8 @@ VERSIONED_ASSETS = (
     "studio-recovery.js",
     "deck-export.js",
     "styles.css",
+    "home.css",
+    "gallery.css",
     "app.js",
     "category-layout.js",
     "statistics.js",

@@ -3186,3 +3186,22 @@ details[open] > summary::after { transform:rotate(225deg); }
 .chat-request-checks { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--sub, #aaa); white-space: normal; }
 .chat-request-checks summary { width: fit-content; cursor: pointer; padding: 3px 0; }
 .chat-request-checks ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 5px; }
+
+/* Shared interaction timing. Keep fixed tools out of transformed containers. */
+:root { --cf-ease:cubic-bezier(.2,.78,.22,1); }
+body { -webkit-font-smoothing:antialiased; }
+body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-offset:4px}
+@media (prefers-reduced-motion:no-preference){
+ @keyframes cf-page {from{opacity:0} to{opacity:1}}
+ @keyframes cf-panel {from{opacity:0;translate:0 8px;scale:.992} to{opacity:1;translate:0;scale:1}}
+ :is(#homeView,#templatesView,#aiView,#studioView):not([hidden]) {animation:cf-page .32s var(--cf-ease)}
+ dialog[open] {animation:cf-panel .28s var(--cf-ease)}
+ :is(.top,.studio-nav,.toolbar,dialog) :is(button,a,select) {transition:background-color .22s,color .22s,border-color .22s,scale .2s var(--cf-ease)}
+ :is(.top,.studio-nav,.toolbar,dialog) :is(button,a):active {scale:.975}
+ @supports (animation-timeline:view()){
+  #homeView main>section:not(:first-child):not(:has([class*="sticky"],[class*="scroll"])) {
+   animation:cf-page linear both;animation-timeline:view();animation-range:entry 0% entry 25%;
+  }
+ }
+}
+#skipWorkspace:not(:focus){visibility:visible;translate:0 -120%;transform:none;transition:none}
