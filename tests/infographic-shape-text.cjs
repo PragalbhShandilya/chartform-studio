@@ -32,3 +32,7 @@ assert.match(render({...label,rotation:220}),/rotate\(180 110 95\)/);
 assert.doesNotMatch(render({...label,rotation:'45" onload="oops'}),/rotate\(|onload/);
 assert.doesNotMatch(render({...shape,rotation:45}),/rotate\(/);
 console.log('Infographic geometry preserves legacy guide directions and renders editable diagonal, dashed, dotted, and rotated elements.');
+const routed={...shape,shapeType:'path',body:'M 0 0 Q 50 100 100 0 L 100 100 Z'};
+assert.match(render(routed),/M 50 75 Q 110 115 170 75 L 170 115 Z/);
+assert.match(render({...routed,width:200}),/Q 150 115 250 75/);
+assert.doesNotMatch(render({...routed,body:'M 0 0 L NaN 5 " onload="bad'}),/NaN|onload=/);

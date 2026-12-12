@@ -4,7 +4,7 @@ const InfographicStudio=(()=>{
  const boxStats=typeof chartBoxStatistics==='function'?chartBoxStatistics:typeof require==='function'?require('./statistics.js').chartBoxStatistics:null;
  const pearson=typeof chartPearsonCorrelation==='function'?chartPearsonCorrelation:typeof require==='function'?require('./statistics.js').chartPearsonCorrelation:null;
  const chartColors=typeof chartPanelData==='function'?{chartPanelData,chartPointColor,chartSeriesColor,chartCategoryOrder}:require('./category-layout.js');
- const shapeTypes=['rectangle','ellipse','line','quarterCircle'];
+ const shapeTypes=['rectangle','ellipse','line','quarterCircle','path'];
  const lineDirections=['down','up','horizontal','vertical'];
  const lineDashes=['solid','dashed','dotted'];
  const kinds=['text','metric','chart','flow','timeline','wordcloud','image','shape','table','bubbles'];
@@ -39,7 +39,7 @@ const InfographicStudio=(()=>{
   if(!value||typeof value!=='object')return {};
   const output={};
   const objects=['textStyles','legendStyles','legendNames','hiddenLegends','legendPositions','elementPositions','overlays','markers','motionElements','motionElementOrder','dataBases','pointColors','seriesColors','categoryColorSlots','categoryOrder'];
-  const booleans=['grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals','histogramPercent','treemapManualOrder','compactPanel','comboSecondaryAxis'];
+  const booleans=['columnDepth','grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals','histogramPercent','treemapManualOrder','compactPanel','comboSecondaryAxis'];
   const strings=['dataLabelRotation','donutCenterLabel','xTitle','yTitle','secondaryTitle','secondaryMin','secondaryMax','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit','histogramMin','histogramMax','waterfallOpening'];
   if(Number.isInteger(Number(value.histogramBinCount))&&Number(value.histogramBinCount)>0&&Number(value.histogramBinCount)<=40)output.histogramBinCount=Number(value.histogramBinCount);
   for(const [key,[min,max]] of Object.entries({donutHoleRatio:[.3,.85],roundStartAngle:[-360,360],barWidth:[.2,.9],axisLabelSize:[10,24],chartHeight:[320,480]})){
@@ -539,6 +539,20 @@ const InfographicStudio=(()=>{
    const y1=direction==='horizontal'?y+height/2:direction==='up'?y+height:y;
    const y2=direction==='horizontal'?y1:direction==='up'?y:y+height;
    return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'"'+style+'/>';
+  }
+  if(shapeType==='path'){
+   // Numeric geometry only. Map each coordinate into the resized block.
+   const tokens=block.body.trim().split(/[\s,]+/);
+   const path=[];
+   for(let i=0;i<tokens.length;){
+    const command=tokens[i++],n=({M:2,L:2,Q:4,C:6,Z:0})[command];
+    if(!Number.isInteger(n)||i+n>tokens.length||(!path.length&&command!=='M'))break;
+    const values=tokens.slice(i,i+n).map(Number);
+    if(values.some(v=>!Number.isFinite(v)||v<0||v>100))break;
+    path.push(command+' '+values.map((v,j)=>+(j%2?y+height*v/100:x+width*v/100).toFixed(3)).join(' '));
+    i+=n;
+   }
+   return '<path d="'+(path.length>1?path.join(' '):'M '+x+' '+(y+height)+' L '+(x+width)+' '+y)+'" stroke-linejoin="round"'+style+'/>';
   }
   if(shapeType==='ellipse')return '<ellipse cx="'+(x+width/2)+'" cy="'+(y+height/2)+'" rx="'+width/2+'" ry="'+height/2+'"'+style+'/>';
   if(shapeType==='quarterCircle')return '<path d="M'+(x+width)+','+y+' A'+width+','+height+' 0 0 0 '+x+','+(y+height)+' H'+(x+width)+' Z"'+style+'/>';
