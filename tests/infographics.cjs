@@ -62,9 +62,9 @@ const fixture={
 const context=vm.createContext(fixture);
 vm.runInContext(catalog,context);
 const chartNames=vm.runInContext('templateEntries.map(entry=>entry[2])',context);
-assert.equal(chartNames.length,48);
+assert.equal(chartNames.length,49);
 assert.equal(I.galleryPresets.length,22);
-assert.equal(new Set([...chartNames,...I.galleryPresets.map(entry=>entry[1])].map(name=>name.toLowerCase())).size,70);
+assert.equal(new Set([...chartNames,...I.galleryPresets.map(entry=>entry[1])].map(name=>name.toLowerCase())).size,71);
 for(const name of I.galleryPresets.slice(I.presets.length).map(entry=>entry[0])){
  const project=I.example(name,initial);
  assert.ok(project.rows.every(row=>row.length===project.headers.length));
@@ -81,7 +81,7 @@ assert.match(vm.runInContext('startGalleryTemplate("missing name")',context),/co
 fixture.hasWorkingDataDraft=()=>true;
 assert.match(vm.runInContext('startGalleryTemplate("Solar output and sunlight")',context),/pending spreadsheet/);
 assert.equal(opened,selected);
-console.log('Gallery catalog and local assistant checks passed: 48 charts, 22 infographics, bound metrics and draft protection.');
+console.log('Gallery catalog and local assistant checks passed: 49 charts, 22 infographics, bound metrics and draft protection.');
 }
 
 {

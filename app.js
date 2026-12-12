@@ -127,7 +127,7 @@ const InfographicStudio=(()=>{
  const boxStats=typeof chartBoxStatistics==='function'?chartBoxStatistics:typeof require==='function'?require('./statistics.js').chartBoxStatistics:null;
  const pearson=typeof chartPearsonCorrelation==='function'?chartPearsonCorrelation:typeof require==='function'?require('./statistics.js').chartPearsonCorrelation:null;
  const chartColors=typeof chartPanelData==='function'?{chartPanelData,chartPointColor,chartSeriesColor,chartCategoryOrder}:require('./category-layout.js');
- const shapeTypes=['rectangle','ellipse','line','quarterCircle'];
+ const shapeTypes=['rectangle','ellipse','line','quarterCircle','path'];
  const lineDirections=['down','up','horizontal','vertical'];
  const lineDashes=['solid','dashed','dotted'];
  const kinds=['text','metric','chart','flow','timeline','wordcloud','image','shape','table','bubbles'];
@@ -162,7 +162,7 @@ const InfographicStudio=(()=>{
   if(!value||typeof value!=='object')return {};
   const output={};
   const objects=['textStyles','legendStyles','legendNames','hiddenLegends','legendPositions','elementPositions','overlays','markers','motionElements','motionElementOrder','dataBases','pointColors','seriesColors','categoryColorSlots','categoryOrder'];
-  const booleans=['grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals','histogramPercent','treemapManualOrder','compactPanel','comboSecondaryAxis'];
+  const booleans=['columnDepth','grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals','histogramPercent','treemapManualOrder','compactPanel','comboSecondaryAxis'];
   const strings=['dataLabelRotation','donutCenterLabel','xTitle','yTitle','secondaryTitle','secondaryMin','secondaryMax','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit','histogramMin','histogramMax','waterfallOpening'];
   if(Number.isInteger(Number(value.histogramBinCount))&&Number(value.histogramBinCount)>0&&Number(value.histogramBinCount)<=40)output.histogramBinCount=Number(value.histogramBinCount);
   for(const [key,[min,max]] of Object.entries({donutHoleRatio:[.3,.85],roundStartAngle:[-360,360],barWidth:[.2,.9],axisLabelSize:[10,24],chartHeight:[320,480]})){
@@ -662,6 +662,20 @@ const InfographicStudio=(()=>{
    const y1=direction==='horizontal'?y+height/2:direction==='up'?y+height:y;
    const y2=direction==='horizontal'?y1:direction==='up'?y:y+height;
    return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'"'+style+'/>';
+  }
+  if(shapeType==='path'){
+   // Numeric geometry only. Map each coordinate into the resized block.
+   const tokens=block.body.trim().split(/[\s,]+/);
+   const path=[];
+   for(let i=0;i<tokens.length;){
+    const command=tokens[i++],n=({M:2,L:2,Q:4,C:6,Z:0})[command];
+    if(!Number.isInteger(n)||i+n>tokens.length||(!path.length&&command!=='M'))break;
+    const values=tokens.slice(i,i+n).map(Number);
+    if(values.some(v=>!Number.isFinite(v)||v<0||v>100))break;
+    path.push(command+' '+values.map((v,j)=>+(j%2?y+height*v/100:x+width*v/100).toFixed(3)).join(' '));
+    i+=n;
+   }
+   return '<path d="'+(path.length>1?path.join(' '):'M '+x+' '+(y+height)+' L '+(x+width)+' '+y)+'" stroke-linejoin="round"'+style+'/>';
   }
   if(shapeType==='ellipse')return '<ellipse cx="'+(x+width/2)+'" cy="'+(y+height/2)+'" rx="'+width/2+'" ry="'+height/2+'"'+style+'/>';
   if(shapeType==='quarterCircle')return '<path d="M'+(x+width)+','+y+' A'+width+','+height+' 0 0 0 '+x+','+(y+height)+' H'+(x+width)+' Z"'+style+'/>';
@@ -1342,7 +1356,7 @@ function chartNumber(value,project,notation='standard'){
 }
 const initial = {
  infographic:null,comparisonFrom:null,comparisonTo:null,comparisonScale:'values',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,detachedLegends:{},queryAudit:null,referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
- histogramMin:'',histogramMax:'',histogramBinCount:'',histogramPercent:false,scatterTrendline:false,scatterResiduals:false,heatmapLimit:'',waterfallTotal:false,waterfallOpening:'',dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'auto',dataLabelDensity:'auto',dataLabelRotation:'none',roundStartAngle:'',donutHoleRatio:'',donutCenterLabel:'total',barWidth:'',axisLabelSize:'',chartHeight:'',decimals:2,showBases:false,baseCaption:'Base (n)',dataBases:[],
+ histogramMin:'',histogramMax:'',histogramBinCount:'',histogramPercent:false,scatterTrendline:false,scatterResiduals:false,heatmapLimit:'',waterfallTotal:false,waterfallOpening:'',dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'auto',dataLabelDensity:'auto',dataLabelRotation:'none',roundStartAngle:'',donutHoleRatio:'',donutCenterLabel:'total',columnDepth:false,barWidth:'',axisLabelSize:'',chartHeight:'',decimals:2,showBases:false,baseCaption:'Base (n)',dataBases:[],
  textStyles:{},legendStyles:{},elementPositions:{},legendPosition:'top',legendPositions:{},legendNames:{},hiddenLegends:[],showXAxis:true,showYAxis:true,
  xTitle:'',yTitle:'',comboSecondaryAxis:false,secondaryTitle:'',secondaryMin:'',secondaryMax:'',valueMin:'',valueMax:'',xMin:'',xMax:'',chartFont:'system',gridHorizontal:true,gridVertical:true,seriesColors:{},pointColors:{},type:'line',color:'#849cff',background:'#000000',transparentBackground:false,grid:true,points:true,legend:true,
  headers:['Quarter','Actual','Plan'],
@@ -1443,7 +1457,7 @@ function hasNumericScatter(project){
 }
 const chartTextFields=['title','subtitle','xTitle','yTitle','secondaryTitle'];
 const proportionFields={barWidth:[.2,.9],axisLabelSize:[10,24],chartHeight:[320,480],donutHoleRatio:[.3,.85],roundStartAngle:[-360,360]};
-const styleKeys=['comboSecondaryAxis','barWidth','axisLabelSize','chartHeight','type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','dataLabelRotation','roundStartAngle','donutHoleRatio','donutCenterLabel','showBases','baseCaption','legendPosition','showXAxis','showYAxis','waterfallTotal','waterfallOpening','heatmapLimit','scatterTrendline','scatterResiduals','histogramPercent','histogramMin','histogramMax','histogramBinCount'];
+const styleKeys=['columnDepth','comboSecondaryAxis','barWidth','axisLabelSize','chartHeight','type','color','seriesColors','background','grid','gridHorizontal','gridVertical','chartFont','points','legend','motion','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','dataLabels','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','dataLabelRotation','roundStartAngle','donutHoleRatio','donutCenterLabel','showBases','baseCaption','legendPosition','showXAxis','showYAxis','waterfallTotal','waterfallOpening','heatmapLimit','scatterTrendline','scatterResiduals','histogramPercent','histogramMin','histogramMax','histogramBinCount'];
 const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function notice(message){$('status').textContent=String(message).replace(/\.$/,'')}
 function workspaceLocation(target){
@@ -1698,6 +1712,7 @@ function render(){
  $('histogramPercentField').hidden=state.type!=='histogram';
  $('histogramBinFields').hidden=state.type!=='histogram';
  $('barProportions').hidden=Boolean(state.infographic)||!supportsAxisLabelSize(state.type);
+ $('columnDepthControl').hidden=!['bar','combo'].includes(state.type);
  $('barOnlySizing').hidden=!['bar','horizontal'].includes(state.type);
  $('barWidth').placeholder=String(barSlotWidth(state)??(state.type==='bar'?.74:.72));
  $('axisLabelSize').placeholder=String(chartTickSize(state));
@@ -3085,6 +3100,9 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
  }
  const stacks=rows.map(()=>[0,0]);
  const barWidth=type==='bar'?barSlotWidth(state):undefined;
+ const dimensional=state.columnDepth===true&&(type==='bar'||type==='combo');
+ const shadeId=dimensional?'column-light-'+(svg.lightSequence=(svg.lightSequence||0)+1):'';
+ if(dimensional)body+='<defs><linearGradient id="'+shadeId+'"><stop stop-color="#fff" stop-opacity=".22"/><stop offset=".48" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".24"/></linearGradient></defs>';
  for(let j=0;j<series;j++){
   const seriesBodyStart=body.length;
   const c=color(j), column=j+1, segments=[];let segment=[];
@@ -3111,8 +3129,18 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
     const from=stacked?stacks[i][side]:0;
     if(stacked)stacks[i][side]+=v;
     const y1=y(from),y2=y(from+v);
-    dataLabel(normalized?rows[i][column]:v,rows[i][0],j,bx+w/2,(y1+y2)/2,{width:w,height:Math.abs(y1-y2),endX:bx+w/2,endY:y2,columnColor:markColor,negative:v<0,inside:stacked,share:normalized?v:null,buildKey:'bar:'+i+':'+j});
-    const barMarkup='<rect class="markpoint"'+delay+rowAttr+' data-overlay-tip="'+(v<0?'bottom':'top')+'"'+barDragBinding(state,i,j,editable)+' x="'+bx+'" y="'+Math.min(y1,y2)+'" width="'+Math.max(.5,w-1)+'" height="'+Math.max(0,Math.abs(y1-y2))+'" rx="'+(stacked?0:2)+'" fill="'+markColor+'">'+title+'</rect>';
+    const depth=dimensional&&v!==0?Math.min(14,w*.24,Math.abs(y1-y2)*.65):0;
+    const rise=depth*.62;
+    dataLabel(normalized?rows[i][column]:v,rows[i][0],j,bx+w/2,(y1+y2)/2,{width:w,height:Math.abs(y1-y2),endX:bx+w/2,endY:y2-(v<0?-rise:rise),columnColor:markColor,negative:v<0,inside:stacked,share:normalized?v:null,buildKey:'bar:'+i+':'+j});
+    let barMarkup='<rect class="markpoint"'+delay+rowAttr+' data-overlay-tip="'+(v<0?'bottom':'top')+'"'+barDragBinding(state,i,j,editable)+' x="'+bx+'" y="'+Math.min(y1,y2)+'" width="'+Math.max(.5,w-1)+'" height="'+Math.max(0,Math.abs(y1-y2))+'" rx="'+(stacked?0:2)+'" fill="'+markColor+'">'+title+'</rect>';
+    if(depth>0){
+     const face=Math.max(.5,w-depth-1),edge=bx+face,dy=v<0?rise:-rise;
+     const front='<rect x="'+bx+'" y="'+Math.min(y1,y2)+'" width="'+face+'" height="'+Math.abs(y2-y1)+'"';
+     const cap='M'+bx+' '+y2+'h'+face+'l'+depth+' '+dy+'h-'+face+'Z';
+     const sidePath='M'+edge+' '+y2+'l'+depth+' '+dy+'V'+(y1+dy)+'L'+edge+' '+y1+'Z';
+     barMarkup='<g class="markpoint"'+delay+rowAttr+' data-overlay-tip="'+(v<0?'bottom':'top')+'"'+barDragBinding(state,i,j,editable)+' fill="'+markColor+'">'+title+
+      front+'/>'+front+' fill="url(#'+shadeId+')"/><path d="'+sidePath+'"/><path d="'+sidePath+'" fill="#000" opacity=".46"/><path d="'+cap+'"/><path d="'+cap+'" fill="#fff" opacity=".44"/></g>';
+    }
     body+=buildWrap(barMarkup,'bar:'+i+':'+j,{axis:'y',base:y1});
    }
    else {
@@ -3801,7 +3829,7 @@ function datasetRevisionAppearance(project){
  const fields=[
   'color','background','chartFont','grid','gridHorizontal','gridVertical','points',
   'legend','legendPosition','showXAxis','showYAxis','dataLabels','dataLabelPosition',
-  'dataLabelContent','dataLabelSize','dataLabelDensity','dataLabelRotation','roundStartAngle','donutHoleRatio','donutCenterLabel','barWidth','axisLabelSize','chartHeight','textStyles','elementPositions',
+  'dataLabelContent','dataLabelSize','dataLabelDensity','dataLabelRotation','roundStartAngle','donutHoleRatio','donutCenterLabel','columnDepth','barWidth','axisLabelSize','chartHeight','textStyles','elementPositions',
   'motion','motionTrigger','motionSequence','motionDuration','motionKeyTime','motionKeyValue'
  ];
  return Object.fromEntries(fields.filter(field=>Object.hasOwn(project,field)).map(field=>[field,project[field]]));
@@ -4111,6 +4139,11 @@ function anchoredOverlayEdit(command,project){
  return {type,lineStyle,text,color:'#a6afe0',blockId:block?.id||'',rowIndex,seriesIndex:column===null?null:column-1};
 }
 function parseChartEdit(command){
+ const depth=command.match(/^(?:please +)?(?:(?:make|turn|switch|change|convert|set|use|show) +)?(?:(?:this|the|my|these) +)?(?:(?:chart|bars?|columns?|it) +)?(?:(?:to|into|in) +)?(?:a +)?(3[ -]?d|three[- ]dimensional|2[ -]?d|flat)(?: +(?:bar|column)s?)?(?: +chart)?[.!]?$/i);
+ if(depth){
+  const enabled=/^(?:3|three)/i.test(depth[1]);
+  return {changes:{type:'bar',columnDepth:enabled},message:enabled?'I applied 3D shading to the columns.':'I switched to flat columns.'};
+ }
  const restyle=command.match(/^(?:please\s+)?(?:make|turn|change|set) (?:the |that )?(circle|ellipse|oval|box|rectangle|arrow|overlay) (?:to )?(dotted|dashed|solid|#[0-9a-f]{6}|red|blue|green|yellow|orange|purple|pink|black|white|teal)(?: in colou?r)?[.!?]?$/i);
  const removal=command.match(/^(?:please\s+)?(?:remove|delete) (?:the |that )?(circle|ellipse|oval|box|rectangle|arrow|overlay)[.!?]?$/i);
  if(restyle||removal){
@@ -4556,6 +4589,7 @@ function requireAppliedChartDrafts(){
 }
 async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlide=false,deckRequest=false}={}){
  signal?.throwIfAborted();
+ const dimensionalColumns=/\b(?:3[ -]?d|three[- ]dimensional) +(?:bars?|columns?|chart)\b/i.test(prompt);
  const decimals=requestedDecimalPlaces(prompt);
  if(!deckRequest){
   const blankAI=isBlankAIConversation();
@@ -4609,7 +4643,10 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
  const before=state;
  if(deckRequest)return hostedChartAssistant(prompt,signal,progress,before,newSlide);
  let chart;
- try{chart=await interpret(prompt,signal,progress);}
+ try{
+  chart=await interpret(dimensionalColumns?prompt.replace(/\b(?:3[ -]?d|three[- ]dimensional) +/ig,''):prompt,signal,progress);
+  if(dimensionalColumns&&chart.type==='bar')chart.columnDepth=true;
+ }
  catch(error){
   if(signal?.aborted)throw error;
   return hostedChartAssistant(prompt,signal,progress,before,false);
@@ -5027,6 +5064,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
    const base=newSlide?initial:state;
    let finalChanges=applyPointStyleEdits(changes,base,result.pointStyleEdits);
    finalChanges=applyAIOverlayEdits(finalChanges,base,result.overlayEdits);
+   if(finalChanges.type==='bar'&&/\b(?:3[ -]?d|three[- ]dimensional) +(?:bars?|columns?|chart)\b/i.test(prompt))finalChanges.columnDepth=true;
    applyAIChartChanges(finalChanges,newSlide,result);
   }
  }
@@ -9239,6 +9277,7 @@ const templateEntries=[
  ['parts','treemap','Revenue by category','#3e62ba',{headers:['Category','Revenue'],rows:[['Core services',42],['Subscriptions',23],['Consulting',18],['Support',9],['Other',8]]}],
  ['distribution','box','Delivery time by team','#227780',{headers:['Order','Team A','Team B'],rows:[[1,12,14],[2,16,21],[3,19,20],[4,20,24],[5,21,25],[6,23,26],[7,26,29],[8,49,31]].map(([n,a,b])=>[String(n),a,b])}],
 
+ ['compare','bar','3D quarterly revenue','#d7d7d7',{headers:['Quarter','Revenue'],rows:[['Q1 ’24',12],['Q2 ’24',17],['Q3 ’24',15],['Q4 ’24',22],['Q1 ’25',24],['Q2 ’25',29],['Q3 ’25',26],['Q4 ’25',38]],pointColors:{'0:0':'#777777','1:0':'#888888','2:0':'#909090','3:0':'#aaaaaa','4:0':'#bcbcbc','5:0':'#cccccc','6:0':'#dddddd','7:0':'#f5f5f5'},columnDepth:true,legend:false,showYAxis:false,barWidth:.78,dataLabels:true,dataLabelSize:'16',motion:'build'}],
  ['compare','bar','Regional sales','#4262be'],
  ['compare','bar','Quarterly revenue and cost','#4262be',{headers:['Quarter','Revenue','Cost'],rows:[['Q1',100,80],['Q2',200,130],['Q3',150,90],['Q4',50,40]],motion:'build',motionTrigger:'click'}],
  ['compare','horizontal','Sales by region','#227372'],
@@ -10353,7 +10392,7 @@ function syncInfographicControls(){
  $('infoSecondaryField').hidden=!b||b.kind!=='metric'||['value','formula'].includes(b.operation);$('infoFormulaFields').hidden=b?.operation!=='formula';$('infoAggregationField').hidden=b?.operation==='formula';$('infoSeries').closest('label').hidden=!!b&&(['text','image','shape','flow','chart'].includes(b.kind)||b.operation==='formula'&&b.kind==='metric');if(b){if(document.activeElement!==$('infoFormula'))$('infoFormula').value=formulaDrafts.get(b.id)??b.formula??'';$('infoCompleteRows').checked=b.completeRows!==false;$('infoMetricFormat').value=b.metricFormat||'number';if(b.operation==='formula')previewMetricFormula();}$('infoStat').disabled=['ratio','percentage'].includes(b?.operation);$('infoSeries').querySelector('option[value="0"]').disabled=b?.kind!=='chart';
  $('infoMetricFields').hidden=b?.kind!=='metric';$('infoChartFields').hidden=b?.kind!=='chart';$('infoImageFields').hidden=b?.kind!=='image';
  $('infoCloudFields').hidden=b?.kind!=='wordcloud';
- $('infoBodyField').hidden=!b||!['text','timeline','image'].includes(b.kind);
+ $('infoBodyField').hidden=!b||(!['text','timeline','image'].includes(b.kind)&&b.shapeType!=='path');
  $('infoDuplicate').disabled=$('infoDelete').disabled=!b;
 }
 function composeInfographic(name='report',useExample=false,baseColumn=1){
@@ -10610,7 +10649,7 @@ function setupInfographicStudio(){
  panel.innerHTML='<label>Page format<select id="infoFormat"><option value="portrait">Portrait · 820 × 1060</option><option value="landscape">Landscape · 820 × 480</option><option value="square">Square · 820 × 820</option></select></label><label>Layout<select id="infoLayout"></select></label><button id="infoApplyLayout" type="button">Apply layout to current data</button><p id="infoSelectionHint" class="status"></p><label>Selected block<select id="infoBlockSelect"></select></label><div id="infoBlockFields"><span id="infoKind" class="eyebrow"></span><label>Block label<input id="infoTitle" maxlength="180"></label><label id="infoBodyField">Text<textarea id="infoBody" rows="4" maxlength="2000"></textarea></label><div class="info-two"><label>X<input id="infoX" type="number" step="1"></label><label>Y<input id="infoY" type="number" step="1"></label><label>Width<input id="infoWidth" type="number" min="80" step="1"></label><label>Height<input id="infoHeight" type="number" min="40" step="1"></label></div><div class="info-text-tools"><button id="infoBold" type="button" aria-label="Bold" aria-pressed="false"><b>B</b></button><button id="infoItalic" type="button" aria-label="Italic" aria-pressed="false"><i>I</i></button><button id="infoUnderline" type="button" aria-label="Underline" aria-pressed="false"><u>U</u></button><select id="infoTextAlign" aria-label="Text alignment"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></div><label>Font<select id="infoFontFamily"><option value="inherit">Use chart font</option></select></label><label>Highlight<input id="infoHighlight" type="color" value="#fff19a"></label><button id="infoClearHighlight" type="button">Clear highlight</button><div class="info-two"><label id="infoRotationField">Rotation<input id="infoRotation" type="number" min="-180" max="180" step="any"></label><label>Text size<input id="infoFontSize" type="number" min="10" max="88"></label><label>Text colour<input id="infoColor" type="color"></label><label>Background<input id="infoFill" type="color"></label><label class="inline"><input id="infoTransparentBackground" type="checkbox">Transparent background</label><label>Data series<select id="infoSeries"></select></label></div><div id="infoMetricFields"><label>Calculation<select id="infoOperation"><option value="value">One column</option><option value="difference">Difference · A − B</option><option value="addition">Addition · A + B</option><option value="ratio">Ratio of totals · A ÷ B</option><option value="percentage">Percentage of totals · A ÷ B</option><option value="formula">Formula</option></select></label><label id="infoSecondaryField">Second column (B)<select id="infoSecondarySeries"></select></label><label id="infoAggregationField">Aggregation<select id="infoStat"></select></label><div id="infoFormulaFields"><label>Formula<textarea id="infoFormula" rows="3" maxlength="1000" spellcheck="false" placeholder="SUM([Revenue]) − SUM([Cost])"></textarea></label><div class="info-two"><label>Insert column<select id="infoFormulaColumn"><option value="">Choose…</option></select></label><label>Suffix<select id="infoMetricFormat"><option value="number">None</option><option value="percent">%</option></select></label></div><label class="inline" title="Use the same complete rows across all columns referenced in this formula"><input id="infoCompleteRows" type="checkbox" checked>Use complete rows</label><div class="info-two"><button id="infoApplyFormula" type="button">Apply formula</button><button id="infoDiscardFormula" type="button" hidden>Discard draft</button></div><p id="infoFormulaStatus" class="status" role="status"></p></div></div><div id="infoChartFields"><button id="infoEditChart" type="button">Open full chart editor</button><label>Chart type<select id="infoChartType"></select></label><label class="inline"><input id="infoAnimateMarks" type="checkbox">Animate individual chart marks</label></div><div id="infoCloudFields"><p class="status"></p><button id="infoResetCloud" type="button" title="Reset individual word positions, colours and sizes">Reset word layout</button></div><div id="infoImageFields"><label>Image shape<select id="infoImageClip"><option value="rectangle">Rectangle</option><option value="circle">Circle</option></select></label><button id="infoReplaceImage" type="button">Add or replace image</button><input id="infoImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>';
  const shapeFields=document.createElement('fieldset');
  shapeFields.id='infoShapeFields';
- shapeFields.innerHTML='<legend>Shape</legend><label>Type<select id="infoShapeType"><option value="rectangle">Rectangle</option><option value="ellipse">Ellipse</option><option value="line">Line</option><option value="quarterCircle">Quarter circle</option></select></label><label>Direction<select id="infoLineDirection"><option value="">Auto</option><option value="down">Down diagonal</option><option value="up">Up diagonal</option><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label><label>Line style<select id="infoLineDash"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></label><label>Stroke colour<input id="infoStroke" type="color"></label><label>Stroke width<input id="infoStrokeWidth" type="number" min="0" max="24" step="any" placeholder="Auto"></label><label>Corner radius<input id="infoCornerRadius" type="number" min="0" max="100" step="any" placeholder="Auto"></label>';
+ shapeFields.innerHTML='<legend>Shape</legend><label>Type<select id="infoShapeType"><option value="rectangle">Rectangle</option><option value="ellipse">Ellipse</option><option value="line">Line</option><option value="quarterCircle">Quarter circle</option><option value="path">Custom path</option></select></label><label>Direction<select id="infoLineDirection"><option value="">Auto</option><option value="down">Down diagonal</option><option value="up">Up diagonal</option><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label><label>Line style<select id="infoLineDash"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></label><label>Stroke colour<input id="infoStroke" type="color"></label><label>Stroke width<input id="infoStrokeWidth" type="number" min="0" max="24" step="any" placeholder="Auto"></label><label>Corner radius<input id="infoCornerRadius" type="number" min="0" max="100" step="any" placeholder="Auto"></label>';
  panel.querySelector('#infoHeight').closest('.info-two').after(shapeFields);
  const chartSeriesField=document.createElement('fieldset');
  chartSeriesField.innerHTML='<legend>Chart series</legend><div id="infoChartSeries"></div>';

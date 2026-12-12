@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
 <link rel="stylesheet" href="./styles.css?v=8e0841f11869">
-<link rel="stylesheet" href="./home.css?v=02f15ea5fe0d">
+<link rel="stylesheet" href="./home.css?v=cb4d32987c46">
 <link rel="stylesheet" href="./gallery.css?v=9151722e092a">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
@@ -42,62 +42,104 @@
 <main class="intro">
 <section class="home-hero" aria-labelledby="homeHeading">
 <div class="intro-copy">
-<h1 id="homeHeading" tabindex="-1">From numbers <span>to narrative</span></h1>
-<p>Create editable charts, infographics and slide decks from a spreadsheet, a screenshot or a few words</p>
+<h1 id="homeHeading" tabindex="-1">Your data, <span>in focus</span></h1>
+<p>Turn a spreadsheet, screenshot or prompt into editable charts, infographics and slides</p>
 <form id="introForm">
 <label for="introPrompt" class="visually-hidden">What would you like to explain?</label>
-<div class="intro-composer"><textarea id="introPrompt" required rows="2" placeholder="What would you like to show?"></textarea><button class="primary" type="submit">Create</button></div>
+<div class="intro-composer"><textarea id="introPrompt" required rows="2" placeholder="Describe the chart you want"></textarea><button class="primary" type="submit">Create <span aria-hidden="true">↗</span></button></div>
 </form>
 
 </div>
 <figure class="cf-finance" aria-label="Illustrative quarterly revenue in millions of dollars, rising from 12 million to 38 million">
-<figcaption><span>Quarterly revenue</span><small>Illustrative · USD millions</small></figcaption>
-<svg viewBox="0 0 540 382" aria-hidden="true">
+<figcaption><span>Quarterly revenue</span><small>Sample data · USD</small></figcaption>
+<svg viewBox="0 -70 540 460" aria-hidden="true">
 <defs>
-<linearGradient id="cf-silver" x2="1" y2=".3"><stop stop-color="#f8f8f8"/><stop offset=".6" stop-color="#c5c5c5"/><stop offset="1" stop-color="#929292"/></linearGradient>
+<linearGradient id="cf-silver" x2=".27" y2="1"><stop stop-color="#ffffff"/><stop offset=".46" stop-color="#d0d0d0"/><stop offset=".98" stop-color="#838383"/></linearGradient>
+<linearGradient id="cf-sheen"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".075" stop-color="#fff" stop-opacity=".1"/><stop offset=".95" stop-color="#000" stop-opacity=".03"/><stop offset="1" stop-color="#fff" stop-opacity=".4"/></linearGradient>
+<linearGradient id="cf-top"><stop stop-color="#ddd"/><stop offset=".75" stop-color="#fff"/></linearGradient>
 <linearGradient id="cf-edge" x2="0" y2="1"><stop stop-color="#808080"/><stop offset="1" stop-color="#252525"/></linearGradient>
 </defs>
-<g fill="none" stroke="#383838" stroke-dasharray="2 6"><path d="M0 67H540M0 132H540M0 197H540M0 262H540"/></g>
+<g fill="none" stroke="#505050" stroke-dasharray="2 6"><path d="M0 67H540M0 132H540M0 197H540M0 262H540"/></g>
 <path d="M0 327H540" stroke="#666"/>
-<g transform="translate(5 0)"><g class="cf-column" style="--delay:0ms" opacity="0.48">
+<g class="cf-sample" transform="translate(5 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-readout" transform="translate(-5 0)">
+ <text class="cf-value" x="0" y="-13">$12M</text><text class="cf-period" x="145" y="-16">Q1 2024</text><text class="cf-delta" x="537" y="-16"></text>
+ </g><g class="cf-column" style="--delay:0ms" opacity="0.48">
  <rect x="0" y="243" width="43" height="84" fill="url(#cf-silver)"/>
+ <rect x="0" y="243" width="43" height="84" fill="url(#cf-sheen)"/>
  <path d="M43 243l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 243l14 -9h43l-14 9Z" fill="#fff"/>
+ <path d="M0 243l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
  </g><text class="cf-amount" style="--delay:0ms" x="27" y="220">12</text><text x="27" y="356">Q1</text></g>
-<g transform="translate(72 0)"><g class="cf-column" style="--delay:75ms" opacity="0.55">
+<g class="cf-sample" transform="translate(72 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-readout" transform="translate(-72 0)">
+ <text class="cf-value" x="0" y="-13">$17M</text><text class="cf-period" x="145" y="-16">Q2 2024</text><text class="cf-delta" x="537" y="-16"></text>
+ </g><g class="cf-column" style="--delay:75ms" opacity="0.55">
  <rect x="0" y="208" width="43" height="119" fill="url(#cf-silver)"/>
+ <rect x="0" y="208" width="43" height="119" fill="url(#cf-sheen)"/>
  <path d="M43 208l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 208l14 -9h43l-14 9Z" fill="#fff"/>
+ <path d="M0 208l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
  </g><text class="cf-amount" style="--delay:75ms" x="27" y="185">17</text><text x="27" y="356">Q2</text></g>
-<g transform="translate(139 0)"><g class="cf-column" style="--delay:150ms" opacity="0.63">
+<g class="cf-sample" transform="translate(139 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-readout" transform="translate(-139 0)">
+ <text class="cf-value" x="0" y="-13">$15M</text><text class="cf-period" x="145" y="-16">Q3 2024</text><text class="cf-delta" x="537" y="-16"></text>
+ </g><g class="cf-column" style="--delay:150ms" opacity="0.63">
  <rect x="0" y="222" width="43" height="105" fill="url(#cf-silver)"/>
+ <rect x="0" y="222" width="43" height="105" fill="url(#cf-sheen)"/>
  <path d="M43 222l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 222l14 -9h43l-14 9Z" fill="#fff"/>
+ <path d="M0 222l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
  </g><text class="cf-amount" style="--delay:150ms" x="27" y="199">15</text><text x="27" y="356">Q3</text></g>
-<g transform="translate(206 0)"><g class="cf-column" style="--delay:225ms" opacity="0.70">
+<g class="cf-sample" transform="translate(206 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-readout" transform="translate(-206 0)">
+ <text class="cf-value" x="0" y="-13">$22M</text><text class="cf-period" x="145" y="-16">Q4 2024</text><text class="cf-delta" x="537" y="-16"></text>
+ </g><g class="cf-column" style="--delay:225ms" opacity="0.70">
  <rect x="0" y="173" width="43" height="154" fill="url(#cf-silver)"/>
+ <rect x="0" y="173" width="43" height="154" fill="url(#cf-sheen)"/>
  <path d="M43 173l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 173l14 -9h43l-14 9Z" fill="#fff"/>
+ <path d="M0 173l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
  </g><text class="cf-amount" style="--delay:225ms" x="27" y="150">22</text><text x="27" y="356">Q4</text></g>
-<g transform="translate(273 0)"><g class="cf-column" style="--delay:300ms" opacity="0.78">
+<g class="cf-sample" transform="translate(273 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-readout" transform="translate(-273 0)">
+ <text class="cf-value" x="0" y="-13">$24M</text><text class="cf-period" x="145" y="-16">Q1 2025</text><text class="cf-delta" x="537" y="-16">↑ 100% YoY</text>
+ </g><g class="cf-column" style="--delay:300ms" opacity="0.78">
  <rect x="0" y="159" width="43" height="168" fill="url(#cf-silver)"/>
+ <rect x="0" y="159" width="43" height="168" fill="url(#cf-sheen)"/>
  <path d="M43 159l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 159l14 -9h43l-14 9Z" fill="#fff"/>
+ <path d="M0 159l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
  </g><text class="cf-amount" style="--delay:300ms" x="27" y="136">24</text><text x="27" y="356">Q1</text></g>
-<g transform="translate(340 0)"><g class="cf-column" style="--delay:375ms" opacity="0.85">
+<g class="cf-sample" transform="translate(340 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-readout" transform="translate(-340 0)">
+ <text class="cf-value" x="0" y="-13">$29M</text><text class="cf-period" x="145" y="-16">Q2 2025</text><text class="cf-delta" x="537" y="-16">↑ 71% YoY</text>
+ </g><g class="cf-column" style="--delay:375ms" opacity="0.85">
  <rect x="0" y="124" width="43" height="203" fill="url(#cf-silver)"/>
+ <rect x="0" y="124" width="43" height="203" fill="url(#cf-sheen)"/>
  <path d="M43 124l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 124l14 -9h43l-14 9Z" fill="#fff"/>
+ <path d="M0 124l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
  </g><text class="cf-amount" style="--delay:375ms" x="27" y="101">29</text><text x="27" y="356">Q2</text></g>
-<g transform="translate(407 0)"><g class="cf-column" style="--delay:450ms" opacity="0.92">
+<g class="cf-sample" transform="translate(407 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-readout" transform="translate(-407 0)">
+ <text class="cf-value" x="0" y="-13">$26M</text><text class="cf-period" x="145" y="-16">Q3 2025</text><text class="cf-delta" x="537" y="-16">↑ 73% YoY</text>
+ </g><g class="cf-column" style="--delay:450ms" opacity="0.92">
  <rect x="0" y="145" width="43" height="182" fill="url(#cf-silver)"/>
+ <rect x="0" y="145" width="43" height="182" fill="url(#cf-sheen)"/>
  <path d="M43 145l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 145l14 -9h43l-14 9Z" fill="#fff"/>
+ <path d="M0 145l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
  </g><text class="cf-amount" style="--delay:450ms" x="27" y="122">26</text><text x="27" y="356">Q3</text></g>
-<g transform="translate(474 0)"><g class="cf-column" style="--delay:525ms" opacity="1.00">
+<g class="cf-sample" transform="translate(474 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-readout" transform="translate(-474 0)">
+ <text class="cf-value" x="0" y="-13">$38M</text><text class="cf-period" x="145" y="-16">Q4 2025</text><text class="cf-delta" x="537" y="-16">↑ 73% YoY</text>
+ </g><g class="cf-column" style="--delay:525ms" opacity="1.00">
  <rect x="0" y="61" width="43" height="266" fill="url(#cf-silver)"/>
+ <rect x="0" y="61" width="43" height="266" fill="url(#cf-sheen)"/>
  <path d="M43 61l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 61l14 -9h43l-14 9Z" fill="#fff"/>
+ <path d="M0 61l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
  </g><text class="cf-amount" style="--delay:525ms" x="27" y="38">38</text><text x="27" y="356">Q4</text></g>
 <path d="M266 344V379" stroke="#555"/>
 <text x="128" y="380">2024</text><text x="400" y="380">2025</text>
@@ -105,7 +147,7 @@
 </section>
 <section class="home-scroll-sequence" id="homeScrollSequence" aria-labelledby="scrollStoryHeading">
 <div class="home-scroll-stage">
-<div class="scroll-story-heading"><h2 id="scrollStoryHeading">See your data take shape</h2><p class="scroll-story-description" id="homeScrollDescription">Bring in a table from CSV, Excel, or your clipboard.</p></div>
+<div class="scroll-story-heading"><h2 id="scrollStoryHeading">From spreadsheet to slides</h2><p class="scroll-story-description" id="homeScrollDescription">Bring in a table from CSV, Excel, or your clipboard.</p></div>
 <div class="scroll-product-wrap">
 <div class="scroll-scene scroll-data-card" aria-hidden="true">
 <div class="scroll-demo-header"><strong>Regional sales</strong><span>Datasets</span></div>
@@ -155,23 +197,23 @@
 </div></section>
 
 <section class="home-section" aria-labelledby="examplesHeading">
-<div class="home-section-heading"><div><h2 id="examplesHeading">Start with a layout</h2><p>Choose a layout, replace the data and make it your own</p></div><a class="studio-home" href="#templates">Browse all templates</a></div>
+<div class="home-section-heading"><div><h2 id="examplesHeading">Start with a layout</h2><p>Explore chart and infographic templates</p></div><a class="studio-home" href="#templates">Browse all templates</a></div>
 <div id="homeExampleCards" class="template-grid"></div>
 </section>
 <section class="home-section home-feature-section" aria-labelledby="featuresHeading">
-<div class="home-section-heading"><h2 id="featuresHeading">From data to slide deck</h2></div>
+<div class="home-section-heading"><h2 id="featuresHeading">Build a presentation</h2></div>
 <ol class="home-features home-workflow">
 <li class="workflow-import">
-<h3>Bring your data</h3><p>Paste values or import a CSV or Excel workbook.</p>
+<h3>Bring your data</h3><p>Paste cells or import a CSV or Excel workbook</p>
 <div class="workflow-sheet" aria-hidden="true"><span>Quarter</span><span>Revenue</span><span>Q1</span><b>24</b><span>Q2</span><b>31</b><span>Q3</span><b>29</b><span>Q4</span><b>42</b></div>
 <a id="homeDatasets" href="#studio">Open Datasets <span aria-hidden="true">↗</span></a>
 </li>
 <li class="workflow-compose">
-<div><h3>Build your slides</h3><p>Add charts and infographics to one project, or create several chart variations from the same data at once.</p><a href="#templates">Choose a template <span aria-hidden="true">↗</span></a></div>
+<div><h3>Build your slides</h3><p>Compare several chart designs side by side using the same data</p><a href="#templates">Choose a template <span aria-hidden="true">↗</span></a></div>
 <div class="workflow-preview" aria-hidden="true"><div class="workflow-bars"><i></i><i></i><i></i><i></i></div><div class="workflow-metrics"><strong>126</strong><span></span><span></span></div></div>
 </li>
 <li class="workflow-publish">
-<div><h3>Arrange and share</h3><p>Reorder your slides and save them together as one editable project. Export all slides to PowerPoint or PDF.</p><a href="#studio">Open Studio <span aria-hidden="true">↗</span></a></div>
+<div><h3>Arrange and share</h3><p>Reorder your slides, save the project and export the deck to PowerPoint or PDF</p><a href="#studio">Open Studio <span aria-hidden="true">↗</span></a></div>
 <div class="workflow-exports" aria-hidden="true"><span>PowerPoint</span><span>PDF</span><span>PNG</span><span>SVG</span></div>
 </li>
 </ol>
@@ -182,7 +224,7 @@
 <section class="home-section home-story"><div class="home-story-copy"><p class="eyebrow">Export</p><h2>Export with transparency</h2><p>Export a transparent PNG or SVG that fits straight into your slides and reports</p></div><figure class="feature-demo transparency-demo" data-motion-demo><div class="demo-chrome"><span>Transparent export</span><span>PNG · SVG</span></div><div class="export-surfaces"><div class="export-sheet"><span>Quarterly revenue</span><svg viewBox="0 0 400 200" role="img" aria-label="Illustrative line chart with no background"><path d="M20 165H380M20 110H380M20 55H380" fill="none" stroke="currentColor" opacity=".15"/><path d="M25 145L115 110L205 125L295 55L375 25" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><g fill="currentColor"><circle cx="25" cy="145" r="6"/><circle cx="115" cy="110" r="6"/><circle cx="205" cy="125" r="6"/><circle cx="295" cy="55" r="6"/><circle cx="375" cy="25" r="6"/></g></svg></div></div><figcaption>Illustrative preview · transparent images, on light and dark</figcaption></figure></section>
 <div class="home-archive-charts" hidden><div id="homeTrendChart"></div><div id="homeMixChart"></div></div>
 <section class="home-section home-output" aria-labelledby="outputHeading">
-<div class="home-section-heading"><div><h2 id="outputHeading">Export your work</h2><p>Export every slide in deck order, or download an image of the current slide.</p></div></div>
+<div class="home-section-heading"><div><h2 id="outputHeading">Export your work</h2><p>Save the deck or download a single slide</p></div></div>
 <dl class="home-formats">
 <div><dt>PowerPoint</dt><dd>Download all slides as a presentation</dd></div>
 <div><dt>PDF</dt><dd>Share all slides in one document</dd></div>
@@ -192,11 +234,11 @@
 </section>
 <section class="home-section home-questions" aria-labelledby="questionsHeading">
 <h2 id="questionsHeading">Before you start</h2>
-<details><summary>Where do my uploaded files go?</summary><p>CSV and Excel files are processed in your browser. Requests that reference uploaded tables share bounded table data with the AI provider; save a project file to keep your slides and data</p></details>
+<details><summary>Where do my uploaded files go?</summary><p>Chartform reads CSV and Excel files in your browser. When you ask AI about a table, it receives a portion of that data. Save a project file to keep your slides and data</p></details>
 <details><summary>Can I bring data from a spreadsheet?</summary><p>Paste cells into the Data editor, or add CSV and Excel files from Datasets</p></details>
 <details><summary>Can I change a template after opening it?</summary><p>Every example opens in Studio with editable data and formatting</p></details>
 </section>
-<footer class="home-footer"><span>Chartform</span></footer>
+<footer class="home-footer"><span>Chartform</span><a href="#ai">Start with Chartform AI ↗</a></footer>
 </main>
 </div>
 <div id="templatesView" hidden>
@@ -323,6 +365,7 @@
 </form></details>
 <details class="format-options" id="barProportions" hidden><summary>Chart sizing</summary>
 <label>Axis labels (px)<input id="axisLabelSize" type="number" min="10" max="24" step="1" placeholder="Auto"></label>
+<label class="inline" id="columnDepthControl"><input id="columnDepth" type="checkbox">3D columns</label>
 <div class="pair" id="barOnlySizing"><label>Bar width (fraction of slot)<input id="barWidth" type="number" min="0.2" max="0.9" step="any" placeholder="Auto"></label><label>Chart height (px)<input id="chartHeight" type="number" min="320" max="480" step="1" placeholder="Auto"></label></div>
 </details>
 <details class="format-options" id="dataLabelOptions"><summary>Data labels</summary>
@@ -505,4 +548,4 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=00464e56cd6a" defer></script><script src="./motion-build.js?v=9468f1d40d02" defer></script><script src="./statistics.js?v=4e64e6aa9490" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=6f07ee4ea848" defer></script></body></html>
+<script src="./category-layout.js?v=00464e56cd6a" defer></script><script src="./motion-build.js?v=9468f1d40d02" defer></script><script src="./statistics.js?v=4e64e6aa9490" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=663a689e1637" defer></script></body></html>

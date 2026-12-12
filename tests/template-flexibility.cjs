@@ -56,8 +56,15 @@ function tooltipTargets(markup) {
  return [...markup.matchAll(/<[^>]+\b(?:data-chart-row|data-histogram-bin|data-chart-description)="[^"]+"[^>]*>\s*<title>[^<]+<\/title>/g)];
 }
 
-assert.equal(chartProjects.length, 48);
+assert.equal(chartProjects.length, 49);
 assert.equal(infographicProjects.length, 22);
+const dimensional = chartProjects.find(project => project.columnDepth);
+assert.ok(dimensional);
+const depthMarkup = context.svg(-1, {...dimensional, rows:[['A',-2],['B',0],['C',3]]}, false, null, true);
+assertValidGeometry(depthMarkup, 'Mixed 3D columns');
+assert.equal((depthMarkup.match(/fill="url\(#column-light-/g)||[]).length,2);
+assert.equal((depthMarkup.match(/data-draggable-bar=/g)||[]).length,3);
+assert.doesNotMatch(context.svg(-1, {...dimensional, columnDepth:false}), /column-light-/);
 for (const project of chartProjects) {
  const { title, type } = project;
  const before = JSON.stringify(project);
@@ -148,4 +155,4 @@ const anchor = context.overlayAnchorBounds(lineRoot, hiddenLine, { blockId: '', 
 assert.deepEqual({ ...anchor }, { left: 20, top: 30, right: 30, bottom: 40 });
 assert.equal(context.overlayAnchorBounds(lineRoot, hiddenLine, { blockId: '', rowIndex: 0, seriesIndex: 1 }), null);
 
-console.log('Template flexibility passed for all 48 charts and 22 infographics.');
+console.log('Template flexibility passed for all 49 charts and 22 infographics.');
