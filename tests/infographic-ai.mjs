@@ -231,6 +231,10 @@ const outlinedFrame={...block,id:'frame',kind:'shape',shapeType:'rectangle',x:40
  transparentBackground:true,stroke:'#771833',strokeWidth:1.25,cornerRadius:0};
 const divider={...outlinedFrame,id:'divider',shapeType:'line',x:84,y:160,width:620,height:1,cornerRadius:null,strokeWidth:.75};
 const verticalRule={...divider,id:'rule',x:112,y:180,width:1,height:75};
+const thinStrip={...outlinedFrame,id:'thin-strip',x:84,y:200,width:620,height:1,transparentBackground:false,strokeWidth:0,fill:'#B6AEA5'};
+const thinStripPage=validateInfographic({format:'portrait',blocks:[thinStrip]});
+assert.equal(studioInfographics.normalize(thinStripPage).blocks[0].height,1);
+assert.match(studioInfographics.render({...chart,rows:[],infographic:thinStripPage},()=>''),/width="620" height="1"/);
 const ellipse={...outlinedFrame,id:'ellipse',shapeType:'ellipse',x:50,y:250,width:160,height:80,cornerRadius:null};
 const quarter={...outlinedFrame,id:'quarter',shapeType:'quarterCircle',x:340,y:250,width:90,height:90,
  transparentBackground:false,fill:'#771833',strokeWidth:0,cornerRadius:null};

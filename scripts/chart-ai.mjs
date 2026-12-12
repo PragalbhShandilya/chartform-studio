@@ -247,7 +247,7 @@ function placeReferenceBlocks(infographic,layout,regions){
   const bounds=snaps.get(block)||Object.fromEntries(cropFields.map(field=>[field,block?.[field]]));
   if(!validReferenceCrop(bounds))throw Error('Invalid source image bounds for '+(block?.id||'a block')+'. Use source-image percentages inside 0–100.');
   if(!Number.isFinite(block.fontSize)||block.fontSize<1||block.fontSize>1600)throw Error('Invalid source font size for '+block.id+'. Use the estimated font size in source-image pixels.');
-  const compact=block.kind==='shape'&&block.shapeType==='line'||block.kind==='image'&&block.body==='reference';
+  const compact=block.kind==='shape'||block.kind==='image'&&block.body==='reference';
   const minimumWidth=compact?1:40;
   const minimumHeight=compact?1:20;
   block.x=left+bounds.x/100*width*scale;
@@ -296,7 +296,7 @@ export function validateInfographic(value){
    cornerRadius!=null&&(!Number.isFinite(cornerRadius)||cornerRadius<0||cornerRadius>100)))throw Error('The AI returned invalid infographic shape styling for '+block.id+'.');
   const axisOptions=normalizeChartAxes(block,block.kind==='chart'?block.chartType:null);
   if(Object.keys(axisOptions).length)block.chartOptions={...block.chartOptions,...axisOptions};
-  const compact=block.kind==='shape'&&shapeType==='line'||block.kind==='image'&&block.body==='reference';
+  const compact=block.kind==='shape'||block.kind==='image'&&block.body==='reference';
   if(block.transparentBackground!==undefined&&typeof block.transparentBackground!=='boolean')throw Error('The AI returned an invalid infographic background setting.');
   if(block.operation!==undefined&&!infoBlockSchema.properties.operation.enum.includes(block.operation)||block.secondarySeries!==undefined&&(!Number.isInteger(block.secondarySeries)||block.secondarySeries<1||block.secondarySeries>8))throw Error('The AI returned an invalid metric calculation.');
   if(['x','y','width','height','fontSize'].some(key=>!Number.isFinite(block[key]))||block.x<0||block.y<0||block.width<(compact?1:40)||block.height<(compact?1:20)||block.width>820||block.height>1060||block.fontSize<8||block.fontSize>100||typeof block.title!=='string'||block.title.length>180||typeof block.body!=='string'||block.body.length>2000||!/^#[0-9a-f]{6}$/i.test(block.color)||!/^#[0-9a-f]{6}$/i.test(block.fill))throw Error('The AI returned unsupported infographic geometry or styling for '+block.id+'.');
