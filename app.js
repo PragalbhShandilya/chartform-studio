@@ -1370,7 +1370,7 @@ const recoveredProject=recoveredStudio?.project||(legacyReload?stored('chartform
 let selectedInfoBlocks=new Set(Array.isArray(recoveredStudio?.ui?.infographicSelection)?recoveredStudio.ui.infographicSelection.filter(id=>typeof id==='string').slice(0,InfographicStudio.maxBlocks):[]);
 const formulaDrafts=new Map(Object.entries(recoveredStudio?.ui?.formulaDrafts||{}).filter(([id,value])=>typeof value==='string'&&value.length<=1000));
 let editingInfoChart=recoveredStudio?.ui?.infographicEditing||null;
-let state=structuredClone(initial), templates=stored('chartform-templates',[]), points=[], imageUrl;
+let state=freshStudioProject(), templates=stored('chartform-templates',[]), points=[], imageUrl;
 let baseline=StudioRecovery.field(recoveredStudio,'baseline',legacyReload?stored('chartform-baseline',null):null);
 let persistedSheetDraft=StudioRecovery.field(recoveredStudio,'sheetDraft',legacyReload?stored('chartform-sheet-draft',null):null);
 const redoStack=Array.isArray(recoveredStudio?.redo)?recoveredStudio.redo.slice(-40):[];
@@ -4284,7 +4284,9 @@ function aiContextChart(project){
   infographic:blocks?{format:infographic.format,blocks}:null};
 }
 function hasAIChart(){
- return aiHasResult||slideDeck.length>1||Object.entries(state).some(([key,value])=>key!=='projectName'&&!sameTableEntries(value,initial[key]));
+ if(aiHasResult||slideDeck.length>1)return true;
+ const differs=sample=>Object.entries(state).some(([key,value])=>key!=='projectName'&&!sameTableEntries(value,sample[key]));
+ return differs(initial)&&differs(freshStudioProject());
 }
 function isBlankAIConversation(){
  return typeof location!=='undefined'&&location.hash==='#ai'&&!hasAIChart();
@@ -5356,7 +5358,7 @@ function resetWorkingProject(){
  persistedSheetDraft=null;aiHasResult=false;assistantRequest?.abort();undoStack.length=0;baseline=null;selectedChartObjects.clear();overlayIndex=-1;setOverlayPlacement('');
  chatHistory.splice(0);olderAIConversation=[];setStudioChatProgress('');$('chatLog').replaceChildren($('studioChatProgress'));
  try{localStorage.removeItem(historyKey);localStorage.removeItem('chartform-sheet-draft');}catch{}
- applyState(structuredClone(initial));
+ applyState(freshStudioProject());
 }
 function savedProjects(){const projects=stored('chartform-saved-projects',[]);return Array.isArray(projects)?projects.filter(item=>item&&item.project&&Array.isArray(item.project.rows)):[];}
 function hasFormulaDrafts(){return state.infographic?.blocks.some(b=>formulaDrafts.has(b.id)&&formulaDrafts.get(b.id)!==b.formula)||false;}
@@ -9277,7 +9279,7 @@ const templateEntries=[
  ['parts','treemap','Revenue by category','#3e62ba',{headers:['Category','Revenue'],rows:[['Core services',42],['Subscriptions',23],['Consulting',18],['Support',9],['Other',8]]}],
  ['distribution','box','Delivery time by team','#227780',{headers:['Order','Team A','Team B'],rows:[[1,12,14],[2,16,21],[3,19,20],[4,20,24],[5,21,25],[6,23,26],[7,26,29],[8,49,31]].map(([n,a,b])=>[String(n),a,b])}],
 
- ['compare','bar','3D quarterly revenue','#d7d7d7',{headers:['Quarter','Revenue'],rows:[['Q1 ’24',12],['Q2 ’24',17],['Q3 ’24',15],['Q4 ’24',22],['Q1 ’25',24],['Q2 ’25',29],['Q3 ’25',26],['Q4 ’25',38]],pointColors:{'0:0':'#777777','1:0':'#888888','2:0':'#909090','3:0':'#aaaaaa','4:0':'#bcbcbc','5:0':'#cccccc','6:0':'#dddddd','7:0':'#f5f5f5'},columnDepth:true,legend:false,showYAxis:false,barWidth:.78,dataLabels:true,dataLabelSize:'16',motion:'build'}],
+ studioRevenueTemplate(),
  ['compare','bar','Regional sales','#4262be'],
  ['compare','bar','Quarterly revenue and cost','#4262be',{headers:['Quarter','Revenue','Cost'],rows:[['Q1',100,80],['Q2',200,130],['Q3',150,90],['Q4',50,40]],motion:'build',motionTrigger:'click'}],
  ['compare','horizontal','Sales by region','#227372'],
@@ -9318,6 +9320,13 @@ const templateEntries=[
  ['trend','candlestick','Commodity price range','#21776d',{headers:['Session','Open','High','Low','Close'],rows:[['Mon',62,66,60,65],['Tue',65,67,61,63],['Wed',63,70,62,69],['Thu',69,72,66,67],['Fri',67,73,66,72]],yTitle:'Sample price per unit',seriesColors:{1:'#a34761'}}],
  ['trend','ohlc','Weekly exchange rate range','#385f9d',{headers:['Week','Open','High','Low','Close'],rows:[['1',1.09,1.12,1.08,1.11],['2',1.11,1.13,1.09,1.10],['3',1.10,1.11,1.06,1.08],['4',1.08,1.12,1.07,1.11],['5',1.11,1.14,1.10,1.13]],yTitle:'Sample exchange rate',seriesColors:{1:'#ac563f'}}],
 ];
+function studioRevenueTemplate(){
+ return ['compare','bar','3D quarterly revenue','#d7d7d7',{headers:['Quarter','Revenue'],rows:[['Q1 ’24',12],['Q2 ’24',17],['Q3 ’24',15],['Q4 ’24',22],['Q1 ’25',24],['Q2 ’25',29],['Q3 ’25',26],['Q4 ’25',38]],pointColors:{'0:0':'#777777','1:0':'#888888','2:0':'#909090','3:0':'#aaaaaa','4:0':'#bcbcbc','5:0':'#cccccc','6:0':'#dddddd','7:0':'#f5f5f5'},columnDepth:true,legend:false,showYAxis:false,barWidth:.78,dataLabels:true,dataLabelSize:'16',motion:'build'}];
+}
+function freshStudioProject(){
+ const [,type,title,color,options]=studioRevenueTemplate();
+ return {...structuredClone(initial),...options,type,title,color,subtitle:'Illustrative example · USD millions'};
+}
 function projectFromTemplate([purpose,type,title,color,overrides]){
  return {...initial,...templateGroups[purpose],...overrides,title,type,color,subtitle:'',source:'Illustrative dataset',link:'',sourceNote:''};
 }
@@ -9440,6 +9449,7 @@ function initHomeScrollStory(){
  const sequence=$('homeScrollSequence');
  if(!sequence)return;
  const stage=sequence.querySelector('.home-scroll-stage');
+ const relay=document.querySelector('.cf-relay');
  const description=$('homeScrollDescription');
  const descriptions=['Bring in a table from CSV, Excel, or your clipboard.','Put charts, key figures, and text together in an infographic.','Drag bars to reorder a chart while keeping its data connected.','Arrange charts and infographics in a single slide deck.','Export a slide as a transparent PNG or SVG.','Download the full deck as PowerPoint or PDF.'];
  const scenes=[...sequence.querySelectorAll('.scroll-scene')];
@@ -9462,6 +9472,13 @@ function initHomeScrollStory(){
   }
   if(!still&&paused)return;
   const stickyTop=parseFloat(getComputedStyle(stage).top)||0;
+  if(relay){
+   const box=relay.getBoundingClientRect();
+   if(box.bottom>0&&box.top<innerHeight){
+    const mix=still?.68:ease(clamp((80-box.top)/Math.max(1,box.height-innerHeight)*1.35));
+    relay.style.setProperty('--trace',mix.toFixed(4));
+   }
+  }
   const distance=Math.max(1,sequence.offsetHeight-stage.offsetHeight);
   const progress=still?1:clamp((stickyTop-sequence.getBoundingClientRect().top)/distance);
   const position=progress*scenes.length-.5;
