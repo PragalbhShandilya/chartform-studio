@@ -67,8 +67,8 @@ const InfographicStudio=(()=>{
   });
   return changed?{...infographic,blocks}:infographic;
  }
- const minimumBlockWidth=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'&&shapeType==='line'?1:['image','shape'].includes(kind)?40:80;
- const minimumBlockHeight=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'&&shapeType==='line'?1:['chart','flow','timeline'].includes(kind)?80:kind==='metric'?40:20;
+ const minimumBlockWidth=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'?1:['image','shape'].includes(kind)?40:80;
+ const minimumBlockHeight=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'?1:['chart','flow','timeline'].includes(kind)?80:kind==='metric'?40:20;
  function normalize(value){
   if(!value||!Array.isArray(value.blocks))return null;
   const format=Object.hasOwn(formats,value.format)?value.format:'portrait',height=formats[format],seen=new Set();

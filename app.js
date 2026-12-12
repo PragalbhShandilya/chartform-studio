@@ -190,8 +190,8 @@ const InfographicStudio=(()=>{
   });
   return changed?{...infographic,blocks}:infographic;
  }
- const minimumBlockWidth=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'&&shapeType==='line'?1:['image','shape'].includes(kind)?40:80;
- const minimumBlockHeight=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'&&shapeType==='line'?1:['chart','flow','timeline'].includes(kind)?80:kind==='metric'?40:20;
+ const minimumBlockWidth=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'?1:['image','shape'].includes(kind)?40:80;
+ const minimumBlockHeight=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'?1:['chart','flow','timeline'].includes(kind)?80:kind==='metric'?40:20;
  function normalize(value){
   if(!value||!Array.isArray(value.blocks))return null;
   const format=Object.hasOwn(formats,value.format)?value.format:'portrait',height=formats[format],seen=new Set();
@@ -4083,7 +4083,7 @@ function applyAIAppearanceEdits(base,edits){
   const pageHeight={portrait:1060,square:820,landscape:480}[base.infographic.format]||1060;
   for(const block of blocks){
    validRange(block.chartOptions);
-   const compact=block.kind==='shape'&&block.shapeType==='line'||block.kind==='image'&&block.body==='reference';
+   const compact=block.kind==='shape'||block.kind==='image'&&block.body==='reference';
    if(block.x<16||block.y<16||block.width<(compact?1:40)||block.height<(compact?1:20)||block.x+block.width>804||block.y+block.height>pageHeight-24)throw Error('The requested formatting would place an element outside the slide.');
   }
   if(edits.some(edit=>edit.blockId))changes.infographic={...base.infographic,blocks};
