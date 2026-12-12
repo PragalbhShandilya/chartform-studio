@@ -790,7 +790,8 @@ const InfographicStudio=(()=>{
     }
     chart=chart.replace(/^<svg\b[^>]*>/,root=>{
      const chartHeight=Number(root.match(/viewBox="0 0 820 (\d+)"/)?.[1])||480;
-     const viewBox=round?'250 106 320 320':'20 '+cropTop+' 790 '+(chartHeight-cropTop);
+     const outsideRound=round&&mini.dataLabels&&mini.dataLabelPosition==='outsideEnd';
+     const viewBox=round&&!outsideRound?'250 106 320 320':'20 '+cropTop+' 790 '+(chartHeight-cropTop);
      return root.replace('<svg ','<svg x="'+(b.x+8)+'" y="'+(b.y+headerSpace)+'" ')
       .replace('width="820"','width="'+chartWidth+'"').replace(/height="\d+"/,'height="'+availableHeight+'"')
       .replace(/viewBox="0 0 820 \d+"/,'viewBox="'+viewBox+'"'+(compact?' preserveAspectRatio="xMidYMin meet"':''));
