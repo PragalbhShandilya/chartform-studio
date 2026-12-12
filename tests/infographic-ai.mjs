@@ -269,3 +269,8 @@ for(const key of ['shapeType','stroke','strokeWidth','cornerRadius']){
 }
 assert.deepEqual(denseBlocks.items.properties.shapeType.anyOf[1].enum,studioInfographics.shapeTypes);
 console.log('Native vector frame, hairline, ellipse and quarter-circle styles survive validation and project export.');
+
+const outsideRoundProject={...chart,rows:[['A',60],['B',40]],headers:['Category','Value'],legend:false,infographic:{format:'portrait',blocks:[{...block,id:'outside-round',kind:'chart',chartType:'donut',title:'',height:400,chartOptions:{dataLabels:true,dataLabelPosition:'outsideEnd',dataLabelContent:'categoryShare',legend:false}}]}};
+const outsideRoundSvg=studioInfographics.render(outsideRoundProject,mini=>{assert.equal(mini.dataLabelContent,'categoryShare');return '<svg width="820" height="480" viewBox="0 0 820 480"><text>Outside labels</text></svg>';});
+assert.doesNotMatch(outsideRoundSvg,/viewBox="250 106 320 320"/);
+assert.match(outsideRoundSvg,/viewBox="20 84 790 396"/);

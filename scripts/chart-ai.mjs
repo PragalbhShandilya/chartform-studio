@@ -715,7 +715,7 @@ export function validateChartResponse(result,currentChart,{imageRecreation=false
   const [panel]=recreatedPanels;
   panel.chartOptions={
    ...Object.fromEntries(Object.keys(chartAxisOptions).filter(key=>Object.hasOwn(chartLabels,key)).map(key=>[key,chartLabels[key]])),
-   ...panel.chartOptions,legend:c.legend,legendPosition:chartLabels.legendPosition,chartHeight:chartSizes.chartHeight,compactPanel:true,
+   ...panel.chartOptions,legend:panel.chartOptions?.legend??c.legend,...(chartLabels.legendPosition!==undefined?{legendPosition:chartLabels.legendPosition}:{}),...(chartSizes.chartHeight!==undefined?{chartHeight:chartSizes.chartHeight}:{}),compactPanel:true,
   };
  }
  return {message:result.message.slice(0,3000),...(overlayEdits.length?{overlayEdits}:{}),...(pointStyleEdits.length?{pointStyleEdits,pointStylesOnly}:{}),...(currentDataUse?{currentDataUse}:{}),...(calculationCorrections.length?{calculationCorrections}:{}),...(result.dataOrigin?{dataOrigin:result.dataOrigin,sources:Array.isArray(result.sources)?result.sources:[],rowSources:Array.isArray(result.rowSources)?result.rowSources:[]}:{}),chart:{...chartSizes,...(Object.hasOwn(c,'infographic')?{infographic}:{}),title:c.title.slice(0,150),subtitle:c.subtitle.slice(0,250),type:c.type,headers:c.headers,rows:c.rows,color:c.color,background:c.background,grid:c.grid,legend:c.legend,motion:c.motion,...chartLabels,...Object.fromEntries(Object.keys(motionOptions).filter(key=>c[key]!==undefined).map(key=>[key,c[key]]))}};
