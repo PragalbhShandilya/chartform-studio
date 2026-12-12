@@ -144,3 +144,38 @@
   #homeView .home-hero .intro-composer textarea {font-size:16px;height:48px;padding:12px 4px}
   #homeView .home-hero .intro-composer button {padding-inline:10px}
 }
+#homeView .cf-relay {height:175svh;--trace:0;border-bottom:1px solid #292929}
+.cf-relay-stage {position:sticky;top:68px;height:calc(100svh - 68px);display:grid;align-content:center;text-align:center}
+#homeView .cf-relay h2 {margin:0;font-weight:550;letter-spacing:-.052em;line-height:1.08;font-size:clamp(34px,5vw,82px)}
+.cf-stream {display:grid;grid-template-columns:1fr 2.75fr 1fr;align-items:center;width:min(100%,205vh);margin:3vh auto 0}
+.cf-stream svg {width:100%;max-height:58svh}
+.cf-ports {display:grid;gap:clamp(20px,6vw,9vh)}
+.cf-ports span {padding:1.2em .5em;background:linear-gradient(140deg,#18191c,#0b0b0d);border:1px solid #292a2e;border-radius:14px;font-size:clamp(14px,1.45vw,20px)}
+.cf-relay-stage p {font:12px ui-monospace,monospace;color:#a8aab1;letter-spacing:.05em}
+.cf-stick {transform-box:fill-box;transform-origin:center top;transform:scaleY(calc(1 - var(--trace)*.97))}
+.cf-trace {stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--trace))}
+.cf-pulse {stroke:#bddaff;stroke-width:3;stroke-linecap:round;stroke-dasharray:8 92;fill:none;filter:drop-shadow(0 0 5px #83aaff)}
+.cf-orbit {transform-origin:300px 190px;filter:drop-shadow(0 0 5px #8bb6ff)}
+@keyframes relayMove {to{stroke-dashoffset:-100}}
+@keyframes relayOrbit {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){
+ .cf-pulse {animation:relayMove 2.4s linear infinite}
+ .cf-orbit {animation:relayOrbit 9s linear infinite}
+ @supports(animation-timeline:view()){
+  #homeView .home-workflow li {animation:cf-card-rise linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
+  @keyframes cf-card-rise {from{opacity:.25;transform:perspective(1000px) rotateX(17deg) translateY(50px)}to{opacity:1;transform:none}}
+ }
+}
+@media(max-width:760px),(max-height:650px),(prefers-reduced-motion:reduce){
+ #homeView .cf-relay {height:auto;padding:64px 0}
+ .cf-relay-stage {position:static;height:auto}
+ .cf-stick {transform:none}
+ .cf-trace {stroke-dashoffset:0}
+}
+@media(max-width:760px){
+ .cf-stream {display:flex;flex-direction:column;gap:10px}
+ .cf-ports {grid-template-columns:repeat(3,1fr);gap:4px;width:100%}
+ .cf-ports span {font-size:clamp(10px,2.8vw,15px)}
+ .cf-stream svg {width:145%;max-width:none;clip-path:inset(0 16%)}
+ .cf-stream {overflow:hidden}
+}

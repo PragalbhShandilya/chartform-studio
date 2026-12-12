@@ -160,6 +160,7 @@ vm.createContext(context);vm.runInContext(code,context);
 
  // Entering Chartform AI from Studio must retain the chart even when its title and source match the example.
  workflow.initial={...project,title:'Example',source:'Illustrative dataset',color:'#849cff'};
+ workflow.freshStudioProject=()=>({...workflow.initial,type:"bar",columnDepth:true});
  const studioChart={...workflow.initial,color:'#112233'};
  workflow.aiHasResult=false;
  for(const hash of ['#studio','#ai']){
