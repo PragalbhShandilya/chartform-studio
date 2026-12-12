@@ -111,3 +111,11 @@ The public website is served as static files from the root of the GitHub Pages `
 ## Template interaction checks
 
 [TEMPLATE_FLEXIBILITY.md](TEMPLATE_FLEXIBILITY.md) maps the shared editing controls across all gallery presets. `tests/template-flexibility.cjs` renders every template and verifies colour, overlay and tooltip targets. `tests/image-recreation.cjs` checks that recreated images retain AI-returned per-mark colours and annotations.
+
+
+### Reference-recreation engine
+
+- `infographics.js` owns the shared native infographic renderer, including condensed text with embedded font metrics, source-image crops and circular masks, directional hub flows, data-bound tables, and styled diagram shapes. `scripts/version_assets.py` embeds the same renderer in `app.js`; run it after renderer changes.
+- `vendor/OFL.BebasNeue.txt` is the license for the bundled condensed display font.
+- `tests/hub-flow.cjs`, `tests/infographic-table.cjs`, and `tests/infographic-shape-text.cjs` validate independent directional flows, live table values, and diagram styling. `tests/image-recreation.cjs` covers conservative screenshot-artwork trimming.
+- Reference screenshots are test inputs, not ground truth for unseen data. Preserve printed values and qualifications, keep undisclosed values missing, and do not turn qualitative diagram positions into measured scores.

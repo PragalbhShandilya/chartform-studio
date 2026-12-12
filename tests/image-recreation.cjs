@@ -1,6 +1,32 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 const InfographicStudio=require('../infographics.js');
+const screenshotBounds=vm.runInNewContext(source.slice(source.indexOf('function screenshotArtworkBounds('),source.indexOf('function trimScreenshotArtwork('))+'\nscreenshotArtworkBounds');
+{
+ const width=64,height=160;
+ const screenshot=new Uint8ClampedArray(width*height*4);
+ function fillRows(pixels,top,bottom,color,xStart=0,xEnd=width){
+  for(let y=top;y<bottom;y++)for(let x=xStart;x<xEnd;x++)pixels.set(color,(y*width+x)*4);
+ }
+ const black=[0,0,0,255],paper=[241,229,214,255];
+ fillRows(screenshot,0,height,black);
+ fillRows(screenshot,32,126,paper);
+ fillRows(screenshot,121,126,[190,12,27,255],0,56);
+ fillRows(screenshot,5,8,[248,248,248,255],4,18);
+ fillRows(screenshot,146,155,[248,248,248,255],6,30);
+ assert.deepEqual({...screenshotBounds(screenshot,width,height)},{top:32,height:94});
+ const chart=new Uint8ClampedArray(screenshot.length);
+ fillRows(chart,0,height,paper);
+ fillRows(chart,38,102,[38,86,94,255],6,52);
+ assert.equal(screenshotBounds(chart,width,height),null);
+ const darkChart=new Uint8ClampedArray(screenshot.length);
+ fillRows(darkChart,0,height,black);
+ fillRows(darkChart,55,116,[248,248,248,255],10,46);
+ assert.equal(screenshotBounds(darkChart,width,height),null);
+ const transparent=new Uint8ClampedArray(screenshot.length);
+ fillRows(transparent,32,126,paper);
+ assert.equal(screenshotBounds(transparent,width,height),null);
+}
 const regionDetector=vm.runInNewContext(source.slice(source.indexOf('function detectReferenceRegions('),source.indexOf('function referenceRegionCandidates('))+'\ndetectReferenceRegions');
 {
  const width=160,height=120,pixels=new Uint8ClampedArray(width*height*4).fill(255);

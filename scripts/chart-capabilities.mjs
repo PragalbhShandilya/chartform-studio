@@ -28,11 +28,13 @@ const blockUses = {
   text: 'editable prose with optional inline data formulas using {{=FORMULA}} or {{=FORMULA|0}} for explicit precision',
   metric: 'a figure calculated from the shared numeric data',
   chart: 'a chart panel bound to exact numeric column names in the shared table',
-  flow: 'a non-circular flow from a nonnegative source-row/destination-column adjacency matrix',
+  flow: 'a non-circular adjacency flow, or flowMode hub with independently measured incoming/outgoing numeric columns',
   timeline: 'ordered milestones from the shared rows',
   wordcloud: 'category words sized by positive values in a bound series',
   image: 'an image region in an attached reference, or an existing image asset carried forward',
-  shape: 'a native infographic shape block',
+  shape: 'a native infographic shape block with diagonal lines and dashed outlines',
+  bubbles: 'positioned circular cards with data-bound values, logo crops and editable positions/radii',
+  table: 'a native data-bound table with row, column, total and number-format styles',
 };
 
 function describeOptions(options, descriptions) {

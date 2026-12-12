@@ -27,7 +27,7 @@ function chartBuildPlan(project){
   }
   else if(block.kind==='flow'){
    const infographic=typeof InfographicStudio!=='undefined'?InfographicStudio:require('./infographics.js');
-   const {edges=[]}=infographic.flowData(project);
+   const {edges=[]}=infographic.flowData(project,block);
    for(const edge of edges)add(infographic.flowKey(block.id,edge),edge.source+' → '+edge.target,'line');
   }
   else if(block.kind==='chart'&&block.animateChart&&chartBuildTypes.includes(block.chartType)){
