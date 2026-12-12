@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {validateChartResponse,validateInfographic,generateChart,ensureRequestedBlocks,applyRequestedMotion} from '../scripts/chart-ai.mjs';
+import {validateChartResponse,validateInfographic,generateChart,ensureRequestedBlocks,applyRequestedMotion,referenceAssetSnaps,referenceRegionContext} from '../scripts/chart-ai.mjs';
 const block={id:'headline',kind:'text',title:'Headline',body:'{{title}}',chartType:'bar',series:1,stat:'last',x:32,y:32,width:756,height:80,fontSize:40,animateChart:false,color:'#ffffff',fill:'#17191f'};
 const infographic={format:'portrait',blocks:[block]};
 const chart={title:'Report',subtitle:'Provided data',type:'bar',headers:['Region','Revenue'],rows:[['North',20]],color:'#849cff',background:'#000000',grid:true,legend:true,motion:'none',infographic};
@@ -47,7 +47,7 @@ const denseBlocks=infographicSchema.properties.blocks;
 assert.equal(denseBlocks.maxItems,expectedMaxBlocks);
 assert.equal(studioInfographics.maxBlocks,expectedMaxBlocks);
 assert.equal(denseBlocks.items.additionalProperties,false);
-for(const key of ['crop','fontWeight','textAlign']){
+for(const key of ['crop','fontFamily','fontWeight','textAlign']){
  assert.ok(denseBlocks.items.required.includes(key));
  assert.deepEqual(denseBlocks.items.properties[key].anyOf[0],{type:'null'});
 }
@@ -68,6 +68,16 @@ for(const crop of [{...sourceCrop,x:90},{...sourceCrop,height:0},{...sourceCrop,
 }
 assert.doesNotThrow(()=>validateInfographic({format:'portrait',blocks:[{...icon,crop:null}]}));
 assert.throws(()=>validateInfographic({format:'portrait',blocks:[{...block,fontWeight:900}]}),/invalid infographic typography/);
+assert.equal(studioInfographics.normalize({format:'portrait',blocks:[{...block,fontFamily:'unknown'}]}).blocks[0].fontFamily,undefined);
+assert.throws(()=>validateInfographic({format:'portrait',blocks:[{...block,fontFamily:'unknown'}]}),/invalid infographic font/);
+assert.throws(()=>validateInfographic({format:'portrait',blocks:[{...icon,fontFamily:'condensed'}]}),/invalid infographic font/);
+const withFont=validateInfographic({format:'portrait',blocks:[{...block,fontFamily:'condensed',body:'FUNDING IN 2024',width:400,height:38,fontSize:48}]});
+assert.equal(studioInfographics.normalize(JSON.parse(JSON.stringify(withFont))).blocks[0].fontFamily,'condensed');
+const fontMarkup=studioInfographics.render({...chart,infographic:withFont},()=>assert.fail('Static text has no chart panels'));
+assert.match(fontMarkup,/<style>@font-face\{font-family:'Chartform Condensed';src:url\(data:font\/ttf;base64,AAEAAA/);
+assert.match(fontMarkup,/font-family="Chartform Condensed,Impact,Haettenschweiler,sans-serif"[^>]*><text[^>]*font-size="48"[^>]*>FUNDING IN 2024<\/text>/);
+const defaultFontMarkup=studioInfographics.render(chart,()=>assert.fail('Static text has no chart panels'));
+assert.doesNotMatch(defaultFontMarkup,/@font-face|Chartform Condensed/);
 const normalizedIcon=studioInfographics.normalize(transmitted).blocks.at(-1);
 assert.deepEqual(normalizedIcon.crop,sourceCrop);
 assert.equal(normalizedIcon.width,72);
@@ -116,13 +126,15 @@ for(const kind of ['metric','chart','flow','timeline','wordcloud']){
 console.log('Image recreation accepts and renders static cards from an empty provider table while rejecting empty charts and data-bound panels.');
 
 const sourceBounds={x:60,y:45,width:10,height:8};
+const completeBounds={x:60,y:44,width:11,height:9};
+const sourceRegions=[{id:1,...completeBounds},{id:1,...sourceBounds},{id:2,...completeBounds,x:95},{id:3,x:4,y:5,width:2,height:2,edge:true}];
 const sourceCard={...cards[0],x:40,y:30,width:35,height:24,crop:null};
 const sourceIcon={...icon,...sourceBounds,crop:null};
 const sourcePoster={...poster,infographic:{format:'square',blocks:[sourceCard,sourceIcon]}};
 const geometryRequests=[];
 const mappedPoster=await generateChart({
  prompt:'Recreate the attached infographic',image:'data:image/png;base64,dGVzdA==',
- referenceImageSize:{width:1000,height:1400},outputMode:'infographic',
+ referenceImageSize:{width:1000,height:1400},referenceRegions:sourceRegions,outputMode:'infographic',
 },{
  key:'test-only',
  fetcher:async(_url,options)=>{
@@ -138,19 +150,30 @@ const mappedPoster=await generateChart({
 assert.equal(geometryRequests.length,2);
 const referenceContext=JSON.parse(geometryRequests[0].input[0].content[0].text);
 assert.deepEqual(referenceContext.referenceLayout,{width:1000,height:1400,format:'portrait'});
+assert.deepEqual(referenceContext.referenceRegions,[sourceRegions[0]]);
 const blockGeometrySchema=geometryRequests[0].text.format.schema.properties.chart.anyOf[1].properties.infographic.anyOf[1].properties.blocks.items;
 assert.deepEqual(blockGeometrySchema.properties.width,{type:'number',minimum:0,maximum:100});
 assert.deepEqual(blockGeometrySchema.properties.crop,{type:'null'});
 assert.match(JSON.parse(geometryRequests[1].input[0].content[0].text).validationFeedback,/Invalid source image bounds/);
 assert.equal(mappedPoster.chart.infographic.format,'portrait');
 const [mappedCard,mappedIcon]=mappedPoster.chart.infographic.blocks;
-assert.deepEqual(mappedIcon.crop,sourceBounds);
+assert.deepEqual(mappedIcon.crop,completeBounds);
 const scale=(1060-48)/1400;
 assert.ok(Math.abs(mappedCard.y-(24+420*scale))<1e-8);
 assert.ok(Math.abs(mappedIcon.x-((820-1000*scale)/2+600*scale))<1e-8);
-assert.ok(Math.abs(mappedIcon.width/mappedIcon.height-100/112)<1e-8);
+assert.ok(Math.abs(mappedIcon.width/mappedIcon.height-110/126)<1e-8);
 assert.ok(Math.abs(mappedCard.fontSize-sourceCard.fontSize*scale)<1e-8);
 assert.equal(sourceIcon.crop,null);
+assert.equal(referenceAssetSnaps([sourceIcon,{...sourceIcon}],sourceRegions.slice(0,1)).size,0);
+assert.equal(referenceAssetSnaps([sourceIcon],[sourceRegions[0],{id:2,x:65,y:44,width:11,height:9}]).size,0);
+assert.equal(referenceAssetSnaps([{...sourceIcon,kind:'text'}],sourceRegions.slice(0,1)).size,0);
+assert.equal(referenceAssetSnaps([sourceIcon],[{id:2,x:90,y:44,width:9,height:9}]).size,0);
+const logo={...sourceIcon,x:80,y:3,width:10,height:6};
+const digit={id:4,x:88,y:4,width:3,height:4,edge:true};
+assert.deepEqual(referenceAssetSnaps([logo],referenceRegionContext([digit])).get(logo),{x:80,y:3,width:11.5,height:6});
+assert.equal(referenceAssetSnaps([logo,{kind:'text',x:90,y:4,width:3,height:4}],[digit]).size,0);
+assert.equal(referenceAssetSnaps([logo],[digit,{...digit,id:5,y:3}]).size,0);
+assert.equal(studioInfographics.normalize({format:'portrait',blocks:[{...sourceIcon,width:24,height:16}]}).blocks[0].width,24);
 console.log('Reference geometry uses a uniform source-to-canvas transform, and invalid source bounds receive a repair pass.');
 
 

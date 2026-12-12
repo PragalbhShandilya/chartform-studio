@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');const vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
-const context=vm.createContext({});
+const context=vm.createContext({InfographicStudio:require('../infographics.js')});
 vm.runInContext(source.slice(source.indexOf('function applyAIAppearanceEdits('),source.indexOf('function applyAIChartChanges(')),context);
 const rows=[['North',10],['South',20]],headers=['Region','Revenue'];
 const base={rows,headers,type:'bar',title:'Revenue',background:'#000000',pointColors:{'1:0':'#abcdef'},legendPositions:{'series:0':{x:80,y:90,width:180}},textStyles:{title:{fontSize:30,color:'#ffffff'}},sourceLinks:[{url:'https://example.com'}],overlays:[{type:'oval'}]};
@@ -17,6 +17,13 @@ changes=context.applyAIAppearanceEdits(infographic,[edit('color','#abcdef','tren
 assert.equal(changes.infographic.blocks[0].chartOptions.color,'#abcdef');assert.equal(changes.infographic.blocks[0].color,'#ffffff');assert.equal(changes.infographic.blocks[0].chartOptions.legend,true);
 assert.equal(changes.infographic.blocks[1].body,'Clear headline');assert.equal(infographic.infographic.blocks[1].body,'Old');
 assert.equal(changes.infographic.blocks[0].chartOptions.chartHeight,320);assert.equal(changes.infographic.blocks[0].height,300);
+const fontEdits=context.applyAIAppearanceEdits(infographic,[edit('fontFamily','condensed','copy')]);
+assert.equal(fontEdits.infographic.blocks[1].fontFamily,'condensed');
+assert.equal(infographic.infographic.blocks[1].fontFamily,undefined);
+const resetFont=context.applyAIAppearanceEdits({...infographic,...fontEdits},[edit('fontFamily','inherit','copy')]);
+assert.equal(resetFont.infographic.blocks[1].fontFamily,undefined);
+assert.throws(()=>context.applyAIAppearanceEdits(infographic,[edit('fontFamily','bogus','copy')]),/font does not apply/);
+assert.throws(()=>context.applyAIAppearanceEdits(infographic,[edit('fontFamily','condensed','trend')]),/font does not apply/);
 assert.throws(()=>context.applyAIAppearanceEdits(base,[edit('title','Changed'),edit('valueMin','50'),edit('valueMax','20')]),/maximum/);assert.equal(base.title,'Revenue');
 assert.throws(()=>context.applyAIAppearanceEdits(infographic,[edit('x',700,'trend')]),/outside/);
 assert.throws(()=>context.applyAIAppearanceEdits(infographic,[edit('color','#ffffff','missing')]),/no longer/);
