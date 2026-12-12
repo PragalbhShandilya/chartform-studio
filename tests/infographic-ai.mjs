@@ -164,8 +164,12 @@ const referenceContext=JSON.parse(geometryRequests[0].input[0].content[0].text);
 assert.deepEqual(referenceContext.referenceLayout,{width:1000,height:1400,format:'portrait'});
 assert.deepEqual(referenceContext.referenceRegions,[sourceRegions[0]]);
 const blockGeometrySchema=geometryRequests[0].text.format.schema.properties.chart.anyOf[1].properties.infographic.anyOf[1].properties.blocks.items;
-assert.deepEqual(blockGeometrySchema.properties.width,{type:'number',minimum:0,maximum:100});
-assert.deepEqual(blockGeometrySchema.properties.crop,{type:'null'});
+assert.deepEqual(blockGeometrySchema.anyOf[0].properties.width,{type:'number',minimum:0,maximum:100});
+for(const variant of blockGeometrySchema.anyOf){
+ assert.deepEqual(Object.keys(variant.properties),variant.required);
+ assert.equal(Object.hasOwn(variant.properties,'stroke'),variant.properties.kind.enum[0]==='shape');
+ assert.ok(Object.values(variant.properties).every(Boolean));
+}
 assert.match(JSON.parse(geometryRequests[1].input[0].content[0].text).validationFeedback,/Invalid source image bounds/);
 assert.equal(mappedPoster.chart.infographic.format,'portrait');
 const [mappedCard,mappedIcon]=mappedPoster.chart.infographic.blocks;
