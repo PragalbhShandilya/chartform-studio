@@ -163,3 +163,66 @@ for(const type of ['line','heatmap','histogram','waterfall','box']){
  assert.match(output,/font-size="22"[^>]*data-chart-edit="yAxis"|data-chart-edit="yAxis"[^>]*font-size="22"/,type);
 }
 console.log('Wide chart panels fit their plot to the panel aspect ratio and Cartesian axis ticks honor explicit sizes.');
+
+const callouts={
+ ...project,type:'donut',legend:false,dataLabels:true,dataLabelPosition:'outsideEnd',
+ dataLabelContent:'share',dataLabelSize:16,rows:[['Alpha',30],['Beta',19],['Gamma',13],
+  ['Delta',12],['Epsilon',8],['Zeta',5],['Eta',4],['Theta',3],['Iota',2],
+  ['Kappa',1.5],['Lambda',1.5],['Mu',1],['Unobserved',0]],
+};
+const calloutLayout=context.svg(-1,callouts);
+const decodeLeaders=markup=>[...markup.matchAll(/data-round-label-row="(\d+)"><polyline[^>]*points="([^"]+)"[^>]*\/><text[^>]*x="([^"]+)" y="([^"]+)" text-anchor="([^"]+)"[^>]*><title>([^<]+)<\/title>/g)]
+ .map(([,row,points,x,y,side,label])=>({row:Number(row),points:points.split(' ').map(pair=>pair.split(',').map(Number)),x:Number(x),y:Number(y),side,label}));
+const leaders=decodeLeaders(calloutLayout);
+assert.equal(leaders.length,12);
+assert.equal(leaders.find(leader=>leader.row===0).label,'30%');
+assert.match(calloutLayout,/class="data-label"[^>]*font-size="16"/);
+assert.equal((calloutLayout.match(/class="markpoint"/g)||[]).length,12);
+for(const side of ['start','end']){
+ const lane=leaders.filter(leader=>leader.side===side).sort((a,b)=>a.y-b.y);
+ assert.ok(lane.length>0);
+ assert.ok(lane.every((leader,i)=>i===0||leader.y-lane[i-1].y>=21));
+ assert.ok(lane.every(leader=>leader.points.length===3&&leader.points.flat().every(Number.isFinite)));
+}
+const resized=[...callouts.rows];resized[0]=['Alpha',60];
+assert.notEqual(decodeLeaders(context.svg(-1,{...callouts,rows:resized})).find(leader=>leader.row===0).label,'30%');
+assert.notEqual(decodeLeaders(context.svg(-1,{...callouts,rows:resized})).find(leader=>leader.row===0).points[0][1],leaders.find(leader=>leader.row===0).points[0][1]);
+assert.doesNotMatch(context.svg(-1,{...callouts,dataLabelPosition:'center'}),/round-label-leader/);
+assert.equal(decodeLeaders(context.svg(-1,{...callouts,type:'pie',dataLabelContent:'categoryValue'})).find(leader=>leader.row===0).label,'Alpha · 30');
+console.log('Round chart outside labels use collision lanes, live values and native leader paths.');
+
+const categoryShares=decodeLeaders(context.svg(-1,{...callouts,dataLabelContent:'categoryShare'}));
+assert.equal(categoryShares.find(leader=>leader.row===0).label,'Alpha · 30%');
+const quarterTurn={...callouts,type:'pie',roundStartAngle:90,rows:[['Left',1],['Right',1]]};
+const rotatedMarkup=context.svg(-1,quarterTurn);
+const rotatedStart=rotatedMarkup.match(/class="markpoint"[^>]* d="M([^ ]+) ([^ ]+) L([^ ]+) ([^ ]+) A/);
+assert.ok(rotatedStart);
+assert.ok(Number(rotatedStart[3])>Number(rotatedStart[1]),'90 degrees starts at three o’clock');
+assert.equal(Number(rotatedStart[4]),Number(rotatedStart[2]));
+const centreless={...single,donutCenterLabel:'none',donutHoleRatio:.67};
+const ring=context.svg(-1,centreless);
+assert.doesNotMatch(ring,/data-donut-total/);
+assert.match(context.svg(-1,single),/data-donut-total/);
+const [,mid,thickness]=ring.match(/class="markpoint"[^>]* r="([^"]+)"[^>]*stroke-width="([^"]+)"/).map(Number);
+assert.ok(Math.abs((mid-thickness/2)/(mid+thickness/2)-.67)<1e-6);
+console.log('Round chart styling preserves custom hole radius, start angle, centre label and category share.');
+
+const paired={...project,type:'bar',legend:false,background:'#ffffff',dataLabels:true,dataLabelRotation:'auto',dataLabelDensity:'all',
+ headers:['Category','Previous','Current'],rows:[['One',2061,2648],['Two',2062,2531],['Three',629,805],
+ ['Four',663,759],['Five',122,194],['Six',142,270],['Seven',21,225]]};
+context.pointColor=(_project,_row,series)=>series===0?'#f9e391':'#9a1026';
+const autoColumns=context.svg(-1,paired);
+const labelsByValue=markup=>Object.fromEntries([...markup.matchAll(/<text class="data-label"([^>]*)>([^<]+)<\/text>/g)].map(([,attrs,label])=>[label,attrs]));
+const autoLabels=labelsByValue(autoColumns);
+assert.match(autoLabels['2,648'],/transform="rotate\(-90 [^"]+\)"/);
+assert.match(autoLabels['2,648'],/fill="#ffffff" stroke="none"/);
+assert.match(autoLabels['2,061'],/fill="#000000" stroke="none"/);
+assert.doesNotMatch(autoLabels['21'],/transform=/);
+assert.match(autoLabels['21'],/fill="#202020"/);
+assert.doesNotMatch(labelsByValue(context.svg(-1,{...paired,dataLabelRotation:'none'}))['2,648'],/transform=/);
+assert.match(labelsByValue(context.svg(-1,{...paired,dataLabelRotation:'vertical'}))['21'],/transform="rotate\(-90 /);
+const amended={...paired,rows:[...paired.rows.slice(0,-1),['Seven',2400,225]]};
+const amendedLabels=labelsByValue(context.svg(-1,amended));
+assert.equal(amendedLabels['21'],undefined);
+assert.match(amendedLabels['2,400'],/transform="rotate\(-90 /);
+console.log('Paired columns use data-bound vertical labels with contrast and horizontal fallback on short bars.');
