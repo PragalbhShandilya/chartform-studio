@@ -15,6 +15,7 @@ CLIENT_ASSETS = (
     "vendor/jspdf.umd.min.js",
     "vendor/LICENSE.pptxgenjs.txt",
     "vendor/LICENSE.jspdf.txt",
+    "vendor/OFL.BebasNeue.txt",
     "styles.css",
     "statistics.js",
     "motion-build.js",
