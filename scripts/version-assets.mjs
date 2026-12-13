@@ -1,3 +1,4 @@
+// Use the Python implementation for changes so the Node and Python commands produce identical browser assets.
 // Backwards-compatible entry point; Python owns asset versioning.
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';

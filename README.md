@@ -1,5 +1,7 @@
 # Chartform Studio
 
+[Learn Chartform by changing one chart](LEARN.md) · Follow a cell edit through the code, try a design change and test the result.
+
 Chartform Studio is a browser-based editor for making, annotating, animating, and exporting charts.
 
 [Open the live studio](https://pragalbhshandilya.github.io/chartform-studio/) - link

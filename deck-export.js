@@ -33,6 +33,7 @@
  }
 
  // Fit the artwork inside the target page without stretching its proportions.
+ // Preserve the aspect ratio by fitting the limiting dimension. The remaining space can be split between opposite margins.
  function fitSlide(slide, page) {
   const scale = Math.min(page.width / slide.width, page.height / slide.height);
   const w = slide.width * scale;
@@ -41,6 +42,7 @@
  }
 
  // Assemble a PowerPoint presentation in the current slide order.
+ // A slide carries a rendered visual. The source project retains the editable chart data, so keep it alongside the presentation.
  async function powerPoint(slides, title) {
   const PptxGenJS = await loadLibrary(sources.pptxSrc, () => window.PptxGenJS);
   const deck = new PptxGenJS();

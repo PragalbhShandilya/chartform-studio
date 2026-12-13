@@ -7,6 +7,7 @@ function chartSeriesColor(project,series){
  const custom=project.seriesColors?.[series];
  return series===0?project.color:chartValidColor(custom)?custom:project.type==='heatmap'?project.color:['candlestick','ohlc'].includes(project.type)?'#b44b60':chartSeriesPalette[(series-1)%chartSeriesPalette.length];
 }
+// Use a point override for one mark. A series colour applies across categories and would recolour its neighbours.
 function chartPointColor(project,row,series){
  const custom=project.pointColors?.[row+':'+series];
  if(chartValidColor(custom))return custom;
@@ -20,6 +21,7 @@ function chartCategoryOrder(project){
  return order.concat(project.rows.flatMap((_,i)=>seen.has(i)?[]:[i]));
 }
 // Find how rows moved between the previous and edited tables.
+// A permutation describes where entries move. Apply the same mapping to every row-linked property, including colour overrides.
 function chartTablePermutation(project,rows,headers){
  if(!Array.isArray(rows)||!Array.isArray(headers)||rows.length!==project.rows.length||
     headers.length!==project.headers.length||headers[0]!==project.headers[0])return null;

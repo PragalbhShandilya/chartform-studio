@@ -22,6 +22,7 @@ VERSIONED_ASSETS = (
 JS_WHITESPACE = r"\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 
 
+# A changed file gets a new URL suffix. Identical bytes produce the same suffix across builds.
 def content_hash(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()[:12]
 

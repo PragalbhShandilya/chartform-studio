@@ -3,6 +3,7 @@ const MetricFormulas=(()=>{
  const functions=new Set(['SUM','AVG','AVERAGE','MIN','MAX','COUNT','FIRST','LAST','PREVIOUS','MEDIAN','ABS']);
  const finite=value=>typeof value==='number'&&Number.isFinite(value);
  // Parse the supported arithmetic grammar without executing user input as JavaScript.
+ // Parse the formula as a small language. A column name inside brackets represents data, never executable JavaScript.
  function compile(source,headers){
   if(typeof source!=='string'||!source.trim()||source.length>1000)throw Error('Enter a formula of up to 1,000 characters.');
   const tokens=[];let position=0;
@@ -31,6 +32,7 @@ const MetricFormulas=(()=>{
   if(vector(ast))throw Error('Use SUM or another aggregation around column values.');
   return {ast,references:[...references].map(([index,name])=>({index,name}))};
  }
+ // Floating-point addition can lose small contributions beside very large values. Preserve the rounding correction while accumulating.
  function stableSum(values){let sum=0,correction=0;for(const value of values){const next=sum+value;correction+=Math.abs(sum)>=Math.abs(value)?sum-next+value:value-next+sum;sum=next;}const result=sum+correction;return finite(result)?result:null;}
  function calculate(plan,rows,{completeRows=true}={}){
   const mask=rows.map(row=>plan.references.every(ref=>finite(row?.[ref.index]))),used=mask.filter(Boolean).length;

@@ -15,6 +15,7 @@ const StudioRecovery=(()=>{
   });return connection;
  }
  // Wrap storage operations so callers can wait for completion or handle failure.
+ // An IndexedDB request can succeed before its transaction finishes. The transaction boundary determines whether a write is durable.
  async function transaction(mode,run){
   const db=await open();return new Promise((resolve,reject)=>{
    const tx=db.transaction('files',mode);let result;

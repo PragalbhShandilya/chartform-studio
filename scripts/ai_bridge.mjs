@@ -1,3 +1,4 @@
+// Python starts this Node process to reuse the hosted generation logic. Keep standard output reserved for messages the parent can parse.
 import { text } from 'node:stream/consumers';
 import { generateChart } from './chart-ai.mjs';
 

@@ -150,6 +150,7 @@ const infographicSchema=schema.properties.chart.anyOf[1].properties.infographic.
 const infographicHeights={portrait:1060,square:820,landscape:480};
 const infographicWidth=820;
 // Restrict image recreation to the geometry fields needed by each block kind.
+// The schema limits which layout instructions the model can return. A new property also needs a conversion step and renderer support.
 function referenceGeometrySchema(){
  const referenceSchema=structuredClone(schema);
  const block=referenceSchema.properties.chart.anyOf[1].properties.infographic.anyOf[1].properties.blocks.items;
@@ -176,6 +177,7 @@ function referenceGeometrySchema(){
  return referenceSchema;
 }
 
+// Translate model output into the block format used by infographics.js. Preserve numeric columns so later edits can recompute marks.
 function referenceImageLayout(size){
  if(![size?.width,size?.height].every(value=>Number.isInteger(value)&&value>0&&value<=1600))return null;
  const {width,height}=size;
@@ -1020,6 +1022,7 @@ function projectChartContext(value){
   ...(value.rowCount!==undefined||rows?.length!==value.rows?.length?{rowCount:count(value.rowCount,rows?.length||0,maxChartRows)}:{}),
   ...(Object.hasOwn(value,'infographic')?{infographic:validFormat?{format:info.format,blockCount:count(info.blockCount,blocks.length,maxBlocks),blocks}:null}:{})};
 }
+// Build context from the supplied slides. This is where to inspect missing information about an earlier slide.
 export function slideConversationContext(slides){
  if(!Array.isArray(slides))return [];
  const active=slides.findIndex(slide=>slide?.active===true);
@@ -1133,6 +1136,7 @@ function researchSourceList(items, sources=new Map()){
 }
 
 // Translate streamed provider events into progress updates and a final response.
+// Network chunks can split a single event. Accumulate partial input before parsing complete events or reporting progress.
 async function readResearchResponse(body,onProgress){
  const decoder=new TextDecoder();
  const sources=new Map();
@@ -1290,6 +1294,7 @@ export function uploadedDataPreserved(chart,datasets){
  return true;
 }
 // Compare checkable requirements against the generated result before returning it.
+// Compare the proposed result with the planned edits. A plausible explanation alone cannot establish that a value changed.
 function verifyRequestPlan(plan,result,currentChart,onProgress,datasets=[]){
  if(!plan.length||result.chart===null&&result.dataOrigin==='clarification')return result;
  const checks=plan.map((step,stepIndex)=>({...step,stepIndex})).filter(({check})=>check!=='manual');
@@ -1365,6 +1370,8 @@ async function planChartRequest(input,{key,model,fetcher,signal}){
 }
 
 // Coordinate request routing, generation and validation for preview and hosted AI.
+// Shared AI entry point for hosted requests and the local bridge. The caller can supply a model and a replacement fetcher.
+// Use the replacement in tests to inspect outbound requests without spending credits or sending real data.
 export async function generateChart(body,{key,model='gpt-6-luna',fetcher=fetch,onProgress,signal}={}){
  signal?.throwIfAborted();
  if(!key){const error=Error('Open-ended AI is not connected yet. Use the sample values or supported chart edits while setup is completed.');error.status=503;throw error;}

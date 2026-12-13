@@ -1,3 +1,4 @@
+/* For scroll effects, trace a custom property from the JavaScript scroll handler to the transform that consumes it. Test the first and last frames. */
 /* The home canvas is separate from the Studio inspector and AI app shell. */
 #homeView .home-hero {
   border: 0;

@@ -42,6 +42,7 @@ AI_IMPORTS = {
 }
 
 
+# The hosted worker needs the generation code and its dependencies together. If a new import works only locally, inspect this bundle first.
 def bundle_ai(source: str) -> str:
     # chart-ai.mjs has a fixed dependency graph. Reject import changes so the
     # hosted Worker cannot silently build with dependencies it won't resolve.

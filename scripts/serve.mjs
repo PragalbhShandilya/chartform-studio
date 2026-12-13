@@ -1,3 +1,4 @@
+// Follow the child process into serve.py for routing. Forwarding terminal output makes Python errors visible to the caller.
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 

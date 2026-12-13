@@ -1,3 +1,4 @@
+/* Check a card in both the gallery and the homepage. Its parent grid controls available width while the preview supplies its own aspect ratio. */
 /* Template library */
 /* Keep gallery overrides scoped to Templates. The homepage uses the same card markup with different sizing. */
 #templatesView { --library-width:82rem; color:#fafafa; background:#050505 }

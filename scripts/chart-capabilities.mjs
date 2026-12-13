@@ -42,6 +42,7 @@ function describeOptions(options, descriptions) {
 }
 
 // Build the model's menu from the supported options supplied by the engine.
+// This text advertises the operations the engine can perform. Add a capability here only once the response format and renderer support it.
 export function chartCapabilityInstructions({
   chartTypes, appearanceFields, overlayTypes, infographicKinds, formulaOperations, metricStatistics,
   infographicFormats, overlayLineStyles, limits,
