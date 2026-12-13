@@ -156,4 +156,4 @@ The public website is served as static files from the root of the GitHub Pages `
 
 In Studio, expand **Value & comparison** in the Inspector and enable **Show on canvas**. Choose a measure and category. Use quarter labels such as Q1 2025 or Q1 ’25 for automatic year-over-year comparisons. Previous row follows table order. Selected category uses a named baseline. Missing and zero baselines suppress percentage changes. Set decimals, affixes, size, colour, backing and position for each slide. Manual text works without a table and stays fixed when values change.
 
-The homepage previews the Studio default. Hover changes the preview only. Select a category in Studio to keep it in the exported image or deck. The export layer is SVG artwork. Edit the saved Chartform project to change the underlying figures.
+The homepage keeps the latest quarter fixed. In Studio and AI, hover changes the preview only. Select a category in Studio to keep it in the exported image or deck. The export layer is SVG artwork. Edit the saved Chartform project to change the underlying figures.

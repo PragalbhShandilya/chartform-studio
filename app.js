@@ -9812,7 +9812,7 @@ function initHomeScrollStory(){
 function initHomeShowcase(){
  const hero=$('homeRevenue'),sample=freshStudioProject();
  hero.innerHTML=svg(-1,{...sample,transparentBackground:true},!matchMedia('(prefers-reduced-motion: reduce)').matches);
- bindComparisonPreview(hero,()=>sample);
+ // Keep the homepage headline fixed on the latest quarter while exploring the bars.
  initHomeMotion();
  chooseHomeDemo('report');
  initHomeScrollStory();
