@@ -489,7 +489,11 @@ const InfographicStudio=(()=>{
   });
   const outerLeft=block.flowNodeLabels?width*.22:1,outerRight=block.flowNodeLabels?width*.78:width-1;
   const hubLeft=width*(block.flowSpread?.46:.45),hubRight=width*(block.flowSpread?.47:.55);
-  const centerHeights=totals.map(total=>total*scale);
+  // Magnitudes are compared at the two outer edges. A shared waist lets unequal
+  // totals meet smoothly without drawing an artificial vertical wall at the hub.
+  const outerHeights=totals.map(total=>total*scale);
+  const waist=Math.min(...outerHeights);
+  const centerHeights=outerHeights.map(h=>block.flowSpread&&waist>0?waist:h);
   const centerStarts=centerHeights.map(thickness=>(height-thickness)/2);
   let out='<defs>'+gradients.map(gradient=>gradient.markup).join('')+'</defs>';
   if(centerHeights.every(Boolean)){
@@ -498,18 +502,19 @@ const InfographicStudio=(()=>{
   sides.forEach((side,index)=>{
    const departure=index===1,outerX=departure?outerRight:outerLeft,innerX=departure?hubRight:hubLeft;
    const spacing=block.flowSpread&&side.length>1
-    ?Math.max(0,(height-2*padding-centerHeights[index])/(side.length-1)):gap;
-   let outerY=(height-centerHeights[index]-spacing*(side.length-1))/2,innerY=centerStarts[index];
+    ?Math.max(0,(height-2*padding-outerHeights[index])/(side.length-1)):gap;
+   let outerY=(height-outerHeights[index]-spacing*(side.length-1))/2,innerY=centerStarts[index];
    for(const edge of side){
     const thickness=edge.value/maximum*scale;
     if(!thickness)continue;
+    const innerThickness=thickness*(centerHeights[index]/outerHeights[index]);
     const coordinates=departure?[innerX,innerY,outerX,outerY]:[outerX,outerY,innerX,innerY];
     const route=(edge.source||project.headers[index+1])+' → '+(edge.target||project.headers[index+1]);
     const title=route+': '+number(edge.value,false,project.decimals);
     const pointColor=hex(block.chartOptions?.pointColors?.[edge.row+':'+edge.series],null);
     const fill=pointColor||'url(#'+gradients[index].id+')';
     const mark='<path class="markpoint info-flow-link" tabindex="0" role="button" data-chart-row="'+edge.row+
-     '" data-chart-series="'+edge.series+'" d="'+hubRibbon(...coordinates,thickness)+'" fill="'+fill+'"><title>'+esc(title)+'</title></path>';
+     '" data-chart-series="'+edge.series+'" d="'+hubRibbon(...coordinates,departure?innerThickness:thickness,departure?thickness:innerThickness)+'" fill="'+fill+'"><title>'+esc(title)+'</title></path>';
     out+=wrapLink(mark,edge,{x:coordinates[0],width:coordinates[2]-coordinates[0],height});
     if(block.flowNodeLabels){
      const x=outerX+(departure?7:-7),y=outerY+thickness/2;
@@ -518,7 +523,7 @@ const InfographicStudio=(()=>{
       '">'+esc(edge.name)+'<title>'+esc(title)+'</title></text>';
     }
     outerY+=thickness+spacing;
-    innerY+=thickness;
+    innerY+=innerThickness;
    }
   });
   if(block.flowHubLabel)out+='<text x="'+(hubLeft+hubRight)/2+'" y="'+height/2+'" text-anchor="middle" dominant-baseline="middle" font-size="22" font-weight="700" fill="#ffffff">'+esc(block.flowHubLabel)+'</text>';
@@ -3127,6 +3132,11 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
   const notation=magnitude>0&&(magnitude<.001||magnitude>=1e15)?'scientific':magnitude>=1000?'compact':'standard';
   return chartNumber(value,state,notation);
  };
+ // The precision of bar labels may be zero. If compact ticks collide (e.g. 1,800
+ // and 2,400 both become 2K), use unabridged axis text for this scale.
+ const axisTicks=Array.from({length:ticks+1},(_,i)=>num(tickValue(i)));
+ const tickText=new Set(axisTicks).size===axisTicks.length?i=>axisTicks[i]:
+  i=>chartNumber(tickValue(i),{decimals:8},Math.abs(tickValue(i))>=1e9?'scientific':'standard');
  const short=(str,n)=>String(str).length>n?String(str).slice(0,n-1)+'…':str;
  const label=(x,y,t,attrs='',lines=null)=>{
   const axis=attrs.includes('data-chart-edit="xAxis"')?'xAxis':attrs.includes('data-chart-edit="yAxis"')?'yAxis':y>bottom&&y<canvasHeight-10?'xAxis':x<left&&y>=top-6&&y<=bottom+8?'yAxis':null;
@@ -3198,7 +3208,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
   }
   if(validRows.length!==rows.length)body+=label(780,106,(rows.length-validRows.length)+' invalid rows omitted','text-anchor="end" fill="'+muted+'" font-size="11"');
  }
- for(let i=0;i<=ticks;i++){const h=bottom-i/ticks*(bottom-top);if(gridHorizontal)body+='<path d="M'+left+' '+h+'H'+right+'" stroke="'+rule+'"/>';body+=label(left-9,h+Math.round(tickSize*.35),(num(tickValue(i))+(normalized?'%':'')),'data-chart-edit="yAxis" text-anchor="end" font-size="'+tickSize+'" fill="'+muted+'"')}
+ for(let i=0;i<=ticks;i++){const h=bottom-i/ticks*(bottom-top);if(gridHorizontal)body+='<path d="M'+left+' '+h+'H'+right+'" stroke="'+rule+'"/>';body+=label(left-9,h+Math.round(tickSize*.35),(tickText(i)+(normalized?'%':'')),'data-chart-edit="yAxis" text-anchor="end" font-size="'+tickSize+'" fill="'+muted+'"')}
  if(secondary&&state.showYAxis!==false){
   body+='<path d="M'+right+' '+top+'V'+bottom+'" stroke="'+rule+'"/>';
   for(let i=0;i<=secondary.ticks;i++){
@@ -3351,8 +3361,8 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
   if(!badge||!(before>0)||!Number.isFinite(after))return;
   const percent=badge.before===before&&badge.after===after?badge.percent:Math.round((after/before-1)*1000)/10;
   if(!Number.isFinite(percent))return;
-  const cx=x(i),peak=y(Math.max(before,after)),cy=peak-39;
-  if(peak<top||peak>bottom)return;
+  const cx=x(i),peak=Math.max(top,y(Math.max(before,after))),cy=peak-39;
+  if(peak>bottom)return;
   const ink=percent<0?'#b42332':'#167c39',w=Math.min(86,step-5);
   const label=(percent<0?'↘ ':percent>0?'↗ ':'')+percent+'%';
   const size=Math.min(15,(w-6)/(label.length*.62));
