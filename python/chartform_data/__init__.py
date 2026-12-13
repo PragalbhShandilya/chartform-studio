@@ -17,6 +17,7 @@ class DataError(ValueError):
     """The input cannot be analyzed in the requested format."""
 
 
+# Parse before doing arithmetic. A missing observation and a measured zero have different effects on averages.
 def _number(value, project):
     if isinstance(value, Decimal):
         number = value
@@ -150,6 +151,7 @@ def _analyze(headers, records, numeric_columns, project=False):
     return report
 
 
+# Start here for delimited files. Follow the parsed headers and rows into the shared analysis code.
 def analyze_csv(lines: Iterable[str], numeric_columns: Optional[Sequence[str]] = None):
     """Summarize CSV records in one pass without retaining rows."""
     reader = csv.reader(lines, strict=True)
@@ -165,6 +167,7 @@ def _invalid_json_constant(value):
     raise DataError(f"invalid JSON numeric constant {value}")
 
 
+# A project already contains structured rows. Reuse the same analysis rules so comparisons with CSV imports stay meaningful.
 def analyze_project(stream: TextIO, numeric_columns: Optional[Sequence[str]] = None):
     """Summarize the active chart in an exported project JSON file."""
     try:

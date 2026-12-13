@@ -17,6 +17,7 @@ const recoveryAPI=(()=>{
   });return connection;
  }
  // Wrap storage operations so callers can wait for completion or handle failure.
+ // An IndexedDB request can succeed before its transaction finishes. The transaction boundary determines whether a write is durable.
  async function transaction(mode,run){
   const db=await open();return new Promise((resolve,reject)=>{
    const tx=db.transaction('files',mode);let result;
@@ -51,6 +52,7 @@ const MetricFormulas=(()=>{
  const functions=new Set(['SUM','AVG','AVERAGE','MIN','MAX','COUNT','FIRST','LAST','PREVIOUS','MEDIAN','ABS']);
  const finite=value=>typeof value==='number'&&Number.isFinite(value);
  // Parse the supported arithmetic grammar without executing user input as JavaScript.
+ // Parse the formula as a small language. A column name inside brackets represents data, never executable JavaScript.
  function compile(source,headers){
   if(typeof source!=='string'||!source.trim()||source.length>1000)throw Error('Enter a formula of up to 1,000 characters.');
   const tokens=[];let position=0;
@@ -79,6 +81,7 @@ const MetricFormulas=(()=>{
   if(vector(ast))throw Error('Use SUM or another aggregation around column values.');
   return {ast,references:[...references].map(([index,name])=>({index,name}))};
  }
+ // Floating-point addition can lose small contributions beside very large values. Preserve the rounding correction while accumulating.
  function stableSum(values){let sum=0,correction=0;for(const value of values){const next=sum+value;correction+=Math.abs(sum)>=Math.abs(value)?sum-next+value:value-next+sum;sum=next;}const result=sum+correction;return finite(result)?result:null;}
  function calculate(plan,rows,{completeRows=true}={}){
   const mask=rows.map(row=>plan.references.every(ref=>finite(row?.[ref.index]))),used=mask.filter(Boolean).length;
@@ -152,6 +155,7 @@ const InfographicStudio=(()=>{
  const condensedFace="@font-face{font-family:'Chartform Condensed';src:url(data:font/ttf;base64,"+condensedFont+") format('truetype');font-weight:400;font-style:normal}";
  const cropFields=['x','y','width','height'];
  // Check percentage bounds before clipping a reference image.
+ // Crop coordinates are relative to the source image. They describe the part to sample, independently of its destination on the canvas.
  function validReferenceCrop(crop){
   return Boolean(crop&&cropFields.every(key=>Number.isFinite(crop[key])&&crop[key]>=0&&crop[key]<=100)&&
    crop.width>0&&crop.height>0&&crop.x+crop.width<=100+1e-8&&crop.y+crop.height<=100+1e-8);
@@ -201,6 +205,8 @@ const InfographicStudio=(()=>{
  const minimumBlockWidth=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'?1:['image','shape'].includes(kind)?40:80;
  const minimumBlockHeight=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'?1:['chart','flow','timeline','table','bubbles'].includes(kind)?80:kind==='metric'?40:20;
  // Convert saved or generated blocks into bounded, editable page geometry.
+ // A saved file and an AI result can omit different fields. Normalize both before drawing so renderers can depend on the same block shape.
+ // When adding a block option, round-trip it through this function before testing the appearance.
  function normalize(value){
   if(!value||!Array.isArray(value.blocks))return null;
   const format=Object.hasOwn(formats,value.format)?value.format:'portrait',height=formats[format],seen=new Set();
@@ -661,6 +667,8 @@ const InfographicStudio=(()=>{
  // Build geometric marks in block coordinates so resizing can also scale custom paths.
  // Signed rankings encode the first measure as length and print the second as text.
  // The optional split scale is only for artwork with separately scaled gainers and losers.
+ // Each row gets one vertical slot. The first measure sets the signed distance from the baseline.
+ // The amount inside the bar uses a second column. Changing that amount should leave the bar length unchanged.
  function rankedProfile(project,b){
   const [change=1,amount=2]=panelColumns(project,b);
   const rows=project.rows;
@@ -725,6 +733,8 @@ const InfographicStudio=(()=>{
   return '<rect'+bounds+' rx="'+radius+'"'+style+'/>';
  }
  // Compose the SVG in block order. The caller supplies the chart renderer for embedded plots.
+ // The caller supplies renderChart so this layout engine can place a standard chart without importing the Studio UI.
+ // Editable handles are an editor concern. Check a plain export as well as the selected block.
  function render(project,renderChart,{editable=false,animated=false,progress=null,buildPlan=null,buildMarkup=null,buildEasing=[.5,.5],categoryColor=null}={}){
   const doc=normalize(project.infographic);if(!doc)return '';
   const formatNumber=value=>number(value,false,project.decimals);
@@ -1575,6 +1585,8 @@ function identifyOverlays(overlays){
   return id===item.id?item:{...item,id};
  });
 }
+// Install a complete snapshot. Undo and redo can return here with an existing history.
+// Changing the rows invalidates the playback cursor. A frame from the old table could point past the last row.
 function applyState(next,preserveRedo=false){
  if(next.overlays!==state.overlays&&Array.isArray(next.overlays))next={...next,overlays:identifyOverlays(next.overlays)};
  if(next.infographic)next={...next,infographic:InfographicStudio.normalize(next.infographic)};
@@ -1592,6 +1604,9 @@ function sameTableEntries(next,previous){
 function editedSourceDetails(){
  return {webDataEdited:true,sourceRows:[],sourceNote:'Edited from published data'};
 }
+// Most controls send a patch such as {title: "Sales"}. Later properties win in the spread below.
+// Spread is shallow. Copy a row before editing it or undo may inherit the new value too.
+// Changing categories can detach bases and colours from their rows. Reorders must supply the remapped metadata.
 function update(changes){
  const next={...state,...changes};
  const dataChanged=!sameTableEntries(next.rows,state.rows)||!sameTableEntries(next.headers,state.headers);
@@ -3029,6 +3044,8 @@ function chartValueScale(values,range,excludeZero=false,tickSteps=[1,2,2.5,5,10]
  return {fraction,tickValue,ticks,domain:range??[autoMin*scale,autoMax*scale]};
 }
 // Main chart renderer. Build axes, marks, labels and overlays from the supplied project for preview and export.
+// Render the supplied snapshot. An export or thumbnail may represent a different slide from the active one.
+// For an infographic the callback draws a child chart. Its mini project must clear infographic to end the recursion.
 function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null){
  if(stateSnapshot.infographic){
   const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{editable,animated,progress,buildPlan:preparedBuildPlan||chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup,buildEasing:motionKey(stateSnapshot),categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
@@ -3447,6 +3464,7 @@ function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bo
  return {axes,marks};
 }
 // Handle specialized plots with their own scales, marks and annotation positions.
+// Plot bounds are in SVG units. Use the available plot area after margins so axes and labels retain their space.
 function renderSpecialChart({state,rows,headers,type,series,left,right,top,bottom,xLabelY,x,fraction,tickValue,ticks,gridHorizontal,gridVertical,color,num,short,label,muted,rule,delayAt,focusIndex,dataLabel,buildWrap,buildPlan,editable}){
  if(['radar','radarFilled','treemap','funnel','box'].includes(type))return renderAdditionalChart({state,rows,headers,type,series,left,right,top,bottom,color,num,short,label,muted,rule,delayAt,gridHorizontal,dataLabel,buildWrap});
  if(!['pie','donut','horizontal','histogram','heatmap','waterfall'].includes(type))return null;
@@ -3768,9 +3786,10 @@ const datasetFiles=new Map();
 const datasetRequests=new Map();
 let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
 // Send work to the dataset worker and match each asynchronous reply to its originating request.
+// The worker replies later. A request ID connects each reply to the caller even if a second import finishes first.
 function datasetRequest(action,payload){
  if(!datasetWorker){
-  datasetWorker=new Worker('./datasets-worker.js?v=3b0825b814f0');
+  datasetWorker=new Worker('./datasets-worker.js?v=8a7672fa429a');
   datasetWorker.onmessage=({data})=>{
    const pending=datasetRequests.get(data.id);
    if(!pending)return;
@@ -3881,6 +3900,7 @@ function updateAIDatasetStatus(){
  ).join(' · ');
 
 }
+// An upload can still be parsing when the user presses Enter. Wait here before selecting tables for the prompt.
 async function waitForDatasetImports(signal,progress){
  const pending=[...datasetFiles.values()].filter(entry=>entry.pending);
  if(!pending.length)return;
@@ -4497,6 +4517,8 @@ function compactAIConversation(previous,older=[]){
  });
  return selected.reverse();
 }
+// This is the browser side of the AI contract. Follow the matching fields into generateChart in scripts/chart-ai.mjs.
+// Try a blank chat and a follow-up separately. Only the latter should inherit an existing visual.
 function aiRequestPayload(prompt,newSlide,datasets=[]){
  const outputMode=preferredAIFormat();
  const history=chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length);
@@ -4666,6 +4688,8 @@ function applyAIChartChanges(changes,newSlide,verification){
  addProjectSlides([{...structuredClone(initial),...changes,projectName:state.projectName}]);
 }
 // Route supported edits locally before requesting generation or research from the hosted service.
+// Start here when a question unexpectedly changes a chart. A request may be handled locally before reaching the hosted model.
+// The signal belongs to this turn. Cancellation should stop pending work before it edits the project.
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
  const blankAI=isBlankAIConversation();
@@ -4857,6 +4881,7 @@ function aiChartSourceChanges(result,payload,permutation){
  };
 }
 // Resolve row and series identities before changing individual mark colours.
+// A request to highlight one value should leave other points alone. Keep its row and series address distinct from the palette.
 function applyPointStyleEdits(changes,base,edits=[]){
  if(!edits.length)return changes;
  const project={...base,...changes};
@@ -5257,6 +5282,7 @@ for(const dock of docks)dock.onchange=()=>{
 };
 let wasWorkspace=false,aiHasResult=Boolean(recoveredStudio?.aiHasResult);
 // Switch between Home, Templates, Studio and AI. Handle leaving the workspace before showing another view.
+// The pages share one document. The hash identifies the destination, while JavaScript decides which view is visible.
 function showRoute(focus=false){
  const fullData=location.hash==='#data';
  const inStudio=location.hash==='#studio'||fullData;
@@ -5314,6 +5340,7 @@ function openSlideActions(index,button,event){
  popover.querySelector('button:not([disabled]):not([hidden])')?.focus({preventScroll:true});
 }
 // Rebuild thumbnails and active-slide feedback after edits or reordering.
+// Thumbnails represent individual slides. Use the slide snapshot for each preview so one edit cannot repaint every slide identically.
 function renderSlideStrip(){
  if($('studioView').hidden||$('studioView').classList.contains('full-data'))return;
  const list=$('slideList');
@@ -5530,6 +5557,7 @@ function resetWorkingProject(){
 function savedProjects(){const projects=stored('chartform-saved-projects',[]);return Array.isArray(projects)?projects.filter(item=>item&&item.project&&Array.isArray(item.project.rows)):[];}
 function hasFormulaDrafts(){return state.infographic?.blocks.some(b=>formulaDrafts.has(b.id)&&formulaDrafts.get(b.id)!==b.formula)||false;}
 function hasWorkingDataDraft(){return persistedSheetDraft?.base===sheetBase}
+// Explicit saves are user-selected recovery points. Automatic refresh recovery has a separate lifecycle in studio-recovery.js.
 function saveNamedChart(project,name){
  const record={id:name,savedAt:new Date().toISOString(),project:serializeDeckProject({...project,projectName:name})};
  try{
@@ -6134,6 +6162,7 @@ function replaceAIChart(project,animate){
  fade.onfinish=()=>outgoing.remove();
  fade.oncancel=()=>outgoing.remove();
 }
+// Inspect this path if the AI preview differs from Studio. Compare the project passed to the renderer and the space around its SVG.
 function renderAIChart(){
  hideAIHoverReadout();
  const hasChart=hasAIChart();
@@ -6344,6 +6373,7 @@ function updateResearchSites(sites,domains){
   sites.append(site);
  }
 }
+// Progress belongs to a particular request. Display the current task separately from the final assistant message.
 function updateAIRequestPlan(progress,label,task){
  let plan=progress.querySelector('.ai-request-plan');
  if(!label){if(plan){plan.replaceChildren();plan.hidden=true;}return;}
@@ -7069,6 +7099,7 @@ function saveStyles(next){
  templates=next;
  drawTemplates();
 }
+// The visible cards are derived from the library and current filters. A search should never delete the underlying definitions.
 function drawTemplates(){
  $('templates').replaceChildren();
  $('exportStyles').disabled=!templates.length;
@@ -7697,6 +7728,7 @@ function exportHtml(project,view={}){
   '<details'+(view.query||view.coverage&&view.coverage!=='all'||view.column!=null?' open':'')+'><summary>View chart data</summary>'+searchableChartData(project,view)+'</details><script>document.querySelectorAll("[data-chart-data-search]").forEach(root=>('+bindChartDataSearch.toString()+')(root,'+spreadsheetCsv.toString()+'))</script>'+exportAnalysisDetails(project.queryAudit)+(project.infographic?InfographicStudio.exportRuntime(project):'')+'</main></html>';
 }
 function chartPng(project){return svgPng(svg(-1,project))}
+// Rasterization turns scalable SVG geometry into pixels. Raising scale doubles each dimension at 2x and uses roughly four times the pixel memory.
 function svgPng(markup,scale=2){
  return new Promise((resolve,reject)=>{
   const image=new Image();
@@ -8010,6 +8042,8 @@ function animateCategoryLayout(items,project,changes,transition){
   node.animate([{transform:'translate('+dx+'px,'+dy+'px) scale('+sx+','+sy+')'},{transform:'translate(0px,0px) scale(1,1)'}],{duration:300,easing:'cubic-bezier(.2,.75,.25,1)'});
  }
 }
+// Capture the old geometry before changing the table. Animation needs both the original and final positions.
+// A whole category move carries every measure. A single point move has a series index and may leave other measures behind.
 function commitCategoryMove(row,series,insertion,mergeTarget=null,ghosts=[]){
  try{
   const project=state,items=captureCategoryLayout();
@@ -8983,6 +9017,7 @@ function selectChartOverlay(index){
   group.setAttribute('aria-pressed',String(selected));
  }
 }
+// Overlays live beside the data. Moving a note should change its coordinates without changing plotted values.
 function updateChartOverlay(index,changes){
  const overlays=state.overlays.map((item,i)=>i===index?{...item,...changes}:item);
  const previous=state.overlays[index];
@@ -9910,6 +9945,7 @@ const sheetPageFor=row=>row===0?sheetPage:Math.floor((row-1)/sheetPageSize);
 const sheetDraftKey='chartform-sheet-draft';
 const sheetAddress=(row,column)=>String.fromCharCode(65+column)+(row+1);
 // Start the spreadsheet view with data from the working project.
+// The spreadsheet has a draft lifecycle. Follow loadSheet, drawSheet and saveSheetDraft to trace one cell edit.
 function loadSheet(){
  pendingSheetCut=null;copiedSheetBounds=null;sheetDragStart=null;sheetEdit=null;
  if(sheetPreviewRequest!==null)cancelAnimationFrame(sheetPreviewRequest);
@@ -9980,6 +10016,7 @@ $('discardSheet').onclick=()=>{
  $('applySheet').focus();
  sheetNotice('Draft discarded.');
 };
+// Distinguish a visible cell position from its row in the full table when debugging selection across pages.
 function drawSheet(focus=false){
  if(focus)sheetPage=sheetPageFor(activeCell[0]);
  sheetPage=Math.min(sheetPage,Math.max(0,Math.floor((sheetDraft.length-2)/sheetPageSize)));
@@ -10522,6 +10559,7 @@ initHomeReveals();
 restoreStudioUI();studioRecoveryReady=true;persistStudioRecovery();restoreDatasetFiles();
 
 // Load the chosen dataset for inspection without replacing the chart automatically.
+// Uploaded source tables can be larger than the current chart. Keep the source identity when switching sheets or pages.
 async function openDatasetView(path,entry){
  const viewer=$('datasetViewer'),picker=$('datasetSheet');
  picker.replaceChildren();

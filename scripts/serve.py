@@ -298,6 +298,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
         return host in hosts and origins == [f"http://{host}"]
 
     # Check request size and decode JSON before starting a generation process.
+    # Validate incoming data before assigning work to the model bridge. Keep malformed requests out of the generation path.
     def _chart_body(self):
         lengths = self.headers.get_all("Content-Length", [])
         if (
@@ -323,6 +324,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
         return body, isinstance(payload, dict) and payload.get("stream") is True
 
     # Serve the same bridge events as a progress stream or a single JSON reply.
+    # The browser can request progress while generation continues. Keep failures readable for both streaming and ordinary responses.
     def _chart(self, body, streaming):
         def fail(status, detail):
             if streaming:

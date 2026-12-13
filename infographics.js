@@ -25,6 +25,7 @@ const InfographicStudio=(()=>{
  const condensedFace="@font-face{font-family:'Chartform Condensed';src:url(data:font/ttf;base64,"+condensedFont+") format('truetype');font-weight:400;font-style:normal}";
  const cropFields=['x','y','width','height'];
  // Check percentage bounds before clipping a reference image.
+ // Crop coordinates are relative to the source image. They describe the part to sample, independently of its destination on the canvas.
  function validReferenceCrop(crop){
   return Boolean(crop&&cropFields.every(key=>Number.isFinite(crop[key])&&crop[key]>=0&&crop[key]<=100)&&
    crop.width>0&&crop.height>0&&crop.x+crop.width<=100+1e-8&&crop.y+crop.height<=100+1e-8);
@@ -74,6 +75,8 @@ const InfographicStudio=(()=>{
  const minimumBlockWidth=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'?1:['image','shape'].includes(kind)?40:80;
  const minimumBlockHeight=(kind,shapeType,body)=>kind==='image'&&body==='reference'||kind==='shape'?1:['chart','flow','timeline','table','bubbles'].includes(kind)?80:kind==='metric'?40:20;
  // Convert saved or generated blocks into bounded, editable page geometry.
+ // A saved file and an AI result can omit different fields. Normalize both before drawing so renderers can depend on the same block shape.
+ // When adding a block option, round-trip it through this function before testing the appearance.
  function normalize(value){
   if(!value||!Array.isArray(value.blocks))return null;
   const format=Object.hasOwn(formats,value.format)?value.format:'portrait',height=formats[format],seen=new Set();
@@ -534,6 +537,8 @@ const InfographicStudio=(()=>{
  // Build geometric marks in block coordinates so resizing can also scale custom paths.
  // Signed rankings encode the first measure as length and print the second as text.
  // The optional split scale is only for artwork with separately scaled gainers and losers.
+ // Each row gets one vertical slot. The first measure sets the signed distance from the baseline.
+ // The amount inside the bar uses a second column. Changing that amount should leave the bar length unchanged.
  function rankedProfile(project,b){
   const [change=1,amount=2]=panelColumns(project,b);
   const rows=project.rows;
@@ -598,6 +603,8 @@ const InfographicStudio=(()=>{
   return '<rect'+bounds+' rx="'+radius+'"'+style+'/>';
  }
  // Compose the SVG in block order. The caller supplies the chart renderer for embedded plots.
+ // The caller supplies renderChart so this layout engine can place a standard chart without importing the Studio UI.
+ // Editable handles are an editor concern. Check a plain export as well as the selected block.
  function render(project,renderChart,{editable=false,animated=false,progress=null,buildPlan=null,buildMarkup=null,buildEasing=[.5,.5],categoryColor=null}={}){
   const doc=normalize(project.infographic);if(!doc)return '';
   const formatNumber=value=>number(value,false,project.decimals);

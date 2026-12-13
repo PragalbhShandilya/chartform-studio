@@ -1,23 +1,25 @@
 # Chartform repository map
 
+[Learn Chartform by changing one chart](LEARN.md) · Follow a cell edit through the code, try a design change and test the result.
+
 ## Jump to the code
 
 | What you want to change | Source |
 | --- | --- |
-| Homepage heading and prompt | [index.html · line 48](index.html#L48) |
-| Walkthrough layout, colours and responsive rules | [home.css · line 206](home.css#L206) |
-| Six walkthrough steps and scroll timing | [app.js · line 9654](app.js#L9654) |
-| Studio workflow diagram | [index.html](index.html#L149) |
-| Default 3D chart for a fresh session | [app.js · line 9483](app.js#L9483) |
-| Page switching and workspace reset | [app.js · line 5227](app.js#L5227) |
-| Value & comparison controls | [app.js · line 1717](app.js#L1717) |
-| Value and comparison export layer | [app.js · line 2291](app.js#L2291) |
-| Chart drawing and labels | [app.js · line 2999](app.js#L2999) |
-| Infographic rendering | [infographics.js · line 571](infographics.js#L571) |
-| AI request routing | [app.js · line 4636](app.js#L4636) |
-| Hosted model instructions and verification | [scripts/chart-ai.mjs · line 1364](scripts/chart-ai.mjs#L1364) |
-| Data editor | [app.js · line 9837](app.js#L9837) |
-| Slide exports | [deck-export.js · line 44](deck-export.js#L44) |
+| Homepage heading and prompt | [index.html · line 49](index.html#L49) |
+| Walkthrough layout, colours and responsive rules | [home.css · line 207](home.css#L207) |
+| Six walkthrough steps and scroll timing | [app.js · line 9777](app.js#L9777) |
+| Studio workflow diagram | [index.html](index.html#L230) |
+| Default 3D chart for a fresh session | [app.js · line 9606](app.js#L9606) |
+| Page switching and workspace reset | [app.js · line 5286](app.js#L5286) |
+| Value & comparison controls | [app.js · line 1765](app.js#L1765) |
+| Value and comparison export layer | [app.js · line 2339](app.js#L2339) |
+| Chart drawing and labels | [app.js · line 3049](app.js#L3049) |
+| Infographic rendering | [infographics.js · line 608](infographics.js#L608) |
+| AI request routing | [app.js · line 4693](app.js#L4693) |
+| Hosted model instructions and verification | [scripts/chart-ai.mjs · line 1375](scripts/chart-ai.mjs#L1375) |
+| Data editor | [app.js · line 9949](app.js#L9949) |
+| Slide exports | [deck-export.js · line 46](deck-export.js#L46) |
 
 These links point to the current revision. If a line moves, search for the corresponding feature name or function below. Search for `initHomeScrollStory` to edit the scroll sequence and `cfFlow` for the Studio workflow illustration.
 

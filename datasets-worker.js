@@ -8,6 +8,7 @@ const columnKey = value => asText(value).toLowerCase();
 const rowOrder = new Intl.Collator(undefined, { numeric: true });
 
 // Respect quoted delimiters and line breaks when splitting spreadsheet text.
+// A comma inside a quoted field belongs to the value. Splitting each line on commas would shift the remaining columns.
 function csvRows(text) {
  const rows = [];
  let row = [], field = '', quoted = false;
@@ -52,6 +53,7 @@ function excelCalendarFormat(format){
  return XLSX.SSF.is_date(format)&&(/[yd]|m{3,}/i.test(tokens)||/m/i.test(tokens)&&!/[hs]/i.test(tokens));
 }
 // Convert workbook cells into the same representation used by CSV imports.
+// Excel may store a calendar date as a number. Inspect its formatting before treating a serial value as a measurement.
 function normalizeExcelSheet(sheet,workbook,sheetName){
  let unavailable=0,dateCount=0;
  const dates1904=Boolean(workbook.Workbook?.WBProps?.date1904),formats=new Map();

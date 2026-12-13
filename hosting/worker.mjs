@@ -1,3 +1,4 @@
+// Hosted HTTP entry point. The browser can check readiness without receiving the secret used for the upstream request.
 const requests=new Map();
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url),path=url.pathname;

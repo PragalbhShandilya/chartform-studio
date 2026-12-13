@@ -53,6 +53,7 @@ if(typeof module!=='undefined')module.exports={chartSeriesStatistics,chartPriceI
 
 // Percentage-point differences are meaningful only when the user identifies rate units.
 // Compare two observations and handle a zero baseline separately.
+// The direction matters. Swapping the endpoints changes the baseline for percentage change. Test a zero starting value separately.
 function chartPointComparison(from,to,scale='values'){
  const factor=scale==='fraction'?100:1;
  const available=Number.isFinite(from)&&Number.isFinite(to);

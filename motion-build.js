@@ -6,6 +6,7 @@ function funnelStageFractions(rows){
  return peak?values.map(value=>Number.isFinite(value)&&value>0?value/peak:0):[];
 }
 // Assign reveal steps to chart elements before playback begins.
+// Separate the order of appearance from the playback clock. The same plan can be sampled during preview or export.
 function chartBuildPlan(project){
  const tracks=[],wordLayouts=new Map();
  if(!project.infographic&&!chartBuildTypes.includes(project.type))return {tracks,steps:0};
@@ -101,6 +102,7 @@ function chartBuildPlan(project){
  return {tracks,wordLayouts,steps:project.motionSequence==='together'?(tracks.some(t=>t.enabled)?1:0):step};
 }
 // Resolve how far one step has progressed at the current playhead position.
+// Translate overall progress into progress for one item. Test before its start, midway through and after completion.
 function chartBuildFraction(track,progress,steps,key=[.5,.5]){
  if(!track.enabled)return 1;
  const local=Math.max(0,Math.min(1,progress*steps-track.step));

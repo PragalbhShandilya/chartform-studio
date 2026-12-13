@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 from chartform_data import DataError, analyze_csv, analyze_project
 
 
+# This command connects terminal arguments to the data library. Keep reusable calculations in python/chartform_data.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, metavar="PATH", help="UTF-8 input file, or - for stdin")

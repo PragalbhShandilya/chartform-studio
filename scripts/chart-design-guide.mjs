@@ -1,3 +1,4 @@
+// Design instructions influence model decisions. Hard limits such as valid colours also need code-level checks.
 // Design references:
 // https://www.datawrapper.de/blog/colors
 // https://www.datawrapper.de/docs/how-to-use-the-color-palette-tool
