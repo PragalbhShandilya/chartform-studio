@@ -191,7 +191,7 @@
 #homeView .home-story .transparency-demo .export-sheet {color:#3979ad;transform:none}
 #homeView .home-formats div,#homeView .home-workflow li {background:linear-gradient(140deg,#181c22,#0f1012);border:1px solid #ffffff14}
 #homeView .home-workflow a,#homeView .home-footer a,#homeView .home-section-heading a {color:#b7dcfa}
-#homeView .home-footer span {color:#f4f7fa;background:linear-gradient(140deg,#fff,#8496a4);background-clip:text;-webkit-text-fill-color:transparent}
+#homeView .home-footer span {width:fit-content;flex:none}
 #homeView .home-questions details[open] summary {color:#c8e8ff}
 @media(prefers-reduced-motion:no-preference) {
  #homeView :is(.home-formats div,.home-workflow li,#homeExampleCards .template-card) {transition:transform .32s,border-color .32s,box-shadow .32s}
