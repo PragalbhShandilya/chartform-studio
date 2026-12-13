@@ -7,7 +7,7 @@
 | Homepage heading and prompt | [index.html · line 48](index.html#L48) |
 | Walkthrough layout, colours and responsive rules | [home.css · line 230](home.css#L230) |
 | Six walkthrough steps and scroll timing | [app.js · line 9523](app.js#L9523) |
-| Inside Studio drag and slider behaviour | [app.js · line 10872](app.js#L10872) |
+| Inside Studio drag and slider behaviour | [app.js · line 10876](app.js#L10876) |
 | Default 3D chart for a fresh session | [app.js · line 9399](app.js#L9399) |
 | Page switching and workspace reset | [app.js · line 5143](app.js#L5143) |
 | Chart drawing and labels | [app.js · line 2921](app.js#L2921) |
