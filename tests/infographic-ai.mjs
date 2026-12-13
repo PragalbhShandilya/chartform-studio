@@ -286,3 +286,22 @@ const outsideRoundProject={...chart,rows:[['A',60],['B',40]],headers:['Category'
 const outsideRoundSvg=studioInfographics.render(outsideRoundProject,mini=>{assert.equal(mini.dataLabelContent,'categoryShare');return '<svg width="820" height="480" viewBox="0 0 820 480"><text>Outside labels</text></svg>';});
 assert.doesNotMatch(outsideRoundSvg,/viewBox="250 106 320 320"/);
 assert.match(outsideRoundSvg,/viewBox="20 84 790 396"/);
+
+// Reference-only settings must survive provider schema, validation and native rendering.
+{
+ const fields=kind=>blockGeometrySchema.anyOf.find(v=>v.properties.kind.enum[0]===kind).properties;
+ for(const [kind,keys] of Object.entries({chart:['splitScale','profileLogos'],flow:['flowSpread'],table:['tableCentered','tableAltFirst']})){
+  for(const key of keys)assert.equal(fields(kind)[key].type,'boolean');
+ }
+ const caption={...block,body:'{{cell:0:1:2}}%',fontSize:136,width:550,height:190};
+ const data={...chart,headers:['Owner','Stake'],rows:[['A',20.13]],infographic:{format:'portrait',blocks:[caption]}};
+ const result=validateChartResponse({message:'Drawn',chart:structuredClone(data)},null,{imageRecreation:true}).chart;
+ const draw=()=>studioInfographics.render(result,()=>assert.fail());
+ assert.match(draw(),/20\.13%/);
+ result.rows[0][1]=8;
+ assert.match(draw(),/8\.00%/);
+ result.rows=[];
+ assert.doesNotMatch(draw(),/8\.00%/);
+ caption.body='{{cell:20:1:2}}%';
+ assert.throws(()=>validateChartResponse({message:'Drawn',chart:data},null,{imageRecreation:true}),/Invalid linked caption/);
+}
