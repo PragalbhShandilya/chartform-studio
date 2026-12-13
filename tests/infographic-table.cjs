@@ -1,3 +1,4 @@
+// Check number formatting, supplied totals and editable cells against the underlying table.
 const assert=require('node:assert/strict');
 const I=require('../infographics.js');
 

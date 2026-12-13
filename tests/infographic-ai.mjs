@@ -1,3 +1,4 @@
+// Validate AI layouts at the boundary between model output and the native infographic renderer.
 import assert from 'node:assert/strict';
 import {validateChartResponse,validateInfographic,generateChart,ensureRequestedBlocks,applyRequestedMotion,referenceAssetSnaps,referenceRegionContext} from '../scripts/chart-ai.mjs';
 const block={id:'headline',kind:'text',title:'Headline',body:'{{title}}',chartType:'bar',series:1,stat:'last',x:32,y:32,width:756,height:80,fontSize:40,animateChart:false,color:'#ffffff',fill:'#17191f'};
@@ -14,6 +15,7 @@ assert.match(request.instructions,/use data-bound metrics or charts for figures 
 assert.match(request.instructions,/use supporting text for units, reporting period, subject, methodology or scope/i);
 assert.match(request.instructions,/preserve verbatim text explicitly requested by the user/);
 console.log('Infographic AI boundary checks passed: composed layout, geometry, block IDs and composition instructions.');
+// Resolve series by header before checking formula direction and animation options.
 
 const cloudResponse={chart:{infographic:{blocks:[{kind:'chart',title:'Word cloud',width:500,height:400,series:0,fontSize:18}]}}};ensureRequestedBlocks(cloudResponse,'Recreate an editable word cloud');assert.equal(cloudResponse.chart.infographic.blocks[0].kind,'wordcloud');assert.equal(cloudResponse.chart.infographic.blocks[0].series,1);
 const bounded=validateInfographic({...infographic,blocks:[{...block,x:700,y:1000,width:700,height:300}]});assert.ok(bounded.blocks[0].x+bounded.blocks[0].width<=804);assert.ok(bounded.blocks[0].y+bounded.blocks[0].height<=1036);
@@ -39,6 +41,7 @@ assert.throws(()=>validateChartResponse({message:'Built',chart:{...formulaChart,
 assert.throws(()=>validateChartResponse({message:'Built',chart:{...formulaChart,infographic:{format:'portrait',blocks:[{...formulaBlock,formula:'SUM([Missing])'}]}}}),/unique numeric column/);
 assert.throws(()=>validateChartResponse({message:'Built',chart:{...formulaChart,infographic:{format:'portrait',blocks:[{...formulaBlock,formula:'[Revenue] - [Cost]'}]}}}),/aggregation/);
 console.log('AI metric formula checks passed: linked source references and rejection of static or invalid expressions.');
+// Stress a dense image reconstruction near the editable block limit.
 
 const {default: studioInfographics}=await import('../infographics.js');
 const expectedMaxBlocks=48;
@@ -100,6 +103,7 @@ assert.match(cropMarkup,/x="90" y="640" width="84" height="56" viewBox="63 36 16
 assert.match(cropMarkup,/text-anchor="middle".*font-weight="700"[^>]*>\$4\.5 M\+<\/text>/);
 assert.match(cropMarkup,/data-info-drag="source-icon"/);
 console.log('Dense reference reconstruction preserves the 48th editable block, exact typography and independent source crops.');
+// Allow a poster with static text and no data rows.
 
 const cards=Array.from({length:9},(_,index)=>{
  const x=35+(index%3)*250,y=175+Math.floor(index/3)*248;
@@ -136,6 +140,7 @@ for(const kind of ['metric','chart','flow','timeline','wordcloud']){
  assert.throws(()=>validateChartResponse({message:'Empty data panel',chart:{...noData,infographic:{format:'portrait',blocks:[{...block,kind}]}}}),/No numerical values/);
 }
 console.log('Image recreation accepts and renders static cards from an empty provider table while rejecting empty charts and data-bound panels.');
+// Compare source percentages with positions on the destination canvas.
 
 const sourceBounds={x:60,y:45,width:10,height:8};
 const completeBounds={x:60,y:44,width:11,height:9};
@@ -191,6 +196,7 @@ assert.equal(referenceAssetSnaps([logo,{kind:'text',x:90,y:4,width:3,height:4}],
 assert.equal(referenceAssetSnaps([logo],[digit,{...digit,id:5,y:3}]).size,0);
 assert.equal(studioInfographics.normalize({format:'portrait',blocks:[{...sourceIcon,width:24,height:16}]}).blocks[0].width,24);
 console.log('Reference geometry uses a uniform source-to-canvas transform, and invalid source bounds receive a repair pass.');
+// Match Studio calculations when the model supplies incomplete metric settings.
 
 
 const energyTotal={...block,id:'energy-total',kind:'metric',title:'Annual total (MWh)',body:'',stat:'sum',y:125};
@@ -221,6 +227,7 @@ for(const [rows,expected] of [
  assert.equal(studioInfographics.metricText({...formulaChart,rows},manualMargin),expected);
 }
 console.log('AI response and manual Studio formulas agree before and after repairing the missing cost.');
+// Treat transparency as a boolean, including an explicit false.
 
 const wrongProfit={...formulaBlock,id:'profit',title:'Operating profit',operation:'difference',metricFormat:'number',primaryColumn:'Revenue',secondaryColumn:'Cost'};
 const repairedProfit=validateChartResponse(ensureRequestedBlocks({message:'Built',chart:{...formulaChart,infographic:{format:'portrait',blocks:[wrongProfit,formulaBlock]}}},'Build an infographic. Profit is Revenue minus Cost minus Opex.'));
@@ -242,6 +249,7 @@ assert.equal(pairProject.headers.at(-1),'Opex');
 for(const transparentBackground of [true,false])assert.equal(validateInfographic({format:'portrait',blocks:[{...block,transparentBackground}]}).blocks[0].transparentBackground,transparentBackground);
 assert.throws(()=>validateInfographic({format:'portrait',blocks:[{...block,transparentBackground:'true'}]}),/background setting/);
 console.log('AI element transparency preserves boolean settings and rejects invalid values.');
+// Carry vector styling through the response validator.
 
 const outlinedFrame={...block,id:'frame',kind:'shape',shapeType:'rectangle',x:40,y:40,width:720,height:900,
  transparentBackground:true,stroke:'#771833',strokeWidth:1.25,cornerRadius:0};

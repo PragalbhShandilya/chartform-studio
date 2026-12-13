@@ -1,3 +1,4 @@
+// Decode fixtures/excel-dates.xlsx.b64 as a workbook to test spreadsheet date handling without a live upload.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const root=path.join(__dirname,'..');let reply;
 const context=vm.createContext({Intl,ArrayBuffer,Uint8Array,self:{postMessage:value=>{reply=JSON.parse(JSON.stringify(value))}}});

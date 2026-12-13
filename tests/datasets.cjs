@@ -1,3 +1,4 @@
+// Compare worker results with the main thread and exercise the prompt parser that chooses an aggregation.
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 function worker(){
  let reply;const context=vm.createContext({Intl,TextEncoder,self:{postMessage:value=>{reply=JSON.parse(JSON.stringify(value))}}});

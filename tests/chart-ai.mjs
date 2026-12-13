@@ -1,3 +1,4 @@
+// Mock the provider at the request boundary. These checks cover validation and orchestration without spending API credits.
 import assert from 'node:assert/strict';
 import {generateChart,validateChartResponse,conversationContext,conversationSummaryContext,chartChatMessage,uploadedDataPreserved} from '../scripts/chart-ai.mjs';
 const providerPayload=value=>({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(value)}]}]});
@@ -24,6 +25,7 @@ assert.equal(request.body.reasoning.effort,'high');assert.equal(request.body.max
 assert.equal(result.chart.rows[1][1],31);assert.equal(request.body.store,false);assert.equal(request.body.text.format.strict,true);assert.equal(request.url,'https://api.openai.com/v1/responses');
 await assert.rejects(()=>generateChart({prompt:'Plot revenue'},{key:'test-only',fetcher:async()=>new Response('',{status:429})}),error=>error.status===429);
 console.log('AI boundary checks passed: validation, missing credentials, structured response parsing, no-store and rate errors (mock provider only).');
+// Require evidence from the retrieval response for every cited row.
 
 await assert.rejects(()=>generateChart({prompt:'Plot revenue'},{key:'test-only',fetcher:async()=>new Response(JSON.stringify({error:{code:'credit_balance_exhausted',type:'insufficient_quota'}}),{status:429})}),error=>error.status===429&&error.message.includes('no available API credits'));
 
@@ -53,6 +55,7 @@ assert.equal(sourcedChart.sources[0].url,webResult.sources[0].url);
 assert.deepEqual(sourcedChart.rowSources,webResult.rowSources);
 assert.equal(validateChartResponse({message:linkedMessage,chart:null,dataOrigin:'conversation'}).message,cleanMessage);
 console.log('Web evidence checks passed: actual retrieved URLs required, row coverage enforced, fabricated and unsafe sources rejected');
+// Reconstruct follow-ups from earlier turns, including corrections and short clarification replies.
 const datasets=[
  {id:'revenue-0',name:'Revenue.csv',columns:['Quarter','Revenue'],rows:[['Q1',24],['Q2',31]],rowCount:2,complete:true,unused:'ignore'},
  {id:'large-0',name:'Archive.csv',columns:['Quarter','Revenue'],rows:[],rowCount:600,complete:false},
@@ -182,6 +185,7 @@ assert.ok(new TextEncoder().encode(JSON.stringify(conversationSummaryContext(
  Array.from({length:120},(_,i)=>({role:'user',message:i+' '+ '🟦'.repeat(2000)}))
 ))).length<=12000);
 console.log('Conversation context checks passed: long clarification chains, latest answers, role validation and bounded input.');
+// Distinguish conversation from a request to create or edit a chart.
 
 async function mockTurn(prompt, answer, conversation=[]){
  const turn=await generateChart({prompt,outputMode:'infographic',chart,conversation},{
@@ -309,6 +313,7 @@ for(const invalid of [{...pointEdit,rowIndex:20},{...pointEdit,seriesIndex:2},{.
  assert.throws(()=>validateChartResponse({message:'Edit',chart,pointStyleEdits:[invalid]}),/mark that is not available/);
 }
 console.log('Chat response checks passed: conversation in infographic mode, ordinary chart questions, explicit creation and follow-up edits.');
+// Check that a retry preserves the intended metric and scope of styling changes.
 
 {
  const requestPrompt='Chart published cloud-type occurrence frequencies by cloud genus';
@@ -368,6 +373,7 @@ console.log('Chat response checks passed: conversation in infographic mode, ordi
  assert.match(wrongTarget.message,/Select Slide 1 first.+Slide 2 is currently active/);
 }
 console.log('Chat integrity checks passed: retries, qualitative metrics, palette scope and active slide targeting.');
+// Feed split stream events through the reader and compare source progress with the final response.
 
 const searchedItem={type:'web_search_call',action:{sources:[
  {url:'https://www.example.gov/data',title:'Published café dataset'},
@@ -448,6 +454,7 @@ await generateChart({prompt:'Hide the gridlines',chart},{
 });
 assert.deepEqual(styleProgress,['reading','formatting']);
 console.log('AI progress checks passed: chunked events, retrieved sources, final-only sources, errors and cancellation.');
+// Verify how Studio handles completion, failures and truncated streams.
 
 const {readFile}=await import('node:fs/promises');
 const {runInNewContext}=await import('node:vm');
@@ -468,6 +475,7 @@ await assert.rejects(()=>readHostedChartResponse(mockResearchStream([{type:'erro
 await assert.rejects(()=>readHostedChartResponse(mockResearchStream([{type:'progress',stage:'searching'}]),()=>{}),/ended before the response/);
 assert.equal((await readHostedChartResponse(new Response('{"message":"Ready"}',{headers:{'Content-Type':'application/json'}}),()=>{})).message,'Ready');
 console.log('Studio streaming checks passed: progress, completion, errors, truncated streams and JSON compatibility.');
+// Match marks by label as chart geometry changes between frames.
 
 const {aiChartElementKey,aiChartMotionTransform}=runInNewContext(
  studioCode.slice(studioCode.indexOf('function aiChartElementKey('),studioCode.indexOf('function replaceAIChart('))+
@@ -486,6 +494,7 @@ assert.equal(aiChartMotionTransform(newMark,newMark,displayMatrix),'');
 assert.equal(aiChartMotionTransform(oldMark,{...newMark,height:0},displayMatrix),'');
 assert.equal(aiChartMotionTransform(oldMark,newMark,{...displayMatrix,b:.25}),'');
 console.log('AI transition checks passed: label-based matching and motion geometry under scaled SVGs.');
+// Resolve annotation targets using the actual category and panel data.
 
 const cloudChart={...chart,title:'Cloud commonness',headers:['Cloud','Commonness weight'],rows:[['Cirrus',35],['Cumulus',68],['Stratus',47]]};
 const {anchoredOverlayCommand,anchoredOverlayEdit,overlayAnchorBounds,overlayAtAnchor,applyAIOverlayEdits:placeOverlayEdits}=runInNewContext(
@@ -558,6 +567,7 @@ const marginScope={dataset:{infoId:'margin'},querySelectorAll:()=>[marginMark]};
 const marginRoot={querySelectorAll:()=>[marginScope],getScreenCTM:root.getScreenCTM};
 assert.ok(overlayAnchorBounds(marginRoot,marginPanel,{...localSeriesOverlay,seriesIndex:4}));
 console.log('AI overlay checks passed: exact categories, top value, infographic panel geometry and validation.');
+// Check that circular and styled annotations survive rendering and remain editable.
 
 {
  const bars={...marginPanel,type:'bar',infographic:null};
@@ -669,6 +679,7 @@ assert.equal((renderedOverlayMarkup.match(/<ellipse[^>]+data-overlay-outline/g)|
 assert.match(renderedOverlayMarkup,/data-overlay="2"/);
 assert.match(chartOverlays(storedOverlayProject,false),/<ellipse[^>]+data-overlay-outline/);
 console.log('Round overlay checks passed: native oval rendering, dotted box, editable markup, and legacy ellipse recovery.');
+// Reject incomplete multi-step responses before applying any of the requested changes.
 
 {
  const source={...chart,motionTrigger:'automatic',motionSequence:'elements',motionDuration:'1.5'};
@@ -770,6 +781,7 @@ assert.equal(chartChatMessage('I used NASA figures. ([nssdc.gsfc.nasa.gov](https
  await assert.rejects(()=>run({...staged,overlayEdits:[{...dotted,rowIndex:2}]}),/overlay target is not available/);
 }
 console.log('Ordered request checks passed: planning, sequential checks, omitted edit rejection, sizing, and chart creation with overlays.');
+// Trace joins back to uploaded columns so repeated or missing keys cannot silently change the result.
 
 {
  const panelId='reference-chart',overlayId='east-callout';
@@ -915,6 +927,7 @@ assert.equal(uploadedDataPreserved({...joinedUpload,rows:[['2024-01',120001,2400
 assert.equal(uploadedDataPreserved({...joinedUpload,rows:joinedUpload.rows.slice(1)},uploadRows),false);
 assert.equal(uploadedDataPreserved(joinedUpload,[{...uploadRows[0],rows:[['2024-01','120000'],['2024-01','118000']]}]),false);
 console.log('Uploaded preservation checks verify joined original columns by unique category keys.');
+// Keep source units intact when a secondary axis is added.
 
 const dualAxisOptions={comboSecondaryAxis:true,yTitle:'Funding ($Bn)',secondaryTitle:'Deal count',secondaryMin:0,secondaryMax:2000};
 const dualAxisChart={...chart,type:'combo',headers:['Year','Funding ($Bn)','Deal count'],rows:[['2023',10,897],['2024',12,993]]};

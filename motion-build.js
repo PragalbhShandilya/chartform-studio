@@ -5,6 +5,7 @@ function funnelStageFractions(rows){
  const peak=Math.max(0,...values.filter(Number.isFinite));
  return peak?values.map(value=>Number.isFinite(value)&&value>0?value/peak:0):[];
 }
+// Assign reveal steps to chart elements before playback begins.
 function chartBuildPlan(project){
  const tracks=[],wordLayouts=new Map();
  if(!project.infographic&&!chartBuildTypes.includes(project.type))return {tracks,steps:0};
@@ -99,6 +100,7 @@ function chartBuildPlan(project){
  for(const track of tracks){track.step=track.enabled?(project.motionSequence==='together'?0:step++):-1}
  return {tracks,wordLayouts,steps:project.motionSequence==='together'?(tracks.some(t=>t.enabled)?1:0):step};
 }
+// Resolve how far one step has progressed at the current playhead position.
 function chartBuildFraction(track,progress,steps,key=[.5,.5]){
  if(!track.enabled)return 1;
  const local=Math.max(0,Math.min(1,progress*steps-track.step));
@@ -109,6 +111,7 @@ function chartBuildDuration(project){
  const duration=Math.max(.5,Math.min(5,Number(project.motionDuration)||1.5));
  return duration*Math.max(1,project.motion==='build'?chartBuildPlan(project).steps:1);
 }
+// Generate the SVG used for partial reveals during playback.
 function chartBuildMarkup(content,plan,key,geometry,progress,animated,easing,duration){
  const track=plan.tracks.find(item=>item.key===key);
  if(!track?.enabled)return content;
@@ -138,6 +141,7 @@ function chartBuildMarkup(content,plan,key,geometry,progress,animated,easing,dur
  if(style)attributes+=' style="'+style+'"';
  return '<g'+attributes+'>'+content+'</g>';
 }
+// Apply the same timing plan to a rendered chart.
 function applyChartBuildPlan(root,plan,progress,easing){
  const tracks=new Map(plan.tracks.map(track=>[track.key,track]));
  for(const node of root.querySelectorAll('[data-build-key]')){

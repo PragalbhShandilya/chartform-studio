@@ -1,3 +1,4 @@
+// Exercise style edits as a single transaction so an invalid change cannot leave half a chart updated.
 const assert=require('node:assert/strict');
 const fs=require('node:fs');const vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');

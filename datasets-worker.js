@@ -1,3 +1,4 @@
+// Hold uploaded tables in the worker so parsing and grouping do not block the editor.
 const files = new Map();
 const maxRows = 250000;
 const maxColumns = 120;
@@ -6,6 +7,7 @@ const asText = value => String(value ?? '').trim();
 const columnKey = value => asText(value).toLowerCase();
 const rowOrder = new Intl.Collator(undefined, { numeric: true });
 
+// Respect quoted delimiters and line breaks when splitting spreadsheet text.
 function csvRows(text) {
  const rows = [];
  let row = [], field = '', quoted = false;
@@ -49,6 +51,7 @@ function excelCalendarFormat(format){
  const tokens=format.replace(/"[^"]*"/g,'').replace(/\\./g,'').replace(/\[[^\]]*\]/g,'');
  return XLSX.SSF.is_date(format)&&(/[yd]|m{3,}/i.test(tokens)||/m/i.test(tokens)&&!/[hs]/i.test(tokens));
 }
+// Convert workbook cells into the same representation used by CSV imports.
 function normalizeExcelSheet(sheet,workbook,sheetName){
  let unavailable=0,dateCount=0;
  const dates1904=Boolean(workbook.Workbook?.WBProps?.date1904),formats=new Map();
@@ -103,6 +106,7 @@ async function readTables(file, path) {
 function findColumn(table, name) {
  return table.columns.findIndex(column => columnKey(column) === columnKey(name));
 }
+// Parse measures separately from category labels.
 function numericValue(value) {
  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
  const text = asText(value);
@@ -126,6 +130,7 @@ function summarizeGroups(groups, operation) {
   key, operation === 'average' ? (value.sum+value.correction) / value.count : operation === 'count' ? value.count : operation === 'sum' ? value.sum+value.correction : value[operation],
  ]));
 }
+// Apply the requested grouping and aggregation to the selected tables.
 function runQuery({ operation, measure, group, join, compare, limit, tableSources, countRows }) {
  let tables = Array.from(files.values()).flat();
  if(tableSources!==undefined){

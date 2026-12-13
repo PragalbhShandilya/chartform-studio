@@ -1,4 +1,5 @@
 // Descriptive statistics for finite observations; empty cells are excluded.
+// Compute descriptive measures from usable numeric observations.
 function chartSeriesStatistics(observations){
  const values=observations.filter(Number.isFinite).sort((a,b)=>a-b),n=values.length;
  const result={count:n,missing:observations.length-n,min:null,q1:null,median:null,q3:null,max:null,mean:null,sd:null};
@@ -51,6 +52,7 @@ function chartDataIssues(project){
 if(typeof module!=='undefined')module.exports={chartSeriesStatistics,chartPriceIssue,chartDataIssues};
 
 // Percentage-point differences are meaningful only when the user identifies rate units.
+// Compare two observations and handle a zero baseline separately.
 function chartPointComparison(from,to,scale='values'){
  const factor=scale==='fraction'?100:1;
  const available=Number.isFinite(from)&&Number.isFinite(to);
@@ -88,6 +90,7 @@ function chartPearsonCorrelation(points){
 }
 if(typeof module!=='undefined')module.exports.chartPearsonCorrelation=chartPearsonCorrelation;
 
+// Calculate a straight trend line from paired observations.
 function chartLinearFit(points){
  if(points.length<2)return null;
  const xValues=points.map(point=>point[0]);
@@ -149,6 +152,7 @@ function histogramBinRows(project,index){
 if(typeof module!=='undefined')module.exports.histogramBinRows=histogramBinRows;
 
 
+// Derive quartiles and whiskers for a box plot.
 function chartBoxStatistics(observations){
  const values=observations.flatMap((value,index)=>Number.isFinite(value)?[{value,index}]:[]).sort((a,b)=>a.value-b.value);
  if(!values.length)return null;
@@ -177,6 +181,7 @@ function axisRange(lower,upper){
 }
 if(typeof module!=='undefined')module.exports.axisRange=axisRange;
 
+// Resolve the starting balance before accumulating the displayed changes.
 function waterfallOpeningValue(project){
  const value=project.waterfallOpening;
  return value!==null&&value!==undefined&&String(value).trim()&&Number.isFinite(Number(value))?Number(value):null;

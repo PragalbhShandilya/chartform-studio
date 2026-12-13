@@ -1,3 +1,4 @@
+// Check which data enters the model context when a conversation moves between slides or edits an embedded chart.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -50,6 +51,7 @@ assert.equal(combined.webDataEdited,true);
 assert.equal(first.sourceRows.length,2,'Generating a new slide leaves the referenced slide evidence intact');
 assert.equal(slideConversationContext([{...payload.slides[0],id:'fake'}]).length,0);
 console.log('Cross-slide AI checks passed: source context, precision, asset exclusion, new-slide isolation and validated references.');
+// Keep older requirements available when the raw transcript is shortened.
 
 context.location={hash:'#ai'};context.aiHasResult=false;
 context.state=structuredClone(base);context.slideDeck=[{}];context.activeSlide=0;
@@ -77,10 +79,12 @@ assert.match(boundedSummary[0].message,/^Start .*\[excerpt\].* Keep approved col
 assert.ok(new TextEncoder().encode(JSON.stringify(boundedSummary)).length<=12000);
 context.chatHistory=[];context.olderAIConversation=[];
 console.log('Long AI chats retain earlier requirements and corrections through transcript limits, with bounded excerpts.');
+// A fresh AI conversation must not inherit sample revenue data.
 
 context.aiHasResult=true;
 assert.ok(vm.runInContext("aiRequestPayload('Format this chart',false)",context).chart.rows.length);
 console.log('Blank AI context checks passed: no revenue demo or slide context until a real result is opened.');
+// Resolve embedded series against the selected source columns.
 
 {
  const incoming={...result,chart:{...base,title:'Planet comparison',headers:['Planet','Mean radius (km)'],rows:[['Jupiter',69911],['Saturn',58232]]},referenceSlides:[],currentDataUse:'unchanged'};

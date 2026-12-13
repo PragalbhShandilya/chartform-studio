@@ -1,3 +1,4 @@
+// Compare the AI capability catalogue with what generation, planning and the response schema actually permit.
 import assert from 'node:assert/strict';
 import {generateChart} from '../scripts/chart-ai.mjs';
 

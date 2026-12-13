@@ -1,3 +1,4 @@
+// Exercise slide creation, editing and reopening with a simulated Studio environment.
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
@@ -121,6 +122,7 @@ assert.equal(run('state.infographic.blocks[0].kind'), 'text');
 assert.equal(run('slideDeck[2].project.infographic.blocks.length'), 0);
 
 console.log('Project slide checks passed: blank and template slides, editable empty canvases, independent data, mixed slide order, project round trips and 30-slide limit');
+// Check contextual actions against the slide that was actually selected.
 
 const slideRail = html.match(/<section class="slide-rail"[\s\S]*?<\/section>/)[0];
 assert.doesNotMatch(slideRail, /<h[1-6]\b|slideActionsButton/);
@@ -161,6 +163,7 @@ assert.equal(run('activeSlide'),1);
 assert.equal(run('state.title'),'Slide 2');
 assert.deepEqual(popover.style,{left:'32px',top:'145px'});
 console.log('Slide context menu checks passed for target selection, dirty draft guard, keyboard anchor, viewport and toolbar.');
+// Preserve editable posters even when there is no underlying data table.
 
 run(`
  const emptyPoster={...initial,title:'Static poster',rows:[],referenceImage:'data:image/png;base64,dGVzdA==',infographic:{format:'portrait',blocks:[

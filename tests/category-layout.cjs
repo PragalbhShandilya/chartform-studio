@@ -1,3 +1,4 @@
+// Follow category identity through a reorder. A mark should keep its colour and source even when labels repeat.
 const assert=require('node:assert/strict');const {chartCategoryMove:move,chartDetachBar:detach,chartMergeBar:merge}=require('../category-layout.js');
 const p={headers:['Region','Current','Previous'],rows:[['North',10,20],['South',30,40],['West',50,60]],pointColors:{'1:0':'#123456'},detachedLegends:{},markers:[{index:1,note:'South note'}],dataBases:['100','200','300'],motionElements:{'bar:1:0':{effect:'fade'}},motionElementOrder:['bar:1:0','bar:0:0'],legendNames:{'point:1:0':'Special'},legendPositions:{'point:1:0':{width:90}},hiddenLegends:['point:1:0'],queryAudit:{groups:[['North',2],['South',2],['West',2]]}};
 const a=move(p,1,0);assert.deepEqual(a.rows.map(r=>r[0]),['South','North','West']);assert.equal(a.pointColors['0:0'],'#123456');assert.equal(a.markers[0].index,0);assert.equal(a.motionElementOrder[0],'bar:0:0');assert.equal(a.legendNames['point:0:0'],'Special');assert.deepEqual(a.dataBases,['200','100','300']);assert.deepEqual(a.queryAudit.groups[0],['South',2]);
@@ -7,6 +8,7 @@ const restored=merge({...p,...b},3,0,1);assert.deepEqual(restored.rows,p.rows);a
 assert.equal(merge(p,0,0,1),null);
 assert.deepEqual(p.rows[1],['South',30,40]);assert.equal(move(p,1,2),null);
 console.log('Category layout checks passed: group ordering, metadata, independent bars, series-total conservation and no source mutation.');
+// Track provenance through distribution changes.
 const {chartSeriesMove}=require('../category-layout.js');
 const cited={...p,color:'#112233',seriesColors:['#112233','#445566'],sourceLinks:[{title:'Source',url:'https://example.com'}],sourceRows:[['north'],['south'],['west']],sourceRetrievedAt:'2026-12-01',webDataEdited:false};
 const swapped=chartSeriesMove(cited,0,1);
@@ -22,6 +24,7 @@ assert.equal(chartSeriesMove(cited,0,0),null);assert.equal(chartSeriesMove(cited
 assert.deepEqual(move(cited,1,0).sourceRows,[['south'],['north'],['west']]);
 assert.deepEqual(cited.rows,p.rows);
 console.log('Distribution ordering and source provenance checks passed');
+// Check custom colours when incoming category names are ambiguous.
 
 assert.equal(move({...p,comparisonFrom:1,comparisonTo:2},1,0).comparisonFrom,0);
 assert.equal(move({...p,comparisonFrom:1,comparisonTo:2},1,0).comparisonTo,2);

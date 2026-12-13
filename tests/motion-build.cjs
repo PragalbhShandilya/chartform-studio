@@ -1,3 +1,4 @@
+// Check which marks join a build sequence, their order and the treatment of static elements.
 const assert=require('node:assert/strict');
 const {chartBuildPlan:plan,chartBuildFraction:frame,chartBuildDuration:duration,chartBuildMarkup:markup}=require('../motion-build.js');
 const p={type:'bar',motion:'build',motionDuration:'1',headers:['Quarter','Sales','Plan'],rows:[['Q1',10,20],['Q2',-5,null]]};

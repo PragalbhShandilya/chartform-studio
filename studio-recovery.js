@@ -3,6 +3,7 @@ const StudioRecovery=(()=>{
  const snapshotKey='chartform-working-session';let session;
  try{session=sessionStorage.getItem('chartform-recovery-id');if(!session){session=crypto.randomUUID();sessionStorage.setItem('chartform-recovery-id',session)}}catch{session='fallback'}
  let connection;
+ // Open the local database for file recovery separately from the lightweight tab snapshot.
  function open(){
   if(connection)return connection;
   connection=new Promise((resolve,reject)=>{
@@ -13,6 +14,7 @@ const StudioRecovery=(()=>{
    request.onsuccess=()=>{request.result.onversionchange=()=>request.result.close();resolve(request.result)};
   });return connection;
  }
+ // Wrap storage operations so callers can wait for completion or handle failure.
  async function transaction(mode,run){
   const db=await open();return new Promise((resolve,reject)=>{
    const tx=db.transaction('files',mode);let result;

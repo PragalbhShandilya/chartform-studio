@@ -1,3 +1,4 @@
+// Follow linked data, labels and cropped artwork as individual bubbles move or change size.
 const assert=require('node:assert/strict');
 const I=require('../infographics.js');
 

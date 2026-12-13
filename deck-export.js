@@ -5,6 +5,7 @@
  const pendingLibraries = new Map();
  const powerPointSize = {width: 40 / 3, height: 7.5};
 
+ // Load a format library on demand so opening Studio does not download both exporters.
  function loadLibrary(source, getLibrary) {
   if (getLibrary()) return Promise.resolve(getLibrary());
   if (!pendingLibraries.has(source)) {
@@ -31,6 +32,7 @@
   return pendingLibraries.get(source);
  }
 
+ // Fit the artwork inside the target page without stretching its proportions.
  function fitSlide(slide, page) {
   const scale = Math.min(page.width / slide.width, page.height / slide.height);
   const w = slide.width * scale;
@@ -38,6 +40,7 @@
   return {x: (page.width - w) / 2, y: (page.height - h) / 2, w, h};
  }
 
+ // Assemble a PowerPoint presentation in the current slide order.
  async function powerPoint(slides, title) {
   const PptxGenJS = await loadLibrary(sources.pptxSrc, () => window.PptxGenJS);
   const deck = new PptxGenJS();
@@ -65,6 +68,7 @@
   return new Blob([file], {type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
  }
 
+ // Paint each slide onto its corresponding PDF page.
  async function pdf(slides, title, renderPng) {
   const JsPDF = await loadLibrary(sources.pdfSrc, () => window.jspdf?.jsPDF);
   const pageSize = slide => [slide.width * 0.75, slide.height * 0.75];

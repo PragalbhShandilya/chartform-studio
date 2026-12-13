@@ -1,3 +1,4 @@
+// Verify drawing and dragging take priority over hover handling when pointer targets overlap.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 const start=source.indexOf('chartExplorer.onpointermove=');

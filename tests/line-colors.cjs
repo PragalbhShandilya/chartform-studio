@@ -1,3 +1,4 @@
+// Check how point colours propagate to adjacent segments while preserving breaks for missing values.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');

@@ -1,3 +1,4 @@
+// Use small samples with known answers to check quartiles, outliers and edge cases with little variation.
 const assert=require('node:assert/strict');
 const {chartSeriesStatistics:stats,chartPearsonCorrelation:pearson}=require('../statistics.js');
 const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<=Math.max(1,Math.abs(expected))*1e-12,`${actual} != ${expected}`);

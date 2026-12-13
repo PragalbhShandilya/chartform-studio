@@ -1,11 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
-<link rel="stylesheet" href="./styles.css?v=8e0841f11869">
-<link rel="stylesheet" href="./home.css?v=5a997d5804df">
-<link rel="stylesheet" href="./gallery.css?v=9151722e092a">
+<!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
+<link rel="stylesheet" href="./styles.css?v=9041ea2da321">
+<link rel="stylesheet" href="./home.css?v=189b10bf9a50">
+<link rel="stylesheet" href="./gallery.css?v=e06d7628debb">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
+<!-- Dataset dialogs are outside the routed views so the same table viewer can serve several entry points. -->
 <dialog data-compact-close="true" id="datasetChartDialog" aria-labelledby="datasetChartHeading">
 <div class="dialog-header"><h2 id="datasetChartHeading">Create chart from datasets</h2><button id="closeDatasetChart" class="dialog-close" title="Close" type="button" aria-label="Close dataset chart">×</button></div>
 <form id="datasetChartForm" class="dataset-chart-form">
@@ -34,6 +36,7 @@
 <div class="stack source-bin"><button id="csvPick"><span aria-hidden="true">▦</span>Upload CSV</button><button id="webPick"><span aria-hidden="true">↗</span>Fetch CSV from URL</button><button id="imagePick"><span aria-hidden="true">⌖</span>Recreate from image</button></div>
 <input id="csvFile" type="file" accept=".csv,text/csv" hidden><input id="imageFile" type="file" accept="image/*" hidden><input id="projectFile" type="file" accept=".json,application/json" hidden>
 </details></div>
+<!-- Home is the initial route. The router switches the hidden state of Home, Templates, AI and Studio without replacing their DOM. -->
 <div id="homeView">
 <header class="top home-top">
 <div class="brand">Chartform</div>
@@ -50,6 +53,7 @@
 </form>
 
 </div>
+<!-- The hero is an illustrative SVG. Each quarter includes a hit area, a readout and separate column faces. -->
 <figure class="cf-finance" aria-label="Illustrative quarterly revenue in millions of dollars, rising from 12 million to 38 million">
 <figcaption><span>Quarterly revenue</span><small>Sample data · USD</small></figcaption>
 <svg viewBox="0 -70 540 460" aria-hidden="true">
@@ -145,6 +149,7 @@
 <text x="128" y="380">2024</text><text x="400" y="380">2025</text>
 </svg></figure>
 </section>
+<!-- The relay reuses the revenue example to demonstrate switching between columns and a line. -->
 <section class="cf-relay" aria-labelledby="relayTitle">
 <div class="cf-relay-stage">
 <h2 id="relayTitle">One dataset, many views</h2>
@@ -158,6 +163,7 @@
 <g stroke="#272c36"><path d="M200 140H400 M200 180H400 M200 220H400 M200 260H400"/></g>
 <rect class="cf-stick" x="208" y="218.0" width="16" height="42.0" rx="2" fill="white" opacity="0.4"/><circle cx="216" cy="218.0" r="3" fill="white"/><text x="216" y="207.0" text-anchor="middle" fill="#eee" font-size="11">12</text><rect class="cf-stick" x="232" y="200.5" width="16" height="59.5" rx="2" fill="white" opacity="0.48000000000000004"/><circle cx="240" cy="200.5" r="3" fill="white"/><text x="240" y="189.5" text-anchor="middle" fill="#eee" font-size="11">17</text><rect class="cf-stick" x="256" y="207.5" width="16" height="52.5" rx="2" fill="white" opacity="0.56"/><circle cx="264" cy="207.5" r="3" fill="white"/><text x="264" y="196.5" text-anchor="middle" fill="#eee" font-size="11">15</text><rect class="cf-stick" x="280" y="183.0" width="16" height="77.0" rx="2" fill="white" opacity="0.64"/><circle cx="288" cy="183.0" r="3" fill="white"/><text x="288" y="172.0" text-anchor="middle" fill="#eee" font-size="11">22</text><rect class="cf-stick" x="304" y="176.0" width="16" height="84.0" rx="2" fill="white" opacity="0.72"/><circle cx="312" cy="176.0" r="3" fill="white"/><text x="312" y="165.0" text-anchor="middle" fill="#eee" font-size="11">24</text><rect class="cf-stick" x="328" y="158.5" width="16" height="101.5" rx="2" fill="white" opacity="0.8"/><circle cx="336" cy="158.5" r="3" fill="white"/><text x="336" y="147.5" text-anchor="middle" fill="#eee" font-size="11">29</text><rect class="cf-stick" x="352" y="169.0" width="16" height="91.0" rx="2" fill="white" opacity="0.88"/><circle cx="360" cy="169.0" r="3" fill="white"/><text x="360" y="158.0" text-anchor="middle" fill="#eee" font-size="11">26</text><rect class="cf-stick" x="376" y="127.0" width="16" height="133.0" rx="2" fill="white" opacity="0.9600000000000001"/><circle cx="384" cy="127.0" r="3" fill="white"/><text x="384" y="116.0" text-anchor="middle" fill="#eee" font-size="11">38</text><polyline class="cf-trace" points="216,218.0 240,200.5 264,207.5 288,183.0 312,176.0 336,158.5 360,169.0 384,127.0" pathLength="1" fill="none" stroke="#b3d4ff" stroke-width="2"/></svg><div class="cf-ports"><span>Chart</span><span>Infographic</span><span>Slide deck</span></div>
 </div><p>Quarterly revenue · USD millions</p></div></section>
+<!-- Keep the walkthrough scenes in chapter order. The navigation rail and scroll handler both use their DOM index. -->
 <section class="home-scroll-sequence" id="homeScrollSequence" aria-labelledby="scrollStoryHeading">
 <div class="home-scroll-stage">
 <div class="scroll-story-heading"><h2 id="scrollStoryHeading">From spreadsheet to slides</h2><p class="scroll-story-description" id="homeScrollDescription">Bring in a table from CSV, Excel, or your clipboard.</p></div>
@@ -166,10 +172,10 @@
 <div class="scroll-demo-header"><strong>Regional sales</strong><span>Datasets</span></div>
 <div class="scroll-import-source"><span>regional-sales.csv</span><span>4 rows imported</span></div>
 <div class="scroll-data-row"><span>Region</span><span>Revenue</span><span>Cost</span></div>
-<div class="scroll-data-row"><span>North</span><b>120</b><span>80</span></div>
-<div class="scroll-data-row"><span>South</span><b>90</b><span>60</span></div>
-<div class="scroll-data-row"><span>West</span><b>150</b><span>95</span></div>
-<div class="scroll-data-row"><span>East</span><b>110</b><span>75</span></div>
+<div class="scroll-data-row"><span>North</span><b style="--level:80.0%;--order:0">120</b><span>80</span></div>
+<div class="scroll-data-row"><span>South</span><b style="--level:60.0%;--order:1">90</b><span>60</span></div>
+<div class="scroll-data-row"><span>West</span><b style="--level:100.0%;--order:2">150</b><span>95</span></div>
+<div class="scroll-data-row"><span>East</span><b style="--level:73.3%;--order:3">110</b><span>75</span></div>
 </div>
 <section class="home-demo scroll-scene scroll-product" aria-labelledby="homeDemoHeading" data-motion-demo>
 <div class="home-demo-top">
@@ -184,10 +190,10 @@
 <div class="scroll-scene scroll-edit-card" aria-hidden="true">
 <div class="scroll-demo-header"><strong>Revenue by region</strong><span>Arrange chart</span></div>
 <div class="scroll-edit-bars">
-<div style="--bar-value:80%;--bar-shift:1"><i></i><span>North</span></div>
-<div style="--bar-value:60%;--bar-shift:1"><i></i><span>South</span></div>
-<div style="--bar-value:100%;--bar-shift:-2"><i></i><span>West</span><svg class="scroll-edit-pointer" viewBox="0 0 26 32"><path d="M2 2v23l6-6 5 10 4-2-5-10h10Z" fill="white" stroke="#111" stroke-width="2"/></svg></div>
-<div style="--bar-value:73%;--bar-shift:0"><i></i><span>East</span></div>
+<div style="--bar-value:80%;--bar-shift:1"><i data-value="120"></i><span>North</span></div>
+<div style="--bar-value:60%;--bar-shift:1"><i data-value="90"></i><span>South</span></div>
+<div style="--bar-value:100%;--bar-shift:-2"><i data-value="150"></i><span>West</span><svg class="scroll-edit-pointer" viewBox="0 0 26 32"><path d="M2 2v23l6-6 5 10 4-2-5-10h10Z" fill="white" stroke="#111" stroke-width="2"/></svg></div>
+<div style="--bar-value:73%;--bar-shift:0"><i data-value="110"></i><span>East</span></div>
 </div></div>
 <div class="scroll-scene scroll-deck-card" aria-hidden="true">
 <div class="scroll-demo-header"><strong>Regional sales</strong><span>3 slides</span></div>
@@ -206,11 +212,12 @@
 </div>
 </div>
 
-<p class="scroll-cue">Scroll to explore <span aria-hidden="true">⌄</span></p>
+<p class="scroll-cue">Scroll to advance ↓</p>
 </div></section>
 
 <section class="home-section" aria-labelledby="examplesHeading">
 <div class="home-section-heading"><div><h2 id="examplesHeading">Start with a layout</h2><p>Explore chart and infographic templates</p></div><a class="studio-home" href="#templates">Browse all templates</a></div>
+<!-- The template renderer fills this smaller gallery with examples that open in Studio. -->
 <div id="homeExampleCards" class="template-grid"></div>
 </section>
 <section class="home-section home-feature-section" aria-labelledby="featuresHeading">
@@ -231,10 +238,11 @@
 </li>
 </ol>
 </section>
+<!-- The controls in these demos change the examples locally. The launch buttons open a project in Studio. -->
 <section class="home-section motion-heading"><h2>Inside the Studio</h2><details class="home-examples"><summary>Try a Studio example</summary><div class="data-actions"><button type="button" class="home-action" data-open-story="bar">Try a column chart</button><button type="button" class="home-action" data-open-story="bar" data-story-motion="build">Build an animated chart</button><button type="button" class="home-action" data-open-story="line" data-story-export>Create your export</button></div></details></section>
-<section class="home-section home-story"><div class="home-story-copy"><p class="eyebrow">Arrange</p><h2>Reorder your data</h2><p>Drag categories or individual bars into a new order while keeping your chart and data connected</p></div><figure class="feature-demo drag-demo" data-motion-demo><div class="demo-chrome"><span>Rearrange directly</span><span class="demo-status">Drag → snap → return</span></div><svg viewBox="0 0 520 340" role="img" aria-label="Rearrange directly: illustrative quarterly values"><path class="demo-grid" d="M65 80H465M65 140H465M65 200H465M65 270H465"/><g class="demo-bar demo-bar-0"><rect x="95" y="165" width="48" height="105" rx="5" fill="#91a9ed"/><text x="119" y="297" text-anchor="middle">North</text></g><g class="demo-bar demo-bar-1"><rect x="190" y="100" width="48" height="170" rx="5" fill="#c1c9dc"/><text x="214" y="297" text-anchor="middle">South</text></g><g class="demo-bar demo-bar-2"><rect x="285" y="135" width="48" height="135" rx="5" fill="#8dbbb2"/><text x="309" y="297" text-anchor="middle">East</text></g><g class="demo-bar demo-bar-3"><rect x="380" y="55" width="48" height="215" rx="5" fill="#c8b0df"/><text x="404" y="297" text-anchor="middle">West</text></g><g class="demo-cursor"><path d="M0 0L0 25L7 19L13 30L19 27L13 17L23 16Z" fill="white" stroke="#111" stroke-width="2"/></g></svg><figcaption>Illustrative data · Drag → snap → return</figcaption></figure></section>
-<section class="home-section home-story home-story-reverse"><div class="home-story-copy"><p class="eyebrow">Animate</p><h2>Animate chart elements</h2><p>Build columns from the baseline or draw lines from their first point, with your own timing and order</p></div><figure class="feature-demo build-demo" data-motion-demo><div class="demo-chrome"><span>Element builds</span><span class="demo-status">Individual columns · staggered rise</span></div><svg viewBox="0 0 520 340" role="img" aria-label="Element builds: illustrative quarterly values"><path class="demo-grid" d="M65 80H465M65 140H465M65 200H465M65 270H465"/><g class="demo-bar demo-bar-0"><rect x="95" y="165" width="48" height="105" rx="5" fill="#91a9ed"/><text x="119" y="297" text-anchor="middle">Q1</text></g><g class="demo-bar demo-bar-1"><rect x="190" y="100" width="48" height="170" rx="5" fill="#c1c9dc"/><text x="214" y="297" text-anchor="middle">Q2</text></g><g class="demo-bar demo-bar-2"><rect x="285" y="135" width="48" height="135" rx="5" fill="#8dbbb2"/><text x="309" y="297" text-anchor="middle">Q3</text></g><g class="demo-bar demo-bar-3"><rect x="380" y="55" width="48" height="215" rx="5" fill="#c8b0df"/><text x="404" y="297" text-anchor="middle">Q4</text></g><g class="demo-cursor"><path d="M0 0L0 25L7 19L13 30L19 27L13 17L23 16Z" fill="white" stroke="#111" stroke-width="2"/></g></svg><figcaption>Illustrative data · Individual columns · staggered rise</figcaption></figure></section>
-<section class="home-section home-story"><div class="home-story-copy"><p class="eyebrow">Export</p><h2>Export with transparency</h2><p>Export a transparent PNG or SVG that fits straight into your slides and reports</p></div><figure class="feature-demo transparency-demo" data-motion-demo><div class="demo-chrome"><span>Transparent export</span><span>PNG · SVG</span></div><div class="export-surfaces"><div class="export-sheet"><span>Quarterly revenue</span><svg viewBox="0 0 400 200" role="img" aria-label="Illustrative line chart with no background"><path d="M20 165H380M20 110H380M20 55H380" fill="none" stroke="currentColor" opacity=".15"/><path d="M25 145L115 110L205 125L295 55L375 25" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><g fill="currentColor"><circle cx="25" cy="145" r="6"/><circle cx="115" cy="110" r="6"/><circle cx="205" cy="125" r="6"/><circle cx="295" cy="55" r="6"/><circle cx="375" cy="25" r="6"/></g></svg></div></div><figcaption>Illustrative preview · transparent images, on light and dark</figcaption></figure></section>
+<section class="home-section home-story"><div class="home-story-copy"><p class="eyebrow">Arrange</p><h2>Change the order</h2><p>Move a bar to a new position. Its label and value travel with it</p></div><figure class="feature-demo drag-demo" data-motion-demo><div class="demo-chrome"><span>Regional sales</span><span class="demo-status">USD thousands</span></div><svg viewBox="0 0 520 340" role="group" aria-label="Regional sales, in thousands"><path class="demo-grid" d="M65 80H465M65 140H465M65 200H465M65 270H465"/><g class="demo-bar demo-bar-0" role="slider" tabindex="0" aria-label="North position" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1"><text class="cf-region-value" x="119" y="153" text-anchor="middle">105</text><rect x="95" y="165" width="48" height="105" rx="5" fill="#91a9ed"/><text x="119" y="297" text-anchor="middle">North</text></g><g class="demo-bar demo-bar-1" role="slider" tabindex="0" aria-label="South position" aria-valuemin="1" aria-valuemax="4" aria-valuenow="2"><text class="cf-region-value" x="214" y="88" text-anchor="middle">170</text><rect x="190" y="100" width="48" height="170" rx="5" fill="#c1c9dc"/><text x="214" y="297" text-anchor="middle">South</text></g><g class="demo-bar demo-bar-2" role="slider" tabindex="0" aria-label="East position" aria-valuemin="1" aria-valuemax="4" aria-valuenow="3"><text class="cf-region-value" x="309" y="123" text-anchor="middle">135</text><rect x="285" y="135" width="48" height="135" rx="5" fill="#8dbbb2"/><text x="309" y="297" text-anchor="middle">East</text></g><g class="demo-bar demo-bar-3" role="slider" tabindex="0" aria-label="West position" aria-valuemin="1" aria-valuemax="4" aria-valuenow="4"><text class="cf-region-value" x="404" y="43" text-anchor="middle">215</text><rect x="380" y="55" width="48" height="215" rx="5" fill="#c8b0df"/><text x="404" y="297" text-anchor="middle">West</text></g><g class="demo-cursor"><path d="M0 0L0 25L7 19L13 30L19 27L13 17L23 16Z" fill="white" stroke="#111" stroke-width="2"/></g></svg><figcaption><span>Drag a bar or use ← →</span><output aria-live="polite" class="cf-order">North first</output></figcaption></figure></section>
+<section class="home-section home-story home-story-reverse"><div class="home-story-copy"><p class="eyebrow">Animate</p><h2>Set the pace</h2><p>Scrub through the sequence to see how staggered columns build from the baseline</p></div><figure class="feature-demo build-demo" data-motion-demo><div class="demo-chrome"><span>Quarterly sales</span><span class="demo-status">Staggered rise</span></div><svg viewBox="0 0 520 340" role="img" aria-label="Quarterly sales: illustrative quarterly values"><path class="demo-grid" d="M65 80H465M65 140H465M65 200H465M65 270H465"/><g class="demo-bar demo-bar-0"><rect x="95" y="165" width="48" height="105" rx="5" fill="#91a9ed"/><text x="119" y="297" text-anchor="middle">Q1</text></g><g class="demo-bar demo-bar-1"><rect x="190" y="100" width="48" height="170" rx="5" fill="#c1c9dc"/><text x="214" y="297" text-anchor="middle">Q2</text></g><g class="demo-bar demo-bar-2"><rect x="285" y="135" width="48" height="135" rx="5" fill="#8dbbb2"/><text x="309" y="297" text-anchor="middle">Q3</text></g><g class="demo-bar demo-bar-3"><rect x="380" y="55" width="48" height="215" rx="5" fill="#c8b0df"/><text x="404" y="297" text-anchor="middle">Q4</text></g><g class="demo-cursor"><path d="M0 0L0 25L7 19L13 30L19 27L13 17L23 16Z" fill="white" stroke="#111" stroke-width="2"/></g></svg><figcaption><label for="cf-motion">Motion</label><input type="range" id="cf-motion" min="0" max="100" value="100"/><output for="cf-motion">100%</output></figcaption></figure></section>
+<section class="home-section home-story"><div class="home-story-copy"><p class="eyebrow">Export</p><h2>Keep the background clear</h2><p>Slide between light and dark surfaces to preview the same transparent graphic</p></div><figure class="feature-demo transparency-demo" data-motion-demo><div class="demo-chrome"><span>Transparent export</span><span>PNG · SVG</span></div><div class="export-surfaces"><div class="export-sheet"><span>Quarterly revenue</span><svg viewBox="0 0 400 200" role="img" aria-label="Illustrative line chart with no background"><path d="M20 165H380M20 110H380M20 55H380" fill="none" stroke="currentColor" opacity=".15"/><path d="M25 145L115 110L205 125L295 55L375 25" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><g fill="currentColor"><circle cx="25" cy="145" r="6"/><circle cx="115" cy="110" r="6"/><circle cx="205" cy="125" r="6"/><circle cx="295" cy="55" r="6"/><circle cx="375" cy="25" r="6"/></g></svg></div></div><figcaption><label for="cf-surface">Surface</label><input type="range" id="cf-surface" min="0" max="100" value="100"/><output for="cf-surface">100%</output></figcaption></figure></section>
 <div class="home-archive-charts" hidden><div id="homeTrendChart"></div><div id="homeMixChart"></div></div>
 <section class="home-section home-output" aria-labelledby="outputHeading">
 <div class="home-section-heading"><div><h2 id="outputHeading">Export your work</h2><p>Save the deck or download a single slide</p></div></div>
@@ -254,6 +262,7 @@
 <footer class="home-footer"><span>Chartform</span><a href="#ai">Start with Chartform AI ↗</a></footer>
 </main>
 </div>
+<!-- Template filters share one search state across separate chart and infographic grids. -->
 <div id="templatesView" hidden>
 <header class="top home-top">
 <a class="brand brand-home" href="#intro">Chartform</a>
@@ -291,6 +300,7 @@
 <div id="templateCards" class="template-grid"></div>
 </section>
 </main></div>
+<!-- Standalone AI workspace. Its conversation and result pane are separate from the Studio chat panel. -->
 <div id="aiView" hidden><header class="top home-top"><a class="brand brand-home" href="#intro">Chartform</a><nav class="studio-nav" aria-label="AI navigation"><a href="#intro">Home</a><a href="#templates">Templates</a><button id="aiOpenProject" type="button">Open project</button><a href="#studio" class="studio-link">Open Studio</a></nav></header><main class="ai-workspace"><section class="ai-conversation"><div class="ai-workspace-tools"><button id="aiOpenChats" type="button" class="ai-nav-icon" aria-label="Open recent chats" title="Recent chats"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h14"/></svg></button><button id="aiShowResult" type="button" hidden>Chart</button></div><h1 id="aiHeading" class="visually-hidden" tabindex="-1">Chartform AI</h1><div class="ai-intro-motion" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><div class="ai-chat-card"><div class="ai-chat-box"><div id="aiMessages" role="log" aria-label="Chartform AI conversation"></div><div id="aiProgress" class="ai-task-progress" role="status" hidden><span class="ai-progress-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="aiProgressLabel"></span><div id="aiProgressSources" class="ai-progress-sources" hidden><span id="aiProgressSourceCount"></span><span id="aiProgressSites" class="ai-progress-sites"></span></div></div></div><form id="aiForm"><label for="aiPrompt" class="visually-hidden">Message Chartform AI</label><textarea id="aiPrompt" rows="1" required maxlength="6000" placeholder="Ask a question or describe a visual…"></textarea><div class="ai-composer-actions">
 <button id="aiUpload" class="ai-composer-icon" type="button" aria-label="Add CSV or Excel" title="Add CSV or Excel"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
 <button id="aiSend" class="ai-composer-icon ai-submit-icon" type="submit" aria-label="Send request" title="Send request (Enter)"><span aria-hidden="true">↑</span></button>
@@ -298,6 +308,7 @@
 </div>
 <p id="aiFileStatus" role="status"></p><div id="aiImageAttachment" class="ai-image-attachment" hidden><img id="aiImageThumb" alt="Attached reference chart"><span id="aiImageName"></span><button id="aiRemoveImage" type="button" aria-label="Remove chart image">×</button></div>
 <p id="aiConnectionNote" class="ai-connection-note">Open-ended AI runs in the protected workspace<br><a href="https://chartform-studio.shandilya-pragalbh.chatgpt.site/#ai">Open Chartform AI</a><br>Sign in with your invited account to create and refine charts</p><p id="aiStatus" role="status"></p></form></div></section><div id="aiSplitDivider" role="separator" aria-label="Resize chat and chart panes" aria-orientation="vertical" aria-controls="aiChartPanel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="48" tabindex="0"></div><section id="aiChartPanel" class="ai-result" aria-label="Generated chart"><button id="aiCloseResult" type="button" class="ai-nav-icon" aria-label="Close chart panel" title="Close chart panel">×</button><label id="aiChartActualSize" class="chart-actual-size" hidden><input id="aiChartZoom" type="checkbox"></label><div id="aiChart" tabindex="0" aria-label="Chart preview"></div><div class="ai-result-actions" role="group" aria-label="Chart project actions"><button id="aiEditResult" type="button" class="primary" hidden>Edit in Studio <span aria-hidden="true">↗</span></button></div><section id="aiChartValues" class="ai-chart-values" aria-label="Chart values" hidden><p id="aiChartCountNote" hidden></p><div id="aiChartValueTable" class="summary-scroll"></div></section><details id="aiShareChart" class="ai-capabilities" hidden><summary>Chart actions</summary><div class="ai-share-actions"><button id="aiSaveProject" type="button" hidden>Save project</button><button id="aiUndoChart" type="button" aria-keyshortcuts="Control+Z Meta+Z" hidden>Undo chart change</button><button id="aiRedoChart" type="button" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y" hidden>Redo chart change</button><button id="aiDownloadHtml" type="button" hidden>Download chart as HTML</button><button id="aiDownloadProject" type="button" hidden>Download editable project</button></div><p>HTML preserves the chart and its source notes. The editable project can be reopened in Chartform.</p></details><div id="aiSourceLinks" class="web-sources-panel" hidden></div></section></main></div>
+<!-- Overlays for chat history, uploads and saved work live outside the split conversation layout. -->
 <dialog id="aiChatDrawer" data-compact-close="true" aria-labelledby="aiChatDrawerTitle">
 <div class="dialog-header"><h2 id="aiChatDrawerTitle">Recent chats</h2><form method="dialog"><button type="submit" class="dialog-close" aria-label="Close recent chats">×</button></form></div>
 <button id="aiNewChat" type="button" class="primary">New chat</button>
@@ -314,6 +325,7 @@
 <p>Saving an existing name keeps a new revision in Saved projects on this browser.</p>
 <button type="submit" class="primary">Save</button><p id="aiSaveStatus" role="status"></p></form></dialog>
 <dialog data-compact-close="true" id="savedProjectsDialog" aria-labelledby="savedProjectsTitle"><div class="dialog-header"><h2 id="savedProjectsTitle">Saved projects</h2><button id="closeSavedProjects" type="button" aria-label="Close saved projects">×</button></div><p>Keeps the latest save and four previous saves per project on this browser; export a project file for a portable copy</p><label>Find a project<input id="savedProjectSearch" type="search" placeholder="Project or chart title"></label><div id="savedProjectList"></div><button id="openProjectFile" type="button">Open project file</button></dialog>
+<!-- Studio contains the slide navigator, live preview, inspector and data editor. Selection tools are shared across slides. -->
 <div id="studioView" hidden>
 <header class="studio-brand-bar"><h1 id="studioHeading" class="visually-hidden" tabindex="-1">Chart Studio</h1><a href="#intro" aria-label="Chartform home">Chartform</a><nav aria-label="Studio navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><button id="projectActionsButton" type="button" popovertarget="projectActions" popovertargetaction="toggle">Project</button><div id="projectActions" class="action-popover" popover aria-label="Project actions"><button id="openSavedProjects" type="button">Open project</button><button id="saveProject" type="button">Save project</button><button id="downloadProject" type="button">Download project file</button></div></nav></header>
 <main>
@@ -336,6 +348,7 @@
 <div class="slide-rail-toolbar">
 <button id="addSlides" type="button" aria-haspopup="dialog">+ Add slides</button>
 </div>
+<!-- Slide actions operate on the selected thumbnail. The slide list is populated from the current deck. -->
 <div id="slideActions" class="action-popover" popover role="dialog" aria-label="Slide actions">
 <button id="renameSlide" type="button">Edit slide title</button>
 <button id="duplicateSlide" type="button">Duplicate slide</button>
@@ -348,6 +361,7 @@
 </section>
 <section class="card monitor" aria-label="Chart canvas">
 <div id="status" class="status studio-status" role="status"></div><button id="jumpToDataIssue" class="data-issue" type="button" hidden></button>
+<!-- The preview hosts the rendered chart and its editing tools. The inspector below changes the selected chart or element. -->
 <div id="preview" class="pane workspace-target" tabindex="-1" aria-label="Chart preview"><div class="stage" id="stage" data-file-drop="referenceFile"><div class="canvas" id="chart" tabindex="0" aria-label="Chart data explorer" aria-describedby="chartInteractionHelp"></div><div id="chartReadout" class="chart-readout" hidden></div><form id="floatingPromptForm" class="floating-composer"><button id="openChat" type="button" aria-controls="chatPanel" aria-expanded="false" aria-label="Open conversation" title="Conversation history">☰</button><label class="visually-hidden" for="floatingPrompt">Message chart assistant</label><input id="floatingPrompt" autocomplete="off" required placeholder="Ask to create or edit your chart"><button id="floatingSend" type="submit" aria-label="Send chart request">↑</button></form></div><p id="chartInteractionHelp" class="visually-hidden">Drag marks to rearrange | Alt-drag to adjust values | Shift-drag lines to compare | Right-click to format</p><p id="chartKeyboardInstructions" class="visually-hidden">Arrow keys explore data marks. Alt+Left or Right reorders categories or distributions, or adjusts numeric X. Alt+Up or Down changes a value by 1; add Shift for 10. Histogram Alt+arrows changes bin count. Financial edits shift all four prices together. Undo restores edits.</p><p id="chartKeyboardStatus" class="visually-hidden" role="status"></p><div class="foot"><span id="source"></span><span id="draftPreview" hidden>Previewing unapplied data</span><input id="referenceFile" type="file" accept="image/*" hidden><button id="playMotion" type="button">▶ Play animation</button><span id="dimensions">820 × 480</span></div><section id="webSourcesPanel" class="web-sources-panel" aria-label="Chart data sources" hidden><h3>Data sources</h3><div id="webSourceLinks"></div><p id="webSourceStatus"></p></section><div id="chartOverlayTools" class="chart-overlay-tools" hidden>
 <select id="overlayType" hidden aria-label="Overlay type"></select><button type="button" id="openShapePicker"><span id="shapePickerLabel">Insert shape</span></button>
 <button id="addChartOverlay" type="button" aria-pressed="false" hidden></button>
@@ -363,6 +377,7 @@
 </div><div class="motion-frame" id="motionFrame" hidden><label for="motionScrub">Animation position</label><input id="motionScrub" type="range" min="0" max="100" value="100"><output id="motionPosition">100%</output><button id="previousBuildElement" type="button" hidden>Previous step</button><button id="nextBuildElement" type="button" hidden>Next step</button><span id="buildStepStatus" role="status"></span><button id="finishMotion" type="button" disabled>Show full chart</button></div></div>
 </section>
 <div class="right-dock">
+<!-- Inspector panels retain their form fields when switching between chart, formatting, motion and reference controls. -->
 <aside class="card settings"><div class="panel-caption"><h2 id="inspectorHeading" class="workspace-target" tabindex="-1">Inspector</h2></div><div class="pad">
 <label class="dock-picker"><span>Section</span><select id="inspectorSection" data-dock><option value="chartPanel">Chart</option><option value="formatPanel">Format</option><option value="animationPanel">Motion</option><option value="presetsPanel">Presets</option><option value="compare">Compare revisions</option><option value="referencePanel">Reference image</option></select></label>
 <div id="chartPanel"><label>Title<input id="title"></label><label>Subtitle<input id="subtitle"></label>
@@ -422,6 +437,7 @@
 
 <section id="datasetsDock" class="card data-dock" aria-labelledby="datasetsHeading">
 <div class="panel-caption"><h2 id="datasetsHeading">Datasets</h2></div>
+<!-- Dataset selection and the chart spreadsheet are distinct. The spreadsheet holds the values used by the active chart. -->
 <div id="datasetPanel" class="panel">
 <div class="dataset-upload">
 <p>Add CSV or Excel files for Chat to analyze in this tab</p>
@@ -438,6 +454,7 @@
 <details id="sheetChartPreview" class="sheet-chart-preview"><summary>Preview chart here</summary><div id="sheetChartGraphic"></div></details>
 <button id="sheetStructureButton" type="button" popovertarget="sheetStructure" popovertargetaction="toggle">Rows and columns</button><div id="sheetStructure" class="action-popover" popover aria-label="Rows and columns"><button id="editDataRow" type="button">Edit a row</button><button id="addRow">Add row</button><button id="addColumn">Add column</button><button id="deleteRow">Delete row</button><button id="deleteColumn">Delete column</button></div>
 <p id="cellSelectionHelp" class="cell-selection-help">Drag or Shift + arrow to select cells; Ctrl or ⌘ with X, C or V cuts, copies or pastes; double-click or F2 edits</p>
+<!-- Paging limits the number of rows rendered in the editable table. The row jump targets the full dataset. -->
 <div id="sheetPaging" class="sheet-paging" hidden>
 <button id="sheetPrevious" type="button" aria-label="Previous spreadsheet page">Previous</button>
 <output id="sheetPageStatus" role="status"></output>
@@ -452,6 +469,7 @@
 
 </div>
 <div id="trace" class="pane panel" hidden><button id="closeTrace" type="button">Back to data editor</button><h2>Recreate an infographic or chart from an image</h2><p>Upload a chart with a linear Y-axis, enter and mark its top and bottom values, then click each bar top or line point</p><div class="data-actions"><button id="loadImage">Choose image</button><button id="clearTrace">Clear points</button></div><div class="data-actions"><label>Top value<input id="upper" type="number" value="100"></label><label>Bottom value<input id="lower" type="number" value="0"></label></div><p id="traceHint" role="status">Choose an image to begin</p><div class="trace" id="imageArea"></div><div class="data-actions"><button class="primary" id="applyTrace">Create editable chart</button></div></div></section>
+<!-- Summary and comparison use the plotted values. The comparison controls determine the two endpoints and scale. -->
 <section class="card summary-comparison-panel" aria-label="Data summary and comparison">
 <div id="chartValuesTable" hidden></div>
 <section id="dataSummary" aria-labelledby="dataSummaryHeading"><h2 id="dataSummaryHeading">Data summary</h2><p>Applied chart data with blank cells excluded; apply pending edits to update this summary</p><div class="summary-scroll"><table aria-label="Descriptive statistics"><thead><tr><th scope="col">Series</th><th scope="col">Count</th><th scope="col">Missing</th><th scope="col">Mean</th><th scope="col">Minimum</th><th scope="col">Q1</th><th scope="col">Median</th><th scope="col">Q3</th><th scope="col">Maximum</th><th scope="col">Sample SD</th></tr></thead><tbody id="summaryRows"></tbody></table></div><p>Quartiles use linear interpolation at rank 1 + (n − 1)p, matching Excel QUARTILE.INC; sample SD uses n − 1 and needs at least two observations; — means unavailable and “Out of range” exceeds the numeric range</p><button id="downloadSummary" type="button">Download summary CSV</button></section>
@@ -478,6 +496,7 @@
 </section></details>
 </main><section id="chatPanel" class="card panel chat-pane" aria-labelledby="assistantHeading" hidden>
 <div class="chat-heading"><h2 id="assistantHeading">Chart Assistant</h2><button id="closeChat" type="button" aria-label="Close chart assistant" title="Close chart assistant">×</button></div>
+<!-- Keep task progress and the composer separate from the conversation log so new messages can scroll independently. -->
 <div class="chat-log" id="chatLog" role="log" aria-label="Chart conversation"><p>Describe a chart, paste values, or ask for an edit.</p></div>
 <div id="studioChatProgress" class="ai-task-progress" role="status" hidden>
 <span class="ai-progress-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="studioChatProgressLabel"></span>
@@ -491,6 +510,7 @@
 <button id="cancelRequest" class="studio-chat-action" type="button" aria-label="Stop request" title="Stop request" hidden><span class="ai-stop-symbol" aria-hidden="true"></span></button>
 </form>
 </section></div>
+<!-- Studio dialogs for deck management, project setup, comparison and direct element editing. -->
 <dialog id="addSlidesDialog" data-compact-close="true" aria-labelledby="addSlidesHeading">
 <div class="dialog-header"><h2 id="addSlidesHeading">Add slides</h2><button id="cancelAddSlides" class="dialog-close" type="button" aria-label="Close add slides">×</button></div>
 <form id="addSlidesForm">
@@ -541,6 +561,7 @@
 <label>Note<textarea id="annotationText" rows="3" maxlength="120" required></textarea></label>
 <div class="data-actions"><button class="primary" type="submit">Save note</button><button id="cancelAnnotation" type="button">Cancel</button></div>
 </form></dialog>
+<!-- Presentation, video and image export dialogs have independent settings and submission handlers. -->
 <dialog id="buildPresentationDialog" aria-labelledby="buildPresentationHeading"><div class="comparison-header"><h2 id="buildPresentationHeading">Chart presentation</h2><button id="closeBuildPresentation" type="button">Close</button></div><div id="presentationBuildCanvas" tabindex="0" aria-label="Chart presentation. Click or press Space for the next element."></div><div class="data-actions"><button id="presentationBuildNext" type="button">Next element</button><button id="presentationBuildRestart" type="button">Restart</button><button id="presentationBuildFull" type="button">Show full chart</button><output id="presentationBuildStatus" role="status"></output></div></dialog>
 <dialog id="videoExportDialog" aria-labelledby="videoExportHeading"><h2 id="videoExportHeading">Exporting video</h2><progress id="videoExportProgress" max="100" value="0" aria-label="Video export progress"></progress><p id="videoExportMessage" role="status">Preparing the first frame…</p><video id="videoExportPreview" controls playsinline aria-label="Exported animation preview" hidden></video><div class="data-actions"><button id="cancelVideoExport" type="button">Cancel export</button><button id="closeVideoExport" type="button" hidden>Close</button></div></dialog>
 <dialog data-compact-close="true" id="exports" aria-labelledby="exportHeading">
@@ -561,4 +582,5 @@
 <p id="galleryHint"></p><div id="galleryCards"></div>
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
-<script src="./category-layout.js?v=00464e56cd6a" defer></script><script src="./motion-build.js?v=9468f1d40d02" defer></script><script src="./statistics.js?v=4e64e6aa9490" defer></script><script src="./deck-export.js?v=378fe94df726" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=e8a009c003f9" defer></script></body></html>
+<!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
+<script src="./category-layout.js?v=196ef548784f" defer></script><script src="./motion-build.js?v=71339735331c" defer></script><script src="./statistics.js?v=7afb63323a71" defer></script><script src="./deck-export.js?v=2675399ee5ad" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=6df40531771e" defer></script></body></html>

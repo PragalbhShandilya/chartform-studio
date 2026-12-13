@@ -1,4 +1,5 @@
 /* Template library */
+/* Keep gallery overrides scoped to Templates. The homepage uses the same card markup with different sizing. */
 #templatesView { --library-width:82rem; color:#fafafa; background:#050505 }
 #templatesView .library-header {
  display:grid; grid-template-columns:1fr minmax(440px,46%); gap:28px;
@@ -9,6 +10,7 @@
  letter-spacing:-.05em; font-weight:650; margin:0 0 12px
 }
 #templatesView .library-header p { margin:0; font-size:16px; color:#ababaf; line-height:1.45 }
+/* Drop target for a reference image. Keyboard focus and dragging both highlight the entire target. */
 #templatesView .recreate-template {
  margin:0; display:grid; grid-template-columns:auto 1fr auto; gap:14px;
  align-items:center; border:1px dashed #494949; border-radius:18px;
@@ -18,6 +20,7 @@
 #templatesView .recreate-template p { font-size:13px }
 #templatesView .recreate-template button { background:white; color:black; border:0; border-radius:10px; min-height:40px; padding:0 15px; font-size:13px; font-weight:600 }
 #templatesView .recreate-template:is(:hover,:focus-within,.drag-over) { border-color:#aaa }
+/* The wide search field reserves space for its icon. Purpose and format share the remaining width. */
 #templatesView .library-controls { gap:12px; grid-template-columns:minmax(0,2.4fr) repeat(2,minmax(180px,1fr)); margin:0 }
 #templatesView .library-controls :is(input,select) { height:52px; background-color:#151515; border:1px solid #303030; color:white; border-radius:12px; font-size:15px }
 #templatesView .library-controls :is(input,select):hover { border-color:#666 }
@@ -26,6 +29,7 @@
 #templatesView .library-controls .gallery-search input { padding-left:48px }
 #templatesView .template-results { color:#acacac; margin:16px 0 24px }
 #templatesView .template-section h2 { color:white; letter-spacing:-.04em; font-size:clamp(25px,2.4vw,34px); margin:0 0 18px }
+/* Both galleries share a preview ratio to keep titles aligned even when source charts have different dimensions. */
 #templatesView .template-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(14px,1.6vw,24px) }
 #templatesView .template-card {
  background:#101010; border:1px solid #252525; padding:16px 18px 20px;
@@ -35,11 +39,13 @@
 #templatesView .template-card strong { color:white; font-size:18px; letter-spacing:-.028em; border-top:1px solid #292929; padding-top:16px }
 #templatesView .template-card > :is(small,span:last-child) { color:#aaa; font-size:14px }
 #templatesView .template-card:hover { background:#161616; border-color:#555 }
+/* Animate only the artwork on devices with hover input. Card bounds stay fixed during the preview. */
 @media (prefers-reduced-motion:no-preference) and (hover:hover) {
  #templatesView .gallery-stack,#templatesView .template-card .template-graphic { transition:transform .32s cubic-bezier(.2,.7,.2,1) }
  #templatesView .recreate-template:hover .gallery-stack { transform:rotate(-5deg) translateY(-3px) }
  #templatesView .template-card:hover .template-graphic { transform:scale(1.035) }
 }
+/* Stack the upload panel first, then collapse the filters and card grid independently at smaller widths. */
 @media (max-width:960px) {
  #templatesView .library-header { grid-template-columns:1fr; margin:32px 0 18px; gap:22px }
  #templatesView .recreate-template { padding:14px 18px }

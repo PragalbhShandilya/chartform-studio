@@ -1,3 +1,4 @@
+// Compare calculated metrics across Studio and saved documents, including incomplete rows and zero denominators.
 const assert=require('node:assert/strict'),F=require('../metric-formulas.js'),I=require('../infographics.js');
 const source={headers:['Quarter','Revenue','Cost','Opex'],rows:[['Q1',100,60,10],['Q2',200,130,20],['Q3',0,5,2],['Q4',150,null,15]]};
 const profit='SUM([Revenue] - [Cost] - [Opex])',margin='100 * SUM([Revenue] - [Cost] - [Opex]) / SUM([Revenue])';

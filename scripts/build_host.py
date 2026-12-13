@@ -55,6 +55,7 @@ def bundle_ai(source: str) -> str:
     return body
 
 
+# Isolate each library's module.exports inside the generated Worker.
 def commonjs_module(name: str, source: str) -> str:
     return (
         f"const {name} = (() => {{\n"
@@ -69,6 +70,7 @@ def build(root: Path, output_dir: Path) -> Path:
     def source(name: str) -> str:
         return (root / name).read_bytes().decode("utf-8")
 
+    # Calculate asset versions in memory so a build leaves the checkout untouched.
     html, app = versioned_assets(root, (root / "index.html").read_bytes(), (root / "app.js").read_bytes())
     versioned = {"index.html": html.decode("utf-8"), "app.js": app.decode("utf-8")}
     assets = {
@@ -81,6 +83,7 @@ def build(root: Path, output_dir: Path) -> Path:
     # JSON string escaping preserves asset text through JavaScript parsing.
     # Escape '<' as well so embedded HTML cannot close a script around the bundle.
     asset_json = json.dumps(assets, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c")
+    # Insert shared helpers before the AI code and the asset map before the router.
     bundle = "\n".join(
         (
             source("scripts/chart-design-guide.mjs"),

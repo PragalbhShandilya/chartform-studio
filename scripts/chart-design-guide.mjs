@@ -3,6 +3,7 @@
 // https://www.datawrapper.de/docs/how-to-use-the-color-palette-tool
 // https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-accessibility-creating-reports
 
+// The entire string goes to the model. Keep implementation notes outside it.
 export const chartDesignInstructions = `Chartform design guidance for charts and infographics
 
 Honor explicit art direction, brand colors, and background. On an edit, retain the existing background and brand styling unless the user asks for a change. For a broad request like "make it professional" or "clean this up," make a small, purposeful pass on hierarchy, spacing, and legibility using the available controls. Proceed without a follow-up when the existing content and design provide enough context.

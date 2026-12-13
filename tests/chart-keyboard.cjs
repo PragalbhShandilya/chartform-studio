@@ -1,3 +1,4 @@
+// Compare keyboard and pointer edits, including price constraints and metadata attached to individual marks.
 const assert=require('node:assert/strict');
 const {chartPointNudge:nudge,chartSeriesColor,chartValueDragDelta}=require('../category-layout.js');
 const {histogramBinRows}=require('../statistics.js');

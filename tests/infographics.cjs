@@ -1,3 +1,4 @@
+// Exercise native layouts, calculations, interaction and export. Reuse the same examples to catch differences across views.
 const assert=require('node:assert/strict'),vm=require('node:vm');
 const I=require('../infographics.js'),M=require('../motion-build.js');
 const initial={title:'Revenue',subtitle:'Illustrative data',headers:['Quarter','Actual','Plan'],rows:[['Q1',24,27],['Q2',31,31],['Q3',29,34],['Q4',42,38]],type:'line',color:'#849cff',background:'#000000',motion:'none'};
@@ -51,6 +52,7 @@ for(const [name] of I.galleryPresets){const p=I.example(name,initial),copy=JSON.
  assert.deepEqual(story.rows,initial.rows);
 }
 {
+// Run the gallery and local template selector against the same catalogue.
 const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 const catalog=app.slice(app.indexOf('const templateGroups='),app.indexOf('function openTemplateProject('));
 let opened=null;
@@ -132,6 +134,7 @@ assert.match(render(edited),/>Field notes</);
 assert.doesNotMatch(render(edited),/Pearson r/);
 }
 
+// Check budget calculations before and after reopening a saved copy.
 const budget=I.example('budget',initial);
 const actualBlock=budget.infographic.blocks.find(b=>b.id==='actual');
 const budgetBlock=budget.infographic.blocks.find(b=>b.id==='budget');
@@ -258,6 +261,7 @@ const trails=I.example('trail-visits',initial);
 assert.match(I.render(trails,()=>'<svg/>'),/Peak: Ridge in Jun · 489 entries/);
 assert.match(I.render({...trails,rows:[['Mar',10,null,10]]},()=>'<svg/>'),/Joint peak: Ridge in Mar and Meadow in Mar · 10 entries each/);
 assert.match(I.render({...trails,rows:[['Mar',10,10,10]]},()=>'<svg/>'),/Ridge in Mar and Creek in Mar \+ 1 more/);
+// Use multi-stage cohorts to check progression through the pipeline.
 const pipeline={...initial,headers:['Cohort','Entered','Screened','Interviewed','Offered','Hired'],rows:[['A',100,80,50,20,10],['B',50,40,10,5,2]]};
 const review=I.resultLayout('conversion',pipeline),metrics=review.blocks.filter(b=>b.kind==='metric');
 assert.deepEqual(metrics.map(b=>I.metric(pipeline,b)),[150,80,40,8]);
@@ -376,6 +380,7 @@ const renderBackdrops=(project,editable=false)=>I.render(project,mini=>{
 },{editable});
 const opaqueBlocks=renderBackdrops(backgroundProject);
 assert.equal(opaqueBlocks.match(/data-info-background/g).length,blockKinds.length);
+// Separate page transparency from individual block fills.
 const transparentBlocks={...backgroundProject,infographic:{
  ...backgroundProject.infographic,blocks:backgroundProject.infographic.blocks.map(block=>({...block,transparentBackground:true}))
 }};
@@ -398,6 +403,7 @@ const doc=I.example('report',initial);doc.motion='build';doc.infographic.blocks.
 const disabled={...doc,motionElements:{'panel:trend:line:0':{enabled:false}}};assert.equal(M.chartBuildPlan(disabled).steps,6);
 const nasty={...doc,rows:[['</script><img onerror=evil>',1,2]]};const runtime=I.exportRuntime(nasty);assert.ok(!runtime.includes('</script><img'));let listener,label={textContent:'',setAttribute(){}};vm.runInNewContext(runtime.slice(8,-9),{document:{querySelector:()=>({addEventListener:(name,callback)=>listener=callback,querySelectorAll:()=>[],querySelector:()=>label})}});listener({target:{closest:selector=>selector.includes('data-info-reset')?null:{dataset:{chartRow:'0'}}}});assert.equal(label.textContent,'Selected: '+nasty.rows[0][0]);
 console.log('Infographic checks passed: templates, arithmetic, flow reconciliation, validation, nested builds and safe interactive exports.');
+// Inspect the packed words and their individual visibility and styles.
 const cloudProject=I.example('wordcloud',{headers:['Word','Weight'],rows:[]});
 const cloudBlock=cloudProject.infographic.blocks.find(b=>b.kind==='wordcloud');
 const words=I.cloud(cloudProject,cloudBlock);
@@ -415,6 +421,7 @@ assert.equal(visibleWords[0].size,words[0].size);
 assert.deepEqual(visibleWords.map(w=>[w.word,w.x,w.y,w.size]),I.cloud({...cloudProject,rows:cloudProject.rows.slice(1)},cloudBlock).map(w=>[w.word,w.x,w.y,w.size]));
 assert.equal(I.cloud({...cloudProject,rows:[['Zero',0],['Missing',null],['Negative',-2]]},cloudBlock).length,0);
 console.log('Word cloud checks passed: packing, weights, per-word styles, hidden words and missing values.');
+// Exercise discovery and empty states in the template gallery.
 {
 const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 const filterCode=app.slice(app.indexOf('function templateKeywords('),app.indexOf('function updateTemplateSearch('));
@@ -451,6 +458,7 @@ vm.runInNewContext(filterCode+"selectTemplateFormat('invalid');filterTemplateLib
 assert.equal(controls.templateFormat.value,'all');
 assert.equal(shown().length,1);
 console.log('Gallery filtering passed: word cloud discovery, format exclusion and empty state.');
+// Use paired financial columns to distinguish ratios of totals from row averages.
 }
 {
 const finance={headers:['Region','Revenue','Cost'],rows:[['North',120,80],['South',90,60],['West',150,95],['East',110,75]]};
@@ -645,6 +653,8 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
 }
 
 console.log('Embedded chart save checks passed: linked drafts, style and formula preservation, recovery, validation, undo and discard.');
+
+// Trace colours back to the original series after a panel reorders its categories.
 
 {
  const project={...initial,infographic:{format:'portrait',blocks:[

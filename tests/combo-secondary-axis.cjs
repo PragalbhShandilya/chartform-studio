@@ -1,3 +1,4 @@
+// Use funding amounts and deal counts to catch accidental conversion between the two vertical scales.
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');

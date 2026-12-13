@@ -1,3 +1,4 @@
+// Inspect the files written by the exporter, including slide artwork, compatibility images and page dimensions.
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
@@ -36,6 +37,7 @@ context.document = {
 };
 runInContext(readFileSync(join(root, 'deck-export.js'), 'utf8'), context, {filename: 'deck-export.js'});
 
+// Use several slides so sequence and media references can be checked separately.
 const slides = [
  {name: 'Revenue & costs', width: 820, height: 480, background: '#000000', svg: '<svg width="820" height="480" viewBox="0 0 820 480"><text>Revenue €</text></svg>'},
  {name: 'Notes', width: 820, height: 1120, background: '#012345', svg: '<svg width="820" height="1120" viewBox="0 0 820 1120"><text>Notes</text></svg>'},
