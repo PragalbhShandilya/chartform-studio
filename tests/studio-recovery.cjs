@@ -31,3 +31,25 @@ const olderContext=vm.createContext({sessionStorage:{getItem:()=>null,setItem:()
 vm.runInContext('const StudioRecovery={readSession:()=>null};'+fallback+';this.updatedRecovery=StudioRecovery;',olderContext);
 assert.equal(typeof olderContext.updatedRecovery.projectVersions,'function');assert.equal(typeof olderContext.updatedRecovery.field,'function');
 console.log('Cached recovery API upgrades passed');
+
+// A ninth conversation must not delete the first. QA runs must not touch either.
+{
+ const source=fs.readFileSync('app.js','utf8');
+ const fn=name=>source.slice(source.indexOf('function '+name+'(')).split('\n}')[0]+'\n}';
+ const mock=()=>{const values=new Map();return {getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)}};
+ const user=mock(),qa=mock();
+ const env=vm.createContext({URLSearchParams,location:{search:''},localStorage:user,sessionStorage:qa,
+  aiChatArchiveKey:'archive',aiChatId:'',serializeDeckProject:()=>({}),recentAIChats:()=>[],
+  chatHistory:[{role:'user',message:'Example'}],olderAIConversation:[],compactAIConversation:()=>[],
+  hasAIChart:()=>false,summarizeAIChat:()=>'Example',$:()=>({})});
+ vm.runInContext(fn('workspaceStorage')+'\n'+fn('archiveAIChat'),env);
+ for(let i=0;i<12;i++){env.aiChatId=String(i);assert.equal(env.archiveAIChat(),true)}
+ assert.equal(env.archiveAIChat(),true);
+ const before=user.getItem('archive');
+ assert.equal(JSON.parse(before).length,12);
+ assert.equal(JSON.parse(before).at(-1).id,'0');
+ env.location.search='?qa=isolated';env.aiChatId='qa';
+ assert.equal(env.archiveAIChat(),true);
+ assert.equal(user.getItem('archive'),before);
+ assert.equal(JSON.parse(qa.getItem('archive')).length,1);
+}
