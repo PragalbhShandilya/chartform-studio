@@ -18,7 +18,7 @@ const recoveryAPI=(()=>{
  }
  // Wrap storage operations so callers can wait for completion or handle failure.
  async function transaction(mode,run){
-  const db=await open();return new Promise((resolve,reject)=>{;
+  const db=await open();return new Promise((resolve,reject)=>{
    const tx=db.transaction('files',mode);let result;
    try{const request=run(tx.objectStore('files'));if(request)request.onsuccess=()=>{result=request.result}}catch(error){reject(error);return}
    tx.oncomplete=()=>resolve(result);tx.onerror=tx.onabort=()=>reject(tx.error||Error('Could not save file recovery'));
