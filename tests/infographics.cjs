@@ -716,3 +716,13 @@ console.log('Embedded chart save checks passed: linked drafts, style and formula
   assert.equal(changes.length,1);
  }finally{delete global.DOMPoint;}
 }
+
+// Signed rankings keep bar length independent of the second measure.
+{
+ const project={...initial,rows:[['North',8,2],['South',-4,7]],infographic:I.normalize({format:'portrait',blocks:[{id:'rank',kind:'chart',chartType:'horizontal',chartSeries:[1,2],x:20,y:40,width:740,height:400,chartOptions:{divergingProfile:true,profileCurrency:true}}]})};
+ const render=()=>I.render(project,()=>assert.fail('Expected native ranking'));
+ const before=render();
+ for(const label of ['North','South','8 ▲','4 ▼','$7 BN'])assert.ok(before.includes(label),label);
+ project.rows[1][1]=5;
+ assert.ok(render().includes('5 ▲'));
+}

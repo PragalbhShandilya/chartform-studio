@@ -343,8 +343,6 @@
  #cfFlow .workflow-outputs div,#cfFlow .workflow-inputs div {font-size:clamp(11px,2.7vw,14px)}
  #cfFlow :is(.workflow-inputs,.workflow-outputs) {width:min(460px,100%);margin:auto}
 }
-#homeView #homeRevenue {padding:clamp(10px,1.25vw,22px)}
-#homeView #homeRevenue svg {height:auto;max-width:none;width:100%}
 
 /* These are workflow captions, not buttons. The moving strokes are decorative. */
 #cfFlow .workflow-map {pointer-events:none;margin-bottom:0;grid-template-columns:1fr 3.5fr 1fr}
@@ -352,4 +350,21 @@
 #cfFlow .workflow-inputs strong {text-align:right}
 @media(max-width:780px){
  #cfFlow :is(.workflow-inputs,.workflow-outputs) strong {text-align:center;font-size:clamp(12px,3.3vw,16px)}
+}
+
+/* Gradient text needs a little extra paint area beyond the final glyph. */
+#homeView #homeHeading span {display:block;padding-inline-end:.11em;margin-inline-end:-.11em;letter-spacing:-.043em}
+#homeView .cf-finance text {text-anchor:middle;font-size:14px;fill:#aaa;font-variant-numeric:tabular-nums}
+#homeView .cf-finance .cf-amount {fill:white;font-size:18px;font-weight:550}
+#homeView .cf-finance .cf-readout text {text-anchor:start;fill:#bbb;font-size:18px}
+#homeView .cf-finance .cf-readout .cf-value {font-size:51px;fill:white;letter-spacing:-.04em;font-weight:570}
+#homeView .cf-finance .cf-readout .cf-delta {text-anchor:end;fill:#eee}
+@media(prefers-reduced-motion:no-preference){
+ .cf-column {transform-origin:0 327px;animation:cf-rise 1s cubic-bezier(.18,.8,.25,1) var(--delay) both}
+ .cf-amount {animation:cf-appear .5s ease calc(.5s + var(--delay)) both}
+}
+@keyframes cf-rise {from {transform:scaleY(0)}}
+@media(max-width:520px){
+ #homeView .cf-finance .cf-amount,#homeView .cf-finance text {font-size:21px}
+ #homeView .cf-finance .cf-readout :is(.cf-period,.cf-delta) {font-size:22px}
 }
