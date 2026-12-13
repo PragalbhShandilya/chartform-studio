@@ -359,7 +359,11 @@ const InfographicStudio=(()=>{
   });
   const outerLeft=block.flowNodeLabels?width*.22:1,outerRight=block.flowNodeLabels?width*.78:width-1;
   const hubLeft=width*(block.flowSpread?.46:.45),hubRight=width*(block.flowSpread?.47:.55);
-  const centerHeights=totals.map(total=>total*scale);
+  // Magnitudes are compared at the two outer edges. A shared waist lets unequal
+  // totals meet smoothly without drawing an artificial vertical wall at the hub.
+  const outerHeights=totals.map(total=>total*scale);
+  const waist=Math.min(...outerHeights);
+  const centerHeights=outerHeights.map(h=>block.flowSpread&&waist>0?waist:h);
   const centerStarts=centerHeights.map(thickness=>(height-thickness)/2);
   let out='<defs>'+gradients.map(gradient=>gradient.markup).join('')+'</defs>';
   if(centerHeights.every(Boolean)){
@@ -368,18 +372,19 @@ const InfographicStudio=(()=>{
   sides.forEach((side,index)=>{
    const departure=index===1,outerX=departure?outerRight:outerLeft,innerX=departure?hubRight:hubLeft;
    const spacing=block.flowSpread&&side.length>1
-    ?Math.max(0,(height-2*padding-centerHeights[index])/(side.length-1)):gap;
-   let outerY=(height-centerHeights[index]-spacing*(side.length-1))/2,innerY=centerStarts[index];
+    ?Math.max(0,(height-2*padding-outerHeights[index])/(side.length-1)):gap;
+   let outerY=(height-outerHeights[index]-spacing*(side.length-1))/2,innerY=centerStarts[index];
    for(const edge of side){
     const thickness=edge.value/maximum*scale;
     if(!thickness)continue;
+    const innerThickness=thickness*(centerHeights[index]/outerHeights[index]);
     const coordinates=departure?[innerX,innerY,outerX,outerY]:[outerX,outerY,innerX,innerY];
     const route=(edge.source||project.headers[index+1])+' → '+(edge.target||project.headers[index+1]);
     const title=route+': '+number(edge.value,false,project.decimals);
     const pointColor=hex(block.chartOptions?.pointColors?.[edge.row+':'+edge.series],null);
     const fill=pointColor||'url(#'+gradients[index].id+')';
     const mark='<path class="markpoint info-flow-link" tabindex="0" role="button" data-chart-row="'+edge.row+
-     '" data-chart-series="'+edge.series+'" d="'+hubRibbon(...coordinates,thickness)+'" fill="'+fill+'"><title>'+esc(title)+'</title></path>';
+     '" data-chart-series="'+edge.series+'" d="'+hubRibbon(...coordinates,departure?innerThickness:thickness,departure?thickness:innerThickness)+'" fill="'+fill+'"><title>'+esc(title)+'</title></path>';
     out+=wrapLink(mark,edge,{x:coordinates[0],width:coordinates[2]-coordinates[0],height});
     if(block.flowNodeLabels){
      const x=outerX+(departure?7:-7),y=outerY+thickness/2;
@@ -388,7 +393,7 @@ const InfographicStudio=(()=>{
       '">'+esc(edge.name)+'<title>'+esc(title)+'</title></text>';
     }
     outerY+=thickness+spacing;
-    innerY+=thickness;
+    innerY+=innerThickness;
    }
   });
   if(block.flowHubLabel)out+='<text x="'+(hubLeft+hubRight)/2+'" y="'+height/2+'" text-anchor="middle" dominant-baseline="middle" font-size="22" font-weight="700" fill="#ffffff">'+esc(block.flowHubLabel)+'</text>';

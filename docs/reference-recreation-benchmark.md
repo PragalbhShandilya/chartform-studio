@@ -27,3 +27,9 @@ The model receives reference-specific instructions and a structured response sch
 - With a signed ranking, pass two distinct columns in order. Only the first controls length. Use separate scales only when the reference does so and disclose that choice.
 
 Run `node tests/infographic-ai.mjs` to check schema, repair and binding behaviour. Run `node --run check` for the full suite. Repeat the live uploads separately because mocked responses cannot measure visual recognition.
+
+## Follow-up checks
+
+The second stock upload produced 20 native marks instead of static rectangles. Its Nykaa market cap read 11.5 instead of 11.59. The improved broker upload contained all 22 absolute counts in a native table. The second Paytm upload failed axis validation. Tests now distinguish disabled settings from a request for an active secondary axis. A local Paytm edit from 2,648 to 2,885.4 moved the badge and changed it from 28.5% to 40%.
+
+For image reconstructions containing at least ten numeric cells, up to 60 rows and up to four measures, Chartform now makes one additional model call for a blind transcription. This consumes additional credits. The second call receives the original image, category names and measure headings. Disagreements are reported in chat. A failed check leaves the editable chart intact. Identical readings can still both be wrong.

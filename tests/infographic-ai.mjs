@@ -325,3 +325,30 @@ assert.match(outsideRoundSvg,/viewBox="20 84 790 396"/);
  panel.changeBadges.push({rowIndex:0,percent:25});
  assert.throws(()=>bindInfographicColumns(chart),/distinct numeric row/);
 }
+
+// A disabled optional axis is harmless on a bar chart. Active secondary axes still require combo charts.
+{
+ const ordinary={...chart,type:'bar',comboSecondaryAxis:false,secondaryTitle:'',secondaryMin:null,secondaryMax:null};
+ const result=validateChartResponse({message:'Drawn',chart:ordinary});
+ assert.equal(result.chart.comboSecondaryAxis,undefined);
+ assert.throws(()=>validateChartResponse({message:'Drawn',chart:{...ordinary,secondaryMin:0}}),/secondaryMin/);
+}
+
+// Blind reread keeps the first values, flags uncertainty and avoids a paid call for small diagrams.
+{
+ const {auditReferenceNumbers}=await import('../scripts/chart-ai.mjs');
+ const rows=Array.from({length:10},(_,i)=>['Firm '+i,11.59+i]);
+ const result={chart:{headers:['Name','Market cap'],rows},message:'Recreated.'};
+ let calls=0,blind;
+ const fetcher=async(url,options)=>{
+  calls++;blind=!options.body.includes('11.59');
+  const values=rows.map(([,v],i)=>[i===0?11.5:v]);
+  return Response.json({output:[{content:[{type:'output_text',text:JSON.stringify({values})}]}]});
+ };
+ await auditReferenceNumbers(result,'test-image',{fetcher});
+ assert.ok(blind);
+ assert.match(result.message,/Firm 0 .*11.59 vs 11.5/);
+ assert.equal(rows[0][1],11.59);
+ await auditReferenceNumbers({chart:{rows:[]}},'test-image',{fetcher});
+ assert.equal(calls,1);
+}
