@@ -2532,12 +2532,47 @@ function chartLegendLayer(project,editable,layout=chartLegendLayout(project)){
 function hasComboSecondaryAxis(project){
  return project.type==='combo'&&project.comboSecondaryAxis===true&&project.headers.length>2;
 }
+// Measure the same typeface that SVG uses. Long ranked names need more room than
+// short categories, but the measure still needs enough width to show differences.
+function rankedLabelWidth(value,project,size){
+ chartLabelMetrics.font=size+'px '+(chartFonts[project.chartFont]||chartFonts.system);
+ return Math.ceil(chartLabelMetrics.measureText(value).width*1.04);
+}
+function rankedLabelLines(value,project,size,width,height){
+ const name=String(value).trim().replace(/\s+/g,' ');
+ const fits=text=>rankedLabelWidth(text,project,size)<=width;
+ if(fits(name))return [name];
+ const wrap=height>=2*(size+1);
+ if(wrap){
+  // A name and location are easier to scan on separate lines. Otherwise favour
+  // balanced lines and never split a word when a word boundary will fit.
+  const cuts=Array.from(name.matchAll(/\s/g),m=>m.index);
+  cuts.sort((a,b)=>Math.abs(name.length/2-a)-Math.abs(name.length/2-b));
+  for(const sep of [' — ',' – ',' · ']){
+   const index=name.indexOf(sep);
+   if(index>0&&fits(name.slice(0,index))&&fits(name.slice(index+sep.length)))return [name.slice(0,index),name.slice(index+sep.length)];
+  }
+  for(const i of cuts)if(fits(name.slice(0,i))&&fits(name.slice(i+1)))return [name.slice(0,i),name.slice(i+1)];
+ }
+ let capacity=Math.max(5,Math.floor(width/(size*.55)));
+ let parts=categoryTickLines(name,capacity,wrap?2:1);
+ while(capacity>5&&!parts.every(fits))parts=categoryTickLines(name,--capacity,wrap?2:1);
+ return parts;
+}
 // Reuse the rendered plot bounds for interactions instead of estimating margins from the page.
 function chartPlotBounds(project,legend,xTitle,yTitle){
  const position=legend.position,bounds=legend.bounds;
  const axisless=axislessTypes.includes(project.type)&&project.type!=='box';
  const extraLabelSize=Math.max(0,chartTickSize(project)-11);
- const left=axisless?34:(project.type==='horizontal'?(yTitle?161:145):yTitle?100:76)+extraLabelSize*4;
+ let left=axisless?34:(project.type==='horizontal'?(yTitle?161:145):yTitle?100:76)+extraLabelSize*4;
+ if(project.type==='horizontal'&&project.showYAxis!==false){
+  const size=chartTickSize(project),padding=yTitle?52:30;
+  const limit=position==='left'||position==='right'?270:352;
+  for(const i of categoryTickIndices(project.rows.length,12)){
+   const name=String(project.rows[i][0]);
+   left=Math.max(left,Math.min(limit,padding+rankedLabelWidth(name,project,size)));
+  }
+ }
  const topMinimum=chartCanvasHeight(project)<480?112:132;
  const bottom=chartCanvasHeight(project)-(xTitle?67:47)-extraLabelSize*2;
  const bottomLegendGap=(xTitle||project.type==='box'?56:41)+extraLabelSize*2;
@@ -3591,8 +3626,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
    const cy=top+step*(i+.5);
    if(tickIndices.has(i)){
     const available=step*Math.max(1,Math.floor((rows.length-1)/11));
-    const capacity=Math.max(5,Math.floor((start-30)/(size*.59)));
-    const parts=categoryTickLines(row[0],capacity,available>=2*(size+1)?2:1);
+    const parts=rankedLabelLines(row[0],state,size,start-(state.yTitle?52:30),available);
     axes+=label(start-8,cy+Math.round(size*.35)-(parts.length>1?Math.ceil(size/2):0),row[0],'data-chart-edit="yAxis" font-size="'+size+'" fill="'+muted+'" text-anchor="end"'+categoryDragBinding(state,i,editable),parts);
    }
    if(i===focusIndex)axes+='<path d="M'+start+' '+cy+'H'+right+'" stroke="'+state.color+'" stroke-dasharray="4 4"/>';

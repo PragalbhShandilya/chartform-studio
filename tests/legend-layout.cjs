@@ -231,3 +231,14 @@ const amendedLabels=labelsByValue(context.svg(-1,amended));
 assert.equal(amendedLabels['21'],undefined);
 assert.match(amendedLabels['2,400'],/transform="rotate\(-90 /);
 console.log('Paired columns use data-bound vertical labels with contrast and horizontal fallback on short bars.');
+
+// Real ranking labels must stay readable in the preview, in Studio and on export.
+{
+ const names=['Burj Khalifa — Dubai','Menara Merdeka Maybank — Kuala Lumpur','Shanghai Tower — Shanghai','Makkah Royal Clock Tower — Mecca','Ping An Finance Center — Shenzhen','Lotte World Tower — Seoul','One World Trade Center — New York City','Guangzhou CTF Finance Centre — Guangzhou','Tianjin CTF Finance Centre — Tianjin','CITIC Tower — Beijing'];
+ const ranking={...planets,type:'horizontal',headers:['Building','Height (m)'],rows:names.map((name,i)=>[name,[828,679,632,601,599,555,541,530,530,528][i]]),axisLabelSize:15};
+ const output=context.svg(-1,ranking);
+ for(const name of names)assert.ok(output.includes('>'+name+'</tspan>'),name);
+ assert.equal((output.match(/class="markpoint"/g)||[]).length,10);
+ assert.deepEqual(Array.from(context.rankedLabelLines(names[1],ranking,15,160,36)),['Menara Merdeka Maybank','Kuala Lumpur']);
+ assert.ok(context.chartPlotBounds(ranking,layout(ranking),'','').left<=352);
+}
