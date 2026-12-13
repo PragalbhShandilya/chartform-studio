@@ -7771,7 +7771,62 @@ $('exports').querySelector('button[data-export="png"]').onclick=async()=>{
  try{download(await chartPng(project),'image/png','png',project.title)}
  catch{notice('PNG export failed. Try exporting as SVG.')}
 };
+// Preview the mark under the pointer without writing to the slide, undo stack or exports.
+// Save the actual SVG nodes so leaving the chart restores the exact selected comparison.
+function bindComparisonPreview(container,getProject){
+ let restore=[],activeMark=null;
+ function reset(){
+  for(const [layer,children] of restore)layer.replaceChildren(...children);
+  restore=[];activeMark=null;
+ }
+ function preview(event){
+  const mark=event.target.closest('[data-chart-row]');
+  if(mark===activeMark)return;
+  reset();
+  if(!mark)return;
+  const root=container.querySelector('svg');
+  if(!root||!root.querySelector('[data-value-readout]'))return;
+  const project=getProject();
+  const index=Number(mark.dataset.chartRow);
+  if(!Number.isInteger(index)||!project.rows[index])return;
+  activeMark=mark;
+  function display(svg,source,i){
+   const layer=svg?.querySelector(':scope > [data-value-readout]');
+   if(!layer||!source.readout?.enabled||source.readout.mode==='manual')return;
+   const series=Number(mark.dataset.chartSeries);
+   const selected=!source.readout.series&&Number.isInteger(series)&&source.headers[series+1]
+    ?{...source,readout:{...source.readout,series:source.headers[series+1]}}:source;
+   const parts=valueReadout(selected,i);
+   if(!parts)return;
+   const labels=layer.querySelectorAll('text');
+   restore.push([layer,[...layer.childNodes]]);
+   const clone=layer.cloneNode(true);
+   clone.querySelectorAll('text').forEach((node,j)=>{
+    node.textContent=parts[j];
+    const width=Number(source.readout.width||92)*8.2*[.34,.25,.36][j];
+    const font=Number(labels[j].getAttribute('font-size'));
+    if(Number.isFinite(width))node.setAttribute('font-size',Math.min(font,width/Math.max(1,parts[j].length*.64)));
+   });
+   layer.replaceChildren(...clone.childNodes);
+  }
+  const nested=mark.closest('svg');
+  if(project.infographic&&nested!==root){
+   const block=project.infographic.blocks.find(b=>b.id===mark.closest('[data-info-id]')?.dataset.infoId);
+   if(block?.kind==='chart'){
+    const panel=infoChartPanel(project,block,InfographicStudio.panelColumns(project,block));
+    display(nested,panel,index);
+    display(root,project,panel._panelRowOrder?.[index]??index);
+    return;
+   }
+  }
+  display(root,project,index);
+ }
+ for(const type of ['pointerover','pointermove','focusin'])container.addEventListener(type,preview);
+ for(const type of ['pointerleave','pointercancel','focusout'])container.addEventListener(type,reset);
+}
 const chartExplorer=$('chart');
+bindComparisonPreview(chartExplorer,()=>state.infographic?state:previewProject());
+bindComparisonPreview($('aiChart'),()=>state);
 const chartReadout=$('chartReadout');
 const changeNumber=new Intl.NumberFormat(undefined,{maximumSignificantDigits:8,signDisplay:'exceptZero'});
 const changePercent=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
@@ -9757,16 +9812,7 @@ function initHomeScrollStory(){
 function initHomeShowcase(){
  const hero=$('homeRevenue'),sample=freshStudioProject();
  hero.innerHTML=svg(-1,{...sample,transparentBackground:true},!matchMedia('(prefers-reduced-motion: reduce)').matches);
- // Hover is transient. The exported chart uses the category chosen in the inspector.
- const preview=index=>{
-  const layer=hero.querySelector('[data-value-readout]');
-  if(layer)layer.outerHTML=readoutLayer(sample,chartHeight(sample),index);
- };
- hero.addEventListener('pointerover',event=>{
-  const mark=event.target.closest('[data-chart-row]');
-  preview(mark?Number(mark.dataset.chartRow):undefined);
- });
- hero.addEventListener('pointerleave',()=>preview());
+ bindComparisonPreview(hero,()=>sample);
  initHomeMotion();
  chooseHomeDemo('report');
  initHomeScrollStory();
@@ -11019,56 +11065,3 @@ function setupInfographicStudio(){
 }
 
 setupInfographicStudio();
-
-
-/* The split is illustrative. Each side conserves the same revenue total. */
-(function initRevenueFlow(){
- const panel=document.getElementById('cfFlow');
- if(!panel)return;
- const inputs=[...panel.querySelectorAll('input[type=number]')];
- const slider=panel.querySelector('input[type=range]');
- const totals=panel.querySelectorAll('.money-outputs strong');
- const format=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
- const dollars=value=>'$'+format.format(value)+'M';
- const paths=panel.querySelector('.money-ribbons');
- // Build the paths once so editing figures preserves the particle animation phase.
- paths.innerHTML=Array.from({length:6},(_,i)=>`<g><path fill="url(#${i<3?'cfIncoming':i===3?'cfOutgoing':'cfSpending'})" opacity="${[.92,.7,.56,1,.67,.45][i]}"/><path class="money-track"/><path class="money-specks" pathLength="120" style="animation-delay:-${i*.43}s"/><path class="money-pin"/></g>`).join('');
- function draw(){
-  const values=inputs.map(input=>input.valueAsNumber);
-  if(inputs.some(input=>!input.validity.valid||!Number.isFinite(input.valueAsNumber)))return;
-  const total=values.reduce((sum,value)=>sum+value,0);
-  const profit=total*Number(slider.value)/100;
-  const outputs=[profit,(total-profit)*.6,(total-profit)*.4];
-  panel.querySelector('.money-total strong').textContent=dollars(total);
-  panel.querySelector('output').textContent=slider.value+'%';
-  totals.forEach((node,i)=>node.textContent=dollars(outputs[i]));
-  for(const [side,amounts] of [values,outputs].entries()){
-   let offset=150;
-   amounts.forEach((value,i)=>{
-    const width=value/total*120;
-    const center=offset+width/2;
-    offset+=width;
-    const port=70+140*i;
-    const start=side?450:4,end=side?896:450;
-    const y=side?center:port,z=side?port:center;
-    const c1=start+240,c2=end-240;
-    const [band,track,specks,pin]=paths.children[i+3*side].children;
-    const half=width/2;
-    const curve=dy=>'M'+start+' '+(y+dy)+' C'+c1+' '+(y+dy)+' '+c2+' '+(z+dy)+' '+end+' '+(z+dy);
-    band.setAttribute('d',curve(-half)+' V'+(z+half)+' C'+c2+' '+(z+half)+' '+c1+' '+(y+half)+' '+start+' '+(y+half)+' Z');
-    track.setAttribute('d',curve(-half));
-    specks.setAttribute('d',curve(0));
-    pin.setAttribute('d','M'+(side?end:start)+' '+(port-half)+' v'+Math.max(1,width));
-   });
-  }
- }
- inputs.forEach((input,index)=>{
-  input.addEventListener('focus',()=>input.select());
-  input.addEventListener('change',()=>{
-   input.value=Number.isFinite(input.valueAsNumber)?Math.min(999,Math.max(1,Math.round(input.valueAsNumber))):[64,36,20][index];
-   draw();
-  });
- });
- panel.addEventListener('input',draw);
- draw();
-})();
