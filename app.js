@@ -168,7 +168,7 @@ const InfographicStudio=(()=>{
   if(!value||typeof value!=='object')return {};
   const output={};
   const objects=['readout','textStyles','legendStyles','legendNames','hiddenLegends','legendPositions','elementPositions','overlays','markers','motionElements','motionElementOrder','dataBases','pointColors','seriesColors','categoryColorSlots','categoryOrder'];
-  const booleans=['columnDepth','grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals','histogramPercent','treemapManualOrder','compactPanel','comboSecondaryAxis'];
+  const booleans=['divergingProfile','splitScale','profileCurrency','profileLogos','columnDepth','grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals','histogramPercent','treemapManualOrder','compactPanel','comboSecondaryAxis'];
   const strings=['dataLabelRotation','donutCenterLabel','xTitle','yTitle','secondaryTitle','secondaryMin','secondaryMax','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit','histogramMin','histogramMax','waterfallOpening'];
   if(Number.isInteger(Number(value.histogramBinCount))&&Number(value.histogramBinCount)>0&&Number(value.histogramBinCount)<=40)output.histogramBinCount=Number(value.histogramBinCount);
   for(const [key,[min,max]] of Object.entries({donutHoleRatio:[.3,.85],roundStartAngle:[-360,360],barWidth:[.2,.9],axisLabelSize:[10,24],chartHeight:[320,480]})){
@@ -659,6 +659,36 @@ const InfographicStudio=(()=>{
   return block.series?[Math.min(project.headers.length-1,Math.max(1,block.series))]:[];
  }
  // Build geometric marks in block coordinates so resizing can also scale custom paths.
+ // Signed rankings encode the first measure as length and print the second as text.
+ // The optional split scale is only for artwork with separately scaled gainers and losers.
+ function rankedProfile(project,b){
+  const [change=1,amount=2]=panelColumns(project,b);
+  const rows=project.rows;
+  const opts=b.chartOptions,split=opts.splitScale===true;
+  const positive=rows.reduce((m,r)=>Math.max(m,r[change]||0),0);
+  const negative=rows.reduce((m,r)=>Math.max(m,-r[change]||0),0);
+  const step=b.height/Math.max(1,rows.length),base=b.x+b.width*(split?.558:.5);
+  const size=Math.min(17,step*.44,b.width*.024);
+  let output='<path stroke="'+b.color+'" d="M'+base+' '+b.y+'v'+b.height+'"/>';
+  rows.forEach((row,i)=>{
+   const v=row[change],secondary=row[amount];
+   if(!Number.isFinite(v))return;
+   const sign=v<0?-1:1,y=b.y+step*(i+.5);
+   const max=split?(sign<0?negative:positive):Math.max(positive,negative);
+   const span=b.width*(split?(sign<0?.425:.36):.39);
+   const length=span*Math.abs(v)/(max||1),end=base+sign*length;
+   const fill=hex(opts.pointColors?.[i+':0'],sign<0?'#ed2027':'#0b9e1e');
+   const value=String(Math.abs(v))+(v===0?'':sign>0?' ▲':' ▼');
+   const label=Number.isFinite(secondary)?(opts.profileCurrency?'$':'')+secondary+(opts.profileCurrency?' BN':''):'';
+   const text=(s,x,anchor,font,ink)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" dominant-baseline="central" font-size="'+font+'" fill="'+ink+'" font-weight="650">'+esc(s)+'</text>';
+   output+='<g class="markpoint" data-chart-row="'+i+'" data-chart-series="0"><title>'+esc(row[0]+' · '+project.headers[change]+': '+v+' · '+project.headers[amount]+': '+(secondary??'—'))+'</title>'+
+    '<rect x="'+Math.min(base,end)+'" y="'+(y-step*.45)+'" width="'+length+'" height="'+(step*.9)+'" fill="'+fill+'"/>'+
+    (opts.profileLogos?'':text(row[0],base-sign*7,sign>0?'end':'start',Math.min(size,(b.width*.47-7)/Math.max(1,String(row[0]).length*.62)),b.color))+
+    text(value,end+sign*6,sign>0?'start':'end',size,b.color)+
+    (label&&length>16?text(label,base+sign*7,sign>0?'start':'end',Math.min(step*.5,(length-10)/(label.length*.63)),'white'):'')+'</g>';
+  });
+  return output;
+ }
  function shapeMarkup(block,bounds){
   const {x,y,width,height,shapeType,color,fill,stroke,strokeWidth,cornerRadius,transparentBackground,lineDirection,lineDash}=block;
   const line=shapeType==='line';
@@ -761,6 +791,9 @@ const InfographicStudio=(()=>{
      body+='<text data-info-base="true" data-full-value="'+esc(base)+'" y="'+(b.y+b.height*.78)+'"'+attrs+'>'+esc(base)+'</text>';
      body+='<text data-info-coverage="true" data-full-value="'+esc(coverage)+'" y="'+(b.y+b.height*.93)+'"'+attrs+'>'+esc(coverage)+'</text>';
     }else if(coverage)body+=text(coverage,b.x+18,b.y+b.height*.93,b.width-36,Math.min(12,b.height*.14),color,400,b.height*.18);
+   }
+   else if(b.kind==='chart'&&b.chartType==='horizontal'&&b.chartOptions.divergingProfile){
+    body=rankedProfile(project,b);
    }
    else if(b.kind==='chart'){
     const columns=panelColumns(project,b),column=columns.length===1?columns[0]:null;
@@ -9810,9 +9843,6 @@ function initHomeScrollStory(){
 }
 // Wire the homepage previews after their markup is available.
 function initHomeShowcase(){
- const hero=$('homeRevenue'),sample=freshStudioProject();
- hero.innerHTML=svg(-1,{...sample,transparentBackground:true},!matchMedia('(prefers-reduced-motion: reduce)').matches);
- // Keep the homepage headline fixed on the latest quarter while exploring the bars.
  initHomeMotion();
  chooseHomeDemo('report');
  initHomeScrollStory();

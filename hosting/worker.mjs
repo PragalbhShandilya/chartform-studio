@@ -17,7 +17,7 @@ export default {async fetch(request,env,ctx){
    const reader=request.body?.getReader();let text='',size=0;const decoder=new TextDecoder();
    if(reader)while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>200000){await reader.cancel();return json({error:'Request is too large'},413);}text+=decoder.decode(value,{stream:true});}
    text+=decoder.decode();
-   const body=JSON.parse(text),options={key:env.OPENAI_API_KEY,model:env.OPENAI_MODEL||'gpt-5.4-mini',signal:request.signal};
+   const body=JSON.parse(text),options={key:env.OPENAI_API_KEY,model:env.OPENAI_MODEL||'gpt-6-luna',signal:request.signal};
    // Forward progress immediately and finish with one result or error event.
    if(body.stream===true){
     const stream=new TransformStream(),writer=stream.writable.getWriter(),encoder=new TextEncoder();

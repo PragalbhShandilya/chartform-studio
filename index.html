@@ -3,7 +3,7 @@
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=f5eb6e8a3544">
-<link rel="stylesheet" href="./home.css?v=4441981363bd">
+<link rel="stylesheet" href="./home.css?v=1431f01bf6e3">
 <link rel="stylesheet" href="./gallery.css?v=a5501a4787da">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
@@ -53,8 +53,87 @@
 </form>
 
 </div>
-<!-- Render the actual Studio sample so exported values match the homepage. -->
-<figure class="cf-finance" id="homeRevenue" aria-label="Quarterly revenue"></figure>
+<!-- Original silver hero artwork. The last quarter stays fixed on hover. -->
+<figure class="cf-finance" aria-label="Illustrative quarterly revenue in millions of dollars, rising from 12 million to 38 million">
+<figcaption><span>Quarterly revenue</span><small>Sample data · USD</small></figcaption>
+<svg viewBox="0 -70 540 460" aria-hidden="true">
+<defs>
+<linearGradient id="cf-silver" x2=".27" y2="1"><stop stop-color="#ffffff"/><stop offset=".46" stop-color="#d0d0d0"/><stop offset=".98" stop-color="#838383"/></linearGradient>
+<linearGradient id="cf-sheen"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".075" stop-color="#fff" stop-opacity=".1"/><stop offset=".95" stop-color="#000" stop-opacity=".03"/><stop offset="1" stop-color="#fff" stop-opacity=".4"/></linearGradient>
+<linearGradient id="cf-top"><stop stop-color="#ddd"/><stop offset=".75" stop-color="#fff"/></linearGradient>
+<linearGradient id="cf-edge" x2="0" y2="1"><stop stop-color="#808080"/><stop offset="1" stop-color="#252525"/></linearGradient>
+</defs>
+<g fill="none" stroke="#505050" stroke-dasharray="2 6"><path d="M0 67H540M0 132H540M0 197H540M0 262H540"/></g>
+<path d="M0 327H540" stroke="#666"/>
+<g class="cf-sample" transform="translate(5 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-column" style="--delay:0ms" opacity="0.48">
+ <rect x="0" y="243" width="43" height="84" fill="url(#cf-silver)"/>
+ <rect x="0" y="243" width="43" height="84" fill="url(#cf-sheen)"/>
+ <path d="M43 243l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 243l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
+ </g><text class="cf-amount" style="--delay:0ms" x="27" y="220">12</text><text x="27" y="356">Q1</text></g>
+<g class="cf-sample" transform="translate(72 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-column" style="--delay:75ms" opacity="0.55">
+ <rect x="0" y="208" width="43" height="119" fill="url(#cf-silver)"/>
+ <rect x="0" y="208" width="43" height="119" fill="url(#cf-sheen)"/>
+ <path d="M43 208l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 208l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
+ </g><text class="cf-amount" style="--delay:75ms" x="27" y="185">17</text><text x="27" y="356">Q2</text></g>
+<g class="cf-sample" transform="translate(139 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-column" style="--delay:150ms" opacity="0.63">
+ <rect x="0" y="222" width="43" height="105" fill="url(#cf-silver)"/>
+ <rect x="0" y="222" width="43" height="105" fill="url(#cf-sheen)"/>
+ <path d="M43 222l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 222l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
+ </g><text class="cf-amount" style="--delay:150ms" x="27" y="199">15</text><text x="27" y="356">Q3</text></g>
+<g class="cf-sample" transform="translate(206 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-column" style="--delay:225ms" opacity="0.70">
+ <rect x="0" y="173" width="43" height="154" fill="url(#cf-silver)"/>
+ <rect x="0" y="173" width="43" height="154" fill="url(#cf-sheen)"/>
+ <path d="M43 173l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 173l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
+ </g><text class="cf-amount" style="--delay:225ms" x="27" y="150">22</text><text x="27" y="356">Q4</text></g>
+<g class="cf-sample" transform="translate(273 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-column" style="--delay:300ms" opacity="0.78">
+ <rect x="0" y="159" width="43" height="168" fill="url(#cf-silver)"/>
+ <rect x="0" y="159" width="43" height="168" fill="url(#cf-sheen)"/>
+ <path d="M43 159l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 159l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
+ </g><text class="cf-amount" style="--delay:300ms" x="27" y="136">24</text><text x="27" y="356">Q1</text></g>
+<g class="cf-sample" transform="translate(340 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-column" style="--delay:375ms" opacity="0.85">
+ <rect x="0" y="124" width="43" height="203" fill="url(#cf-silver)"/>
+ <rect x="0" y="124" width="43" height="203" fill="url(#cf-sheen)"/>
+ <path d="M43 124l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 124l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
+ </g><text class="cf-amount" style="--delay:375ms" x="27" y="101">29</text><text x="27" y="356">Q2</text></g>
+<g class="cf-sample" transform="translate(407 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-column" style="--delay:450ms" opacity="0.92">
+ <rect x="0" y="145" width="43" height="182" fill="url(#cf-silver)"/>
+ <rect x="0" y="145" width="43" height="182" fill="url(#cf-sheen)"/>
+ <path d="M43 145l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 145l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
+ </g><text class="cf-amount" style="--delay:450ms" x="27" y="122">26</text><text x="27" y="356">Q3</text></g>
+<g class="cf-sample" transform="translate(474 0)">
+ <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
+ <g class="cf-readout" transform="translate(-474 0)">
+ <text class="cf-value" x="0" y="-13">$38M</text><text class="cf-period" x="145" y="-16">Q4 2025</text><text class="cf-delta" x="537" y="-16">↑ 73% YoY</text>
+ </g><g class="cf-column" style="--delay:525ms" opacity="1.00">
+ <rect x="0" y="61" width="43" height="266" fill="url(#cf-silver)"/>
+ <rect x="0" y="61" width="43" height="266" fill="url(#cf-sheen)"/>
+ <path d="M43 61l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
+ <path d="M0 61l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
+ </g><text class="cf-amount" style="--delay:525ms" x="27" y="38">38</text><text x="27" y="356">Q4</text></g>
+<path d="M266 344V379" stroke="#555"/>
+<text x="128" y="380">2024</text><text x="400" y="380">2025</text>
+</svg></figure>
 </section>
 <!-- The relay reuses the revenue example to demonstrate switching between columns and a line. -->
 <section class="cf-relay" aria-labelledby="relayTitle">
@@ -533,4 +612,4 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=196ef548784f" defer></script><script src="./motion-build.js?v=71339735331c" defer></script><script src="./statistics.js?v=7afb63323a71" defer></script><script src="./deck-export.js?v=2675399ee5ad" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=60f9bbb1ae98" defer></script></body></html>
+<script src="./category-layout.js?v=196ef548784f" defer></script><script src="./motion-build.js?v=71339735331c" defer></script><script src="./statistics.js?v=7afb63323a71" defer></script><script src="./deck-export.js?v=2675399ee5ad" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=53aadbf01375" defer></script></body></html>

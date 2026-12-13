@@ -10,7 +10,7 @@ try {
   const payload = JSON.parse(await text(process.stdin));
   const result = await generateChart(payload, {
     key: process.env.OPENAI_API_KEY,
-    model: process.env.OPENAI_MODEL || 'gpt-5.4-mini',
+    model: process.env.OPENAI_MODEL || 'gpt-6-luna',
     ...(payload?.stream === true && { onProgress: data => emit('progress', data) }),
   });
   emit('done', result);
