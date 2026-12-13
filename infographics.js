@@ -40,7 +40,7 @@ const InfographicStudio=(()=>{
  function chartOptions(value){
   if(!value||typeof value!=='object')return {};
   const output={};
-  const objects=['textStyles','legendStyles','legendNames','hiddenLegends','legendPositions','elementPositions','overlays','markers','motionElements','motionElementOrder','dataBases','pointColors','seriesColors','categoryColorSlots','categoryOrder'];
+  const objects=['readout','textStyles','legendStyles','legendNames','hiddenLegends','legendPositions','elementPositions','overlays','markers','motionElements','motionElementOrder','dataBases','pointColors','seriesColors','categoryColorSlots','categoryOrder'];
   const booleans=['columnDepth','grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals','histogramPercent','treemapManualOrder','compactPanel','comboSecondaryAxis'];
   const strings=['dataLabelRotation','donutCenterLabel','xTitle','yTitle','secondaryTitle','secondaryMin','secondaryMax','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit','histogramMin','histogramMax','waterfallOpening'];
   if(Number.isInteger(Number(value.histogramBinCount))&&Number(value.histogramBinCount)>0&&Number(value.histogramBinCount)<=40)output.histogramBinCount=Number(value.histogramBinCount);
@@ -637,7 +637,7 @@ const InfographicStudio=(()=>{
    }
    else if(b.kind==='chart'){
     const columns=panelColumns(project,b),column=columns.length===1?columns[0]:null;
-    const mini={...project,...b.chartOptions,...chartColors.chartPanelData(project,b,columns),decimals:project.decimals,infographic:null,title:'',subtitle:'',source:'',sourceNote:'',overlays:b.chartOptions?.overlays||[],markers:b.chartOptions?.markers||[],showBases:false,type:b.chartType,motion:'none',legend:false,textStyles:b.chartOptions?.textStyles||{},legendPositions:b.chartOptions?.legendPositions||{},elementPositions:b.chartOptions?.elementPositions||{},background:b.fill,transparentBackground:b.transparentBackground};
+    const mini={...project,readout:null,...b.chartOptions,...chartColors.chartPanelData(project,b,columns),decimals:project.decimals,infographic:null,title:'',subtitle:'',source:'',sourceNote:'',overlays:b.chartOptions?.overlays||[],markers:b.chartOptions?.markers||[],showBases:false,type:b.chartType,motion:'none',legend:false,textStyles:b.chartOptions?.textStyles||{},legendPositions:b.chartOptions?.legendPositions||{},elementPositions:b.chartOptions?.elementPositions||{},background:b.fill,transparentBackground:b.transparentBackground};
     const markBuild=b.animateChart&&project.motion==='build'&&buildPlan?.tracks.some(t=>t.key.startsWith('panel:'+b.id+':'));if(markBuild)Object.assign(mini,{motion:'build',motionDuration:project.motionDuration,_globalBuildPlan:buildPlan,_motionKeyPrefix:'panel:'+b.id+':'});
     const categorical=['pie','donut','treemap','funnel'].includes(b.chartType),showLegend=b.chartOptions?.legend!==false;
     const manualLegend=Object.values(mini.legendPositions).some(box=>Number.isFinite(box?.x)||Number.isFinite(box?.y));

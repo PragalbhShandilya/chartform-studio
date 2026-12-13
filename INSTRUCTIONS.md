@@ -5,16 +5,18 @@
 | What you want to change | Source |
 | --- | --- |
 | Homepage heading and prompt | [index.html · line 48](index.html#L48) |
-| Walkthrough layout, colours and responsive rules | [home.css · line 230](home.css#L230) |
-| Six walkthrough steps and scroll timing | [app.js · line 9570](app.js#L9570) |
-| Interactive revenue flow and margin calculation | [app.js · line 10929](app.js#L10929) |
-| Default 3D chart for a fresh session | [app.js · line 9399](app.js#L9399) |
-| Page switching and workspace reset | [app.js · line 5143](app.js#L5143) |
-| Chart drawing and labels | [app.js · line 2921](app.js#L2921) |
+| Walkthrough layout, colours and responsive rules | [home.css · line 206](home.css#L206) |
+| Six walkthrough steps and scroll timing | [app.js · line 9654](app.js#L9654) |
+| Interactive revenue flow and margin calculation | [app.js · line 11025](app.js#L11025) |
+| Default 3D chart for a fresh session | [app.js · line 9483](app.js#L9483) |
+| Page switching and workspace reset | [app.js · line 5227](app.js#L5227) |
+| Value & comparison controls | [app.js · line 1717](app.js#L1717) |
+| Value and comparison export layer | [app.js · line 2291](app.js#L2291) |
+| Chart drawing and labels | [app.js · line 2999](app.js#L2999) |
 | Infographic rendering | [infographics.js · line 571](infographics.js#L571) |
-| AI request routing | [app.js · line 4552](app.js#L4552) |
+| AI request routing | [app.js · line 4636](app.js#L4636) |
 | Hosted model instructions and verification | [scripts/chart-ai.mjs · line 1364](scripts/chart-ai.mjs#L1364) |
-| Data editor | [app.js · line 9741](app.js#L9741) |
+| Data editor | [app.js · line 9837](app.js#L9837) |
 | Slide exports | [deck-export.js · line 44](deck-export.js#L44) |
 
 These links point to the current revision. If a line moves, search for the corresponding feature name or function below. For the two homepage demos, search for `initHomeScrollStory` and `initRevenueFlow`.
@@ -148,3 +150,10 @@ The public website is served as static files from the root of the GitHub Pages `
 - `vendor/OFL.BebasNeue.txt` is the license for the bundled condensed display font.
 - `tests/hub-flow.cjs`, `tests/infographic-table.cjs`, and `tests/infographic-shape-text.cjs` validate independent directional flows, live table values, and diagram styling. `tests/image-recreation.cjs` covers conservative screenshot-artwork trimming.
 - Reference screenshots are test inputs, not ground truth for unseen data. Preserve printed values and qualifications, keep undisclosed values missing, and do not turn qualitative diagram positions into measured scores.
+
+
+### Value & comparison
+
+In Studio, expand **Value & comparison** in the Inspector and enable **Show on canvas**. Choose a measure and category. Use quarter labels such as Q1 2025 or Q1 ’25 for automatic year-over-year comparisons. Previous row follows table order. Selected category uses a named baseline. Missing and zero baselines suppress percentage changes. Set decimals, affixes, size, colour, backing and position for each slide. Manual text works without a table and stays fixed when values change.
+
+The homepage previews the Studio default. Hover changes the preview only. Select a category in Studio to keep it in the exported image or deck. The export layer is SVG artwork. Edit the saved Chartform project to change the underlying figures.
