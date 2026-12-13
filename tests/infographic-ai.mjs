@@ -44,7 +44,7 @@ console.log('AI metric formula checks passed: linked source references and rejec
 // Stress a dense image reconstruction near the editable block limit.
 
 const {default: studioInfographics}=await import('../infographics.js');
-const expectedMaxBlocks=48;
+const expectedMaxBlocks=80;
 const infographicSchema=request.text.format.schema.properties.chart.anyOf[1].properties.infographic.anyOf[1];
 const denseBlocks=infographicSchema.properties.blocks;
 assert.equal(denseBlocks.maxItems,expectedMaxBlocks);
@@ -60,7 +60,7 @@ assert.deepEqual(cropSchema.required,['x','y','width','height']);
 const sourceCrop={x:63,y:36,width:16,height:12};
 const icon={...block,id:'source-icon',kind:'image',body:'reference',crop:sourceCrop,x:440,y:650,width:72,height:56,transparentBackground:true};
 const dense={format:'portrait',blocks:[
- ...Array.from({length:47},(_,i)=>({...block,id:'text-'+i,body:'$4.5 M+',fontWeight:700,textAlign:'center'})),icon,
+ ...Array.from({length:expectedMaxBlocks-1},(_,i)=>({...block,id:'text-'+i,body:'$4.5 M+',fontWeight:700,textAlign:'center'})),icon,
 ]};
 const transmitted=validateInfographic(structuredClone(dense));
 assert.equal(studioInfographics.normalize(transmitted).blocks.at(-1).id,'source-icon');
@@ -102,7 +102,7 @@ const cropMarkup=studioInfographics.render({...chart,referenceImage:'data:image/
 assert.match(cropMarkup,/x="90" y="640" width="84" height="56" viewBox="63 36 16 12"/);
 assert.match(cropMarkup,/text-anchor="middle".*font-weight="700"[^>]*>\$4\.5 M\+<\/text>/);
 assert.match(cropMarkup,/data-info-drag="source-icon"/);
-console.log('Dense reference reconstruction preserves the 48th editable block, exact typography and independent source crops.');
+console.log('Dense reference reconstruction preserves the 80th editable block, exact typography and independent source crops.');
 // Allow a poster with static text and no data rows.
 
 const cards=Array.from({length:9},(_,index)=>{
@@ -304,4 +304,24 @@ assert.match(outsideRoundSvg,/viewBox="20 84 790 396"/);
  assert.doesNotMatch(draw(),/8\.00%/);
  caption.body='{{cell:20:1:2}}%';
  assert.throws(()=>validateChartResponse({message:'Drawn',chart:data},null,{imageRecreation:true}),/Invalid linked caption/);
+}
+
+// A native data table or ranking must remain visible after editing the values.
+{
+ const {checkReferenceLayers,bindInfographicColumns}=await import('../scripts/chart-ai.mjs');
+ const chart={headers:['Company','Before','After'],rows:[['A',100,125],['B',-3,5],['C',3,4],['D',-4,3]],infographic:{blocks:[]}};
+ const table={kind:'table',x:20,y:30,width:600,height:420,tableHideFirstColumnText:true};
+ chart.infographic.blocks=[table];
+ checkReferenceLayers(chart);
+ assert.equal(table.tableHideFirstColumnText,false);
+ chart.infographic.blocks.push(...Array.from({length:4},()=>({kind:'text',body:'25',x:330,y:120,width:80,height:30})));
+ assert.throws(()=>checkReferenceLayers(chart),/duplicate static/);
+ chart.infographic.blocks=Array.from({length:4},()=>({kind:'shape',shapeType:'rectangle',width:120,height:20}));
+ assert.throws(()=>checkReferenceLayers(chart),/no native marks/);
+ const panel={kind:'chart',chartType:'bar',series:0,chartColumns:['Before','After'],changeBadges:[{rowIndex:0,percent:25}]};
+ chart.infographic.blocks=[panel];
+ bindInfographicColumns(chart);
+ assert.deepEqual(panel.chartOptions.changeBadges,[{category:'A',before:100,after:125,percent:25}]);
+ panel.changeBadges.push({rowIndex:0,percent:25});
+ assert.throws(()=>bindInfographicColumns(chart),/distinct numeric row/);
 }
