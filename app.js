@@ -2567,7 +2567,7 @@ function chartPlotBounds(project,legend,xTitle,yTitle){
  let left=axisless?34:(project.type==='horizontal'?(yTitle?161:145):yTitle?100:76)+extraLabelSize*4;
  if(project.type==='horizontal'&&project.showYAxis!==false){
   const size=chartTickSize(project),padding=yTitle?52:30;
-  const limit=position==='left'||position==='right'?270:352;
+  const limit=bounds&&(position==='left'||position==='right')?270:416;
   for(const i of categoryTickIndices(project.rows.length,12)){
    const name=String(project.rows[i][0]);
    left=Math.max(left,Math.min(limit,padding+rankedLabelWidth(name,project,size)));

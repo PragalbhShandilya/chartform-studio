@@ -240,5 +240,11 @@ console.log('Paired columns use data-bound vertical labels with contrast and hor
  for(const name of names)assert.ok(output.includes('>'+name+'</tspan>'),name);
  assert.equal((output.match(/class="markpoint"/g)||[]).length,10);
  assert.deepEqual(Array.from(context.rankedLabelLines(names[1],ranking,15,160,36)),['Menara Merdeka Maybank','Kuala Lumpur']);
- assert.ok(context.chartPlotBounds(ranking,layout(ranking),'','').left<=352);
+ assert.ok(context.chartPlotBounds(ranking,layout(ranking),'','').left<=416);
+ // Larger system typography with a vertical axis title previously lost three names.
+ const oldMeasure=context.chartLabelMetrics.measureText;
+ context.chartLabelMetrics.measureText=text=>({width:text.length*8.5});
+ const large=context.svg(-1,{...ranking,axisLabelSize:16,chartHeight:450,yTitle:'Height (m)'});
+ for(const name of names)assert.ok(large.includes('>'+name+'</tspan>'),name);
+ context.chartLabelMetrics.measureText=oldMeasure;
 }
