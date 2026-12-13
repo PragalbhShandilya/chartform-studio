@@ -157,3 +157,22 @@ assert.deepEqual({ ...anchor }, { left: 20, top: 30, right: 30, bottom: 40 });
 assert.equal(context.overlayAnchorBounds(lineRoot, hiddenLine, { blockId: '', rowIndex: 0, seriesIndex: 1 }), null);
 
 console.log('Template flexibility passed for all 49 charts and 22 infographics.');
+
+// KPI labels are chart content, including when the exported slide is an infographic.
+for (const project of [...chartProjects,...infographicProjects]) {
+ const readout={enabled:true,mode:'manual',value:'42',label:'Margin',note:'+5 pts',suffix:'%',color:'#de7201'};
+ for(const editable of [true,false]){
+  const output=context.svg(-1,{...project,readout},false,null,editable);
+  assert.equal((output.match(/data-value-readout/g)||[]).length,1,project.title);
+  assert.match(output,/42%<\/text>/);
+  assert.match(output,/\+5 pts<\/text>/);
+ }
+}
+const latest=structuredClone(dimensional);
+assert.equal(context.valueReadout(latest).join('|'),'$38M|Q4 ’25|↑ 73% YoY');
+latest.rows.reverse();
+assert.equal(context.valueReadout(latest)[2],'↑ 73% YoY');
+latest.rows.find(r=>r[0]==='Q4 ’24')[1]=0;
+assert.equal(context.valueReadout(latest)[2],'');
+assert.equal(context.valueReadout({...latest,rows:[]}),null);
+console.log('Value comparisons passed on all 71 templates, including export, reorder and zero baseline.');

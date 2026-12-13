@@ -167,7 +167,7 @@ const InfographicStudio=(()=>{
  function chartOptions(value){
   if(!value||typeof value!=='object')return {};
   const output={};
-  const objects=['textStyles','legendStyles','legendNames','hiddenLegends','legendPositions','elementPositions','overlays','markers','motionElements','motionElementOrder','dataBases','pointColors','seriesColors','categoryColorSlots','categoryOrder'];
+  const objects=['readout','textStyles','legendStyles','legendNames','hiddenLegends','legendPositions','elementPositions','overlays','markers','motionElements','motionElementOrder','dataBases','pointColors','seriesColors','categoryColorSlots','categoryOrder'];
   const booleans=['columnDepth','grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals','histogramPercent','treemapManualOrder','compactPanel','comboSecondaryAxis'];
   const strings=['dataLabelRotation','donutCenterLabel','xTitle','yTitle','secondaryTitle','secondaryMin','secondaryMax','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit','histogramMin','histogramMax','waterfallOpening'];
   if(Number.isInteger(Number(value.histogramBinCount))&&Number(value.histogramBinCount)>0&&Number(value.histogramBinCount)<=40)output.histogramBinCount=Number(value.histogramBinCount);
@@ -764,7 +764,7 @@ const InfographicStudio=(()=>{
    }
    else if(b.kind==='chart'){
     const columns=panelColumns(project,b),column=columns.length===1?columns[0]:null;
-    const mini={...project,...b.chartOptions,...chartColors.chartPanelData(project,b,columns),decimals:project.decimals,infographic:null,title:'',subtitle:'',source:'',sourceNote:'',overlays:b.chartOptions?.overlays||[],markers:b.chartOptions?.markers||[],showBases:false,type:b.chartType,motion:'none',legend:false,textStyles:b.chartOptions?.textStyles||{},legendPositions:b.chartOptions?.legendPositions||{},elementPositions:b.chartOptions?.elementPositions||{},background:b.fill,transparentBackground:b.transparentBackground};
+    const mini={...project,readout:null,...b.chartOptions,...chartColors.chartPanelData(project,b,columns),decimals:project.decimals,infographic:null,title:'',subtitle:'',source:'',sourceNote:'',overlays:b.chartOptions?.overlays||[],markers:b.chartOptions?.markers||[],showBases:false,type:b.chartType,motion:'none',legend:false,textStyles:b.chartOptions?.textStyles||{},legendPositions:b.chartOptions?.legendPositions||{},elementPositions:b.chartOptions?.elementPositions||{},background:b.fill,transparentBackground:b.transparentBackground};
     const markBuild=b.animateChart&&project.motion==='build'&&buildPlan?.tracks.some(t=>t.key.startsWith('panel:'+b.id+':'));if(markBuild)Object.assign(mini,{motion:'build',motionDuration:project.motionDuration,_globalBuildPlan:buildPlan,_motionKeyPrefix:'panel:'+b.id+':'});
     const categorical=['pie','donut','treemap','funnel'].includes(b.chartType),showLegend=b.chartOptions?.legend!==false;
     const manualLegend=Object.values(mini.legendPositions).some(box=>Number.isFinite(box?.x)||Number.isFinite(box?.y));
@@ -1374,6 +1374,7 @@ function chartNumber(value,project,notation='standard'){
 }
 // Base project fields for imports, AI and resets. The Studio welcome chart overrides these in freshStudioProject.
 const initial = {
+ readout:null,
  infographic:null,comparisonFrom:null,comparisonTo:null,comparisonScale:'values',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,detachedLegends:{},queryAudit:null,referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
  histogramMin:'',histogramMax:'',histogramBinCount:'',histogramPercent:false,scatterTrendline:false,scatterResiduals:false,heatmapLimit:'',waterfallTotal:false,waterfallOpening:'',dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'auto',dataLabelDensity:'auto',dataLabelRotation:'none',roundStartAngle:'',donutHoleRatio:'',donutCenterLabel:'total',columnDepth:false,barWidth:'',axisLabelSize:'',chartHeight:'',decimals:2,showBases:false,baseCaption:'Base (n)',dataBases:[],
  textStyles:{},legendStyles:{},elementPositions:{},legendPosition:'top',legendPositions:{},legendNames:{},hiddenLegends:[],showXAxis:true,showYAxis:true,
@@ -1709,7 +1710,36 @@ function renderAnalysisDetails(){
  $('analysisHead').innerHTML='<tr>'+audit.columns.map((name,index)=>'<th scope="col">'+escape(index?name+' · n':name)+'</th>').join('')+'</tr>';
  $('analysisRows').innerHTML=audit.groups.map(row=>'<tr>'+row.map((value,index)=>index?'<td>'+escape(value)+'</td>':'<th scope="row">'+escape(value)+'</th>').join('')+'</tr>').join('');
 }
+// Keep per-slide data bindings in the project, independent of the inspector's open state.
+const readoutPanel=$('valuePanel');
+const readoutDefaults={enabled:false,series:'',category:'',reference:'',mode:'previous',label:'',prefix:'',suffix:'',size:32,color:'#ffffff',precision:1,width:92,x:50,y:19,absolute:false,plate:true,value:'',note:''};
+let readoutRows,readoutHeaders;
+function syncReadout(){
+ const config={...readoutDefaults,...state.readout};
+ for(const field of readoutPanel.querySelectorAll('[data-kpi]')){
+  const key=field.dataset.kpi;
+  if(['series','category','reference'].includes(key)){
+   if(!config.enabled)continue;
+   if(readoutRows===state.rows&&readoutHeaders===state.headers){field.value=config[key];continue}
+   const entries=key==='series'?state.headers.slice(1):state.rows.map(row=>String(row[0]));
+   field.replaceChildren(new Option(key==='series'?'First measure':key==='category'?'Latest':'Choose category',''));
+   for(const name of entries)field.add(new Option(name,name));
+  }
+  if(field.type==='checkbox')field.checked=!!config[key];else field.value=config[key];
+ }
+ if(config.enabled){readoutRows=state.rows;readoutHeaders=state.headers}
+ $('readoutFields').hidden=!config.enabled;
+ for(const el of readoutPanel.querySelectorAll('[data-mode]'))el.hidden=!el.dataset.mode.split(' ').includes(config.mode);
+ $('readoutHint').textContent=config.enabled&&!valueReadout(state)?'Select a numeric value or use manual text.':'';
+}
+readoutPanel.addEventListener('change',event=>{
+ const field=event.target,key=field.dataset.kpi;
+ if(!Object.hasOwn(readoutDefaults,key))return;
+ const value=field.type==='checkbox'?field.checked:field.type==='number'?Number(field.value):field.value;
+ update({readout:{...readoutDefaults,...state.readout,[key]:value}});
+});
 function render(){
+ syncReadout();
  renderSlideStrip();
  syncInfographicControls();
  renderAnalysisDetails();
@@ -2224,6 +2254,54 @@ function proportionSetting(value,min,max){
 }
 function isSparseBarChart(project){
  return ['bar','horizontal'].includes(project.type)&&project.rows?.length<=3;
+}
+// Resolve a comparison by category identity, so moving a quarter does not move its baseline.
+function valueReadout(project,hoverIndex){
+ const cfg=project.readout;
+ if(!cfg?.enabled)return null;
+ const rows=project.rows||[],col=(project.headers||[]).indexOf(cfg.series);
+ const column=cfg.series?col:1;
+ const period=label=>{
+  const match=String(label).trim().match(/^Q([1-4])[\s’'/-]*(\d{4}|\d{2})$/i);
+  return match?Number(match[1])+4*(Number(match[2])+(match[2].length===2?2000:0)):null;
+ };
+ const number=n=>new Intl.NumberFormat('en-US',{maximumFractionDigits:Math.min(8,Math.max(0,Number(cfg.precision)||0))}).format(n);
+ const manual=cfg.mode==='manual';
+ let i=Number.isInteger(hoverIndex)?hoverIndex:cfg.category?rows.findIndex(r=>String(r[0])===cfg.category):rows.length-1;
+ if(!cfg.category&&hoverIndex==null&&cfg.mode==='year'){
+  let latest=-Infinity;
+  rows.forEach((row,k)=>{const q=period(row[0]);if(q!==null&&q>latest){latest=q;i=k}});
+ }
+ const row=rows[i],value=manual?cfg.value:row?.[column];
+ if(!manual&&(column<1||!Number.isFinite(value)))return null;
+ let label=String(cfg.label||row?.[0]||''),change='';
+ const q=period(row?.[0]);
+ if(manual)change=String(cfg.note||'');
+ else if(cfg.mode!=='none'){
+  const j=cfg.mode==='custom'?rows.findIndex(r=>String(r[0])===cfg.reference):cfg.mode==='year'?q===null?-1:rows.findIndex(r=>period(r[0])===q-4):i-1;
+  const base=rows[j]?.[column];
+  if(j!==i&&Number.isFinite(base)&&(base!==0||cfg.absolute)){
+   const diff=cfg.absolute?value-base:(value-base)/Math.abs(base)*100;
+   if(Number.isFinite(diff))change=(diff>0?'↑ ':diff<0?'↓ ':'')+number(Math.abs(diff))+(cfg.absolute?'':'%')+(cfg.mode==='year'?' YoY':' vs '+rows[j][0]);
+  }
+ }
+ return [String(cfg.prefix||'')+(manual?String(value??''):number(value))+String(cfg.suffix||''),label,change];
+}
+// This SVG layer is shared by Studio, AI, the homepage, image exports and slide renders.
+function readoutLayer(project,height,hoverIndex){
+ const parts=valueReadout(project,hoverIndex);
+ if(!parts)return '';
+ const cfg=project.readout;
+ const bounded=(v,min,max,fallback)=>Number.isFinite(Number(v))?Math.min(max,Math.max(min,Number(v))):fallback;
+ const size=bounded(cfg.size,12,52,32),small=Math.max(12,size*.6);
+ const color=/^#[0-9a-f]{6}$/i.test(cfg.color)?cfg.color:'#ffffff';
+ const width=bounded(cfg.width,30,96,92)*8.2;
+ const x=(820-width)*bounded(cfg.x,0,100,50)/100;
+ const y=bounded(cfg.y,0,100,19)*(height-size-16)/100+size/2+8;
+ const text=(s,pos,font,anchor,room)=>'<text x="'+pos+'" y="'+y+'" dominant-baseline="middle" text-anchor="'+anchor+'" font-size="'+Math.min(font,room/Math.max(1,s.length*.64))+'" font-weight="'+(anchor==='start'?650:500)+'">'+escape(s)+'</text>';
+ return '<g data-value-readout="" pointer-events="none" fill="'+color+'">'+
+ (cfg.plate?'<rect x="'+(x-8)+'" y="'+(y-size/2-8)+'" width="'+(width+16)+'" height="'+(size+16)+'" rx="9" fill="#10141c" opacity=".94"/>':'')+
+ text(parts[0],x,size,'start',width*.34)+text(parts[1],x+width*.48,small,'middle',width*.25)+text(parts[2],x+width,small,'end',width*.36)+'</g>';
 }
 function chartCanvasHeight(project){
  const panelHeight=proportionSetting(project._panelChartHeight,230,480);
@@ -2922,7 +3000,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
  if(stateSnapshot.infographic){
   const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{editable,animated,progress,buildPlan:preparedBuildPlan||chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup,buildEasing:motionKey(stateSnapshot),categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
   const end=markup.lastIndexOf('</svg>');
-  return markup.slice(0,end)+'<g aria-label="Infographic overlays">'+chartOverlays(stateSnapshot,editable)+'</g>'+markup.slice(end);
+  return markup.slice(0,end)+'<g aria-label="Infographic overlays">'+chartOverlays(stateSnapshot,editable)+'</g>'+readoutLayer(stateSnapshot,chartHeight(stateSnapshot))+markup.slice(end);
  }
  const state=stateSnapshot;
  const {rows,headers,type}=state;
@@ -3033,7 +3111,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
   if(secondaryTitle)axisTitles+=verticalAxisTitle(secondaryTitle,right+76+Math.max(0,tickSize-11)*4);
  }
  const credit=state.sourceNote&&state.sourceLinks?.length?label(34,canvasHeight-7,short(state.sourceNote,112),'font-size="9" fill="'+muted+'"'):'';
- const wrap=content=>'<svg data-domain="'+domain.join(',')+'"'+(secondary?' data-secondary-domain="'+secondary.domain.join(',')+'"':'')+' data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+editableGridMarkup(content,rule,editable)+chartLegendLayer(state,editable,legend)+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null,legend.boxes,plot)+axisTitles+credit+categoryBaseLayer(state,{left,top,right,bottom})+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable)+'</g></svg>';
+ const wrap=content=>'<svg data-domain="'+domain.join(',')+'"'+(secondary?' data-secondary-domain="'+secondary.domain.join(',')+'"':'')+' data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+editableGridMarkup(content,rule,editable)+chartLegendLayer(state,editable,legend)+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null,legend.boxes,plot)+axisTitles+credit+categoryBaseLayer(state,{left,top,right,bottom})+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable)+'</g>'+readoutLayer(state,height)+'</svg>';
  const plotLeft=left;
  const clipStart=range||xRange||secondaryRange?'<svg x="'+plotLeft+'" y="'+top+'" width="'+(right-plotLeft)+'" height="'+(bottom-top)+'" viewBox="'+plotLeft+' '+top+' '+(right-plotLeft)+' '+(bottom-top)+'" style="overflow:hidden">':'';
  const clipEnd=clipStart?'</svg>':'';
@@ -4180,6 +4258,12 @@ function anchoredOverlayEdit(command,project){
  return {type,lineStyle,text,color:'#a6afe0',blockId:block?.id||'',rowIndex,seriesIndex:column===null?null:column-1};
 }
 function parseChartEdit(command){
+ const comparison=command.match(/^(?:please )?(show|add|remove|hide) (?:a |the )?(?:quarterly )?(yoy|year.over.year|year.on.year|previous row|value)(?: growth| change| comparison| summary| callout| readout)*[.!]?$/i);
+ if(comparison){
+  const enabled=!/hide|remove/i.test(comparison[1]);
+  const mode=/value/i.test(comparison[2])?'none':/previous/i.test(comparison[2])?'previous':'year';
+  return {changes:{readout:{plate:true,...state.readout,enabled,mode}},message:enabled?'I added the value display. You can adjust it under Value & comparison in the Inspector.':'I hid the value display.'};
+ }
  const depth=command.match(/^(?:please +)?(?:(?:make|turn|switch|change|convert|set|use|show) +)?(?:(?:this|the|my|these) +)?(?:(?:chart|bars?|columns?|it) +)?(?:(?:to|into|in) +)?(?:a +)?(3[ -]?d|three[- ]dimensional|2[ -]?d|flat)(?: +(?:bar|column)s?)?(?: +chart)?[.!]?$/i);
  if(depth){
   const enabled=/^(?:3|three)/i.test(depth[1]);
@@ -9394,7 +9478,7 @@ const templateEntries=[
 ];
 // One sample drives both the dimensional gallery card and the fresh Studio chart.
 function studioRevenueTemplate(){
- return ['compare','bar','3D quarterly revenue','#d7d7d7',{headers:['Quarter','Revenue'],rows:[['Q1 ’24',12],['Q2 ’24',17],['Q3 ’24',15],['Q4 ’24',22],['Q1 ’25',24],['Q2 ’25',29],['Q3 ’25',26],['Q4 ’25',38]],pointColors:{'0:0':'#777777','1:0':'#888888','2:0':'#909090','3:0':'#aaaaaa','4:0':'#bcbcbc','5:0':'#cccccc','6:0':'#dddddd','7:0':'#f5f5f5'},columnDepth:true,legend:false,showYAxis:false,barWidth:.78,dataLabels:true,dataLabelSize:'16',motion:'build'}];
+ return ['compare','bar','3D quarterly revenue','#d7d7d7',{headers:['Quarter','Revenue'],rows:[['Q1 ’24',12],['Q2 ’24',17],['Q3 ’24',15],['Q4 ’24',22],['Q1 ’25',24],['Q2 ’25',29],['Q3 ’25',26],['Q4 ’25',38]],pointColors:{'0:0':'#777777','1:0':'#888888','2:0':'#909090','3:0':'#aaaaaa','4:0':'#bcbcbc','5:0':'#cccccc','6:0':'#dddddd','7:0':'#f5f5f5'},columnDepth:true,readout:{enabled:true,mode:'year',prefix:'$',suffix:'M',precision:0,y:19,plate:false},legend:false,showYAxis:false,barWidth:.78,dataLabels:true,dataLabelSize:'16',motion:'build'}];
 }
 function freshStudioProject(){
  const [,type,title,color,options]=studioRevenueTemplate();
@@ -9671,6 +9755,18 @@ function initHomeScrollStory(){
 }
 // Wire the homepage previews after their markup is available.
 function initHomeShowcase(){
+ const hero=$('homeRevenue'),sample=freshStudioProject();
+ hero.innerHTML=svg(-1,{...sample,transparentBackground:true},!matchMedia('(prefers-reduced-motion: reduce)').matches);
+ // Hover is transient. The exported chart uses the category chosen in the inspector.
+ const preview=index=>{
+  const layer=hero.querySelector('[data-value-readout]');
+  if(layer)layer.outerHTML=readoutLayer(sample,chartHeight(sample),index);
+ };
+ hero.addEventListener('pointerover',event=>{
+  const mark=event.target.closest('[data-chart-row]');
+  preview(mark?Number(mark.dataset.chartRow):undefined);
+ });
+ hero.addEventListener('pointerleave',()=>preview());
  initHomeMotion();
  chooseHomeDemo('report');
  initHomeScrollStory();
@@ -10615,7 +10711,7 @@ function renderInfographicTemplates(){
 }
 function infoChartPanel(project,block,columns){
  const order=chartCategoryOrder({rows:project.rows,categoryOrder:block.chartOptions?.categoryOrder});
- return {...project,...block.chartOptions,...chartPanelData(project,block,columns),infographic:null,title:block.title,subtitle:'',background:block.fill,
+ return {...project,readout:null,...block.chartOptions,...chartPanelData(project,block,columns),infographic:null,title:block.title,subtitle:'',background:block.fill,
   transparentBackground:block.transparentBackground===true,type:block.chartType,_panelRowOrder:order,_panelColumns:columns,
   sourceRows:project.sourceRows?.length?order.map(i=>project.sourceRows[i]||[]):[],
   motion:block.chartOptions?.motion||'none',motionElements:block.chartOptions?.motionElements||{},

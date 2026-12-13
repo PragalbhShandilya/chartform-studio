@@ -2,8 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
-<link rel="stylesheet" href="./styles.css?v=26d462d465fb">
-<link rel="stylesheet" href="./home.css?v=16c47524c3ba">
+<link rel="stylesheet" href="./styles.css?v=d2cac7352670">
+<link rel="stylesheet" href="./home.css?v=0acbf8a5a6ec">
 <link rel="stylesheet" href="./gallery.css?v=a5501a4787da">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
@@ -53,101 +53,8 @@
 </form>
 
 </div>
-<!-- The hero is an illustrative SVG. Each quarter includes a hit area, a readout and separate column faces. -->
-<figure class="cf-finance" aria-label="Illustrative quarterly revenue in millions of dollars, rising from 12 million to 38 million">
-<figcaption><span>Quarterly revenue</span><small>Sample data · USD</small></figcaption>
-<svg viewBox="0 -70 540 460" aria-hidden="true">
-<defs>
-<linearGradient id="cf-silver" x2=".27" y2="1"><stop stop-color="#ffffff"/><stop offset=".46" stop-color="#d0d0d0"/><stop offset=".98" stop-color="#838383"/></linearGradient>
-<linearGradient id="cf-sheen"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".075" stop-color="#fff" stop-opacity=".1"/><stop offset=".95" stop-color="#000" stop-opacity=".03"/><stop offset="1" stop-color="#fff" stop-opacity=".4"/></linearGradient>
-<linearGradient id="cf-top"><stop stop-color="#ddd"/><stop offset=".75" stop-color="#fff"/></linearGradient>
-<linearGradient id="cf-edge" x2="0" y2="1"><stop stop-color="#808080"/><stop offset="1" stop-color="#252525"/></linearGradient>
-</defs>
-<g fill="none" stroke="#505050" stroke-dasharray="2 6"><path d="M0 67H540M0 132H540M0 197H540M0 262H540"/></g>
-<path d="M0 327H540" stroke="#666"/>
-<g class="cf-sample" transform="translate(5 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-readout" transform="translate(-5 0)">
- <text class="cf-value" x="0" y="-13">$12M</text><text class="cf-period" x="145" y="-16">Q1 2024</text><text class="cf-delta" x="537" y="-16"></text>
- </g><g class="cf-column" style="--delay:0ms" opacity="0.48">
- <rect x="0" y="243" width="43" height="84" fill="url(#cf-silver)"/>
- <rect x="0" y="243" width="43" height="84" fill="url(#cf-sheen)"/>
- <path d="M43 243l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 243l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:0ms" x="27" y="220">12</text><text x="27" y="356">Q1</text></g>
-<g class="cf-sample" transform="translate(72 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-readout" transform="translate(-72 0)">
- <text class="cf-value" x="0" y="-13">$17M</text><text class="cf-period" x="145" y="-16">Q2 2024</text><text class="cf-delta" x="537" y="-16"></text>
- </g><g class="cf-column" style="--delay:75ms" opacity="0.55">
- <rect x="0" y="208" width="43" height="119" fill="url(#cf-silver)"/>
- <rect x="0" y="208" width="43" height="119" fill="url(#cf-sheen)"/>
- <path d="M43 208l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 208l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:75ms" x="27" y="185">17</text><text x="27" y="356">Q2</text></g>
-<g class="cf-sample" transform="translate(139 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-readout" transform="translate(-139 0)">
- <text class="cf-value" x="0" y="-13">$15M</text><text class="cf-period" x="145" y="-16">Q3 2024</text><text class="cf-delta" x="537" y="-16"></text>
- </g><g class="cf-column" style="--delay:150ms" opacity="0.63">
- <rect x="0" y="222" width="43" height="105" fill="url(#cf-silver)"/>
- <rect x="0" y="222" width="43" height="105" fill="url(#cf-sheen)"/>
- <path d="M43 222l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 222l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:150ms" x="27" y="199">15</text><text x="27" y="356">Q3</text></g>
-<g class="cf-sample" transform="translate(206 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-readout" transform="translate(-206 0)">
- <text class="cf-value" x="0" y="-13">$22M</text><text class="cf-period" x="145" y="-16">Q4 2024</text><text class="cf-delta" x="537" y="-16"></text>
- </g><g class="cf-column" style="--delay:225ms" opacity="0.70">
- <rect x="0" y="173" width="43" height="154" fill="url(#cf-silver)"/>
- <rect x="0" y="173" width="43" height="154" fill="url(#cf-sheen)"/>
- <path d="M43 173l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 173l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:225ms" x="27" y="150">22</text><text x="27" y="356">Q4</text></g>
-<g class="cf-sample" transform="translate(273 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-readout" transform="translate(-273 0)">
- <text class="cf-value" x="0" y="-13">$24M</text><text class="cf-period" x="145" y="-16">Q1 2025</text><text class="cf-delta" x="537" y="-16">↑ 100% YoY</text>
- </g><g class="cf-column" style="--delay:300ms" opacity="0.78">
- <rect x="0" y="159" width="43" height="168" fill="url(#cf-silver)"/>
- <rect x="0" y="159" width="43" height="168" fill="url(#cf-sheen)"/>
- <path d="M43 159l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 159l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:300ms" x="27" y="136">24</text><text x="27" y="356">Q1</text></g>
-<g class="cf-sample" transform="translate(340 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-readout" transform="translate(-340 0)">
- <text class="cf-value" x="0" y="-13">$29M</text><text class="cf-period" x="145" y="-16">Q2 2025</text><text class="cf-delta" x="537" y="-16">↑ 71% YoY</text>
- </g><g class="cf-column" style="--delay:375ms" opacity="0.85">
- <rect x="0" y="124" width="43" height="203" fill="url(#cf-silver)"/>
- <rect x="0" y="124" width="43" height="203" fill="url(#cf-sheen)"/>
- <path d="M43 124l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 124l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:375ms" x="27" y="101">29</text><text x="27" y="356">Q2</text></g>
-<g class="cf-sample" transform="translate(407 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-readout" transform="translate(-407 0)">
- <text class="cf-value" x="0" y="-13">$26M</text><text class="cf-period" x="145" y="-16">Q3 2025</text><text class="cf-delta" x="537" y="-16">↑ 73% YoY</text>
- </g><g class="cf-column" style="--delay:450ms" opacity="0.92">
- <rect x="0" y="145" width="43" height="182" fill="url(#cf-silver)"/>
- <rect x="0" y="145" width="43" height="182" fill="url(#cf-sheen)"/>
- <path d="M43 145l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 145l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:450ms" x="27" y="122">26</text><text x="27" y="356">Q3</text></g>
-<g class="cf-sample" transform="translate(474 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-readout" transform="translate(-474 0)">
- <text class="cf-value" x="0" y="-13">$38M</text><text class="cf-period" x="145" y="-16">Q4 2025</text><text class="cf-delta" x="537" y="-16">↑ 73% YoY</text>
- </g><g class="cf-column" style="--delay:525ms" opacity="1.00">
- <rect x="0" y="61" width="43" height="266" fill="url(#cf-silver)"/>
- <rect x="0" y="61" width="43" height="266" fill="url(#cf-sheen)"/>
- <path d="M43 61l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 61l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:525ms" x="27" y="38">38</text><text x="27" y="356">Q4</text></g>
-<path d="M266 344V379" stroke="#555"/>
-<text x="128" y="380">2024</text><text x="400" y="380">2025</text>
-</svg></figure>
+<!-- Render the actual Studio sample so exported values match the homepage. -->
+<figure class="cf-finance" id="homeRevenue" aria-label="Quarterly revenue"></figure>
 </section>
 <!-- The relay reuses the revenue example to demonstrate switching between columns and a line. -->
 <section class="cf-relay" aria-labelledby="relayTitle">
@@ -404,6 +311,23 @@
 <!-- Inspector panels retain their form fields when switching between chart, formatting, motion and reference controls. -->
 <aside class="card settings"><div class="panel-caption"><h2 id="inspectorHeading" class="workspace-target" tabindex="-1">Inspector</h2></div><div class="pad">
 <label class="dock-picker"><span>Section</span><select id="inspectorSection" data-dock><option value="chartPanel">Chart</option><option value="formatPanel">Format</option><option value="animationPanel">Motion</option><option value="presetsPanel">Presets</option><option value="compare">Compare revisions</option><option value="referencePanel">Reference image</option></select></label>
+<!-- The comparison belongs to the slide, so it remains available for every template. -->
+<details class="format-options" id="valuePanel"><summary>Value &amp; comparison</summary>
+<label class="inline"><input type="checkbox" data-kpi="enabled">Show on canvas</label>
+<div id="readoutFields" hidden>
+<label>Comparison<select data-kpi="mode"><option value="previous">Previous row</option><option value="year">Same quarter last year</option><option value="custom">Selected category</option><option value="none">Value only</option><option value="manual">Manual text</option></select></label>
+<div data-mode="previous year custom none"><label>Measure<select data-kpi="series"></select></label><label>Category<select data-kpi="category"></select></label></div>
+<label data-mode="custom">Compare with<select data-kpi="reference"></select></label>
+<label class="inline" data-mode="previous year custom"><input type="checkbox" data-kpi="absolute">Show difference in units</label>
+<div data-mode="manual"><label>Value<input data-kpi="value" maxlength="24"></label><label>Comparison text<input data-kpi="note" maxlength="36"></label></div>
+<label>Caption<input data-kpi="label" maxlength="36" placeholder="Category name"></label>
+<div class="readout-pairs">
+<label>Prefix<input data-kpi="prefix" maxlength="8"></label><label>Suffix<input data-kpi="suffix" maxlength="8"></label>
+<label>Decimals<input data-kpi="precision" type="number" min="0" max="8"></label><label>Size<input data-kpi="size" type="number" min="12" max="52"></label>
+<label>Left %<input data-kpi="x" type="number" min="0" max="100"></label><label>Top %<input data-kpi="y" type="number" min="0" max="100"></label>
+<label>Width %<input data-kpi="width" type="number" min="30" max="96"></label><label>Colour<input type="color" data-kpi="color"></label>
+</div><label class="inline"><input type="checkbox" data-kpi="plate">Dark backing</label>
+<small id="readoutHint"></small></div></details>
 <div id="chartPanel"><label>Title<input id="title"></label><label>Subtitle<input id="subtitle"></label>
 <label>Chart type<select id="type"><optgroup label="Trends"><option value="line">Line</option><option value="step">Step line</option><option value="area">Area</option><option value="combo">Column + line</option><option value="candlestick">Candlestick</option><option value="ohlc">OHLC bars</option></optgroup><optgroup label="Comparison"><option value="bar">Column</option><option value="horizontal">Horizontal bar</option><option value="stacked">Stacked column</option><option value="normalized">100% stacked column</option><option value="lollipop">Lollipop</option><option value="radar">Radar (spider)</option><option value="radarFilled">Filled radar</option><option value="waterfall">Waterfall</option></optgroup><optgroup label="Composition"><option value="pie">Pie</option><option value="donut">Donut</option><option value="treemap">Treemap</option><option value="funnel">Funnel</option></optgroup><optgroup label="Distribution and relationships"><option value="scatter">Scatter</option><option value="bubble">Bubble</option><option value="histogram">Histogram</option><option value="box">Box and whisker</option><option value="heatmap">Heatmap</option></optgroup></select></label><p id="typeHint" style="font-size:11px;margin-bottom:8px"></p><label id="waterfallOpeningField" hidden>Opening balance<input id="waterfallOpening" type="number" step="any" placeholder="Optional"></label><label id="waterfallTotalField" class="inline" hidden><input id="waterfallTotal" type="checkbox">Show closing total</label><label id="heatmapLimitField" hidden>Shared intensity limit<input id="heatmapLimit" type="number" step="any" min="0" placeholder="Auto"></label><label id="scatterTrendlineField" class="inline" hidden><input id="scatterTrendline" type="checkbox">Show linear trendlines</label><label id="scatterResidualsField" class="inline" hidden><input id="scatterResiduals" type="checkbox">Show residual guides</label><label id="histogramPercentField" class="inline" hidden><input id="histogramPercent" type="checkbox">Show percentage of observations</label><div id="histogramBinFields" hidden><label>Bin count<input id="histogramBinCount" type="number" min="1" max="40" step="1" placeholder="Auto"></label><div class="pair"><label>Bin minimum<input id="histogramMin" type="number" step="any" placeholder="Auto"></label><label>Bin maximum<input id="histogramMax" type="number" step="any" placeholder="Auto"></label></div></div><button id="browseCharts" type="button">Browse chart types</button></div>
 <div id="formatPanel" hidden><div class="axis-fields" id="axisFields"><label>Horizontal axis title<input id="xTitle" maxlength="90"></label><label>Vertical axis title<input id="yTitle" maxlength="48"></label><label class="inline" id="comboAxisField" hidden><input type="checkbox" id="comboSecondaryAxis">Use a right axis for lines</label><label id="secondaryTitleField" hidden>Right axis title<input id="secondaryTitle" maxlength="48"></label></div>
@@ -607,4 +531,4 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=196ef548784f" defer></script><script src="./motion-build.js?v=71339735331c" defer></script><script src="./statistics.js?v=7afb63323a71" defer></script><script src="./deck-export.js?v=2675399ee5ad" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=71c05ef3ed14" defer></script></body></html>
+<script src="./category-layout.js?v=196ef548784f" defer></script><script src="./motion-build.js?v=71339735331c" defer></script><script src="./statistics.js?v=7afb63323a71" defer></script><script src="./deck-export.js?v=2675399ee5ad" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=29bcba38564a" defer></script></body></html>
