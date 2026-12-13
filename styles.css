@@ -3308,3 +3308,56 @@ body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-
 #valuePanel .readout-pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #valuePanel :is(input:not([type=checkbox]),select){width:100%;min-width:0}
 #valuePanel [hidden]{display:none!important}
+
+/* Shared UI tokens leave the chart canvas and its user-selected typography alone. */
+:is(#homeView,#templatesView,#aiView) {
+ --ui-font:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ --ui-text:#f5f8fd;--ui-muted:#afbbca;--ui-line:#344151;
+ --ui-input:#121820;--ui-accent:#d5eaff;--ui-ink:#081625;
+ --ui-gutter:max(clamp(18px,4vw,64px),calc((100% - 1320px)/2));
+ font-family:var(--ui-font);color:var(--ui-text);
+}
+:is(#homeView,#templatesView,#aiView) > header.home-top {
+ background:#090b0eef;border-bottom:1px solid #262d35;
+ padding-inline:var(--ui-gutter);backdrop-filter:blur(20px);
+}
+:is(#homeView,#templatesView,#aiView) .home-top .studio-nav :is(a,button) {
+ font-family:var(--ui-font);font-size:14px;font-weight:500;letter-spacing:-.01em;color:var(--ui-muted);
+}
+:is(#homeView,#templatesView,#aiView) .home-top .studio-nav :is(a,button):not(.studio-link):hover {color:var(--ui-text)}
+:is(#homeView,#templatesView,#aiView) .home-top .studio-nav a.studio-link,
+#homeView .home-hero #introForm button.primary,#templatesView .library-header .recreate-template button,#aiView #aiForm #aiSend {
+ background:var(--ui-accent);color:var(--ui-ink);border:0;border-radius:12px;font-weight:650;
+}
+:is(#homeView,#templatesView,#aiView) .home-top .studio-nav a.studio-link {min-height:40px;align-items:center;padding:0 16px}
+:is(#homeView,#templatesView,#aiView) .home-top .studio-nav a.studio-link:hover,
+#homeView .home-hero #introForm button.primary:hover,#templatesView .library-header .recreate-template button:hover,#aiView #aiForm #aiSend:hover {background:#fff}
+:is(#homeView,#templatesView,#aiView) :is(#homeHeading,#templatesHeading,#aiHeading) {
+ font-family:var(--ui-font);font-weight:600;letter-spacing:-.05em;line-height:1.05;
+}
+#homeView #homeHeading span,#templatesView .library-header #templatesHeading {
+ background-image:var(--chartform-wordmark);background-clip:text;-webkit-background-clip:text;
+ -webkit-text-fill-color:transparent;width:fit-content;
+}
+#homeView .home-hero .intro-copy > p:not(.home-kicker),#templatesView .library-header p {color:var(--ui-muted);font-size:17px;line-height:1.5}
+#homeView .home-hero #introForm .intro-composer,#templatesView .library-controls :is(input,select),#aiView .ai-chat-card #aiForm {
+ background:var(--ui-input);border:1px solid var(--ui-line);color:var(--ui-text);
+}
+#homeView .home-hero #introForm .intro-composer:focus-within,#templatesView .library-controls :is(input,select):focus,#aiView .ai-chat-card #aiForm:focus-within {
+ border-color:#94b9e4;box-shadow:0 0 0 3px #8ebbed22;
+}
+#homeView #introForm #introPrompt,#templatesView .library-controls #templateSearch,#aiView #aiForm #aiPrompt {
+ font:400 16px/1.4 var(--ui-font);letter-spacing:normal;color:var(--ui-text);
+}
+:is(#homeView,#templatesView,#aiView) :is(#introPrompt,#templateSearch,#aiPrompt)::placeholder {color:#9caec1;opacity:1}
+@media(min-width:900px){
+ :is(#homeView,#templatesView,#aiView) > header.home-top {height:68px;min-height:68px}
+}
+@media(max-width:680px){
+ :is(#homeView,#templatesView,#aiView) > header.home-top {padding-inline:14px}
+ :is(#homeView,#templatesView,#aiView) .home-top .studio-nav :is(a,button) {font-size:12px}
+ :is(#homeView,#templatesView,#aiView) .home-top .studio-nav a.studio-link {padding-inline:10px;min-height:34px}
+}
+@media(forced-colors:active){
+ #homeView #homeHeading span,#templatesView .library-header #templatesHeading {background:none;-webkit-text-fill-color:CanvasText}
+}
