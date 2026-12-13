@@ -6,18 +6,18 @@
 | --- | --- |
 | Homepage heading and prompt | [index.html · line 48](index.html#L48) |
 | Walkthrough layout, colours and responsive rules | [home.css · line 230](home.css#L230) |
-| Six walkthrough steps and scroll timing | [app.js · line 9523](app.js#L9523) |
-| Inside Studio drag and slider behaviour | [app.js · line 10876](app.js#L10876) |
+| Six walkthrough steps and scroll timing | [app.js · line 9570](app.js#L9570) |
+| Interactive revenue flow and margin calculation | [app.js · line 10929](app.js#L10929) |
 | Default 3D chart for a fresh session | [app.js · line 9399](app.js#L9399) |
 | Page switching and workspace reset | [app.js · line 5143](app.js#L5143) |
 | Chart drawing and labels | [app.js · line 2921](app.js#L2921) |
 | Infographic rendering | [infographics.js · line 571](infographics.js#L571) |
 | AI request routing | [app.js · line 4552](app.js#L4552) |
 | Hosted model instructions and verification | [scripts/chart-ai.mjs · line 1364](scripts/chart-ai.mjs#L1364) |
-| Data editor | [app.js · line 9685](app.js#L9685) |
+| Data editor | [app.js · line 9741](app.js#L9741) |
 | Slide exports | [deck-export.js · line 44](deck-export.js#L44) |
 
-These links point to the current revision. If a line moves, search for the corresponding feature name or function below. For the two homepage demos, search for `initHomeScrollStory` and `initStudioExamples`.
+These links point to the current revision. If a line moves, search for the corresponding feature name or function below. For the two homepage demos, search for `initHomeScrollStory` and `initRevenueFlow`.
 
 ### Files best read alongside their source
 

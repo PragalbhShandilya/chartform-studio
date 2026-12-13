@@ -2,9 +2,9 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
-<link rel="stylesheet" href="./styles.css?v=9041ea2da321">
-<link rel="stylesheet" href="./home.css?v=bf7913b3b344">
-<link rel="stylesheet" href="./gallery.css?v=e06d7628debb">
+<link rel="stylesheet" href="./styles.css?v=26d462d465fb">
+<link rel="stylesheet" href="./home.css?v=16c47524c3ba">
+<link rel="stylesheet" href="./gallery.css?v=a5501a4787da">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <!-- Dataset dialogs are outside the routed views so the same table viewer can serve several entry points. -->
@@ -238,11 +238,35 @@
 </li>
 </ol>
 </section>
-<!-- The controls in these demos change the examples locally. The launch buttons open a project in Studio. -->
-<section class="home-section motion-heading"><h2>Inside the Studio</h2><details class="home-examples"><summary>Try a Studio example</summary><div class="data-actions"><button type="button" class="home-action" data-open-story="bar">Try a column chart</button><button type="button" class="home-action" data-open-story="bar" data-story-motion="build">Build an animated chart</button><button type="button" class="home-action" data-open-story="line" data-story-export>Create your export</button></div></details></section>
-<section class="home-section home-story"><div class="home-story-copy"><p class="eyebrow">Arrange</p><h2>Change the order</h2><p>Move a bar to a new position. Its label and value travel with it</p></div><figure class="feature-demo drag-demo" data-motion-demo><div class="demo-chrome"><span>Regional sales</span><span class="demo-status">USD thousands</span></div><svg viewBox="0 0 520 340" role="group" aria-label="Regional sales, in thousands"><path class="demo-grid" d="M65 80H465M65 140H465M65 200H465M65 270H465"/><g class="demo-bar demo-bar-0" role="slider" tabindex="0" aria-label="North position" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1"><text class="cf-region-value" x="119" y="153" text-anchor="middle">105</text><rect x="95" y="165" width="48" height="105" rx="5" fill="#91a9ed"/><text x="119" y="297" text-anchor="middle">North</text></g><g class="demo-bar demo-bar-1" role="slider" tabindex="0" aria-label="South position" aria-valuemin="1" aria-valuemax="4" aria-valuenow="2"><text class="cf-region-value" x="214" y="88" text-anchor="middle">170</text><rect x="190" y="100" width="48" height="170" rx="5" fill="#c1c9dc"/><text x="214" y="297" text-anchor="middle">South</text></g><g class="demo-bar demo-bar-2" role="slider" tabindex="0" aria-label="East position" aria-valuemin="1" aria-valuemax="4" aria-valuenow="3"><text class="cf-region-value" x="309" y="123" text-anchor="middle">135</text><rect x="285" y="135" width="48" height="135" rx="5" fill="#8dbbb2"/><text x="309" y="297" text-anchor="middle">East</text></g><g class="demo-bar demo-bar-3" role="slider" tabindex="0" aria-label="West position" aria-valuemin="1" aria-valuemax="4" aria-valuenow="4"><text class="cf-region-value" x="404" y="43" text-anchor="middle">215</text><rect x="380" y="55" width="48" height="215" rx="5" fill="#c8b0df"/><text x="404" y="297" text-anchor="middle">West</text></g><g class="demo-cursor"><path d="M0 0L0 25L7 19L13 30L19 27L13 17L23 16Z" fill="white" stroke="#111" stroke-width="2"/></g></svg><figcaption><span>Drag a bar or use ← →</span><output aria-live="polite" class="cf-order">North first</output></figcaption></figure></section>
-<section class="home-section home-story home-story-reverse"><div class="home-story-copy"><p class="eyebrow">Animate</p><h2>Set the pace</h2><p>Scrub through the sequence to see how staggered columns build from the baseline</p></div><figure class="feature-demo build-demo" data-motion-demo><div class="demo-chrome"><span>Quarterly sales</span><span class="demo-status">Staggered rise</span></div><svg viewBox="0 0 520 340" role="img" aria-label="Quarterly sales: illustrative quarterly values"><path class="demo-grid" d="M65 80H465M65 140H465M65 200H465M65 270H465"/><g class="demo-bar demo-bar-0"><rect x="95" y="165" width="48" height="105" rx="5" fill="#91a9ed"/><text x="119" y="297" text-anchor="middle">Q1</text></g><g class="demo-bar demo-bar-1"><rect x="190" y="100" width="48" height="170" rx="5" fill="#c1c9dc"/><text x="214" y="297" text-anchor="middle">Q2</text></g><g class="demo-bar demo-bar-2"><rect x="285" y="135" width="48" height="135" rx="5" fill="#8dbbb2"/><text x="309" y="297" text-anchor="middle">Q3</text></g><g class="demo-bar demo-bar-3"><rect x="380" y="55" width="48" height="215" rx="5" fill="#c8b0df"/><text x="404" y="297" text-anchor="middle">Q4</text></g><g class="demo-cursor"><path d="M0 0L0 25L7 19L13 30L19 27L13 17L23 16Z" fill="white" stroke="#111" stroke-width="2"/></g></svg><figcaption><label for="cf-motion">Motion</label><input type="range" id="cf-motion" min="0" max="100" value="100"/><output for="cf-motion">100%</output></figcaption></figure></section>
-<section class="home-section home-story"><div class="home-story-copy"><p class="eyebrow">Export</p><h2>Keep the background clear</h2><p>Slide between light and dark surfaces to preview the same transparent graphic</p></div><figure class="feature-demo transparency-demo" data-motion-demo><div class="demo-chrome"><span>Transparent export</span><span>PNG · SVG</span></div><div class="export-surfaces"><div class="export-sheet"><span>Quarterly revenue</span><svg viewBox="0 0 400 200" role="img" aria-label="Illustrative line chart with no background"><path d="M20 165H380M20 110H380M20 55H380" fill="none" stroke="currentColor" opacity=".15"/><path d="M25 145L115 110L205 125L295 55L375 25" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><g fill="currentColor"><circle cx="25" cy="145" r="6"/><circle cx="115" cy="110" r="6"/><circle cx="205" cy="125" r="6"/><circle cx="295" cy="55" r="6"/><circle cx="375" cy="25" r="6"/></g></svg></div></div><figcaption><label for="cf-surface">Surface</label><input type="range" id="cf-surface" min="0" max="100" value="100"/><output for="cf-surface">100%</output></figcaption></figure></section>
+<!-- An independent revenue model lets visitors change the incoming amounts and profit margin without editing their project. -->
+<section id="cfFlow" aria-labelledby="cfFlowTitle">
+<header><h2 id="cfFlowTitle">Where the money goes</h2><p>Change the revenue figures or the margin to see how the split shifts</p></header>
+<div class="money-map">
+<div class="money-inputs">
+<label>Subscriptions<span>$<input type="number" min="1" max="999" value="64" aria-label="Subscriptions in millions of dollars">M</span></label>
+<label>Services<span>$<input type="number" min="1" max="999" value="36" aria-label="Services in millions of dollars">M</span></label>
+<label>Licensing<span>$<input type="number" min="1" max="999" value="20" aria-label="Licensing in millions of dollars">M</span></label>
+</div>
+<div class="money-weave">
+<svg viewBox="0 0 900 420" preserveAspectRatio="none" aria-hidden="true">
+<defs>
+<linearGradient id="cfIncoming"><stop stop-color="#a5ceff" stop-opacity=".13"/><stop offset=".72" stop-color="#8fb2da" stop-opacity=".62"/><stop offset="1" stop-color="#e3f2ff"/></linearGradient>
+<linearGradient id="cfOutgoing"><stop stop-color="#dcf2ff"/><stop offset=".55" stop-color="#9ecfff" stop-opacity=".72"/><stop offset="1" stop-color="#7baaf5" stop-opacity=".25"/></linearGradient>
+<linearGradient id="cfSpending"><stop stop-color="#e8ecf8"/><stop offset="1" stop-color="#acb8cd" stop-opacity=".15"/></linearGradient>
+</defs>
+<g class="money-ribbons"></g>
+</svg>
+<div class="money-total"><span>Revenue</span><strong>$120M</strong></div>
+</div>
+<div class="money-outputs" aria-live="polite">
+<div>Profit<strong>$42M</strong></div>
+<div>Direct costs<strong>$46.8M</strong></div>
+<div>Operating costs<strong>$31.2M</strong></div>
+</div>
+</div>
+<label class="money-margin">Profit margin<input type="range" min="5" max="80" value="35" aria-label="Profit margin in percent"><output>35%</output></label>
+<p class="money-key">Illustrative figures in USD millions · Costs split 60% direct and 40% operating</p>
+</section>
 <div class="home-archive-charts" hidden><div id="homeTrendChart"></div><div id="homeMixChart"></div></div>
 <section class="home-section home-output" aria-labelledby="outputHeading">
 <div class="home-section-heading"><div><h2 id="outputHeading">Export your work</h2><p>Save the deck or download a single slide</p></div></div>
@@ -583,4 +607,4 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=196ef548784f" defer></script><script src="./motion-build.js?v=71339735331c" defer></script><script src="./statistics.js?v=7afb63323a71" defer></script><script src="./deck-export.js?v=2675399ee5ad" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=55eecae1ea5f" defer></script></body></html>
+<script src="./category-layout.js?v=196ef548784f" defer></script><script src="./motion-build.js?v=71339735331c" defer></script><script src="./statistics.js?v=7afb63323a71" defer></script><script src="./deck-export.js?v=2675399ee5ad" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=71c05ef3ed14" defer></script></body></html>

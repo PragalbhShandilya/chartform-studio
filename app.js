@@ -9520,14 +9520,62 @@ function initHomeMotion(){
  refresh();
 }
 // Map scroll distance to six scenes. Compact layouts and reduced motion use the same controls manually.
+// Project a moving field of points through six depths. Scroll is the clock, so
+// reversing direction retraces the same shot without a timer running offscreen.
+function createHomeCinema(stage){
+ const canvas=document.createElement('canvas');
+ canvas.className='cinema-field';canvas.setAttribute('aria-hidden','true');stage.prepend(canvas);
+ const ctx=canvas.getContext('2d');
+ let last='';
+ return (p,still)=>{
+  const box=stage.getBoundingClientRect();
+  if(!ctx||still||box.bottom<=0||box.top>=innerHeight)return;
+  const w=stage.clientWidth,h=stage.clientHeight,d=Math.min(1.5,devicePixelRatio||1);
+  const key=[w,h,p.toFixed(5),d].join('/');
+  if(key===last)return;
+  last=key;
+  if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){
+   canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
+  }
+  ctx.setTransform(d,0,0,d,w*d/2,h*d*.57);
+  ctx.clearRect(-w/2,-h*.57,w,h);
+  const time=p*Math.PI*2;
+  // Two ribbons fan out beyond the product frame and converge at each cut.
+  for(let side of [-1,1]){
+   for(let row=0;row<28;row++){
+    const r=row/27;
+    ctx.beginPath();
+    for(let i=0;i<=64;i++){
+     const u=i/64;
+     const x=side*w*(.13+.42*u);
+     const y=h*(.28*Math.sin(u*3.25+time*2+side*.68+r*.86)+.15*Math.cos(time*3+side*u*4)+(r-.5)*(.16+.16*u));
+     ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle='rgba(133,184,250,'+(.045+.15*(1-r))+')';
+    ctx.lineWidth=.8;ctx.stroke();
+   }
+  }
+  // Deterministic coordinates avoid shimmer when the viewport is resized.
+  for(let i=0;i<530;i++){
+   const z=(i*.61803399+p*3)%1;
+   const a=i*2.39996+time*.14;
+   const radius=.14+.72*z*z;
+   const x=w*radius*Math.cos(a),y=h*radius*Math.sin(a);
+   const size=.5+z*z*2;
+   ctx.fillStyle='rgba(193,220,255,'+(.68*Math.sin(Math.PI*z))+')';
+   ctx.fillRect(x,y,size,size);
+  }
+ };
+}
 function initHomeScrollStory(){
  const sequence=$('homeScrollSequence');
  if(!sequence)return;
  const stage=sequence.querySelector('.home-scroll-stage');
  const relay=document.querySelector('.cf-relay');
+ const cinema=createHomeCinema(stage);
  const description=$('homeScrollDescription');
- const titles=['Start with a table','See the breakdown','Move the bars','Build a deck','Lift the background','Share the slides'];
- const descriptions=['Paste cells or open a spreadsheet. Here, four regions report revenue and cost.','Compare revenue and cost across all four regions, or switch to a flow diagram.','West moves to the front with its value and label. Try dragging a bar below.','Combine a comparison, a trend and a breakdown in one presentation.','Remove the canvas colour to place a PNG or SVG over your own design.','Export all three slides together as a PowerPoint presentation or PDF.'];
+ const titles=['Start with a table','See the breakdown','Move the bars','Build a deck','Remove the background','Share the slides'];
+ const descriptions=['Paste data or import a spreadsheet','Switch views to compare revenue and costs','Watch the leading region move into first place','Arrange multiple views in a single presentation','Layer a transparent PNG or SVG over your design','Download the entire deck as PowerPoint or PDF'];
  const title=$('scrollStoryHeading');
  const rail=document.createElement('div');
  rail.className='story-rail';rail.setAttribute('role','group');rail.setAttribute('aria-label','Presentation walkthrough');
@@ -9564,6 +9612,8 @@ function initHomeScrollStory(){
    chapter=undefined;
   }
   if(!still&&paused)return;
+  const viewportWidth=document.documentElement.clientWidth+'px';
+  if(sequence.style.getPropertyValue('--screen')!==viewportWidth)sequence.style.setProperty('--screen',viewportWidth);
   const stickyTop=parseFloat(getComputedStyle(stage).top)||0;
   if(relay){
    const box=relay.getBoundingClientRect();
@@ -9576,6 +9626,7 @@ function initHomeScrollStory(){
   const progress=still?(manual+.5)/scenes.length:clamp((stickyTop-sequence.getBoundingClientRect().top)/distance);
   // Offset by half a scene so transitions happen between chapters instead of at their centres.
   const position=progress*scenes.length-.5;
+  cinema(progress,still);
   const visiblePosition=Math.max(0,Math.min(scenes.length-1,position));
   const next=still?manual:Math.min(scenes.length-1,Math.floor(progress*scenes.length));
   sequence.style.setProperty('--story-progress',progress.toFixed(4));
@@ -9583,9 +9634,10 @@ function initHomeScrollStory(){
    const offset=position-index;
    // Hold each card at centre. Adjacent cards share a travel distance so labels never cross.
    const delta=visiblePosition-index;
-   const travel=Math.sign(delta)*ease(clamp((Math.abs(delta)-.30)/.40));
+   const travel=Math.sign(delta)*ease(clamp((Math.abs(delta)-.27)/.46));
    const fade=still?Number(index===next):1-ease(clamp((Math.abs(travel)-.42)/.58));
    const action=still?1:ease(clamp((offset+.27)/.48));
+   scene.style.setProperty('--shot-scale',(.95+.05*action-.16*Math.abs(travel)).toFixed(4));
    scene.toggleAttribute('data-in-frame',fade>0);
    scene.style.setProperty('--scene-opacity',fade.toFixed(4));
    scene.style.setProperty('--scene-offset',travel.toFixed(4));
@@ -10872,65 +10924,55 @@ function setupInfographicStudio(){
 
 setupInfographicStudio();
 
-/* Inline home examples keep their state separate from Studio projects. */
-(function initStudioExamples(){
- const demo=document.querySelector('#homeView .drag-demo');
- if(!demo)return;
- const svg=demo.querySelector('svg'),bars=[...svg.querySelectorAll('.demo-bar')];
- let order=bars.slice(),drag=null;
- const render=()=>{
-  demo.classList.add('cf-arranged');
-  bars.forEach((bar,index)=>{
-   const slot=order.indexOf(bar);
-   bar.style.transform='translateX('+((slot-index)*95)+'px)';
-   bar.setAttribute('aria-valuenow',slot+1);
-  });
-  demo.querySelector('output').textContent=order[0].querySelector('text:last-child').textContent+' first';
- };
- function move(bar,target){
-  order.splice(order.indexOf(bar),1);
-  order.splice(Math.max(0,Math.min(3,target)),0,bar);
-  render();
+
+/* The split is illustrative. Each side conserves the same revenue total. */
+(function initRevenueFlow(){
+ const panel=document.getElementById('cfFlow');
+ if(!panel)return;
+ const inputs=[...panel.querySelectorAll('input[type=number]')];
+ const slider=panel.querySelector('input[type=range]');
+ const totals=panel.querySelectorAll('.money-outputs strong');
+ const format=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+ const dollars=value=>'$'+format.format(value)+'M';
+ const paths=panel.querySelector('.money-ribbons');
+ // Build the paths once so editing figures preserves the particle animation phase.
+ paths.innerHTML=Array.from({length:6},(_,i)=>`<g><path fill="url(#${i<3?'cfIncoming':i===3?'cfOutgoing':'cfSpending'})" opacity="${[.92,.7,.56,1,.67,.45][i]}"/><path class="money-track"/><path class="money-specks" pathLength="120" style="animation-delay:-${i*.43}s"/><path class="money-pin"/></g>`).join('');
+ function draw(){
+  const values=inputs.map(input=>input.valueAsNumber);
+  if(inputs.some(input=>!input.validity.valid||!Number.isFinite(input.valueAsNumber)))return;
+  const total=values.reduce((sum,value)=>sum+value,0);
+  const profit=total*Number(slider.value)/100;
+  const outputs=[profit,(total-profit)*.6,(total-profit)*.4];
+  panel.querySelector('.money-total strong').textContent=dollars(total);
+  panel.querySelector('output').textContent=slider.value+'%';
+  totals.forEach((node,i)=>node.textContent=dollars(outputs[i]));
+  for(const [side,amounts] of [values,outputs].entries()){
+   let offset=150;
+   amounts.forEach((value,i)=>{
+    const width=value/total*120;
+    const center=offset+width/2;
+    offset+=width;
+    const port=70+140*i;
+    const start=side?450:4,end=side?896:450;
+    const y=side?center:port,z=side?port:center;
+    const c1=start+240,c2=end-240;
+    const [band,track,specks,pin]=paths.children[i+3*side].children;
+    const half=width/2;
+    const curve=dy=>'M'+start+' '+(y+dy)+' C'+c1+' '+(y+dy)+' '+c2+' '+(z+dy)+' '+end+' '+(z+dy);
+    band.setAttribute('d',curve(-half)+' V'+(z+half)+' C'+c2+' '+(z+half)+' '+c1+' '+(y+half)+' '+start+' '+(y+half)+' Z');
+    track.setAttribute('d',curve(-half));
+    specks.setAttribute('d',curve(0));
+    pin.setAttribute('d','M'+(side?end:start)+' '+(port-half)+' v'+Math.max(1,width));
+   });
+  }
  }
- bars.forEach((bar,index)=>{
-  bar.addEventListener('keydown',e=>{
-   const dir={ArrowLeft:-1,ArrowRight:1,ArrowUp:1,ArrowDown:-1}[e.key];
-   if(!dir)return;
-   e.preventDefault();move(bar,order.indexOf(bar)+dir);
+ inputs.forEach((input,index)=>{
+  input.addEventListener('focus',()=>input.select());
+  input.addEventListener('change',()=>{
+   input.value=Number.isFinite(input.valueAsNumber)?Math.min(999,Math.max(1,Math.round(input.valueAsNumber))):[64,36,20][index];
+   draw();
   });
-  bar.addEventListener('pointerdown',e=>{
-   if(drag||e.button!==0)return;
-   svg.append(bar);
-   bar.setPointerCapture(e.pointerId);
-   drag=e.pointerId;
-   bar.classList.add('cf-held');
-   render();
-  });
-  bar.addEventListener('pointermove',e=>{
-   if(!bar.hasPointerCapture(e.pointerId)||drag!==e.pointerId)return;
-   const x=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse()).x;
-   const offset=Math.max(0,Math.min(3,(x-119)/95));
-   if(order.indexOf(bar)!==Math.round(offset))move(bar,Math.round(offset));
-   bar.style.transform='translateX('+((offset-index)*95)+'px)';
-  });
-  bar.addEventListener('lostpointercapture',()=>{drag=null;bar.classList.remove('cf-held');render()});
  });
- for(const id of ['cf-motion','cf-surface']){
-  const input=document.getElementById(id);
-  if(!input)continue;
-  const figure=input.closest('figure');
-  const show=value=>{
-   input.value=value;
-   input.nextElementSibling.textContent=id==='cf-motion'?value+'%':value<50?'Dark':'Light';
-  };
-  const sync=()=>show(Math.round(100*Number(figure.parentElement.style.getPropertyValue('--feature-progress')||1)));
-  const observer=new MutationObserver(sync);
-  observer.observe(figure.parentElement,{attributes:true,attributeFilter:['style']});
-  sync();
-  input.addEventListener('input',()=>{
-   observer.disconnect();
-   figure.style.setProperty('--feature-progress',input.value/100);
-   show(input.value);
-  });
- }
+ panel.addEventListener('input',draw);
+ draw();
 })();

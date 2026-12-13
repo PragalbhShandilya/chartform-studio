@@ -3215,3 +3215,81 @@ body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-
  }
 }
 #skipWorkspace:not(:focus){visibility:visible;translate:0 -120%;transform:none;transition:none}
+
+/* Keep ice accents on the controls, separate from artwork and export colors. */
+:is(#templatesView,#studioView,#aiView,#chatPanel) {
+ --ice:#badaff; --ice-line:#507497; --ice-focus:#94c5ff;
+ --ice-glow:0 0 0 3px rgb(135 195 255 / .12);
+}
+:is(#templatesView,#aiView) .top, #studioView .studio-brand-bar {
+ background:linear-gradient(180deg,#0c1016,#080a0e);
+ border-bottom:1px solid #222c37;
+}
+:is(#templatesView,#aiView,#studioView) :is(.studio-nav,.studio-brand-bar nav) a:not(.studio-link):hover {
+ color:var(--ice);
+}
+:is(#templatesView,#aiView) .studio-nav .studio-link,
+#studioView .fcp-project-toolbar button:is(.primary,.output-action):enabled,
+#aiView .ai-result #aiEditResult:enabled,
+#aiView #aiForm #aiSend:enabled,#chatPanel #promptForm #generate:enabled {
+ color:#081625; background-color:var(--ice); border-color:transparent;
+}
+:is(#templatesView,#aiView) .studio-nav .studio-link:hover,
+#studioView .fcp-project-toolbar button:is(.primary,.output-action):enabled:hover,
+#aiView .ai-result #aiEditResult:enabled:hover,
+#aiView #aiForm #aiSend:enabled:hover,#chatPanel #promptForm #generate:enabled:hover {
+ background-color:#e0efff; color:#060c14; box-shadow:0 2px 16px #72baff22;
+}
+
+/* Concentrate light behind the empty prompt and quiet it once a chart appears. */
+#aiView {background:radial-gradient(ellipse 85% 60% at 36% 0%,#0b1420,transparent),#050608}
+#aiView.ai-empty {background:radial-gradient(ellipse 64% 62% at 50% 45%,#142a43 0%,#09111c 52%,transparent 90%),#030406}
+#aiView.ai-empty #aiHeading {
+ font-weight:620; letter-spacing:-.05em; line-height:1.12; color:#e3efff;
+}
+@supports (background-clip:text) {
+ #aiView.ai-empty #aiHeading {
+  background:linear-gradient(115deg,#fff 24%,#d5eaff 52%,#8ebbed 78%);
+  background-clip:text; color:transparent;
+ }
+}
+#aiView .ai-chat-card #aiForm, #chatPanel #promptForm,#studioView #floatingPrompt {
+ background:#121820; border-color:#334355; box-shadow:0 8px 30px #0003;
+}
+#aiView .ai-chat-card #aiForm:focus-within,#chatPanel #promptForm:focus-within,#studioView #floatingPrompt:focus {
+ border-color:var(--ice-focus); box-shadow:var(--ice-glow),0 8px 30px #0004;
+}
+#aiView #aiPrompt,#chatPanel #prompt,#studioView #floatingPrompt {caret-color:var(--ice)}
+#aiView #aiMessages [data-role=user],#chatPanel #chatLog [data-role=user] {
+ background-color:#192839; color:#edf5ff; border-color:#304359;
+}
+#aiView .ai-result {border-color:#293541; box-shadow:0 12px 48px #0003}
+#aiView :is(.ai-progress-dots i,.ai-file-loading::before) {background:var(--ice)}
+
+/* Keep the slide selection visible while users work in the inspector. */
+#studioView > main > .fcp-project-toolbar {
+ background:linear-gradient(180deg,#131820,#101318); border-color:#27303b;
+}
+#studioView .slide-list button[aria-pressed=true] {
+ background:#152538; border-color:var(--ice-focus); box-shadow:inset 0 0 0 1px #acd6ff29;
+}
+#studioView .slide-list button[aria-pressed=true] > small,#studioView .panel-caption h2 {color:var(--ice)}
+#studioView .settings input:is([type=checkbox],[type=range],[type=radio]) {accent-color:var(--ice)}
+#studioView .settings :is(select,input:not([type=color],[type=checkbox],[type=range],[type=radio])) {
+ font-variant-numeric:tabular-nums;
+}
+#studioView :is(.settings,.fcp-project-toolbar,.slide-list,.data-dock) :is(select,button:not(.primary,.output-action),summary):enabled:hover,
+#studioView .settings summary:hover {border-color:var(--ice-line); color:#deefff}
+:is(#studioView,#aiView,#chatPanel) :is(.settings,.fcp-project-toolbar,.slide-list,.data-dock,.ai-workspace-tools) :is(input,select,button,summary):focus-visible {
+ outline:2px solid var(--ice-focus); outline-offset:1px;
+}
+@media(prefers-reduced-motion:no-preference){
+ #aiView .ai-chat-card #aiForm,#chatPanel #promptForm,#studioView #floatingPrompt,
+ :is(#studioView,#aiView,#chatPanel) :is(.settings,.fcp-project-toolbar,.slide-list,.data-dock,.ai-workspace-tools,#aiForm,#promptForm) :is(button,select,summary) {
+  transition:background-color .2s,color .2s,border-color .2s,box-shadow .25s,scale .16s var(--cf-ease);
+ }
+ :is(#studioView,#aiView,#chatPanel) :is(.fcp-project-toolbar,.slide-list,#aiForm,#promptForm) button:enabled:active {scale:.975}
+}
+@media(forced-colors:active) {
+ #aiView.ai-empty #aiHeading {color:CanvasText; background:none}
+}

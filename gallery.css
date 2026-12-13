@@ -67,3 +67,32 @@
 @media (max-width:380px) {
  #templatesView .library-controls,#templatesView .recreate-template { grid-template-columns:1fr }
 }
+
+/* Extend the homepage light into the header, leaving preview artwork unfiltered. */
+#templatesView {
+ background:radial-gradient(ellipse min(78vw,1120px) 490px at 74% 0,#122338,transparent 88%),#050608;
+}
+#templatesView .library-header h1 {color:#edf5ff}
+#templatesView .library-header p,#templatesView .template-results {color:#afbecf}
+#templatesView .recreate-template {
+ background:linear-gradient(114deg,#152436e6,#0d151fdb);
+ border-color:#435c77;
+}
+#templatesView .recreate-template:is(:hover,:focus-within,.drag-over) {border-color:var(--ice-focus);box-shadow:var(--ice-glow)}
+#templatesView .recreate-template button {background:var(--ice);color:#091524}
+#templatesView .recreate-template button:hover {background:#e0efff}
+#templatesView .library-controls :is(input,select) {background-color:#11161d; border-color:#293441}
+#templatesView .library-controls :is(input,select):hover {border-color:var(--ice-line)}
+#templatesView .library-controls :is(input,select):focus-visible {
+ border-color:var(--ice-focus); box-shadow:var(--ice-glow); outline:1px solid transparent;
+}
+#templatesView .gallery-search:focus-within svg {color:var(--ice)}
+#templatesView .template-card {background:#0d1014; border-color:#242a32}
+#templatesView .template-card strong {border-color:#252d37}
+#templatesView .template-card:is(:hover,:focus-visible) {background:#101720; border-color:var(--ice-line); box-shadow:0 10px 28px #0003}
+#templatesView .template-card:is(:hover,:focus-visible) strong {color:var(--ice)}
+@media(prefers-reduced-motion:no-preference){
+ #templatesView :is(.recreate-template,.template-card,.library-controls input,.library-controls select,.recreate-template button,.template-card strong) {
+  transition:background-color .24s,border-color .24s,color .22s,box-shadow .26s;
+ }
+}

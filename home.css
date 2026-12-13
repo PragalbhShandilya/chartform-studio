@@ -293,3 +293,85 @@
  #homeView #homeScrollSequence h2#scrollStoryHeading {align-self:center}
  #homeView .scroll-story-description {font-size:18px}
 }
+
+/* The walkthrough fills the desktop viewport below the persistent site navigation.
+   Compact and reduced-motion layouts retain direct chapter selection. */
+.cinema-field {display:none}
+@media(min-width:951px) and (min-height:651px) and (prefers-reduced-motion:no-preference){
+ #homeView #homeScrollSequence.scroll-animated {
+  height:535svh;width:var(--screen,100%);margin-inline:calc((100% - var(--screen,100%))/2);
+  background:#030406;border-block:1px solid #1c2027;
+ }
+ #homeView #homeScrollSequence.scroll-animated .home-scroll-stage {
+  top:68px;height:calc(100svh - 68px);min-height:0;isolation:isolate;overflow:hidden;
+  display:grid;grid-template-columns:100%;grid-template-rows:27% 62% 11%;gap:0;
+  background:radial-gradient(ellipse at 50% 56%,#16263b 1%,#080c14 48%,#020304 78%);
+ }
+ #homeView .cinema-field {display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-2}
+ #homeView #homeScrollSequence.scroll-animated .scroll-story-heading {
+  text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(7px,1.35vh,18px);padding:0;
+  width:100%;height:100%;z-index:3;pointer-events:none;
+ }
+ #homeView #homeScrollSequence.scroll-animated #scrollStoryHeading {font-size:min(7.6vh,6.8vw);line-height:1.05;margin:0;letter-spacing:-.05em}
+ #homeView #homeScrollSequence .scroll-story-description {min-height:0;max-width:none;line-height:1.35;font-size:clamp(15px,2vh,22px);margin:0;color:#bac3d2}
+ #homeView #homeScrollSequence .story-index {font-size:12px;color:#93bdec}
+ #homeView #homeScrollSequence .story-rail {position:absolute;bottom:2%;left:50%;transform:translateX(-50%);width:min(42vw,440px);pointer-events:auto;margin:0}
+ #homeView #homeScrollSequence.scroll-animated .scroll-product-wrap {
+  width:min(74vw,102svh,1080px);height:100%;overflow:visible;perspective:1650px;--travel:110%;
+  mask-image:linear-gradient(90deg,transparent,#000 1% 99%,transparent);
+ }
+ #homeView #homeScrollSequence.scroll-animated .scroll-scene {
+  width:94%;max-width:none;transform:translate3d(calc(-1 * var(--scene-offset) * var(--travel)),0,0) rotateY(calc(var(--scene-offset)*26deg)) scale(var(--shot-scale));
+  border-color:#ffffff30;background:linear-gradient(145deg,#1c2028,#0d1016 72%);border-radius:clamp(16px,2.3vh,28px);
+  box-shadow:0 28px 70px -24px #000c,inset 0 1px #ffffff17;
+ }
+ #homeView #homeScrollSequence .scroll-product #introChart {max-width:min(100%,calc((62svh - 164px)*1.70))}
+ #homeView #homeScrollSequence .scroll-edit-bars {height:min(33vh,360px)}
+ #homeView #homeScrollSequence .scroll-deck-slides {padding:7vh 3vw;gap:20px}
+ #homeView #homeScrollSequence .scroll-clear-preview svg {width:min(64vh,88%)}
+ #homeView #homeScrollSequence .scroll-export-files {padding:6vh 4vw;gap:2vw}
+ #homeView #homeScrollSequence .scroll-export-files>div {justify-items:center;padding:4vh 12px;gap:12px}
+ #homeView #homeScrollSequence .scroll-export-files strong {font-size:clamp(18px,2vw,30px);letter-spacing:-.04em}
+ #homeView #homeScrollSequence .scroll-data-row {font-size:clamp(14px,1.9vh,20px);padding-block:1.45vh}
+}
+
+
+/* The data ports occupy equal rows. Their centres match the three SVG anchors. */
+#cfFlow {margin-block:clamp(40px,5vw,84px);padding:clamp(30px,3.5vw,64px) clamp(14px,3vw,50px);border-block:1px solid #282b31;background:radial-gradient(ellipse at 50% 50%,#122436,transparent 65%);text-align:center;isolation:isolate}
+#cfFlow h2 {margin:0;color:white;font-size:clamp(36px,5.7vw,84px);line-height:1.05;letter-spacing:-.055em;font-weight:550;text-wrap:balance}
+#cfFlow header p {font-size:clamp(15px,1.4vw,20px);color:#acb3bf;margin:18px auto 0;text-wrap:balance}
+#cfFlow .money-map {display:grid;grid-template-columns:1fr 5fr 1fr;gap:16px;margin:clamp(32px,3vw,60px) auto;max-width:1330px}
+#cfFlow :is(.money-inputs,.money-outputs){display:grid;grid-template-rows:repeat(3,1fr);align-items:center;text-align:left}
+#cfFlow .money-inputs {text-align:right}
+#cfFlow .money-inputs label,#cfFlow .money-outputs div,#cfFlow .money-total span {color:#b1becb;font-size:clamp(13px,1.1vw,17px);margin:0;display:block}
+#cfFlow :is(.money-inputs span,.money-outputs strong) {display:flex;align-items:baseline;font-weight:510;color:#eff7ff;letter-spacing:-.035em;font-size:clamp(21px,2.1vw,33px);margin-top:5px;font-variant-numeric:tabular-nums}
+#cfFlow .money-inputs span {justify-content:flex-end}
+#cfFlow .money-inputs input {width:3.4ch;field-sizing:content;appearance:textfield;min-height:0;margin:0 2px;text-align:center;color:#cde7ff;font:inherit;background:#91bcf411;border:1px solid #94b6df50;padding:1px 2px;border-radius:7px}
+#cfFlow .money-inputs input::-webkit-inner-spin-button,#cfFlow .money-inputs input::-webkit-outer-spin-button {appearance:none}
+#cfFlow .money-inputs input:is(:hover,:focus) {border-color:#d4ebff}
+#cfFlow .money-outputs div:first-child strong {color:#a6d4ff}
+#cfFlow .money-weave {height:clamp(320px,34vw,510px);position:relative;display:grid;place-items:center}
+#cfFlow .money-weave svg {position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#cfFlow .money-total {position:relative;border-radius:50%;aspect-ratio:1;width:clamp(146px,16vw,244px);display:grid;place-content:center;gap:5px;background:radial-gradient(circle at 38% 20%,#24384e,#101923 66%);box-shadow:0 0 0 8px #061221bb,0 0 0 9px #95c5f954,0 0 55px #86b6f547,inset 0 1px 15px #d8eaff26;border:1px solid #cbe7ff88}
+#cfFlow .money-total strong {font-size:clamp(25px,2.8vw,44px);font-weight:500;letter-spacing:-.045em;color:white}
+#cfFlow .money-track {fill:none;stroke:#dbeeff;stroke-opacity:.32}
+#cfFlow .money-specks {fill:none;stroke:#e7f4ff;stroke-linecap:round;stroke-width:3;stroke-dasharray:.4 12 2 25 .6 20;filter:drop-shadow(0 0 5px #8ad3ff)}
+#cfFlow .money-pin {stroke:#c2e1ff;stroke-width:5;stroke-linecap:round;filter:drop-shadow(0 0 9px #99cfff)}
+@media(prefers-reduced-motion:no-preference){#cfFlow .money-specks {animation:cf-flow-stream 3.5s linear infinite}}
+@keyframes cf-flow-stream {to{stroke-dashoffset:-120}}
+#cfFlow .money-margin {display:flex;gap:18px;align-items:center;width:min(490px,100%);margin:auto;font-size:15px;color:#c9d4e1}
+#cfFlow .money-margin input {width:0;min-width:0;flex:1;accent-color:#abdbff;background:none;border:0;padding:0;cursor:ew-resize}
+#cfFlow .money-margin output {font-size:20px;min-width:4ch;color:#b3ddff;font-variant-numeric:tabular-nums}
+#cfFlow .money-key {color:#939eab;font-size:13px;margin:20px 0 0;text-wrap:balance}
+@media(max-width:780px) {
+ #cfFlow {padding-inline:0}
+ #cfFlow .money-map {display:flex;flex-direction:column;gap:12px}
+ #cfFlow :is(.money-inputs,.money-outputs) {grid-template-rows:auto;grid-template-columns:repeat(3,1fr);text-align:center}
+ #cfFlow :is(.money-inputs span,.money-outputs strong) {justify-content:center;font-size:clamp(15px,4.7vw,22px)}
+ #cfFlow .money-weave {height:auto;aspect-ratio:1/1.24;width:100%;max-width:460px;margin:auto}
+ #cfFlow .money-weave svg {width:124%;height:80.645%;top:50%;left:50%;transform:translate(-50%,-50%) rotate(90deg)}
+ #cfFlow .money-total {width:40%}
+ #cfFlow .money-total strong {font-size:clamp(20px,5.3vw,28px)}
+ #cfFlow .money-outputs div,#cfFlow .money-inputs label {font-size:clamp(11px,2.7vw,14px)}
+ #cfFlow :is(.money-inputs,.money-outputs) {width:min(460px,100%);margin:auto}
+}
