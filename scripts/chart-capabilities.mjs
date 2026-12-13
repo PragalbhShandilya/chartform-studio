@@ -41,6 +41,7 @@ function describeOptions(options, descriptions) {
   return options.map(option => descriptions[option] ? option + ' (' + descriptions[option] + ')' : option).join(', ');
 }
 
+// Build the model's menu from the supported options supplied by the engine.
 export function chartCapabilityInstructions({
   chartTypes, appearanceFields, overlayTypes, infographicKinds, formulaOperations, metricStatistics,
   infographicFormats, overlayLineStyles, limits,

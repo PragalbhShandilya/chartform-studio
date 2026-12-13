@@ -1,3 +1,4 @@
+// Simulate saved, corrupt and older sessions to check that refresh preserves work and can recover safely.
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const storage=new Map(),context=vm.createContext({sessionStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},crypto:{randomUUID:()=> 'test-tab'},indexedDB:undefined});
 vm.runInContext(fs.readFileSync('studio-recovery.js','utf8')+'\nthis.recovery=StudioRecovery;',context);

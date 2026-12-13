@@ -1,3 +1,4 @@
+/* Shared styles load before home.css and gallery.css. Route-specific overrides later in this file refine the base controls. */
 :root{--font-ui:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--base:#000;--surface:#080808;--raised:#171717;--border:#333;--text:#fff;--muted:#ccc;--sub:#aaa;--blue:#d5d5d5;--active:#303030;--radius:9px;--accent-fill:#fff;--accent-ink:#000;--accent-hover:#ddd;--header:#050505;--logo-ink:#000;--control:#121212;--selected-ink:#fff;--stage:#050505;--stage-dot:#323232;--input:#101010;--track-rule:#333;--highlight-border:#777;--hover:#242424;--track-alt:#222;--track-alt-border:#626262;--track-alt-ink:#eee;--error:#f28b95;--shadow:#000b;--canvas-outline:#ffffff24}
 *{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--text);font:13px/1.45 var(--font-ui)}
 button,input,select,textarea{font:inherit}button{background:var(--raised);border:1px solid var(--border);border-radius:6px;color:var(--text);cursor:pointer;padding:8px 11px;transition:background .15s,border-color .15s}button:hover{border-color:var(--highlight-border);background:var(--hover)}button:disabled{opacity:.6;cursor:wait}
@@ -98,6 +99,7 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .intro-composer textarea{min-width:0;font-size:16px;resize:vertical;border-color:transparent;background:transparent}
 .intro-composer button{min-height:44px;flex:none}
 .intro-examples button{font-size:12px;min-height:36px}
+/* Base landing-page example styles. The current revenue hero is styled in home.css. */
 .intro-sample{margin:0;padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:14px}
 .intro-sample svg{display:block;width:100%;height:auto;border-radius:6px}
 .intro-sample figcaption{margin:8px 2px 0;color:var(--muted)}
@@ -198,6 +200,7 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .template-graphic{display:block;background:var(--base);padding:8px;margin-bottom:8px;border-bottom:1px solid var(--border)}
 .template-graphic>svg{display:block;width:100%;height:auto;border-radius:6px}
 .data-imports{margin-top:12px}
+/* Spreadsheet import disclosures and editing controls share the data panel. */
 .data-imports>summary{cursor:pointer;color:var(--muted)}
 .data-imports .source-bin{margin-top:10px}
 
@@ -248,6 +251,7 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .sheet-paging{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px}
 .sheet-paging output{color:var(--muted);white-space:nowrap}
 .sheet-paging form{display:flex;align-items:end;gap:5px}
+/* Keep spreadsheet paging controls compact so the row jump fits beside the navigation actions. */
 .sheet-paging label{margin:0}
 .sheet-paging input{width:7ch}
 
@@ -446,6 +450,7 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .home-story-figure svg{width:100%;height:auto;display:block;border-radius:8px}
 .home-story-figure figcaption{margin:10px 2px 0;color:var(--muted);font-size:12px}
 .home-action{border-radius:9px}
+/* Export format cards form a responsive grid and are refined by the homepage stylesheet. */
 .home-formats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0}
 .home-formats div{padding:18px;background:var(--surface);border:1px solid var(--border);border-radius:12px}
 .home-formats dt{font-weight:720;color:var(--text);font-size:16px;margin-bottom:6px}
@@ -498,6 +503,7 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 #chartOverlayTools{padding:8px 12px;border-bottom:1px solid var(--border)}
 .chart-overlay-tools[hidden]{display:none}
 .chart-overlay-tools label{display:flex;align-items:center;gap:6px;margin:0}
+/* Selected-object controls use content-sized selectors within the floating toolbar. */
 .chart-overlay-tools select{width:auto}
 .chart-overlay-tools input[type=color]{width:36px}
 .chart-overlay-tools p{font-size:11px}
@@ -648,6 +654,7 @@ button{font-weight:550}
 .shape-gallery-grid button{display:grid;place-items:center;padding:5px;aspect-ratio:1;border-color:transparent}
 #shapeGallery h3{margin:16px 0 8px;color:var(--text);font-size:12px}
 .overlay-bounds{display:none;fill:none;stroke:#90b4ff;stroke-width:1;stroke-dasharray:4 3;pointer-events:none}
+/* The renderer marks the active overlay. Bounds and handles are editing aids around the rendered artwork. */
 .overlay-selected .overlay-bounds{display:inline}
 .overlay-rotate{cursor:grab}
 #chart [data-overlay] svg{box-shadow:none;outline:none;border-radius:0}
@@ -948,6 +955,7 @@ button{font-weight:550}
 
 #chartContext{width:min(290px,calc(100vw - 16px))}
 #chartContextForm.compact-context-form label{min-width:0;margin:0 0 10px;font-size:11px}
+/* The chart context editor groups short dimensions and formatting fields in a compact floating form. */
 #chartContextForm.compact-context-form input,#chartContextForm.compact-context-form select,#chartContextForm.compact-context-form textarea{min-width:0;width:100%;font-size:12px}
 .context-text-colour{display:grid;grid-template-columns:minmax(0,1fr) 38px;gap:8px;align-items:end}
 #chartContextForm .context-colour-field input[type=color]{width:36px;height:34px;padding:3px}
@@ -1997,6 +2005,7 @@ select:disabled, button:disabled { cursor:not-allowed; }
  #homeView .scroll-story-description{max-width:35ch}
  #homeView .scroll-product .home-demo-stage{padding:10px}
 }
+/* Home demonstrations follow scroll progress. Manual controls can override --feature-progress on the individual example. */
 #homeView .home-story .demo-bar,#homeView .home-story .demo-cursor,#homeView .home-story .export-surfaces,#homeView .home-story .export-sheet{animation:none!important}
 #homeView .home-story .drag-demo .demo-bar-1{transform:translateX(calc(var(--feature-progress,0)*95px))}
 #homeView .home-story .drag-demo .demo-bar-2{transform:translateX(calc(var(--feature-progress,0)*-95px))}
@@ -2533,6 +2542,7 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
 #homeView .home-demo-tabs,
 #homeView .home-demo-tabs button { border-radius: var(--pill); }
 
+/* Workflow tiles combine small data previews with links to the corresponding Studio or gallery action. */
 #homeView .home-workflow {
   grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
   gap: 14px;

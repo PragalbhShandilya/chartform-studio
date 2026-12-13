@@ -1,3 +1,4 @@
+// Exercise incomplete input and undefined calculations so the UI can distinguish missing observations from real zeros.
 const assert=require('node:assert/strict');
 const {chartDataIssues:issues,chartPriceIssue:price}=require('../statistics.js');
 const project={type:'normalized',rows:[['Zero',0,0],['Negative',-2,5],['Partial',10,null],['Valid',10,30]]};

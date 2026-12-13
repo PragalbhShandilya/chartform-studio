@@ -1,3 +1,4 @@
+// Check the design rules supplied to the model when it chooses chart and infographic layouts.
 import assert from 'node:assert/strict';
 import { chartDesignInstructions } from '../scripts/chart-design-guide.mjs';
 

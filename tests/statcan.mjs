@@ -1,3 +1,4 @@
+// Check that the statistical series matches the requested dimensions, period and source, including flagged values.
 import assert from 'node:assert/strict';
 import {statcanAnnualRequest,statcanAnnualChart} from '../scripts/chart-ai.mjs';
 const prompt='Chart Canada annual unemployment rate in percent of labour force for 2020 through 2023, national total, all sexes, age 15 and over, using Statistics Canada. Use official figures and identify the units.';

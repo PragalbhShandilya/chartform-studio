@@ -1,3 +1,4 @@
+// Check how incoming and outgoing amounts share a scale and how edits affect the central flow diagram.
 const assert=require('node:assert/strict');
 const I=require('../infographics.js');
 

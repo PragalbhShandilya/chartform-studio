@@ -2,6 +2,7 @@ const chartSeriesPalette=['#009382','#e88b49','#dd5c8a','#3f8adc','#8774ae'];
 const chartSlicePalette=['#208a9e','#d56937','#9956bc','#519153','#deaa32','#c34b67','#4262ad','#58877b','#856549'];
 const chartSliceTypes=['pie','donut','treemap','funnel'];
 const chartValidColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
+// Resolve the palette without tying a custom colour to the current display order.
 function chartSeriesColor(project,series){
  const custom=project.seriesColors?.[series];
  return series===0?project.color:chartValidColor(custom)?custom:project.type==='heatmap'?project.color:['candlestick','ohlc'].includes(project.type)?'#b44b60':chartSeriesPalette[(series-1)%chartSeriesPalette.length];
@@ -18,6 +19,7 @@ function chartCategoryOrder(project){
  const seen=new Set(order);
  return order.concat(project.rows.flatMap((_,i)=>seen.has(i)?[]:[i]));
 }
+// Find how rows moved between the previous and edited tables.
 function chartTablePermutation(project,rows,headers){
  if(!Array.isArray(rows)||!Array.isArray(headers)||rows.length!==project.rows.length||
     headers.length!==project.headers.length||headers[0]!==project.headers[0])return null;
@@ -111,6 +113,7 @@ function chartPermutationPanel(project,block,saved,permutation){
  }
  return next;
 }
+// Remap colour overrides after spreadsheet edits.
 function chartSheetColorChanges(project,rows,headers){
  const match=(before,after,identity,key)=>{
   const found=after.map(()=>-1),used=new Set();
@@ -182,6 +185,7 @@ function chartRemapRows(project,rowMap,pointMap){
   markers:(project.markers||[]).map(marker=>({...marker,index:rowMap(marker.index)})),sourceNote:project.sourceNote||''
  };
 }
+// Move a category as one unit and carry its associated styling.
 function chartCategoryMove(project,from,insertion){
  if(!Number.isInteger(from)||from<0||from>=project.rows.length)return null;
  insertion=Math.max(0,Math.min(project.rows.length,insertion));
@@ -235,6 +239,7 @@ function chartMergeBar(project,sourceRow,series,targetRow){
 }
 if(typeof module!=='undefined')module.exports={chartCategoryMove,chartDetachBar,chartMergeBar,chartSeriesColor,chartPointColor,chartCategoryOrder,chartPanelData,chartSheetColorChanges,chartTablePermutation,chartPermutationColors,chartPermutationPanel};
 
+// Reorder series separately from category rows.
 function chartSeriesMove(project,from,to){
  const count=project.headers.length-1;
  if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to<0||from>=count||to>=count||from===to)return null;
@@ -292,6 +297,7 @@ function chartValueDragDelta(project,{left,top,right,bottom},dataset,dx,dy,numer
 if(typeof module!=='undefined')module.exports.chartValueDragDelta=chartValueDragDelta;
 
 
+// Wrap category text within the space available for each tick.
 function categoryTickLines(value,capacity,maxLines=2){
  let remaining=String(value).trim().replace(/\s+/g,' ');
  const lines=[];

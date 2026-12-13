@@ -2,6 +2,7 @@
 const MetricFormulas=(()=>{
  const functions=new Set(['SUM','AVG','AVERAGE','MIN','MAX','COUNT','FIRST','LAST','PREVIOUS','MEDIAN','ABS']);
  const finite=value=>typeof value==='number'&&Number.isFinite(value);
+ // Parse the supported arithmetic grammar without executing user input as JavaScript.
  function compile(source,headers){
   if(typeof source!=='string'||!source.trim()||source.length>1000)throw Error('Enter a formula of up to 1,000 characters.');
   const tokens=[];let position=0;
@@ -61,6 +62,7 @@ const MetricFormulas=(()=>{
   const value=hasBase?arithmetic('/',run(ast.left),base):run(ast);
   return {value:finite(value)?value:null,base,used,total:rows.length,references:plan.references,completeRows};
  }
+ // Compute the parsed expression with supplied values and handle invalid results.
  function evaluate(source,project,options){try{return {...calculate(compile(source,project.headers),project.rows,options),error:null};}catch(error){return {value:null,used:0,total:project.rows.length,references:[],error:error.message};}}
  const reference=name=>'['+String(name).replaceAll(']',']]')+']';
  // Keep precision outside the expression so column names can contain a pipe.

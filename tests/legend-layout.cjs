@@ -1,3 +1,4 @@
+// Inspect rendered geometry to catch collisions between labels, keys and the plot at different sizes.
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
@@ -67,6 +68,7 @@ assert.ok(circle);
 assert.ok(Number(circle[1])+Number(circle[2])+Number(circle[3])/2<layout(single).bounds.top);
 
 console.log('Legend layout checks passed: wrapped cloud pie, all positions, recorded manual coordinates, overflow and donut geometry.');
+// Check readability with few observations and substantial unused plot space.
 
 const commonness=layout({...project,type:'bar',headers:['Cloud type','Commonness weight']});
 assert.equal(commonness.boxes[0].lines.length,1,'Automatic series legends should fit their natural label width');
@@ -144,6 +146,7 @@ assert.equal(context.chartTickSize({...fourCategories,axisLabelSize:18}),18);
 const fourMarkup=context.svg(-1,fourCategories);
 assert.match(fourMarkup,/<text[^>]*font-size="16"[^>]*>[\s\S]*?North/);
 console.log('Four-category image recreations use readable axis labels and preserve explicit sizes.');
+// Size the plot using the embedded panel rather than the outer page.
 const signedBars={...fourCategories,headers:['Region','Original','New'],rows:[['North',120,-145],['East',-160,195]]};
 for(const [type,positive,negative] of [['bar','top','bottom'],['horizontal','right','left'],['stacked','top','bottom'],['combo','top','bottom']]){
  const output=context.svg(-1,{...signedBars,type});
@@ -163,6 +166,7 @@ for(const type of ['line','heatmap','histogram','waterfall','box']){
  assert.match(output,/font-size="22"[^>]*data-chart-edit="yAxis"|data-chart-edit="yAxis"[^>]*font-size="22"/,type);
 }
 console.log('Wide chart panels fit their plot to the panel aspect ratio and Cartesian axis ticks honor explicit sizes.');
+// Route circular labels outside the slices and verify the corresponding leader lines.
 
 const callouts={
  ...project,type:'donut',legend:false,dataLabels:true,dataLabelPosition:'outsideEnd',
@@ -206,6 +210,7 @@ assert.match(context.svg(-1,single),/data-donut-total/);
 const [,mid,thickness]=ring.match(/class="markpoint"[^>]* r="([^"]+)"[^>]*stroke-width="([^"]+)"/).map(Number);
 assert.ok(Math.abs((mid-thickness/2)/(mid+thickness/2)-.67)<1e-6);
 console.log('Round chart styling preserves custom hole radius, start angle, centre label and category share.');
+// Check label rotation and contrast when neighbouring columns compete for space.
 
 const paired={...project,type:'bar',legend:false,background:'#ffffff',dataLabels:true,dataLabelRotation:'auto',dataLabelDensity:'all',
  headers:['Category','Previous','Current'],rows:[['One',2061,2648],['Two',2062,2531],['Three',629,805],

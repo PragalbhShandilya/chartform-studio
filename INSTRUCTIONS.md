@@ -1,5 +1,34 @@
 # Chartform repository map
 
+## Jump to the code
+
+| What you want to change | Source |
+| --- | --- |
+| Homepage heading and prompt | [index.html · line 48](index.html#L48) |
+| Walkthrough layout, colours and responsive rules | [home.css · line 230](home.css#L230) |
+| Six walkthrough steps and scroll timing | [app.js · line 9523](app.js#L9523) |
+| Inside Studio drag and slider behaviour | [app.js · line 10872](app.js#L10872) |
+| Default 3D chart for a fresh session | [app.js · line 9399](app.js#L9399) |
+| Page switching and workspace reset | [app.js · line 5143](app.js#L5143) |
+| Chart drawing and labels | [app.js · line 2921](app.js#L2921) |
+| Infographic rendering | [infographics.js · line 571](infographics.js#L571) |
+| AI request routing | [app.js · line 4552](app.js#L4552) |
+| Hosted model instructions and verification | [scripts/chart-ai.mjs · line 1364](scripts/chart-ai.mjs#L1364) |
+| Data editor | [app.js · line 9685](app.js#L9685) |
+| Slide exports | [deck-export.js · line 44](deck-export.js#L44) |
+
+These links point to the current revision. If a line moves, search for the corresponding feature name or function below. For the two homepage demos, search for `initHomeScrollStory` and `initStudioExamples`.
+
+### Files best read alongside their source
+
+- [package.json](package.json) holds the commands. Run `node --run dev` to preview, `node --run version-assets` to refresh bundled code and browser cache keys, then `node --run check` to test. The other commands run Python checks, analyze data and build the hosted version. JSON does not allow inline comments.
+- [Excel date fixture](tests/fixtures/excel-dates.xlsx.b64) contains encoded workbook bytes for [the import test](tests/excel-import.cjs). The test explains what those bytes exercise.
+- [vendor](vendor/) contains third-party libraries. SheetJS reads Excel, PptxGenJS writes presentations and jsPDF writes PDF files. Their license files and the Bebas Neue font license stay with the originals. Look in [datasets-worker.js](datasets-worker.js) and [deck-export.js](deck-export.js) for Chartform’s use of these libraries.
+- In `app.js`, sections marked BEGIN and END for recovery and infographics are synchronized copies. Edit [studio-recovery.js](studio-recovery.js), [metric-formulas.js](metric-formulas.js) or [infographics.js](infographics.js) first. Run the version command above to update the copies.
+
+## Website map
+
+
 Chartform is a single-page application built with HTML, CSS, and browser JavaScript. The URL fragment selects which view to show. Start with the relevant section in `index.html`, search for its ID in `styles.css` and `app.js`, and use the anchors below to find the feature logic.
 
 | Website view | Markup in `index.html` | Search terms in `app.js` |

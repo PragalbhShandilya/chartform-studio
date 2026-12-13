@@ -1,3 +1,4 @@
+// Start with synthetic phone screenshots, then follow a simulated image response into editable Studio content.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 const InfographicStudio=require('../infographics.js');
@@ -46,6 +47,7 @@ const regionDetector=vm.runInNewContext(source.slice(source.indexOf('function de
  assert.equal(edge.edge,true);
 }
 const initial={rows:[['Demo',1]],headers:['Category','Value'],pointColors:{},overlays:[]};
+// Use a known table to isolate style and annotation routing from image recognition.
 const chart={title:'Regional sales',subtitle:'Units sold',type:'bar',headers:['Region','Original','New'],
  rows:[['North',120,145],['South',75,100],['East',160,195],['West',95,110]],
  color:'#1d7ed8',seriesColors:{1:'#e65926'},background:'#ffffff',legend:true,motion:'none'};
@@ -124,6 +126,7 @@ const node=id=>{
  return nodes.get(id);
 };
 node('pointCompare').open=true;
+// Exercise data-free posters through controls that normally expect rows.
 const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end));
 const timeline=vm.createContext({
  state:poster,$:node,document:{createElement:element},chartExplorer:node('chart'),

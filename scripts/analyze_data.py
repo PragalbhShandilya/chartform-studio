@@ -27,6 +27,7 @@ def main():
     analyze = analyze_csv if args.format == "csv" else analyze_project
 
     try:
+        # Use the same BOM handling and CSV newline rules for files and pipes.
         if args.input == "-":
             stream = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8-sig", newline="")
             try:
@@ -37,6 +38,7 @@ def main():
             with open(args.input, encoding="utf-8-sig", newline="") as stream:
                 report = analyze(stream, args.numeric_columns)
 
+        # Finish serializing the report before opening the destination for writing.
         output = json.dumps(report, indent=2, ensure_ascii=True, allow_nan=False) + "\n"
         if args.output == "-":
             sys.stdout.write(output)

@@ -1,3 +1,4 @@
+// Render geometry in isolation. The chart callback fails if a vector block unexpectedly requests a chart.
 const assert=require('node:assert/strict');
 const studio=require('../infographics.js');
 const box={x:50,y:75,width:120,height:40};

@@ -1,3 +1,4 @@
+# Run a local preview server against a controlled bridge to check streaming, request handling and process cleanup.
 import http.client
 import json
 import os
@@ -99,6 +100,7 @@ class PreviewServerTests(unittest.TestCase):
             time.sleep(0.01)
         self.fail("The bridge subprocess was not reaped")
 
+    # Check served files and allowed preview settings.
     def test_static_utf8_head_and_allowlist(self):
         status, headers, body = self.request("GET", "/?v=2")
         self.assertEqual((status, body), (200, "Chart café".encode("utf-8")))
@@ -133,6 +135,7 @@ class PreviewServerTests(unittest.TestCase):
         status, _, body = self.chart(prompt="chart")
         self.assertEqual((status, json.loads(body)), (200, {"message": "Chart café"}))
 
+    # Verify streamed responses and reject malformed or disallowed requests.
     def test_sse_protocol(self):
         status, headers, body = self.chart(prompt="chart", stream=True)
         self.assertEqual(status, 200)
@@ -180,6 +183,7 @@ class PreviewServerTests(unittest.TestCase):
         with patch.object(serve, "RATE_WINDOW", -1):
             self.assertEqual(self.chart(prompt="chart")[0], 200)
 
+    # Exercise slow and disconnected clients so bridge processes do not accumulate.
     def test_sse_heartbeat(self):
         with patch.object(serve, "HEARTBEAT_INTERVAL", 0.03):
             status, _, body = self.chart(mode="heartbeat", pidfile=str(self.pidfile), stream=True)

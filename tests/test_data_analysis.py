@@ -1,3 +1,4 @@
+# Check command-line and library behaviour against the same CSV and Chartform project conventions.
 import io
 import json
 import subprocess
@@ -80,6 +81,7 @@ class DataAnalysisTests(unittest.TestCase):
             with self.subTest(data=data), self.assertRaisesRegex(DataError, message):
                 analyze_csv(io.StringIO(data))
 
+    # Treat the active chart as the source for a project analysis.
     def test_project_uses_active_chart_and_reports_non_number_cells(self):
         project = io.StringIO(
             '{"headers":["Category","Measure","Blank"],'
@@ -106,6 +108,7 @@ class DataAnalysisTests(unittest.TestCase):
         with self.assertRaisesRegex(DataError, "project row 1: category"):
             analyze_project(io.StringIO('{"headers":["X","Y"],"rows":[[8,2]]}'))
 
+    # Check encoding, standard streams and output files at the CLI boundary.
     def test_cli_reads_utf8_bom_stdin_and_writes_json_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             report_path = Path(tmp) / "summary.json"

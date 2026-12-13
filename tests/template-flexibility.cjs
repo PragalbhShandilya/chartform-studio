@@ -1,3 +1,4 @@
+// Run the same editing and rendering expectations across the gallery so new templates inherit the shared controls.
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');

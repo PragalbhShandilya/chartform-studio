@@ -82,6 +82,7 @@ def load_environment(root, environ=None):
     return {**parsed, **environment}
 
 
+# Share request limits and track AI subprocesses across preview handler threads.
 class PreviewServer(ThreadingHTTPServer):
     def __init__(self, port, root=ROOT, bridge=None, environment=None):
         self.root = root.resolve()
@@ -165,6 +166,7 @@ def redact_key(value, key):
     return value
 
 
+# Monitor the child and browser connection together so abandoned requests can stop.
 def bridge_events(process, connection, payload, heartbeat):
     """Watch the bridge pipes and the HTTP connection without a polling thread."""
     deadline = time.monotonic() + AI_TIMEOUT
@@ -246,6 +248,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
     def _json(self, status, value):
         self._reply(status, self._encode(value), "application/json")
 
+    # Resolve browser requests against the public file list, never arbitrary project files.
     def _asset(self):
         asset = ASSETS.get(self.path.partition("?")[0])
         if asset is None:
@@ -294,6 +297,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
         host = self.headers.get("Host")
         return host in hosts and origins == [f"http://{host}"]
 
+    # Check request size and decode JSON before starting a generation process.
     def _chart_body(self):
         lengths = self.headers.get_all("Content-Length", [])
         if (
@@ -318,6 +322,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return None
         return body, isinstance(payload, dict) and payload.get("stream") is True
 
+    # Serve the same bridge events as a progress stream or a single JSON reply.
     def _chart(self, body, streaming):
         def fail(status, detail):
             if streaming:

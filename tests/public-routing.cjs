@@ -1,3 +1,4 @@
+// Simulate static and hosted deployments to check which prompts can run locally and which need the AI service.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync('app.js','utf8');
 const layout=require('../category-layout.js');
@@ -55,6 +56,7 @@ vm.createContext(context);vm.runInContext(code,context);
  const originalLink={title:'Original publisher',url:'https://example.com/original'};
  const retrievedAt='2026-11-30T12:00:00.000Z';
  const originalRows=[['North',15.1234],['South',28]];
+// Track row citations as the user filters or replaces the chart data.
  const originalRowSources=originalRows.map(()=>[originalLink.url]);
  const researched={...project,rows:originalRows,title:'Regional sales',source:'Web-sourced data',
   sourceLinks:[originalLink],sourceRows:originalRowSources,sourceRetrievedAt:retrievedAt,link:originalLink.url,
@@ -139,6 +141,7 @@ vm.createContext(context);vm.runInContext(code,context);
  assert.equal(workflow.state.color,'#112233','A mark-only reply cannot change the base color');
  assert.equal(workflow.state.pointColors['0:0'],'#008080');
  assert.equal(workflow.state.pointColors['1:0'],'#ff00ff');
+// Route appearance changes to the matching panel and mark.
  const panels={...workflow.state,headers:['Region','Sales','Expenses'],rows:[['North',1,2],['South',3,4]],
   pointColors:{'0:1':'#ff9900'},infographic:{blocks:[
    {id:'a',kind:'chart',chartSeries:[2],chartOptions:{categoryOrder:[1,0]}},

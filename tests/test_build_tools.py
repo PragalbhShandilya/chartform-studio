@@ -1,3 +1,4 @@
+# Keep cache keys and deployable assets in sync while preserving the original source during read-only checks.
 """Regression checks for asset versioning and the self-contained hosting Worker."""
 
 import hashlib
@@ -73,6 +74,7 @@ class VersionAssetsTests(unittest.TestCase):
             self.assertEqual(html_path.read_bytes(), expected_html)
 
 
+# Build the hosted bundle offline and reject unrecognised dependencies.
 class BuildHostTests(unittest.TestCase):
     def test_unknown_ai_import_fails_build(self):
         ai = (ROOT / "scripts" / "chart-ai.mjs").read_bytes().decode("utf-8")

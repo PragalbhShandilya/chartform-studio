@@ -1,6 +1,7 @@
 import { text } from 'node:stream/consumers';
 import { generateChart } from './chart-ai.mjs';
 
+// The preview server reads one JSON event per line. Keep stdout free of logs.
 function emit(event, data, status) {
   process.stdout.write(JSON.stringify({ event, data, status }) + '\n');
 }

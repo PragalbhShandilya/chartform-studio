@@ -37,6 +37,7 @@ def _number(value, project):
     return number
 
 
+# Choose decimal precision for the operands before accumulating column totals.
 def _exact_add(left, right):
     if left.is_zero():
         return right
@@ -111,6 +112,7 @@ def _headers(values):
     return headers
 
 
+# Project rows reserve column zero for categories. CSV files may have numeric first columns.
 def _analyze(headers, records, numeric_columns, project=False):
     names = set(headers[1:] if project else headers)
     explicit = numeric_columns is not None
@@ -121,6 +123,7 @@ def _analyze(headers, records, numeric_columns, project=False):
             raise DataError("unknown numeric columns: " + ", ".join(repr(name) for name in sorted(unknown)))
         names = selected
     columns = [(index, name, _Column()) for index, name in enumerate(headers) if name in names]
+    # Only automatic CSV discovery drops columns without any numeric observations.
     infer = not project and not explicit
     row_count = 0
     for location, row in records:

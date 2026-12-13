@@ -1,3 +1,4 @@
+// Simulate multiple workbooks and earlier messages to check when a prompt needs uploaded tables.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 const tables=[{path:'file-a',index:0,name:'Financials'},{path:'file-b',index:0,name:'Transactions'}];

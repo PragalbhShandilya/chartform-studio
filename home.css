@@ -25,6 +25,7 @@
   color: #bcbcbc;
   margin-bottom: 36px;
 }
+/* The prompt shares one row with its submit button. Let the textarea shrink before the action is clipped. */
 #homeView #introForm {width: 100%; margin: 0; max-width: 520px}
 #homeView .home-hero .intro-composer {
   display: flex;
@@ -61,6 +62,7 @@
   .cf-column {transform-origin: 0 327px; animation: cf-rise 1s cubic-bezier(.18,.8,.25,1) var(--delay) both}
   .cf-amount {animation: cf-appear .5s ease calc(.5s + var(--delay)) both}
 }
+/* SVG columns grow from the shared baseline at y=327. Adjust the transform origin above if the viewBox changes. */
 @keyframes cf-rise {from {transform: scaleY(0)}}
 @keyframes cf-appear {from {opacity: 0; transform:translateY(8px)}}
 @media(max-width: 910px) {
@@ -99,6 +101,7 @@
   box-shadow:inset 0 1px 0 #ffffff12,0 28px 58px -30px #000;
 }
 #homeView .cf-finance figcaption {border:0;padding:0 0 10px;font-size:clamp(16px,1.4vw,20px)}
+/* Each quarter positions its readout at the same coordinates. The last quarter is the default until hover. */
 #homeView .cf-finance .cf-readout {opacity:0;pointer-events:none}
 #homeView .cf-finance .cf-readout text {text-anchor:start;fill:#bbb;font-size:18px}
 #homeView .cf-finance .cf-readout .cf-value {font-size:51px;fill:white;letter-spacing:-.04em;font-weight:570}
@@ -144,6 +147,7 @@
   #homeView .home-hero .intro-composer textarea {font-size:16px;height:48px;padding:12px 4px}
   #homeView .home-hero .intro-composer button {padding-inline:10px}
 }
+/* Scroll progress sets --trace from zero to one. The bars contract as the line path is revealed. */
 #homeView .cf-relay {height:175svh;--trace:0;border-bottom:1px solid #292929}
 .cf-relay-stage {position:sticky;top:68px;height:calc(100svh - 68px);display:grid;align-content:center;text-align:center}
 #homeView .cf-relay h2 {margin:0;font-weight:550;letter-spacing:-.052em;line-height:1.08;font-size:clamp(34px,5vw,82px)}
@@ -166,6 +170,7 @@
   @keyframes cf-card-rise {from{opacity:.25;transform:perspective(1000px) rotateX(17deg) translateY(50px)}to{opacity:1;transform:none}}
  }
 }
+/* Short screens and reduced motion use the static illustration without the sticky scroll distance. */
 @media(max-width:760px),(max-height:650px),(prefers-reduced-motion:reduce){
  #homeView .cf-relay {height:auto;padding:64px 0}
  .cf-relay-stage {position:static;height:auto}
@@ -178,4 +183,93 @@
  .cf-ports span {font-size:clamp(10px,2.8vw,15px)}
  .cf-stream svg {width:145%;max-width:none;clip-path:inset(0 16%)}
  .cf-stream {overflow:hidden}
+}
+
+/* Inline Studio previews */
+#homeView .home-story {
+ background:radial-gradient(ellipse at 74% 40%,#17233266,transparent 60%),#0d0e10;
+ border:1px solid #ffffff13;border-radius:28px;
+ padding:clamp(24px,5vw,74px);gap:clamp(22px,5vw,70px)
+}
+#homeView .home-story-reverse {background:radial-gradient(ellipse at 23% 50%,#16263780,transparent 64%),#0d0e10}
+#homeView .home-story .eyebrow {color:#aedaff;font-size:13px;letter-spacing:.08em;font-weight:520}
+#homeView .home-story h2 {font-weight:530;letter-spacing:-.045em;max-width:16ch}
+#homeView .home-story-copy p:not(.eyebrow) {color:#afb7c1;max-width:34ch}
+#homeView .feature-demo {background:linear-gradient(150deg,#191f25,#0a0c10);border:1px solid #ffffff20;box-shadow:0 32px 65px -22px #000b,inset 0 1px #ffffff0c}
+#homeView .feature-demo :is(.demo-chrome,figcaption){display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#ffffff04;padding:15px 20px;font-size:13px;color:#eceff3;border-color:#ffffff16}
+#homeView .feature-demo output{color:#b7dfff;font-variant-numeric:tabular-nums;min-width:42px;text-align:right}
+#homeView .feature-demo input[type=range]{flex:1;min-width:68px;width:0;cursor:ew-resize;padding:0;border:none;accent-color:#b5ddff;height:20px;background:transparent}
+#homeView .feature-demo .demo-grid {stroke:#ffffff1c;stroke-dasharray:3 5}
+#homeView .feature-demo .demo-bar rect {fill:#bdc7d0}
+#homeView .feature-demo .demo-bar-1 rect {fill:#eff6fc}
+#homeView .feature-demo .demo-bar-2 rect {fill:#8998a6}
+#homeView .feature-demo .demo-bar-3 rect {fill:#a9dbff}
+#homeView .feature-demo text {font-size:17px;fill:#ced5dd}
+/* Pointer capture handles bar motion. Restrict touch handling to the bars so the surrounding figure still scrolls. */
+#homeView .drag-demo .demo-bar {cursor:grab;touch-action:none;outline:none;user-select:none}
+#homeView .drag-demo .demo-bar:is(:hover,:focus-visible,.cf-held) rect {fill:#cdeaff;stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 9px #a3daff48)}
+#homeView .drag-demo.cf-arranged .demo-bar:not(.cf-held) {transition:transform .32s cubic-bezier(.18,.77,.23,1)}
+#homeView .drag-demo .cf-held {cursor:grabbing}
+#homeView .drag-demo .demo-cursor {pointer-events:none}
+#homeView .drag-demo:is(.cf-arranged,:hover,:focus-within) .demo-cursor {display:none}
+#homeView .home-story .transparency-demo .export-sheet {color:#3979ad;transform:none}
+#homeView .home-formats div,#homeView .home-workflow li {background:linear-gradient(140deg,#181c22,#0f1012);border:1px solid #ffffff14}
+#homeView .home-workflow a,#homeView .home-footer a,#homeView .home-section-heading a {color:#b7dcfa}
+#homeView .home-footer span {color:#f4f7fa;background:linear-gradient(140deg,#fff,#8496a4);background-clip:text;-webkit-text-fill-color:transparent}
+#homeView .home-questions details[open] summary {color:#c8e8ff}
+@media(prefers-reduced-motion:no-preference) {
+ #homeView :is(.home-formats div,.home-workflow li,#homeExampleCards .template-card) {transition:transform .32s,border-color .32s,box-shadow .32s}
+ #homeView :is(.home-formats div,.home-workflow li,#homeExampleCards .template-card):hover {border-color:#abd8ff57;transform:translateY(-3px);box-shadow:0 16px 40px -20px #688fb122}
+}
+@media(max-width:650px) {
+ #homeView .home-story {padding:20px}
+ #homeView .feature-demo :is(.demo-chrome,figcaption) {padding:12px;font-size:12px;gap:6px}
+ #homeView .feature-demo text {font-size:22px}
+}
+
+/* A single, navigable walkthrough */
+#homeView #homeScrollSequence {margin:0 0 64px;border-bottom:1px solid #27282b}
+#homeView #homeScrollSequence .home-scroll-stage {min-height:calc(100svh - 86px);align-content:center;align-items:center;grid-template-columns:minmax(0, .75fr) minmax(0,1.35fr);gap:5%;text-align:left}
+#homeView #homeScrollSequence .scroll-story-heading {width:100%;align-content:center;display:grid;justify-items:start}
+#homeView #homeScrollSequence .scroll-story-heading:after {display:none}
+#homeView #homeScrollSequence h2#scrollStoryHeading {font-size:clamp(40px,5vw,80px);line-height:1;letter-spacing:-.055em;font-weight:550;margin:22px 0;text-wrap:balance}
+#homeView .story-index {color:#aec6e6;font:12px ui-monospace,monospace;letter-spacing:.015em;white-space:pre}
+#homeView .scroll-story-description {line-height:1.55;max-width:34ch;min-height:4.7em;text-wrap:pretty;color:#b6b9be}
+/* A wide hit area surrounds each thin chapter marker. The selected state follows the accessible button state. */
+.story-rail {display:flex;width:min(100%,296px);gap:6px;margin-top:14px}
+#homeView .story-rail button {flex:1;min-width:0;padding:0;border:0;height:42px;background:none;box-shadow:none}
+.story-rail button:before {content:'';display:block;height:3px;border-radius:4px;background:#373b40;transition:background .24s}
+.story-rail button[aria-pressed=true]:before,.story-rail button:hover:before {background:#d6e7ff;box-shadow:0 0 15px #8bbcff77}
+#homeView #homeScrollSequence .scroll-cue {display:none}
+#homeView #homeScrollSequence .scroll-product-wrap {display:grid;place-items:center;isolation:isolate}
+.scroll-product-wrap:before {content:'';position:absolute;inset:-10% -3%;z-index:-1;background:radial-gradient(ellipse at center,#8caaff24,transparent 70%);pointer-events:none}
+/* All scenes occupy one grid cell. The walkthrough supplies --scene-offset for travel and --scene-action for local animation. */
+#homeView #homeScrollSequence .scroll-scene {width:100%;max-width:780px;grid-area:1/1;border:1px solid #36383d;border-radius:20px;overflow:hidden;background:linear-gradient(145deg,#1b1d21,#101113 70%);box-shadow:inset 0 1px #ffffff10,0 26px 50px -22px #000}
+#homeView #homeScrollSequence.scroll-animated .scroll-scene {transform:translate3d(0,calc(var(--scene-offset)*-55%),calc(var(--scene-offset)*-90px)) rotateX(calc(var(--scene-offset)*12deg))}
+#homeView .scroll-demo-header {padding:20px 24px}
+#homeView .scroll-import-source {border-radius:8px;background:#21252c}
+#homeView .scroll-data-row {font-variant-numeric:tabular-nums;padding:13px 10px}
+#homeView .scroll-data-row b {position:relative;isolation:isolate}
+.scroll-data-row b:before {content:'';position:absolute;inset:-4px auto -4px 0;width:var(--level);background:linear-gradient(90deg,#7598cb66,#7598cb11);border-left:2px solid #a2c9ff;z-index:-1;transform-origin:left;transform:scaleX(clamp(0,(var(--scene-action)*1.9 - var(--order)*.26),1))}
+#homeView .scroll-edit-bars {margin-top:54px;height:clamp(170px,28vh,300px)}
+#homeView .scroll-edit-bars i {position:relative;background:linear-gradient(100deg,#b8bdc7,#696d75);box-shadow:inset 1px 1px #fff5}
+#homeView .scroll-edit-bars i:before {content:attr(data-value);position:absolute;bottom:calc(100% + 6px);width:100%;text-align:center;font:600 15px system-ui}
+#homeView .scroll-edit-bars>div:nth-child(3) i {background:linear-gradient(105deg,#edf6ff,#8cb7ee);box-shadow:0 0 36px #9dcaff25}
+#homeView .scroll-deck-slides {padding:64px 20px;perspective:850px}
+#homeView .scroll-deck-slides>div {transform:translateX(calc(var(--slide-offset)*(1 - var(--scene-action))*85%)) rotateY(calc(var(--slide-offset)*(1 - var(--scene-action))*-34deg))}
+#homeView .scroll-deck-slides>div>div,#homeView .scroll-export-files>div {border-radius:12px;background:linear-gradient(135deg,#272b32,#181a1e);border-color:#42464d;box-shadow:0 16px 24px #0004}
+#homeView .scroll-clear-preview:before {opacity:1;clip-path:inset(0 0 0 calc(var(--scene-action)*100%))}
+#homeView .scroll-export-files {padding:40px 20px}
+.scroll-export-files>div:before {content:'';height:78px;width:62px;margin-bottom:14px;background:linear-gradient(225deg,#242931 15%,#c5dfff 15% 27%,transparent 27%),repeating-linear-gradient(0deg,#e4ebf6 0 9px,#a6b1c3 9px 11px);border-radius:6px;transform:translateY(calc((1 - var(--scene-action))*-18px))}
+/* In the non-scrolling walkthrough the rail chooses a single visible scene using data-active. */
+#homeView #homeScrollSequence:not(.scroll-animated) .scroll-scene[data-active] {display:block}
+#homeView #homeScrollSequence:not(.scroll-animated) .scroll-scene:not([data-active]) {display:none}
+@media(max-width:950px){
+ #homeView #homeScrollSequence .home-scroll-stage {grid-template-columns:100%;gap:14px;padding:32px 0}
+ #homeView #homeScrollSequence .scroll-product-wrap {max-width:620px;min-height:320px}
+ #homeView #homeScrollSequence .scroll-story-heading {max-width:620px}
+ #homeView #homeScrollSequence h2#scrollStoryHeading {font-size:clamp(32px,6vw,48px);margin:12px 0}
+ #homeView .scroll-story-description {max-width:50ch;min-height:3.2em}
+ #homeView .story-rail {margin-top:0}
+ #homeView .scroll-export-files>div {padding:10px;font-size:14px}
 }

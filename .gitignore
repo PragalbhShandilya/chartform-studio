@@ -1,3 +1,4 @@
+# Keep local API credentials and private hosting work out of the public repository.
 
 .env
 .env.local

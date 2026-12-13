@@ -1,3 +1,4 @@
+// Exercise changes between two observations, especially rates, missing values and nonpositive baselines.
 const assert=require('node:assert/strict');
 const {chartPointComparison:compare}=require('../statistics.js');
 assert.deepEqual(compare(20,25,'percent'),{from:20,to:25,difference:5,relative:25,rate:true});
