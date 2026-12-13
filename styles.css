@@ -3247,10 +3247,21 @@ body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-
 #aiView.ai-empty #aiHeading {
  font-weight:620; letter-spacing:-.05em; line-height:1.12; color:#e3efff;
 }
-@supports (background-clip:text) {
- #aiView.ai-empty #aiHeading {
-  background:linear-gradient(115deg,#fff 24%,#d5eaff 52%,#8ebbed 78%);
-  background-clip:text; color:transparent;
+/* One brand gradient for every wordmark. Keep solid text in forced-colour modes. */
+:root {--chartform-wordmark:linear-gradient(115deg,#fff 24%,#d5eaff 52%,#8ebbed 78%)}
+@supports (background-clip:text) or (-webkit-background-clip:text) {
+ @media (forced-colors:none) {
+  #aiView.ai-empty #aiHeading,
+  :is(#homeView,#templatesView,#aiView) .home-top .brand,
+  #studioView .studio-brand-bar > a,
+  #homeView .home-footer > span,
+  #homeView #cfFlow .workflow-total > span {
+   background-image:var(--chartform-wordmark);
+   -webkit-background-clip:text;
+   background-clip:text;
+   -webkit-text-fill-color:transparent;
+   color:transparent;
+  }
  }
 }
 #aiView .ai-chat-card #aiForm, #chatPanel #promptForm,#studioView #floatingPrompt {
