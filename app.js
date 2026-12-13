@@ -9581,10 +9581,14 @@ function initHomeScrollStory(){
   sequence.style.setProperty('--story-progress',progress.toFixed(4));
   scenes.forEach((scene,index)=>{
    const offset=position-index;
-   const fade=still?Number(index===next):ease(clamp((.63-Math.abs(visiblePosition-index))/.26));
-   const action=still?1:ease(clamp((offset+.32)/.53));
+   // Hold each card at centre. Adjacent cards share a travel distance so labels never cross.
+   const delta=visiblePosition-index;
+   const travel=Math.sign(delta)*ease(clamp((Math.abs(delta)-.30)/.40));
+   const fade=still?Number(index===next):1-ease(clamp((Math.abs(travel)-.42)/.58));
+   const action=still?1:ease(clamp((offset+.27)/.48));
+   scene.toggleAttribute('data-in-frame',fade>0);
    scene.style.setProperty('--scene-opacity',fade.toFixed(4));
-   scene.style.setProperty('--scene-offset',Math.max(-1,Math.min(1,offset)).toFixed(4));
+   scene.style.setProperty('--scene-offset',travel.toFixed(4));
    scene.style.setProperty('--scene-action',action.toFixed(4));
   });
   if(next!==chapter){
@@ -9601,7 +9605,7 @@ function initHomeScrollStory(){
   for(const feature of features){
    const bounds=feature.getBoundingClientRect();
    const value=reduced.matches?1:clamp((innerHeight-bounds.top)/(innerHeight*.8));
-   feature.style.setProperty('--feature-progress',value.toFixed(4));
+   if(feature.style.getPropertyValue('--feature-progress')!==value.toFixed(4))feature.style.setProperty('--feature-progress',value.toFixed(4));
   }
  };
  const schedule=()=>{if(!queued){queued=true;requestAnimationFrame(render);}};
