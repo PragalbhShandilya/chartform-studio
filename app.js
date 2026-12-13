@@ -1452,7 +1452,12 @@ const initial = {
  rows:[['Q1 ’24',24,27],['Q2 ’24',31,31],['Q3 ’24',29,34],['Q4 ’24',42,38],['Q1 ’25',39,41],['Q2 ’25',46,44],['Q3 ’25',53,47],['Q4 ’25',58,51]],
  motion:'none',motionTrigger:'automatic',motionSequence:'elements',motionElements:{},motionElementOrder:[], motionDuration:'1.5',motionKeyTime:'50',motionKeyValue:'50', markers:[],overlays:[], source:'Illustrative dataset'
 };
-function stored(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
+// Run QA in a fresh tab with ?qa=isolated. Its test projects and conversations
+// then survive a refresh in that tab without writing to the regular browser archive.
+function workspaceStorage(){
+ return new URLSearchParams(location.search).get('qa')==='isolated'?sessionStorage:localStorage;
+}
+function stored(key,fallback){try{return JSON.parse(workspaceStorage().getItem(key))??fallback}catch{return fallback}}
 // Read this tab’s session before installing the slide deck so a refresh keeps unsaved edits.
 const recoveredStudio=StudioRecovery.readSession();
 const legacyReload=performance.getEntriesByType('navigation')[0]?.type==='reload';
@@ -1620,7 +1625,7 @@ function applyState(next,preserveRedo=false){
  if(next.rows!==state.rows){stopPlayback();playIndex=0;showPlayhead=false;lastInspectedRow=null}
  state=next;
  render();
- try{localStorage.setItem('chartform-project',JSON.stringify(state))}catch{}
+ try{workspaceStorage().setItem('chartform-project',JSON.stringify(state))}catch{}
  persistStudioRecovery();
 }
 function sameTableEntries(next,previous){
@@ -4258,7 +4263,7 @@ function chatMessage(role,message,remember=true,research,checks){
    olderAIConversation=compactAIConversation(olderAIConversation,[oldest]);
    log.querySelector('[data-role]')?.remove();
   }
-  try{localStorage.setItem(historyKey,JSON.stringify(chatHistory))}catch{}
+  try{workspaceStorage().setItem(historyKey,JSON.stringify(chatHistory))}catch{}
   persistStudioRecovery();
  }
  if(follow)scrollStudioChatToLatest(log);
@@ -5600,7 +5605,7 @@ function resetWorkingProject(){
  editingInfoChart=null;selectedInfoBlocks.clear();formulaDrafts.clear();
  persistedSheetDraft=null;aiHasResult=false;assistantRequest?.abort();undoStack.length=0;baseline=null;selectedChartObjects.clear();overlayIndex=-1;setOverlayPlacement('');
  chatHistory.splice(0);olderAIConversation=[];setStudioChatProgress('');$('chatLog').replaceChildren($('studioChatProgress'));
- try{localStorage.removeItem(historyKey);localStorage.removeItem('chartform-sheet-draft');}catch{}
+ try{workspaceStorage().removeItem(historyKey);workspaceStorage().removeItem('chartform-sheet-draft');}catch{}
  applyState(freshStudioProject());
 }
 function savedProjects(){const projects=stored('chartform-saved-projects',[]);return Array.isArray(projects)?projects.filter(item=>item&&item.project&&Array.isArray(item.project.rows)):[];}
@@ -5611,7 +5616,7 @@ function saveNamedChart(project,name){
  const record={id:name,savedAt:new Date().toISOString(),project:serializeDeckProject({...project,projectName:name})};
  try{
   const next=StudioRecovery.projectVersions(savedProjects(),record);
-  localStorage.setItem('chartform-saved-projects',JSON.stringify(next));
+  workspaceStorage().setItem('chartform-saved-projects',JSON.stringify(next));
  }catch(error){
   if(error.name==='QuotaExceededError')throw Error('Browser storage is full. Export a project file instead');
   throw error;
@@ -5867,7 +5872,12 @@ function archiveAIChat(){
   const hasResult=hasAIChart();
   const title=summarizeAIChat(topics,hasResult?project.title:null);
   const record={id:aiChatId,title,titleVersion:1,messages:chatHistory.slice(-50),conversationSummary:compactAIConversation(olderAIConversation,chatHistory.slice(0,-50)),project,hasResult};
-  localStorage.setItem(aiChatArchiveKey,JSON.stringify([record,...recent.filter(entry=>entry.id!==aiChatId)].slice(0,8)));
+  // Keep older records, including ones this version cannot display. A full store
+  // must report an error rather than silently evicting someone else's work.
+  const storage=workspaceStorage();
+  const saved=JSON.parse(storage.getItem(aiChatArchiveKey)??'[]');
+  if(!Array.isArray(saved))throw Error('Invalid archive');
+  storage.setItem(aiChatArchiveKey,JSON.stringify([record,...saved.filter(entry=>entry?.id!==aiChatId)]));
   return true;
  }catch{
   $('aiStatus').textContent='The browser could not save this chat. Download the editable chart before switching.';
@@ -6009,7 +6019,7 @@ function initAISplitDivider(){
  const chatMin=320,chartMin=360;
  let share=.48;
  try{
-  const saved=Number(localStorage.getItem(preferenceKey));
+  const saved=Number(workspaceStorage().getItem(preferenceKey));
   if(saved>0&&saved<1)share=saved;
  }catch{}
  let drag=null,frame=0;
@@ -6031,7 +6041,7 @@ function initAISplitDivider(){
   divider.setAttribute('aria-valuenow',current);
   divider.setAttribute('aria-valuetext',current+'% chat, '+(100-current)+'% chart');
  };
- const save=()=>{try{localStorage.setItem(preferenceKey,String(share));}catch{}};
+ const save=()=>{try{workspaceStorage().setItem(preferenceKey,String(share));}catch{}};
  const setWidth=(width,range)=>{
   share=constrain(width,range)/range.available;
   sync();
@@ -7146,7 +7156,7 @@ function normalizeStyle(value){
  }));
 }
 function saveStyles(next){
- localStorage.setItem('chartform-templates',JSON.stringify(next));
+ workspaceStorage().setItem('chartform-templates',JSON.stringify(next));
  templates=next;
  drawTemplates();
 }
@@ -8936,7 +8946,7 @@ $('downloadPointComparison').onclick=()=>{
 };
 function pinReference(){
  baseline=state;
- try{localStorage.setItem('chartform-baseline',JSON.stringify(baseline))}catch{}
+ try{workspaceStorage().setItem('chartform-baseline',JSON.stringify(baseline))}catch{}
  renderComparison();
  notice('Reference pinned.');
 }
@@ -10047,7 +10057,7 @@ function saveSheetDraft(){
  try{
   persistedSheetDraft={base:sheetBase,cells:sheetDraft};
   persistStudioRecovery();
-  localStorage.setItem(sheetDraftKey,JSON.stringify(persistedSheetDraft));
+  workspaceStorage().setItem(sheetDraftKey,JSON.stringify(persistedSheetDraft));
   sheetNotice('Draft saved on this device. Apply it to update the chart.');
  }catch{
   sheetNotice('Draft is open in this tab. Apply it before closing.');
@@ -10057,7 +10067,7 @@ function clearSheetDraft(){
  if(persistedSheetDraft?.base===sheetBase)persistedSheetDraft=null;
  persistStudioRecovery();
  try{
-  if(stored(sheetDraftKey,null)?.base===sheetBase)localStorage.removeItem(sheetDraftKey);
+  if(stored(sheetDraftKey,null)?.base===sheetBase)workspaceStorage().removeItem(sheetDraftKey);
  }catch{}
 }
 $('discardSheet').onclick=()=>{
