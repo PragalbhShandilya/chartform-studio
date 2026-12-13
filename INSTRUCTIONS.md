@@ -7,7 +7,7 @@
 | Homepage heading and prompt | [index.html · line 48](index.html#L48) |
 | Walkthrough layout, colours and responsive rules | [home.css · line 206](home.css#L206) |
 | Six walkthrough steps and scroll timing | [app.js · line 9654](app.js#L9654) |
-| Interactive revenue flow and margin calculation | [app.js · line 11025](app.js#L11025) |
+| Studio workflow diagram | [index.html](index.html#L149) |
 | Default 3D chart for a fresh session | [app.js · line 9483](app.js#L9483) |
 | Page switching and workspace reset | [app.js · line 5227](app.js#L5227) |
 | Value & comparison controls | [app.js · line 1717](app.js#L1717) |
@@ -19,7 +19,7 @@
 | Data editor | [app.js · line 9837](app.js#L9837) |
 | Slide exports | [deck-export.js · line 44](deck-export.js#L44) |
 
-These links point to the current revision. If a line moves, search for the corresponding feature name or function below. For the two homepage demos, search for `initHomeScrollStory` and `initRevenueFlow`.
+These links point to the current revision. If a line moves, search for the corresponding feature name or function below. Search for `initHomeScrollStory` to edit the scroll sequence and `cfFlow` for the Studio workflow illustration.
 
 ### Files best read alongside their source
 

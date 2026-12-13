@@ -3,7 +3,7 @@
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=d2cac7352670">
-<link rel="stylesheet" href="./home.css?v=0acbf8a5a6ec">
+<link rel="stylesheet" href="./home.css?v=079a350e0371">
 <link rel="stylesheet" href="./gallery.css?v=a5501a4787da">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
@@ -145,34 +145,36 @@
 </li>
 </ol>
 </section>
-<!-- An independent revenue model lets visitors change the incoming amounts and profit margin without editing their project. -->
+<!-- Decorative paths describe the Studio workflow. No project data or interactive controls. -->
 <section id="cfFlow" aria-labelledby="cfFlowTitle">
-<header><h2 id="cfFlowTitle">Where the money goes</h2><p>Change the revenue figures or the margin to see how the split shifts</p></header>
-<div class="money-map">
-<div class="money-inputs">
-<label>Subscriptions<span>$<input type="number" min="1" max="999" value="64" aria-label="Subscriptions in millions of dollars">M</span></label>
-<label>Services<span>$<input type="number" min="1" max="999" value="36" aria-label="Services in millions of dollars">M</span></label>
-<label>Licensing<span>$<input type="number" min="1" max="999" value="20" aria-label="Licensing in millions of dollars">M</span></label>
+<header><h2 id="cfFlowTitle">How Studio works</h2><p>Edit the data, design and timing in one project</p></header>
+<div class="workflow-map">
+<div class="workflow-inputs">
+<div>Data editor<strong>Update values</strong></div>
+<div>Inspector<strong>Style the chart</strong></div>
+<div>Timeline<strong>Set the timing</strong></div>
 </div>
-<div class="money-weave">
+<div class="workflow-weave">
 <svg viewBox="0 0 900 420" preserveAspectRatio="none" aria-hidden="true">
 <defs>
 <linearGradient id="cfIncoming"><stop stop-color="#a5ceff" stop-opacity=".13"/><stop offset=".72" stop-color="#8fb2da" stop-opacity=".62"/><stop offset="1" stop-color="#e3f2ff"/></linearGradient>
 <linearGradient id="cfOutgoing"><stop stop-color="#dcf2ff"/><stop offset=".55" stop-color="#9ecfff" stop-opacity=".72"/><stop offset="1" stop-color="#7baaf5" stop-opacity=".25"/></linearGradient>
-<linearGradient id="cfSpending"><stop stop-color="#e8ecf8"/><stop offset="1" stop-color="#acb8cd" stop-opacity=".15"/></linearGradient>
 </defs>
-<g class="money-ribbons"></g>
+<g><path d="M4 70 C244 70 210 170 450 170" fill="none" stroke="url(#cfIncoming)" stroke-width="36" opacity=".65"/><path d="M4 70 C244 70 210 170 450 170" class="workflow-specks" pathLength="120" style="animation-delay:-0.00s"/><path d="M4 52v36" class="workflow-pin"/></g>
+<g><path d="M4 210 C244 210 210 210 450 210" fill="none" stroke="url(#cfIncoming)" stroke-width="36" opacity=".65"/><path d="M4 210 C244 210 210 210 450 210" class="workflow-specks" pathLength="120" style="animation-delay:-0.43s"/><path d="M4 192v36" class="workflow-pin"/></g>
+<g><path d="M4 350 C244 350 210 250 450 250" fill="none" stroke="url(#cfIncoming)" stroke-width="36" opacity=".65"/><path d="M4 350 C244 350 210 250 450 250" class="workflow-specks" pathLength="120" style="animation-delay:-0.86s"/><path d="M4 332v36" class="workflow-pin"/></g>
+<g><path d="M450 170 C690 170 656 70 896 70" fill="none" stroke="url(#cfOutgoing)" stroke-width="36" opacity=".65"/><path d="M450 170 C690 170 656 70 896 70" class="workflow-specks" pathLength="120" style="animation-delay:-1.29s"/><path d="M896 52v36" class="workflow-pin"/></g>
+<g><path d="M450 210 C690 210 656 210 896 210" fill="none" stroke="url(#cfOutgoing)" stroke-width="36" opacity=".65"/><path d="M450 210 C690 210 656 210 896 210" class="workflow-specks" pathLength="120" style="animation-delay:-1.72s"/><path d="M896 192v36" class="workflow-pin"/></g>
+<g><path d="M450 250 C690 250 656 350 896 350" fill="none" stroke="url(#cfOutgoing)" stroke-width="36" opacity=".65"/><path d="M450 250 C690 250 656 350 896 350" class="workflow-specks" pathLength="120" style="animation-delay:-2.15s"/><path d="M896 332v36" class="workflow-pin"/></g>
 </svg>
-<div class="money-total"><span>Revenue</span><strong>$120M</strong></div>
+<div class="workflow-total"><span>Chartform</span><strong>Studio</strong></div>
 </div>
-<div class="money-outputs" aria-live="polite">
-<div>Profit<strong>$42M</strong></div>
-<div>Direct costs<strong>$46.8M</strong></div>
-<div>Operating costs<strong>$31.2M</strong></div>
+<div class="workflow-outputs">
+<div>Preview<strong>Check the result</strong></div>
+<div>Present<strong>Play the slides</strong></div>
+<div>Export<strong>Share your work</strong></div>
 </div>
 </div>
-<label class="money-margin">Profit margin<input type="range" min="5" max="80" value="35" aria-label="Profit margin in percent"><output>35%</output></label>
-<p class="money-key">Illustrative figures in USD millions · Costs split 60% direct and 40% operating</p>
 </section>
 <div class="home-archive-charts" hidden><div id="homeTrendChart"></div><div id="homeMixChart"></div></div>
 <section class="home-section home-output" aria-labelledby="outputHeading">
@@ -531,4 +533,4 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=196ef548784f" defer></script><script src="./motion-build.js?v=71339735331c" defer></script><script src="./statistics.js?v=7afb63323a71" defer></script><script src="./deck-export.js?v=2675399ee5ad" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=29bcba38564a" defer></script></body></html>
+<script src="./category-layout.js?v=196ef548784f" defer></script><script src="./motion-build.js?v=71339735331c" defer></script><script src="./statistics.js?v=7afb63323a71" defer></script><script src="./deck-export.js?v=2675399ee5ad" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=eafb272d91bd" defer></script></body></html>
