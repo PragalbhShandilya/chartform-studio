@@ -793,6 +793,16 @@ export function validateChartResponse(result,currentChart,{imageRecreation=false
  const c=result.chart;
  if(!c||!types.includes(c.type)||typeof c.title!=='string'||typeof c.subtitle!=='string'||!/^#[0-9a-f]{6}$/i.test(c.color)||!/^#[0-9a-f]{6}$/i.test(c.background)||!Array.isArray(c.headers)||c.headers.length<2||c.headers.length>9||c.headers.some(h=>typeof h!=='string'||h.length>120)||!Array.isArray(c.rows)||c.rows.length>maxChartRows)throw Error('The AI returned an unsupported chart. Please simplify the request.');
  if(c.rows.some(row=>!Array.isArray(row)||row.length!==c.headers.length||typeof row[0]!=='string'||row[0].length>120||row.slice(1).some(n=>n!==null&&(typeof n!=='number'||!Number.isFinite(n)||Math.abs(n)>1e100))))throw Error('The AI returned invalid data. No changes were applied.');
+ // The general response schema requires nullable typography on every block.
+ // A KPI or chart inherits its font, so discard redundant text-only settings
+ // before strict validation. Keep the validator strict for imported documents.
+ if(Array.isArray(c.infographic?.blocks)){
+  for(const block of c.infographic.blocks){
+   if(!block||typeof block!=='object')continue;
+   if(block.kind!=='text'||!infographicTextFontFamilies.includes(block.fontFamily))delete block.fontFamily;
+   if(block.kind!=='image')delete block.imageClip;
+  }
+ }
  const infographic=validateInfographic(c.infographic);
  const dataFreeInfographic=c.rows.length===0&&infographic?.blocks.every(block=>['text','image','shape','bubbles'].includes(block.kind));
  if(!dataFreeInfographic&&!c.rows.some(row=>row.slice(1).some(n=>n!==null)))throw Error('No numerical values were supplied. Add data to your request.');
