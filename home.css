@@ -418,7 +418,6 @@
 #homeView .home-questions{border-top:1px solid #ffffff21;padding-top:clamp(52px,7vw,104px)}
 #homeView .home-questions summary:hover{color:#c8bcff}
 #homeView .finish-hero{position:relative;overflow:hidden;width:100vw;margin:60px calc(50% - 50vw) 0;padding:clamp(88px,11vw,190px) 18px clamp(160px,21vw,350px);background:radial-gradient(ellipse at center bottom,#1a142e,transparent 65%)}
-#closingWave{position:absolute;bottom:0;left:0;width:100%;height:48%;fill:none;pointer-events:none;mask-image:linear-gradient(transparent,black 20%,black 90%,transparent)}
 #homeView .finish-hero a{position:relative;transition:transform .25s,box-shadow .25s}
 #homeView .finish-hero a:hover{transform:translateY(-3px);box-shadow:0 4px 35px #b586ff55}
 #homeView .home-footer{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;padding:38px 0;margin:0;border-top:1px solid #ffffff1f}
@@ -426,9 +425,7 @@
 #homeView .home-footer a{text-decoration:none;color:#bab9c4;font-size:14px}
 @media (prefers-reduced-motion:no-preference){
  .orbital-art img{animation:floatLoop 12s ease-in-out infinite alternate}
- #closingWave{animation:threadMotion 8s ease-in-out alternate infinite;transform-origin:bottom}
  @keyframes floatLoop{from{transform:rotate(-6deg) scale(.96)}to{transform:rotate(7deg)}}
- @keyframes threadMotion{to{transform:scale(1.12,.83)}}
 }
 @media(max-width:760px){
  #homeView .studio-orbit{grid-template-columns:100%;margin-block:70px}
@@ -448,7 +445,6 @@
 @media(max-width:760px){
  #homeView .orbit-copy{margin-top:30px}
  #homeView .finish-hero{padding-top:52px;margin-top:30px}
- #homeView #closingWave{height:38%}
 }
 /* Keep rotated corners on the same backdrop and align wrapped captions. */
 #homeView .orbital-art{overflow:clip}
@@ -504,15 +500,11 @@
 #homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{
  mask-image:linear-gradient(transparent,#000 27%,#000 74%,transparent)
 }
-.flow-thread{display:block;position:absolute;pointer-events:none;fill:none;stroke-width:.95;overflow:visible}
-#homeView>.flow-thread{width:122%;left:-11%;opacity:.57;z-index:1;mask-image:linear-gradient(0deg,transparent,#000 21%,#000 79%,transparent)}
-#homeView>.flow-thread:first-of-type{opacity:.65}
 #homeView .home-questions{border:0;padding-top:0;margin-top:clamp(104px,12vw,186px)}
 #homeView .finish-hero{margin-top:clamp(90px,10vw,172px)}
 #homeView .studio-orbit{margin-block:clamp(116px,13vw,200px)}
 #homeView .home-section[aria-labelledby=examplesHeading]{margin-top:clamp(128px,14vw,220px)}
 @media(max-width:760px){
- #homeView>.flow-thread{opacity:.42}
  #homeView .finish-hero{margin-top:94px}
 }
 /* Fade the backgrounds independently of the interactive chapter controls. */
@@ -531,3 +523,30 @@
  #homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{background-size:135% 100%}
  #homeView #homeScrollSequence.scroll-animated .story-rail{bottom:10%}
 }
+
+/* One unbroken background. Only the opening chart draws a horizontal curve. */
+#homeView{isolation:isolate}
+#homeView .ambient-light{
+ position:fixed;pointer-events:none;z-index:-1;inset:-48vmax;
+ background:radial-gradient(ellipse 28% 24% at 31% 40%,#3358c443,transparent),
+ radial-gradient(ellipse 19% 26% at 63% 63%,#9b54e02b,transparent),
+ radial-gradient(ellipse 22% 21% at 72% 34%,#fc907627,transparent);
+ transform-origin:50% 50%;opacity:0
+}
+#homeView main.intro .home-hero,#homeView #homeScrollSequence.scroll-animated,
+#homeView #homeScrollSequence.scroll-animated .home-scroll-stage,
+#homeView .studio-orbit,#homeView .orbital-art,#homeView .finish-hero,
+#homeView .home-footer{background:transparent;border:0;isolation:auto}
+#homeView #homeScrollSequence.scroll-animated .home-scroll-stage{isolation:isolate}
+#homeView main.intro .home-hero{background:radial-gradient(ellipse 65% 56% at 50% 45%,#111226aa,transparent)}
+#homeView .orbital-art{mix-blend-mode:screen;overflow:visible}
+#homeView .orbital-art img{animation:none;mix-blend-mode:normal}
+#homeView .orbit-copy a,#homeView .home-questions details{border:0}
+#homeView .finish-hero{padding:clamp(75px,10vw,150px) 16px;margin-top:48px}
+#homeView .home-footer{margin-top:0}
+#homeView .studio-orbit{margin-block:clamp(80px,10vw,150px)}
+#homeView .home-questions{margin-top:0}
+#homeView .home-section[aria-labelledby=examplesHeading]{margin-top:clamp(64px,8vw,114px)}
+#homeView .home-questions summary{padding-block:16px}
+@media(prefers-reduced-motion:reduce){#homeView .ambient-light{transform:none!important}}
+#homeView .orbital-art img{filter:url(#light-cutout)}
