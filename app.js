@@ -5637,6 +5637,7 @@ function showRoute(focus=false){
  $('templatesView').hidden=!inTemplates;
  $('homeView').hidden=inStudio||inTemplates||inAI;
  $('aiView').hidden=!inAI;
+ if($('homeView').dataset.galleryReady)populateVisibleExamples();
  if(inAI){updateAIDatasetStatus();renderAIConversation();renderAIChart();if(!location.hostname.endsWith('github.io'))fetch('/api/status').then(r=>r.json()).then(status=>{$('aiConnectionNote').hidden=status.ready===true;}).catch(()=>{});}
  if(inTemplates){
   const params=new URLSearchParams(location.hash.split('?').slice(1).join('?'));
@@ -10068,7 +10069,7 @@ function createHomeCinema(stage){
  return (p,still)=>{
   const rect=stage.getBoundingClientRect();
   if(!ctx||still||rect.bottom<=0||rect.top>=innerHeight){last='';return}
-  const w=stage.clientWidth,h=stage.clientHeight,d=Math.min(devicePixelRatio,2);
+  const w=stage.clientWidth,h=stage.clientHeight,d=Math.min(devicePixelRatio,1.5);
   const key=[w,h,d,p.toFixed(5)].join('/');
   if(key===last)return;
   last=key;
@@ -10191,11 +10192,10 @@ function initHomeScrollStory(){
  });
  const scenes=[...sequence.querySelectorAll('.scroll-scene')];
  const preview=sequence.querySelector('.scroll-product');
- const features=[...document.querySelectorAll('#homeView .home-story')];
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const compact=matchMedia('(max-height:480px)');
  const clamp=value=>Math.max(0,Math.min(1,value));
- const ease=value=>value*value*(3-2*value);
+ let previous=-1;
  let queued=false,chapter,wasStill;
  const render=()=>{
   queued=false;
@@ -10205,7 +10205,8 @@ function initHomeScrollStory(){
   if(still!==wasStill){
    wasStill=still;
    sequence.classList.toggle('scroll-animated',!still);
-   chapter=undefined;
+   if(still)for(const scene of scenes)scene.style.setProperty('--scene-action','1');
+   chapter=undefined;previous=-1;
   }
   if(!still&&paused)return;
   const viewportWidth=document.documentElement.clientWidth+'px';
@@ -10213,25 +10214,13 @@ function initHomeScrollStory(){
   const stickyTop=parseFloat(getComputedStyle(stage).top)||0;
   const distance=Math.max(1,sequence.offsetHeight-stage.offsetHeight);
   const progress=still?(manual+.5)/scenes.length:clamp((stickyTop-sequence.getBoundingClientRect().top)/distance);
-  // Offset by half a scene so transitions happen between chapters instead of at their centres.
-  const position=progress*scenes.length-.5;
+  // Avoid repainting hidden HTML scenes while the canvas is running.
+  // The reduced-motion version still needs its active slide and controls.
   cinema(progress,still);
-  const visiblePosition=Math.max(0,Math.min(scenes.length-1,position));
+  if(progress===previous)return;
+  previous=progress;
   const next=still?manual:Math.min(scenes.length-1,Math.floor(progress*scenes.length));
-  sequence.style.setProperty('--story-progress',progress.toFixed(4));
-  scenes.forEach((scene,index)=>{
-   const offset=position-index;
-   // Hold each card at centre. Adjacent cards share a travel distance so labels never cross.
-   const delta=visiblePosition-index;
-   const travel=Math.sign(delta)*ease(clamp((Math.abs(delta)-.27)/.46));
-   const fade=still?Number(index===next):1-ease(clamp((Math.abs(travel)-.42)/.58));
-   const action=still?1:ease(clamp((offset+.27)/.48));
-   scene.style.setProperty('--shot-scale',(.95+.05*action-.16*Math.abs(travel)).toFixed(4));
-   scene.toggleAttribute('data-in-frame',fade>0);
-   scene.style.setProperty('--scene-opacity',fade.toFixed(4));
-   scene.style.setProperty('--scene-offset',travel.toFixed(4));
-   scene.style.setProperty('--scene-action',action.toFixed(4));
-  });
+  stage.style.setProperty('--story-progress',progress.toFixed(4));
   if(next!==chapter){
    chapter=next;
    // Pair a plain verb with the same italic emphasis as the opening headline.
@@ -10245,11 +10234,6 @@ function initHomeScrollStory(){
    preview.inert=scenes[next]!==preview;
    if(!still&&title.animate)for(const el of [title,description])el.animate([{opacity:.25,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
    sequence.dataset.chapter=String(next);
-  }
-  for(const feature of features){
-   const bounds=feature.getBoundingClientRect();
-   const value=reduced.matches?1:clamp((innerHeight-bounds.top)/(innerHeight*.8));
-   if(feature.style.getPropertyValue('--feature-progress')!==value.toFixed(4))feature.style.setProperty('--feature-progress',value.toFixed(4));
   }
  };
  const schedule=()=>{if(!queued){queued=true;requestAnimationFrame(render);}};
@@ -10266,11 +10250,7 @@ function initHomeShowcase(){
  initHomeMotion();
  chooseHomeDemo('report');
  initHomeScrollStory();
- $('homeTrendChart').innerHTML=svg(-1,homeExampleProject('line'));
- $('homeMixChart').innerHTML=svg(-1,homeExampleProject('normalized'));
- for(const type of ['normalized','radar','candlestick']){
-  $('homeExampleCards').append(makeTemplateCard(templateEntries.find(entry=>entry[1]===type),homeExampleProject(type)));
- }
+
 }
 function templateKeywords(type){
  const terms={waterfall:'budget bridge opening closing balance changes',box:'spread quartiles median outliers',histogram:'frequency ranges bins',scatter:'correlation association',donut:'share proportion revenue mix',pie:'share proportion',flow:'income statement profit margin',mix:'revenue share by product',timeline:'roadmap milestones over time',wordcloud:'survey responses themes frequency',scorecard:'kpi metrics performance',report:'quarterly results kpi dashboard'};
@@ -11072,7 +11052,7 @@ for(const link of document.querySelectorAll('a[href="#studio"].studio-link')){
  link.addEventListener('mouseenter',show);link.addEventListener('focus',show);link.addEventListener('mouseleave',hide);link.addEventListener('blur',hide);link.addEventListener('click',hide);link.addEventListener('keydown',event=>{if(event.key==='Escape')hide();});
 }
 
-window.addEventListener('scroll',()=>{studioPreview.hidden=true;},{passive:true});
+window.addEventListener('scroll',()=>{if(!studioPreview.hidden)studioPreview.hidden=true;},{passive:true});
 
 // The public Pages interface links to the protected server-backed AI workspace.
 if(location.hostname.endsWith('github.io'))for(const link of document.querySelectorAll('a[href="#ai"]'))link.href='https://chartform-studio.shandilya-pragalbh.chatgpt.site/#ai';
@@ -11544,13 +11524,21 @@ function setupInfographicStudio(){
  };
  InfographicStudio.bindEditor($('chart'),{project:()=>state,isPlacingOverlay:()=>Boolean(placementType),selection:()=>selectedInfoBlocks,moveMany:(ids,dx,dy)=>update({infographic:InfographicStudio.normalize({...state.infographic,blocks:state.infographic.blocks.map(b=>ids.includes(b.id)?{...b,x:b.x+dx,y:b.y+dy}:b)})}),select:selectInfoBlock,change:changeInfoBlock,remove:removeInfoBlock,update,edit:openInfoContext,editChart:editInfoChart,editWord:openInfoWordContext});
  const recreate=document.createElement('button');recreate.type='button';recreate.textContent='Recreate reference with AI';recreate.onclick=async()=>{if(!state.referenceImage){notice('Import a reference image first.');return;}try{const blob=await (await fetch(state.referenceImage)).blob();await attachInfographicReference(new File([blob],state.referenceName||'reference.webp',{type:blob.type}));$('aiPrompt').value='Recreate this infographic as editable charts, text, metrics and images. Preserve the layout and flag estimates.';}catch(error){notice(error.message);}};$('referencePanel').append(recreate);
- renderInfographicTemplates();
- $('homeExampleCards').replaceChildren(...['report','flow','mix'].map(infographicCard));
+ $('homeView').dataset.galleryReady='true';
+ populateVisibleExamples();
  if(state.infographic&&recoveredStudio?.ui?.section==='infographicPanel')selectStudioSection('infographicPanel');
  if(state.infographic&&inspector.value==='chartPanel')selectStudioSection('infographicPanel');
  syncInfographicControls();
 }
 
+// Build each gallery only on its first visit. The Studio and AI routes
+// do not need to generate any of the catalogue preview SVGs.
+function populateVisibleExamples(){
+ if(!$('templatesView').hidden)renderInfographicTemplates();
+ if(!$('homeView').hidden&&!$('homeExampleCards').childElementCount){
+  $('homeExampleCards').replaceChildren(...['report','flow','mix'].map(infographicCard));
+ }
+}
 setupInfographicStudio();
 
 // The dialog edits a draft. Apply records a single undo step, while Escape
@@ -11647,13 +11635,14 @@ function mountRevenueLandscape(){
   frame=0;
   if(!visible||!w||document.hidden)return;
   const moving=!motion.matches;
-  if(moving&&now-last<32){wake();return}
+  if(moving&&now-last<15){wake();return}
   last=now;
   const t=moving?now*.00048:1;
   // Unfurl the very same ridge below the month axis. Scroll, rather
   // than elapsed time, determines how far it reaches into the next scene.
   const bounds=figure.parentElement.getBoundingClientRect();
   const phase=moving?Math.min(1,Math.max(0,-bounds.top/bounds.height)):0;
+  if(phase>=1){canvas.style.opacity=0;return}
   const unfold=phase*phase*(3-2*phase);
   const fade=Math.max(0,1-unfold*2.6);
   canvas.style.opacity=Math.min(1,(1-phase)*3.2);
@@ -11662,11 +11651,11 @@ function mountRevenueLandscape(){
   ctx.clearRect(0,0,w,canvas.clientHeight);
   ctx.fillStyle=ctx.strokeStyle=ink;
   {
-   const count=96,canvasHeight=canvas.clientHeight;
+   const count=w<600?38:58,canvasHeight=canvas.clientHeight;
    for(let n=count;n>=0;n--){
-    const depth=n/96;
+    const depth=n/count;
     ctx.beginPath();
-    for(let x=-4;x<=w+5;x+=3){
+    for(let x=-6;x<=w+9;x+=w<600?4:7){
      const p=x/w,wind=Math.sin(10*p+t+depth*3);
      const shift=depth*w*(.085*Math.cos(7*p+t*.6)+.055*wind);
      const height=ridge(x+shift)*(1-depth*.88)+depth*(.16*Math.sin(p*15-t+depth*4)+.09*wind);
@@ -11676,7 +11665,7 @@ function mountRevenueLandscape(){
      const arc=.55+.33*Math.cos(p*6.28+depth*2.8-1.4)+.1*Math.sin(12*p+phase*5);
      ctx.lineTo(x,h*(1-height)+trail*(canvasHeight-h)*arc);
     }
-    ctx.globalAlpha=n?.48-(.39-.18*unfold)*depth:1;
+    ctx.globalAlpha=n?.64-(.53-.18*unfold)*depth:1;
     ctx.lineWidth=n?.8:1.3;
     ctx.stroke();
     if(!n){
@@ -11691,14 +11680,14 @@ function mountRevenueLandscape(){
  new ResizeObserver(()=>{
   w=canvas.clientWidth;h=axis.offsetTop;
   if(!w)return;
-  const scale=Math.min(2,devicePixelRatio);
+  const scale=Math.min(1.5,devicePixelRatio);
   canvas.width=w*scale;canvas.height=canvas.clientHeight*scale;ctx.scale(scale,scale);
   left=axis.offsetLeft;step=axis.clientWidth/11;
   ink=ctx.createLinearGradient(0,0,w,0);
   ['#484aff','#399bff','#8362ff','#d073ff','#ff699d','#ff9b67','#ffe2a1'].forEach((c,i)=>ink.addColorStop(i/6,c));
   select(active);wake();
  }).observe(canvas);
- new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;wake()}).observe(canvas);
+ new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;wake()}).observe(figure);
  document.addEventListener('visibilitychange',wake);motion.addEventListener('change',wake);
  $('backToHero').onclick=e=>{e.preventDefault();window.scrollTo({top:0,behavior:motion.matches?'instant':'smooth'})};
  const prompt=$('introPrompt');
@@ -11728,18 +11717,21 @@ function installPageMotion(){
   const phase=reduced.matches?0:depth*.96;
   // Offset coordinates exclude our own transforms, avoiding feedback
   // loops when the scroll direction changes or an FAQ expands.
-  const frames=items.map(el=>{
+  if(!layout)layout=items.map(el=>{
    let y=0;
    for(let node=el;node;node=node.offsetParent)y+=node.offsetTop;
-   return {el,top:(y-scrollY)/h,bottom:(y+el.offsetHeight-scrollY)/h};
+   return {el,y,height:el.offsetHeight};
   });
+  const remaining=clamp((document.documentElement.scrollHeight-h-scrollY)/(h*.25));
   light.style.opacity=reduced.matches?.32:clamp(depth*1.7);
-  light.style.transform='translate3d('+Math.sin(phase)*14+'%,'+Math.cos(phase*.77)*11+'%,0) rotate('+phase*14+'deg)';
-  for(const {el,top,bottom} of frames){
+  light.style.transform='translate3d('+Math.sin(phase)*10+'%,'+Math.cos(phase*.77)*11+'%,0) ';
+  for(const {el,y,height} of layout){
+   const top=(y-scrollY)/h,bottom=top+height/h;
+   if(bottom<-.2||top>1.2)continue;
    const art=el.classList.contains('orbital-art');
    const card=el.classList.contains('template-card');
    const index=card?[...el.parentElement.children].indexOf(el):0;
-   const enter=ease(clamp((top-.61+index*.035)/.46))*clamp((document.documentElement.scrollHeight-innerHeight-scrollY)/(h*.25));
+   const enter=ease(clamp((top-.61+index*.035)/.46))*remaining;
    const exit=ease(clamp((.34-bottom)/.51));
    const amount=reduced.matches?0:enter-exit;
    // Keep controls visible on keyboard focus, including in short windows.
@@ -11751,9 +11743,112 @@ function installPageMotion(){
   }
  }
  function queue(){if(!queued){queued=true;requestAnimationFrame(update)}}
- new ResizeObserver(queue).observe(home);
+ let layout;
+ const measure=new ResizeObserver(()=>{layout=null;queue()});
+ measure.observe(home);
+ items.forEach(el=>measure.observe(el));
+ // A direct visit to another page postpones creation of these cards.
+ if(!$('homeExampleCards').childElementCount){
+  const loaded=new MutationObserver(()=>{
+   for(const card of $('homeExampleCards').children){items.push(card);measure.observe(card)}
+   loaded.disconnect();layout=null;queue();
+  });
+  loaded.observe($('homeExampleCards'),{childList:true});
+ }
  for(const name of ['scroll','resize','hashchange','focusin','focusout'])addEventListener(name,queue,{passive:true});
  reduced.addEventListener('change',queue);
  queue();
 }
 installPageMotion();
+
+// A rolling three-dimensional ribbon inspired by the original light sculpture.
+// Each strand follows a torus knot. Two alternating windings let the loops
+// loosen, pass through one another and tighten again without a video loop.
+function mountLightKnot(){
+ const surface=$('lightKnot');
+ if(!surface)return;
+ const ctx=surface.getContext('2d');
+ if(!ctx)return;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const tau=2*Math.PI,steps=192,strands=32;
+ const samples=Array.from({length:steps+1},(_,i)=>{
+  const u=tau*i/steps;
+  return [Math.cos(2*u),Math.sin(2*u),Math.cos(3*u),Math.sin(3*u),Math.cos(u),Math.sin(u)];
+ });
+ const rings=new Float32Array((steps+1)*6);
+ let visible=false,frame=0,last=0,clock=0,width=0,ink,aimX=0,aimY=0,rx=0,ry=0;
+ function render(now){
+  frame=0;
+  if(!visible||!width||document.hidden)return;
+  const dt=Math.min(50,now-last);last=now;
+  const still=reduced.matches;
+  if(!still)clock+=dt*.001;
+  const t=still?0:clock;
+  const relax=still?1:1-Math.exp(-dt*.006);
+  rx+=((still?0:aimY)-rx)*relax;ry+=((still?0:aimX)-ry)*relax;
+  const pitch=.38*Math.sin(t*.78)+rx*.65;
+  const yaw=.48*Math.sin(t*.59+.5)+ry*.8;
+  const spin=t*.32+.34*Math.sin(t*.95);
+  const cx=Math.cos(pitch),sx=Math.sin(pitch),cy=Math.cos(yaw),sy=Math.sin(yaw);
+  const twist=t*1.6,ct=Math.cos(twist),st=Math.sin(twist);
+  const bloom=.5+.5*Math.cos(.87*t);
+  // Calculate the centreline and cross section once for all 32 filaments.
+  for(let i=0;i<=steps;i++){
+   const [a,b,c,d,e,f]=samples[i],j=i*6;
+   const r=.545+(.21-.11*bloom)*c;
+   const dr=.195*(c*ct-d*st),dz=.225*(d*ct+c*st);
+   rings[j]=r*a+.085*bloom*e;
+   rings[j+1]=r*b-.085*bloom*f;
+   rings[j+2]=(.24+.10*bloom)*d;
+   rings[j+3]=dr*a;rings[j+4]=dr*b;rings[j+5]=dz;
+  }
+  ctx.clearRect(0,0,width,width);
+  ctx.save();ctx.translate(width/2,width/2);ctx.rotate(spin);
+  ctx.globalCompositeOperation='lighter';ctx.strokeStyle=ink;
+  const unit=width*.46;
+  for(let k=0;k<strands;k++){
+   const v=2*k/(strands-1)-1;
+   ctx.beginPath();
+   let px,py;
+   const head=Math.floor(((t*.21+k*.004)%1)*steps);
+   for(let i=0;i<=steps;i++){
+    const j=i*6,x=rings[j]+v*rings[j+3],y=rings[j+1]+v*rings[j+4],z=rings[j+2]+v*rings[j+5];
+    const y1=y*cx-z*sx,z1=y*sx+z*cx;
+    const scale=unit/(1+.29*(x*sy-z1*cy));
+    const X=(x*cy+z1*sy)*scale,Y=y1*scale;
+    ctx.lineTo(X,Y);
+    if(i===head){px=X;py=Y}
+   }
+   ctx.globalAlpha=.42+.24*v*v;ctx.lineWidth=width/610;ctx.stroke();
+   if(k%5===0){
+    ctx.lineWidth=width/65;ctx.globalAlpha=.045;ctx.stroke();
+    ctx.fillStyle='#ffecda';ctx.globalAlpha=.9;
+    ctx.beginPath();ctx.arc(px,py,width*.0025,0,tau);ctx.fill();
+   }
+  }
+  ctx.restore();
+  if(!still)wake();
+ }
+ function wake(){if(!frame&&visible&&!document.hidden)frame=requestAnimationFrame(render)}
+ new ResizeObserver(()=>{
+  const side=surface.clientWidth;
+  if(!side)return;
+  width=surface.width=surface.height=Math.min(960,Math.round(side*devicePixelRatio));
+  ink=ctx.createLinearGradient(-width*.38,-width*.26,width*.38,width*.22);
+  ['#ffa279','#ffd7c0','#af92ff','#548aff','#97deff'].forEach((color,i)=>ink.addColorStop(i/4,color));
+  wake();
+ }).observe(surface);
+ new IntersectionObserver(([entry])=>{
+  visible=entry.isIntersecting;wake();
+ }).observe(surface);
+ surface.onpointermove=e=>{
+  if(e.pointerType==='touch'||reduced.matches)return;
+  const box=surface.getBoundingClientRect();
+  aimX=2*(e.clientX-box.left)/box.width-1;
+  aimY=2*(e.clientY-box.top)/box.height-1;
+ };
+ surface.onpointerleave=()=>{aimX=aimY=0};
+ reduced.addEventListener('change',wake);
+ document.addEventListener('visibilitychange',wake);
+}
+mountLightKnot();
