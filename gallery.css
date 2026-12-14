@@ -97,3 +97,42 @@
   transition:background-color .24s,border-color .24s,color .22s,box-shadow .26s;
  }
 }
+
+/* The brand aura belongs to the page, never the rendered user graphic. */
+:is(#homeView,#aiView,#templatesView){
+ --chartform-wordmark:linear-gradient(108deg,#fff 10%,#adcbff 38%,#cdadff 60%,#ffbcb1 89%,#ffdbab);
+ --ice:#dcc8ff;--ice-focus:#bfa1ff;--ice-line:#b595ff7a;
+ --ice-glow:0 0 0 3px #ac83ff25
+}
+:is(#aiView,#templatesView) .home-top{background:#07070bea;border-color:#ffffff12;backdrop-filter:blur(20px)}
+:is(#aiView,#templatesView) .home-top .studio-nav .studio-link{background:#f6f5fa;color:#121019}
+#aiView{position:relative;isolation:isolate;background:radial-gradient(ellipse at 40% 0,#19162a,transparent 60%),#07070b}
+#aiView.ai-empty{background:radial-gradient(ellipse at 16% 63%,#16203b,transparent 46%),radial-gradient(ellipse at 87% 65%,#301925,transparent 45%),radial-gradient(ellipse at 48% 60%,#201534,transparent 57%),#050507}
+#aiView>.flow-thread{display:none}
+#aiView.ai-empty>.flow-thread{display:block;position:fixed;inset:43% 0 auto;width:100%;height:43%;opacity:.8;z-index:-1;mask-image:linear-gradient(90deg,black,transparent 38% 62%,black)}
+#aiView.ai-empty #aiHeading{padding:.03em .08em .1em;letter-spacing:-.065em;line-height:1.12}
+#aiView .ai-chat-card #aiForm{background:#191720ef;border-color:#dad0ff40;box-shadow:0 16px 60px #06031066}
+#aiView .ai-chat-card #aiForm:focus-within{border-color:#ccb7ffad;box-shadow:0 0 0 3px #b28fff14,0 14px 60px #25175c4d}
+#aiView #aiMessages [data-role=user]{background:linear-gradient(112deg,#232139,#32223a);border-color:#d7bdfa30;color:#faf8ff}
+#aiView .ai-result{border-color:#d3bfff24}
+#aiView #aiForm #aiSend{background:linear-gradient(120deg,#bbd8ff,#e2caff 55%,#ffceb1);color:#110f17}
+#templatesView{background:radial-gradient(ellipse 55% 440px at 26% 0,#1b1a37,transparent),radial-gradient(ellipse 52% 420px at 93% 0,#28171f,transparent),#060609;overflow-x:clip}
+#templatesView .library-header{position:relative;isolation:isolate}
+#templatesView .library-header>.flow-thread{z-index:-1;inset:-10% auto auto -10%;width:120%;height:140%;opacity:.53;mask-image:linear-gradient(90deg,black,transparent 10% 26%,black 45%,transparent 63% 92%,black)}
+#templatesView .recreate-template{background:linear-gradient(104deg,#161528f7,#231822f7);border-color:#c7a7ef72}
+#templatesView .recreate-template button{background:#fff6f1;color:#171320}
+#templatesView .library-controls :is(input,select){background-color:#121118;border-color:#ffffff21}
+#templatesView .template-card{background:#101015;border-color:#ffffff14}
+#templatesView .template-card:is(:hover,:focus-visible){background:linear-gradient(145deg,#181932,#19141f);border-color:#c69dff77}
+#templatesView .template-card strong{border-color:#ffffff12}
+@media(prefers-reduced-motion:no-preference){
+ #aiView.ai-empty>.flow-thread,#templatesView .library-header>.flow-thread{animation:soft-current 10s ease-in-out infinite alternate}
+ @keyframes soft-current{to{transform:translateY(6%) scaleY(.78)}}
+}
+@media(max-width:740px){
+ #templatesView .library-header>.flow-thread{height:60%;opacity:.32;mask-image:linear-gradient(90deg,transparent 25%,black)}
+ #aiView.ai-empty>.flow-thread{height:30%;top:56%;mask-image:linear-gradient(transparent,black 55%)}
+}
+/* Route changes focus static headings for screen readers. Keep focus
+   indicators on the interactive controls that follow those headings. */
+:is(#aiView,#templatesView,#homeView) h1[tabindex="-1"]:focus{outline:none}

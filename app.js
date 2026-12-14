@@ -11663,10 +11663,19 @@ function mountRevenueLandscape(){
   if(moving&&now-last<32){wake();return}
   last=now;
   const t=moving?now*.00048:1;
-  ctx.clearRect(0,0,w,h);
+  // Unfurl the very same ridge below the month axis. Scroll, rather
+  // than elapsed time, determines how far it reaches into the next scene.
+  const bounds=figure.parentElement.getBoundingClientRect();
+  const phase=moving?Math.min(1,Math.max(0,-bounds.top/bounds.height)):0;
+  const unfold=phase*phase*(3-2*phase);
+  const fade=Math.max(0,1-unfold*2.6);
+  canvas.style.opacity=Math.min(1,(1-phase)*3.2);
+  figure.style.setProperty('--keys',fade);
+  canvas.style.setProperty('--spill',Math.round(unfold*canvas.clientHeight*.52)+'px');
+  ctx.clearRect(0,0,w,canvas.clientHeight);
   ctx.fillStyle=ctx.strokeStyle=ink;
   {
-   const count=96;
+   const count=96,canvasHeight=canvas.clientHeight;
    for(let n=count;n>=0;n--){
     const depth=n/96;
     ctx.beginPath();
@@ -11674,14 +11683,18 @@ function mountRevenueLandscape(){
      const p=x/w,wind=Math.sin(10*p+t+depth*3);
      const shift=depth*w*(.085*Math.cos(7*p+t*.6)+.055*wind);
      const height=ridge(x+shift)*(1-depth*.88)+depth*(.16*Math.sin(p*15-t+depth*4)+.09*wind);
-     ctx.lineTo(x,h*(1-height));
+     // Bend the trailing strands around the title rather than over it.
+     const edge=Math.pow(Math.abs(2*p-1),2);
+     const trail=depth*unfold*(.23+.77*edge);
+     const arc=.55+.33*Math.cos(p*6.28+depth*2.8-1.4)+.1*Math.sin(12*p+phase*5);
+     ctx.lineTo(x,h*(1-height)+trail*(canvasHeight-h)*arc);
     }
-    ctx.globalAlpha=n?.48-.39*depth:1;
+    ctx.globalAlpha=n?.48-(.39-.18*unfold)*depth:1;
     ctx.lineWidth=n?.8:1.3;
     ctx.stroke();
     if(!n){
      ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath();
-     ctx.globalAlpha=.085;ctx.fill();
+     ctx.globalAlpha=.085*fade;ctx.fill();
     }
    }
   }
@@ -11689,10 +11702,10 @@ function mountRevenueLandscape(){
  }
  function wake(){if(!frame)frame=requestAnimationFrame(draw)}
  new ResizeObserver(()=>{
-  w=canvas.clientWidth;h=canvas.clientHeight;
+  w=canvas.clientWidth;h=axis.offsetTop;
   if(!w)return;
   const scale=Math.min(2,devicePixelRatio);
-  canvas.width=w*scale;canvas.height=h*scale;ctx.scale(scale,scale);
+  canvas.width=w*scale;canvas.height=canvas.clientHeight*scale;ctx.scale(scale,scale);
   left=axis.offsetLeft;step=axis.clientWidth/11;
   ink=ctx.createLinearGradient(0,0,w,0);
   ['#484aff','#399bff','#8362ff','#d073ff','#ff699d','#ff9b67','#ffe2a1'].forEach((c,i)=>ink.addColorStop(i/6,c));
@@ -11716,3 +11729,58 @@ if(closingWave)for(let i=0;i<68;i++){
  path.setAttribute('opacity',.65-i*.007);
  closingWave.append(path);
 }
+
+// A shared family of Bézier ribbons connects the spaces between sections.
+// One geometry per view keeps the colour stops consistent with the hero.
+function installContourFlow(){
+ const home=$('homeView'),tour=$('homeScrollSequence');
+ if(!home||!tour)return;
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const ns='http://www.w3.org/2000/svg';
+ function ribbon(parent,id){
+  const svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('aria-hidden','true');
+  svg.setAttribute('viewBox','0 0 1200 240');
+  svg.setAttribute('preserveAspectRatio','none');
+  svg.classList.add('flow-thread');
+  svg.innerHTML='<defs><linearGradient id="'+id+'"><stop stop-color="#489cff"/><stop offset=".32" stop-color="#9674ff"/><stop offset=".56" stop-color="#cf8cff"/><stop offset=".8" stop-color="#ff94ad"/><stop offset="1" stop-color="#ffc58b"/></linearGradient></defs>';
+  for(let n=0;n<44;n++){
+   const path=document.createElementNS(ns,'path'),t=n/43;
+   // Change the fold of each ribbon as the page approaches the footer.
+   const bend=({'flow-0':-90,'flow-1':44,'flow-2':-42,'flow-3':75})[id]||0;
+   path.setAttribute('d','M-10 '+(10+t*165)+' C230 '+(315-340*t+bend)+' 360 '+(10+285*t-bend)+' 620 '+(121-40*t+bend*.35)+' S980 '+(220*t-40)+' 1210 '+(178-145*t));
+   path.setAttribute('stroke','url(#'+id+')');
+   path.setAttribute('opacity',.65-.46*t);
+   svg.append(path);
+  }
+  parent.append(svg);return svg;
+ }
+ ribbon($('aiView'),'chat-light');
+ ribbon($('templatesView').querySelector('.library-header'),'library-light');
+ const sections=[tour,home.querySelector('[aria-labelledby=examplesHeading]'),home.querySelector('.studio-orbit'),home.querySelector('.home-questions'),home.querySelector('.finish-hero')];
+ const seams=sections.slice(1).map((el,i)=>ribbon(home,'flow-'+i));
+ let pending=false;
+ function place(){
+  pending=false;
+  if(home.hidden)return;
+  const root=home.getBoundingClientRect();
+  const rects=sections.map(el=>el.getBoundingClientRect());
+  seams.forEach((svg,i)=>{
+   const start=rects[i].bottom,end=rects[i+1].top;
+   const gap=Math.max(0,end-start);
+   const y=start+gap/2;
+   const height=i===0?Math.min(360,gap+190):Math.min(220,gap+55);
+   const progress=motion.matches?0:Math.max(-1,Math.min(1,2*y/innerHeight-1));
+   svg.style.top=(y-root.top-height/2)+'px';
+   svg.style.height=height+'px';
+   svg.style.transform='translateX('+(progress*6*(i%2?-1:1))+'%) scaleY('+((i%2?-1:1)*(1-.3*progress))+')';
+  });
+ }
+ function schedule(){if(!pending){pending=true;requestAnimationFrame(place)}}
+ new ResizeObserver(schedule).observe(home);
+ addEventListener('scroll',schedule,{passive:true});
+ addEventListener('resize',schedule);
+ motion.addEventListener('change',schedule);
+ schedule();
+}
+installContourFlow();

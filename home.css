@@ -491,3 +491,43 @@
  #homeView #homeScrollSequence.scroll-animated .story-rail{bottom:11%}
 }
 #homeView #homeScrollSequence.scroll-animated .home-scroll-stage{align-content:start}
+
+/* Give the revenue landscape room to spill into the opening shot.
+   No decorative layer receives pointer events or changes page height. */
+#homeView{position:relative;overflow-x:clip}
+#homeView main.intro .home-hero{overflow:visible;z-index:2;background:radial-gradient(ellipse at 50% 70%,#111226,transparent 66%),#050507}
+#homeView .home-hero #signalArt{
+ height:calc(100% + 44svh);pointer-events:none;
+ mask-image:linear-gradient(transparent,#000 7%,#000 calc(100% - 44svh - var(--axis) - 55px + var(--spill,0px)),transparent calc(100% - 44svh - var(--axis) + var(--spill,0px)))
+}
+#signal :is(.signal-months,figcaption,#signalPoint){opacity:var(--keys,1)}
+#homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{
+ mask-image:linear-gradient(transparent,#000 27%,#000 74%,transparent)
+}
+.flow-thread{display:block;position:absolute;pointer-events:none;fill:none;stroke-width:.95;overflow:visible}
+#homeView>.flow-thread{width:122%;left:-11%;opacity:.57;z-index:1;mask-image:linear-gradient(0deg,transparent,#000 21%,#000 79%,transparent)}
+#homeView>.flow-thread:first-of-type{opacity:.65}
+#homeView .home-questions{border:0;padding-top:0;margin-top:clamp(104px,12vw,186px)}
+#homeView .finish-hero{margin-top:clamp(90px,10vw,172px)}
+#homeView .studio-orbit{margin-block:clamp(116px,13vw,200px)}
+#homeView .home-section[aria-labelledby=examplesHeading]{margin-top:clamp(128px,14vw,220px)}
+@media(max-width:760px){
+ #homeView>.flow-thread{opacity:.42}
+ #homeView .finish-hero{margin-top:94px}
+}
+/* Fade the backgrounds independently of the interactive chapter controls. */
+#homeView main.intro .home-hero{
+ background:radial-gradient(ellipse 65% 55% at 50% 45%,#111226,transparent 100%),#050507
+}
+#homeView #homeScrollSequence.scroll-animated .home-scroll-stage{
+ mask-image:linear-gradient(transparent,#000 7%,#000 94%,transparent)
+}
+#homeView #homeScrollSequence.scroll-animated .story-rail{bottom:5%}
+#homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{
+ mask-image:linear-gradient(transparent 10%,#000 32%,#000 72%,transparent 89%)
+}
+#homeView #homeScrollSequence.scroll-animated .scroll-story-heading{text-shadow:0 2px 10px #050507}
+@media(max-width:760px){
+ #homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{background-size:135% 100%}
+ #homeView #homeScrollSequence.scroll-animated .story-rail{bottom:10%}
+}
