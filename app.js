@@ -1060,7 +1060,7 @@ const InfographicStudio=(()=>{
   }
   // Avoid printing an automatic source footer over an authored source note.
   if(!doc.blocks.some(b=>b.kind==='text'&&/^sources?\s*:/i.test(b.body.trim())&&b.y+b.height>=height-90))
-   out+=text(String(project.sourceLinks?.length?project.sourceNote||'':'').slice(0,130),32,height-40,756,editorial?13:10,editorial?(project.background==='#ffffff'?'#525866':'#aaa'):'#999',400,20);
+   out+=text(String(project.sourceLinks?.length?project.sourceNote||'':'').slice(0,130),32,height-40,756,editorial?13:10,editorial?(tableInk(project.background,ink)==='#151515'?'#475569':'#cbd5e1'):'#999',400,20);
   out+='<text data-info-filter-label="true" x="32" y="'+(height-18)+'" font-size="11" fill="#aaa"></text><text data-info-reset="true" tabindex="0" role="button" x="788" y="'+(height-18)+'" text-anchor="end" font-size="11" fill="#ddd" style="cursor:pointer" visibility="hidden">Reset selection</text></svg>';
   return out;
  }
@@ -3401,13 +3401,13 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
  };
  // Keep the rotation on the inner text. The drag controller translates its
  // parent, so a vertical title keeps its orientation during the entire gesture.
- function axisHeading(key,axis,title,defaultX,defaultY){
+ function axisHeading(key,axis,title,defaultX,defaultY,style=axisStyle){
   const pos=state.elementPositions?.[key];
   const x=Number.isFinite(pos?.x)?pos.x:defaultX,y=Number.isFinite(pos?.y)?pos.y:defaultY;
   const vertical=axis==='yAxis';
   const binding=editable?' data-chart-element="'+key+'" data-axis-title="'+axis+'" data-position-x="'+x+'" data-position-y="'+y+'" tabindex="0" role="button" aria-label="Move '+escape(title)+'"':'';
   const rotation=vertical?' transform="rotate(-90 '+x+' '+y+')"':'';
-  const content=label(x,y,title,'data-chart-edit="'+axis+'" '+axisStyle+rotation);
+  const content=label(x,y,title,'data-chart-edit="'+axis+'" '+style+rotation);
   return content?'<g'+binding+'>'+content+'</g>':'';
  }
  const axisStyle='font-size="'+(state._fluidPanel||state.aiComposition?Math.min(tickSize,16):12)+'" font-weight="650" text-anchor="middle" fill="'+ink+'"';
@@ -3415,12 +3415,23 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
  let axisTitles=xTitle?axisHeading('xTitle','xAxis',short(xTitle,90),xAxisCenter,xLabelY+Math.max(20,tickSize+6)):'';
  function verticalAxisTitle(title,yAxisX,key='yTitle'){
   const yAxisCenter=(top+bottom)/2;
-  let text=short(title,48);
-  if(canvasHeight<480){
-   chartLabelMetrics.font='650 '+(state._fluidPanel||state.aiComposition?Math.min(tickSize,16):12)+'px '+(chartFonts[state.chartFont]||chartFonts.system);
-   for(let count=text.length;count>2&&chartLabelMetrics.measureText(text).width>bottom-top;count--)text=short(title,count-1);
+  let text=short(title,48),style=axisStyle;
+  if(canvasHeight<480||state._fluidPanel){
+   // Units normally come last. Measure the whole rotated title before
+   // shortening it, keeping the suffix intact even in a shallow panel.
+   const room=Math.max(32,bottom-top-2),font=chartFonts[state.chartFont]||chartFonts.system;
+   let size=state._fluidPanel||state.aiComposition?Math.min(tickSize,16):12;
+   chartLabelMetrics.font='650 '+size+'px '+font;
+   while(size>12&&chartLabelMetrics.measureText(text).width>room){
+    size--;chartLabelMetrics.font='650 '+size+'px '+font;
+   }
+   const suffix=title.match(/\s*\([^()]{1,20}\)$/)?.[0]||'';
+   const stem=title.slice(0,title.length-suffix.length);
+   for(let count=stem.length;count>1&&chartLabelMetrics.measureText(text).width>room;count--)
+    text=stem.slice(0,count-1).trimEnd()+'…'+suffix;
+   style=axisStyle.replace(/font-size="[^"]*"/,'font-size="'+size+'"');
   }
-  return axisHeading(key,'yAxis',text,yAxisX,yAxisCenter);
+  return axisHeading(key,'yAxis',text,yAxisX,yAxisCenter,style);
  }
  if(yTitle)axisTitles+=verticalAxisTitle(yTitle,24);
  if(secondary){

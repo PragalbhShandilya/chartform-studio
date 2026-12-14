@@ -930,7 +930,7 @@ const InfographicStudio=(()=>{
   }
   // Avoid printing an automatic source footer over an authored source note.
   if(!doc.blocks.some(b=>b.kind==='text'&&/^sources?\s*:/i.test(b.body.trim())&&b.y+b.height>=height-90))
-   out+=text(String(project.sourceLinks?.length?project.sourceNote||'':'').slice(0,130),32,height-40,756,editorial?13:10,editorial?(project.background==='#ffffff'?'#525866':'#aaa'):'#999',400,20);
+   out+=text(String(project.sourceLinks?.length?project.sourceNote||'':'').slice(0,130),32,height-40,756,editorial?13:10,editorial?(tableInk(project.background,ink)==='#151515'?'#475569':'#cbd5e1'):'#999',400,20);
   out+='<text data-info-filter-label="true" x="32" y="'+(height-18)+'" font-size="11" fill="#aaa"></text><text data-info-reset="true" tabindex="0" role="button" x="788" y="'+(height-18)+'" text-anchor="end" font-size="11" fill="#ddd" style="cursor:pointer" visibility="hidden">Reset selection</text></svg>';
   return out;
  }
