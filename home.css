@@ -450,3 +450,7 @@
  #homeView .finish-hero{padding-top:52px;margin-top:30px}
  #homeView #closingWave{height:38%}
 }
+/* Keep rotated corners on the same backdrop and align wrapped captions. */
+#homeView .orbital-art{overflow:clip}
+#homeView #homeExampleCards .template-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
+#homeView #homeExampleCards .template-card :is(strong,small){padding:0;margin-inline:0}
