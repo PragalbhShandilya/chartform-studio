@@ -352,3 +352,13 @@ assert.match(outsideRoundSvg,/viewBox="20 84 790 396"/);
  await auditReferenceNumbers({chart:{rows:[]}},'test-image',{fetcher});
  assert.equal(calls,1);
 }
+
+// A redundant font on the generation total used to lose an entire researched visual.
+{
+ const blocks=[{...block,id:'generation-total',kind:'metric',fontFamily:'condensed'},
+  {...block,id:'heading',fontFamily:'condensed',y:120}];
+ const generated=validateChartResponse({message:'Built',chart:{...chart,infographic:{...infographic,blocks}}}).chart;
+ assert.equal(generated.infographic.blocks[0].fontFamily,undefined);
+ assert.equal(generated.infographic.blocks[1].fontFamily,'condensed');
+ assert.deepEqual(generated.rows,chart.rows);
+}
