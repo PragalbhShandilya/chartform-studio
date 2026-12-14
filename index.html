@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
-<link rel="stylesheet" href="./styles.css?v=3ed1f7904f40">
+<link rel="stylesheet" href="./styles.css?v=e8af0746bebb">
 <link rel="stylesheet" href="./home.css?v=2d3be7a7ee56">
 <link rel="stylesheet" href="./gallery.css?v=85f91986e23a">
 </head><body>
@@ -394,7 +394,7 @@
 <div class="right-dock">
 <!-- Inspector panels retain their form fields when switching between chart, formatting, motion and reference controls. -->
 <aside class="card settings"><div class="panel-caption"><h2 id="inspectorHeading" class="workspace-target" tabindex="-1">Inspector</h2></div><div class="pad">
-<label class="dock-picker"><span>Section</span><select id="inspectorSection" data-dock><option value="chartPanel">Chart</option><option value="formatPanel">Format</option><option value="animationPanel">Motion</option><option value="presetsPanel">Presets</option><option value="compare">Compare revisions</option><option value="referencePanel">Reference image</option></select></label>
+<button id="openRules" type="button">Colour rules &amp; labels</button><label class="dock-picker"><span>Section</span><select id="inspectorSection" data-dock><option value="chartPanel">Chart</option><option value="formatPanel">Format</option><option value="animationPanel">Motion</option><option value="presetsPanel">Presets</option><option value="compare">Compare revisions</option><option value="referencePanel">Reference image</option></select></label>
 <!-- The comparison belongs to the slide, so it remains available for every template. -->
 <details class="format-options" id="valuePanel"><summary>Value &amp; comparison</summary>
 <label class="inline"><input type="checkbox" data-kpi="enabled">Show on canvas</label>
@@ -615,4 +615,14 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=1bef85859969" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=db974f2e0ded" defer></script></body></html>
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=381bf09e4c5a" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
+<form id="inkForm">
+<header><h2 id="inkHeading">Colour rules &amp; labels</h2><button type="button" id="inkClose" aria-label="Close colour rules">×</button></header>
+<p>First match wins on this slide. Unmatched values keep their original colours.</p>
+<div id="inkList"></div>
+<div class="inkButtons"><button type="button" id="inkAdd">+ Add rule</button><button type="button" id="inkSign">+ Red and green</button></div>
+<label class="inline"><input type="checkbox" id="keepInk">Keep manual and template colours over rules</label><label class="inline"><input type="checkbox" id="fitMarks">Fit text inside marks</label>
+<label id="fitSource">Label content<select id="labelColumn"></select></label><label class="inline"><input type="checkbox" id="signMarks">Direction arrows</label>
+<div class="inkButtons" id="arrowColours"><label>▲ Positive<input type="color" id="upInk"></label><label>▼ Negative<input type="color" id="downInk"></label></div>
+<footer class="inkButtons"><button type="button" id="inkClear">Clear rules</button><button class="primary" type="submit">Apply</button></footer>
+</form></dialog></body></html>

@@ -86,3 +86,19 @@ const tiedRows=[['Same',1,2,20],['Other',3,3,30],['Same',2,1,10]];
 const tiedPermutation=chartTablePermutation(ties,tiedRows,ties.headers);
 assert.deepEqual(tiedPermutation.columnOrder,[1,0,2]);
 assert.deepEqual(tiedPermutation.rowOrder,[1,2,0]);
+
+// Conditional colours are derived, so editing data and clearing a rule leave
+// the original manual colours intact, even in reordered infographic panels.
+{
+ const {colourSnapshot}=require('../category-layout.js');
+ const red='#dc3232',green='#18a777';
+ const source={rows:[['A',-2,2],['B',0,null],['C',3,0]],pointColors:{'0:0':'#999999'},colourRules:[
+  {column:1,op:'lt',a:0,color:red},{column:0,op:'between',a:-3,b:2,color:green}
+ ]};
+ assert.deepEqual(colourSnapshot(source).pointColors,{'0:0':red,'0:1':green,'1:0':green,'2:1':green});
+ assert.equal(colourSnapshot({...source,keepInk:true}).pointColors['0:0'],'#999999');
+ assert.equal(colourSnapshot(source,[2,1]).pointColors['0:0'],green);
+ source.rows[0][1]=1;
+ assert.equal(colourSnapshot(source).pointColors['0:0'],green);
+ assert.deepEqual(source.pointColors,{'0:0':'#999999'});
+}
