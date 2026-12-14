@@ -429,6 +429,12 @@ const InfographicStudio=(()=>{
   return red*.299+green*.587+blue*.114<145?'#ffffff':'#151515';
  }
  // Draw cells and headings with separate rules for formatting and totals.
+ // Arrow direction comes from the underlying number, never the formatted string.
+ function signGlyph(project,value,ink){
+  if(!project.signMarks||!Number.isFinite(value)||value===0)return '';
+  const fill=value>0?hex(project.upInk,'#0b9e1e'):hex(project.downInk,'#ed2027');
+  return '<tspan fill="'+fill+'" stroke="'+ink+'" stroke-width=".8" paint-order="stroke"> '+(value>0?'▲':'▼')+'</tspan>';
+ }
  function tableMarkup(project,block){
   const {x,y,width,height,tableHeaderFill,tableAltFill,tableGridColor,tableTotalFill,tableNumberFormat,
    tableColumnWidths,tableLastRowTotal,tableHideFirstColumnText,body,color}=block;
@@ -460,12 +466,15 @@ const InfographicStudio=(()=>{
     const colWidth=columns[column],padding=Math.min(7,colWidth*.08);
     const align=block.tableCentered?'middle':isNumber?'end':'start';
     const textX=block.tableCentered?colWidth/2:isNumber?colWidth-padding:padding;
-    const ink=tableInk(fill,color);
+    const cellFill=(isNumber&&project.activeRules&&conditionalInk(project,column,value))||fill;
+    const ink=tableInk(cellFill,color);
+    const glyph=isNumber?signGlyph(project,value,ink):'';
+    const labelSize=project.fitMarks||glyph?Math.min(fontSize,(colWidth-padding*2)/Math.max(1,(visible.length+(glyph?2:0))*.65)):fontSize;
     out+='<g role="'+(header?'columnheader':'cell')+'" data-table-row="'+(row-1)+'" data-table-column="'+column+'"><title>'+esc(label)+'</title>'+
-     '<rect x="'+position+'" y="'+top+'" width="'+colWidth+'" height="'+rowHeight+'" fill="'+(fill||'transparent')+'" stroke="'+tableGridColor+'" stroke-width=".5"/>';
+     '<rect x="'+position+'" y="'+top+'" width="'+colWidth+'" height="'+rowHeight+'" fill="'+(cellFill||'transparent')+'" stroke="'+tableGridColor+'" stroke-width=".5"/>';
     if(header||column>0||!tableHideFirstColumnText||last){
      out+='<svg x="'+position+'" y="'+top+'" width="'+colWidth+'" height="'+rowHeight+'" overflow="hidden"><text x="'+textX+'" y="'+rowHeight/2+
-      '" text-anchor="'+align+'" dominant-baseline="middle" font-size="'+fontSize+'" font-weight="'+(header||last?700:block.tableCentered?600:400)+'" fill="'+ink+'">'+esc(visible)+'</text></svg>';
+      '" text-anchor="'+align+'" dominant-baseline="middle" font-size="'+labelSize+'" font-weight="'+(header||last?700:block.tableCentered?600:400)+'" fill="'+ink+'">'+esc(visible)+glyph+'</text></svg>';
     }
     out+='</g>';
    });
@@ -523,14 +532,15 @@ const InfographicStudio=(()=>{
    const caption=hasValue?bubbleNumber(value,block.bubbleNumberFormat,project.decimals):item.body;
    const label=caption?name+' · '+caption:name;
    const radius=item.radius*block.width;
-   const color=hex(block.chartOptions?.pointColors?.[item.rowIndex+':'+series],item.color);
+   const rule=project.activeRules&&conditionalInk(project,column,value);
+   const color=(!project.keepInk&&rule)||hex(block.chartOptions?.pointColors?.[item.rowIndex+':'+series],rule||item.color);
    const ink=tableInk(color,block.color);
    // A bubble may extend beyond the board. Shift its lettering into the visible area.
    const centerY=item.y*block.height,centerX=item.x*block.width;
    const dy=Math.max(0,radius*.5-centerY)-Math.max(0,centerY+radius*.6-block.height);
    const dx=Math.max(0,radius*.75-centerX)-Math.max(0,centerX+radius*.75-block.width);
    const nameSize=Math.min(radius*.29,radius*2.72/Math.max(1,Array.from(name).length));
-   const captionSize=Math.min(radius*(hasValue?.44:.25),radius*2.93/Math.max(1,Array.from(caption).length));
+   const captionSize=Math.min(radius*(hasValue?.44:.25),radius*2.93/Math.max(1,Array.from(caption).length+(project.signMarks?2:0)));
    out+='<g class="markpoint info-bubble" tabindex="0" role="button" aria-label="'+esc(label)+'" data-info-bubble="'+item.rowIndex+
     '" data-chart-row="'+item.rowIndex+'" data-chart-series="'+series+'" transform="translate('+(item.x*block.width)+' '+(item.y*block.height)+')">'+
     '<title>'+esc(hasValue?label+' · '+String(value):label)+'</title><circle cx="1.5" cy="2" r="'+radius+'" fill="#000000" opacity=".16"/>'+
@@ -540,7 +550,7 @@ const InfographicStudio=(()=>{
    else out+='<text x="0" y="'+(caption?-radius*.12:0)+'" text-anchor="middle" dominant-baseline="middle" font-size="'+nameSize+
     '" font-weight="650" fill="'+ink+'">'+esc(name)+'</text>';
    if(caption)out+='<text x="0" y="'+(radius*.36)+'" text-anchor="middle" dominant-baseline="middle" font-size="'+captionSize+
-    '" font-weight="'+(hasValue?750:550)+'" fill="'+ink+'">'+esc(caption)+'</text>';
+    '" font-weight="'+(hasValue?750:550)+'" fill="'+ink+'">'+esc(caption)+signGlyph(project,value,ink)+'</text>';
    if(dx||dy)out+='</g>';
    out+='</g>';
   }
@@ -574,14 +584,14 @@ const InfographicStudio=(()=>{
    const length=span*Math.abs(v)/(max||1),end=base+sign*length;
    const fill=hex(opts.pointColors?.[i+':0'],v===0?'#888888':sign<0?'#ed2027':'#0b9e1e');
    const value=String(Math.abs(v));
-   const label=Number.isFinite(secondary)?(opts.profileCurrency?'$':'')+secondary+(opts.profileCurrency?' BN':''):'';
+   const label=project.fitMarks&&project.labelColumn===-1?row[0]:project.fitMarks&&project.labelColumn>0&&Number.isFinite(row[project.labelColumn])?String(row[project.labelColumn]):Number.isFinite(secondary)?(opts.profileCurrency?'$':'')+secondary+(opts.profileCurrency?' BN':''):'';
    const text=(s,x,anchor,font,ink)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" dominant-baseline="central" font-size="'+font+'" fill="'+ink+'" font-weight="650">'+esc(s)+'</text>';
    output+='<g class="markpoint" data-chart-row="'+i+'" data-chart-series="0"><title>'+esc(row[0]+' · '+value+(v===0?'':sign>0?' ▲':' ▼')+' · '+project.headers[change]+': '+v+(amount===undefined?'':' · '+project.headers[amount]+': '+(secondary??'—')))+'</title>'+
     '<rect x="'+Math.min(base,end)+'" y="'+(y-step*.45)+'" width="'+length+'" height="'+(step*.9)+'" fill="'+fill+'"/>'+
     (opts.profileLogos?'':text(row[0],base-sign*7,sign>0?'end':'start',Math.min(size,(b.width*.47-7)/Math.max(1,String(row[0]).length*.62)),b.color))+
     text(value,end+sign*5,sign>0?'start':'end',Math.min(size,b.width*.066/(value.length*.65)),b.color)+
-    (v===0?'':text(v>0?'▲':'▼',end+sign*(6+Math.min(size*value.length*.61,b.width*.066)),sign>0?'start':'end',size*.85,fill))+
-    (label&&length>16?text(label,base+sign*7,sign>0?'start':'end',Math.min(step*.5,(length-10)/(label.length*.63)),'white'):'')+'</g>';
+    (v===0||project.signMarks===false?'':text(v>0?'▲':'▼',end+sign*(6+Math.min(size*value.length*.61,b.width*.066)),sign>0?'start':'end',size*.85,hex(v>0?project.upInk:project.downInk,fill)))+
+    (label&&length>16?text(label,base+sign*7,sign>0?'start':'end',Math.min(step*.5,(length-10)/(label.length*.63)),tableInk(fill,'white')):'')+'</g>';
   });
   return output;
  }
@@ -633,6 +643,20 @@ const InfographicStudio=(()=>{
  }
  function render(project,renderChart,{editable=false,animated=false,progress=null,buildPlan=null,buildMarkup=null,buildEasing=[.5,.5],categoryColor=null}={}){
   const doc=normalize(project.infographic);if(!doc)return '';
+  // Resolve data-bound infographic elements on the normalized drawing copy.
+  const ruleInk=(column,value)=>project.activeRules&&conditionalInk(project,column,value);
+  if(project.activeRules)for(const block of doc.blocks){
+   if(!['flow','timeline'].includes(block.kind)&&!block.chartOptions?.divergingProfile)continue;
+   const colors={...block.chartOptions?.pointColors};
+   project.rows.forEach((row,i)=>row.slice(1).forEach((value,j)=>{
+    const ranked=block.chartOptions?.divergingProfile;
+    if(ranked&&j+1!==(panelColumns(project,block)[0]||1))return;
+    const ink=ruleInk(j+1,value);
+    const key=i+':'+(ranked?0:j);
+    if(ink&&(!project.keepInk||!colors[key]))colors[key]=ink;
+   }));
+   block.chartOptions={...block.chartOptions,pointColors:colors};
+  }
   const formatNumber=value=>number(value,false,project.decimals);
   const height=formats[doc.format],ink=project.background==='#ffffff'?'#151515':'#f5f5f5',font=(Object.hasOwn(textFonts,project.chartFont)?textFonts[project.chartFont]:textFonts.system)[1];
   const fontCss=project.chartFont==='condensed'||doc.blocks.some(block=>block.fontFamily==='condensed')?condensedFace:'';
@@ -706,7 +730,11 @@ const InfographicStudio=(()=>{
     const titleMarkup=title=>text(title,b.x+18,b.y+Math.min(26,b.height*.26),b.width-36,Math.max(9,Math.min(13,b.height*.18)),color,500,Math.max(30,b.height*.38));
     const solarAverage=b.id==='average'&&b.title===solarAverageTitle&&b.operation==='value'&&b.stat==='average'&&b.series===1;
     const title=solarAverage?'<g data-info-title-scope="overall"><g class="info-title-overall">'+titleMarkup(b.title)+'</g><g class="info-title-selected">'+titleMarkup('Selected day (kWh)')+'</g></g>':titleMarkup(b.title);
-    body=title+'<text data-info-kpi="'+b.id+'" data-full-value="'+esc(value)+'" x="'+(b.x+18)+'" y="'+(b.y+b.height*(noteCount===2?.64:noteCount?.70:.84))+'" font-size="'+Math.min(b.fontSize,b.height*.46)+'" font-weight="700" fill="'+color+'">'+esc(value)+'</text>';
+    const rawMetric=metric(project,b);
+    const metricInk=ruleInk(Math.max(1,b.series),rawMetric)||color;
+    const glyph=signGlyph(project,rawMetric,metricInk);
+    const metricSize=Math.min(b.fontSize,b.height*.46,project.fitMarks||glyph?Math.max(1,b.width-36)/Math.max(1,(String(value).length+(glyph?2:0))*.65):Infinity);
+    body=title+'<text data-info-kpi="'+b.id+'" data-full-value="'+esc(value)+'" x="'+(b.x+18)+'" y="'+(b.y+b.height*(noteCount===2?.64:noteCount?.70:.84))+'" font-size="'+metricSize+'" font-weight="700" fill="'+metricInk+'">'+esc(value)+glyph+'</text>';
     if(base){
      const attrs=' x="'+(b.x+18)+'" font-size="'+Math.min(12,b.height*.14)+'" fill="'+color+'"';
      body+='<text data-info-base="true" data-full-value="'+esc(base)+'" y="'+(b.y+b.height*.78)+'"'+attrs+'>'+esc(base)+'</text>';
@@ -718,7 +746,9 @@ const InfographicStudio=(()=>{
    }
    else if(b.kind==='chart'){
     const columns=panelColumns(project,b),column=columns.length===1?columns[0]:null;
-    const mini={...project,readout:null,...b.chartOptions,...chartColors.chartPanelData(project,b,columns),decimals:project.decimals,infographic:null,title:'',subtitle:'',source:'',sourceNote:'',overlays:b.chartOptions?.overlays||[],markers:b.chartOptions?.markers||[],showBases:false,type:b.chartType,motion:'none',legend:false,textStyles:b.chartOptions?.textStyles||{},legendPositions:b.chartOptions?.legendPositions||{},elementPositions:b.chartOptions?.elementPositions||{},background:b.fill,transparentBackground:b.transparentBackground};
+    let mini={...project,readout:null,...b.chartOptions,...chartColors.chartPanelData(project,b,columns),decimals:project.decimals,infographic:null,title:'',subtitle:'',source:'',sourceNote:'',overlays:b.chartOptions?.overlays||[],markers:b.chartOptions?.markers||[],showBases:false,type:b.chartType,motion:'none',legend:false,textStyles:b.chartOptions?.textStyles||{},legendPositions:b.chartOptions?.legendPositions||{},elementPositions:b.chartOptions?.elementPositions||{},background:b.fill,transparentBackground:b.transparentBackground};
+    if(project.fitMarks&&project.labelColumn>0)mini.labelRows=chartColors.chartCategoryOrder({rows:project.rows,categoryOrder:b.chartOptions?.categoryOrder}).map(i=>project.rows[i]);
+    if(project.activeRules)mini=colourSnapshot(mini,columns);
     const markBuild=b.animateChart&&project.motion==='build'&&buildPlan?.tracks.some(t=>t.key.startsWith('panel:'+b.id+':'));if(markBuild)Object.assign(mini,{motion:'build',motionDuration:project.motionDuration,_globalBuildPlan:buildPlan,_motionKeyPrefix:'panel:'+b.id+':'});
     const categorical=['pie','donut','treemap','funnel'].includes(b.chartType),showLegend=b.chartOptions?.legend!==false;
     const manualLegend=Object.values(mini.legendPositions).some(box=>Number.isFinite(box?.x)||Number.isFinite(box?.y));
@@ -798,7 +828,7 @@ const InfographicStudio=(()=>{
     body=text(b.title,b.x+18,b.y+26,b.width-36,17,color,650,30);
     const words=buildPlan?.wordLayouts?.get(b.id)??cloud(project,b);
     if(!words.length)body+=text('Add words and positive weights in the data editor',b.x+18,b.y+70,b.width-36,16,color,400,b.height-70);
-    for(const word of words){let mark='<text class="markpoint info-word" data-info-word="'+word.index+'" tabindex="0" role="button" aria-label="'+esc(word.word+': '+formatNumber(word.weight))+'" data-chart-row="'+word.index+'" data-chart-series="'+(Math.max(1,b.series)-1)+'" x="'+word.x+'" y="'+word.y+'" text-anchor="middle" font-size="'+word.size+'" font-weight="'+b.fontWeight+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'" fill="'+word.color+'" transform="rotate('+word.rotation+' '+word.x+' '+word.y+')" style="cursor:grab"><title>'+esc(word.word+': '+formatNumber(word.weight))+'</title>'+esc(word.word)+'</text>';if(project.motion==='build'&&buildPlan&&buildMarkup)mark=buildMarkup(mark,buildPlan,'word:'+b.id+':'+word.index,{x:word.x-word.size*word.word.length*.3,y:word.y-word.size,width:word.size*word.word.length*.6,height:word.size*1.3,base:word.y},progress,animated,[.5,.5],Math.max(.5,Number(project.motionDuration)||1.5));body+=mark;}
+    for(const word of words){let mark='<text class="markpoint info-word" data-info-word="'+word.index+'" tabindex="0" role="button" aria-label="'+esc(word.word+': '+formatNumber(word.weight))+'" data-chart-row="'+word.index+'" data-chart-series="'+(Math.max(1,b.series)-1)+'" x="'+word.x+'" y="'+word.y+'" text-anchor="middle" font-size="'+word.size+'" font-weight="'+b.fontWeight+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'" fill="'+(ruleInk(Math.max(1,b.series),word.weight)||word.color)+'" transform="rotate('+word.rotation+' '+word.x+' '+word.y+')" style="cursor:grab"><title>'+esc(word.word+': '+formatNumber(word.weight))+'</title>'+esc(word.word)+'</text>';if(project.motion==='build'&&buildPlan&&buildMarkup)mark=buildMarkup(mark,buildPlan,'word:'+b.id+':'+word.index,{x:word.x-word.size*word.word.length*.3,y:word.y-word.size,width:word.size*word.word.length*.6,height:word.size*1.3,base:word.y},progress,animated,[.5,.5],Math.max(.5,Number(project.motionDuration)||1.5));body+=mark;}
    }
    else if(b.kind==='timeline'){
     const rows=project.rows.slice(0,12),gap=(b.height-48)/Math.max(1,rows.length);body=text(b.title,b.x+18,b.y+24,b.width-36,17,color,650,28)+'<path d="M'+(b.x+25)+' '+(b.y+48)+'V'+(b.y+b.height-12)+'" stroke="'+color+'" opacity=".25"/>';

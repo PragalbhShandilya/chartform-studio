@@ -325,3 +325,38 @@ function categoryTickIndices(count,limit){
  return Array.from({length:ticks},(_,index)=>Math.round(index*(count-1)/(ticks-1)));
 }
 if(typeof module!=='undefined')module.exports.categoryTickIndices=categoryTickIndices;
+
+// Rules belong to the slide. Never save their computed colours into pointColors,
+// which holds deliberate user overrides. First matching rule wins.
+function colourRulesFor(project){
+ return Array.isArray(project.colourRules)?project.colourRules.filter(r=>r&&chartValidColor(r.color)&&Number.isFinite(r.a)&&
+  ['gt','gte','lt','lte','eq','ne','between'].includes(r.op)&&(r.op!=='between'||Number.isFinite(r.b)&&r.b>=r.a)&&
+  (r.column===0||Number.isInteger(r.column)&&r.column>0)):[];
+}
+function conditionalInk(project,column,value){
+ if(!Number.isFinite(value))return;
+ for(const r of project.activeRules||[]){
+  if(r.column&&r.column!==column)continue;
+  const a=r.a;
+  if(r.op==='gt'?value>a:r.op==='gte'?value>=a:r.op==='lt'?value<a:r.op==='lte'?value<=a:
+     r.op==='eq'?value===a:r.op==='ne'?value!==a:value>=a&&value<=r.b)return r.color;
+ }
+}
+// Resolve in the original column space even when a panel hides or reorders series.
+function colourSnapshot(project,columns){
+ const activeRules=colourRulesFor(project);
+ if(!activeRules.length)return project;
+ const copy={...project,activeRules,ruleColumns:columns,manualInk:project.pointColors||{}};
+ if(project.infographic||project.type==='histogram')return copy;
+ copy.pointColors={...copy.manualInk};
+ project.rows.forEach((row,i)=>{
+  for(let j=1;j<row.length;j++){
+   const color=conditionalInk(copy,columns?.[j-1]||j,row[j]);
+   const key=i+':'+(j-1);
+   if(color&&(!project.keepInk||!copy.pointColors[key]))copy.pointColors[key]=color;
+  }
+ });
+ return copy;
+}
+
+if(typeof module!=='undefined')Object.assign(module.exports,{colourSnapshot,conditionalInk,colourRulesFor});

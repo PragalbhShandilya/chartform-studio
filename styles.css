@@ -3380,3 +3380,46 @@ body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-
  #chart [data-axis-title]:hover text { text-decoration:underline; }
  #chartContextForm.info-context-form input[name=autoSign] { width:18px; height:18px; }
 }
+
+/* A shared editing surface for right-click tools and slide actions. */
+#chartContext,#slideActions,#inkDialog{
+ color:#f6f6f7;background:#1c1c1f;border:1px solid #414146;border-radius:16px;
+ box-shadow:0 14px 46px #0009, inset 0 1px #ffffff08;overscroll-behavior:contain;
+ max-height:calc(100dvh - 16px);scrollbar-width:thin
+}
+#chartContext{width:min(334px,calc(100vw - 16px));padding:0 16px;overflow:auto}
+#chartContext .chart-context-header,#inkForm header{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ position:sticky;top:0;z-index:2;background:#1c1c1f;border-bottom:1px solid #ffffff16;
+ padding:12px 0;margin:0 0 14px
+}
+#chartContextTitle,#inkHeading{font-size:15px;letter-spacing:-.02em;line-height:1.35;margin:0;overflow-wrap:anywhere;max-height:4.1em;overflow:auto}
+#closeChartContext,#inkClose,#inkList button{width:30px;min-width:30px;height:30px;min-height:30px;padding:0;font-size:19px;display:grid;place-items:center;border:none;background:#ffffff0d}
+#chartContextForm{padding-bottom:14px}
+#chartContextForm.info-context-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+#chartContextForm.info-context-form>button{grid-column:1/-1}
+#chartContext #chartContextForm label,#inkForm label{min-width:0;color:#ceced3;font-size:12px;line-height:1.4;font-weight:500}
+#chartContext #chartContextForm :is(input:not([type=checkbox]),textarea,select),#inkForm :is(input:not([type=checkbox]),select){
+ width:100%;min-width:0;min-height:35px;background-color:#111114;color:white;border:1px solid #39393e;border-radius:9px;font-size:13px
+}
+#chartContext #chartContextForm input[type=checkbox],#inkForm input[type=checkbox]{width:16px;height:16px;min-height:0;accent-color:white;margin:0}
+#chartContextForm :is(.context-actions,.info-context-actions),#inkForm footer{position:sticky;bottom:0;background:#1c1c1f;padding:12px 0;border-top:1px solid #ffffff16;gap:8px;margin:4px 0 -14px;z-index:1}
+#chartContextForm :is(.context-actions,.info-context-actions)>button{margin:0;flex:1;min-width:0;border-radius:9px;min-height:36px;padding:6px;font-size:13px}
+#chartContextForm .info-context-actions .danger-action{border:1px solid #88434b;color:#ff9399;background:transparent}
+#slideActions{padding:6px;overflow:auto}
+#slideActions button{border:0;background:transparent;border-radius:9px;text-align:left;justify-content:flex-start;min-height:36px;padding:8px 12px}
+#slideActions button:is(:hover,:focus-visible),#closeChartContext:hover,#inkClose:hover,#inkList button:hover{background:#ffffff16}
+#openRules{width:100%;margin-bottom:12px}
+#inkDialog{width:min(510px,calc(100vw - 20px));padding:0 18px 14px;overflow:auto}
+#inkDialog::backdrop{background:#0009}
+#inkForm p{font-size:13px;color:#bbb;margin-bottom:14px}
+.inkRule{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 42px 30px;gap:8px;margin:12px 0;align-items:center;border-bottom:1px solid #ffffff14;padding-bottom:12px}
+.inkRule select:first-child{grid-column:1/4}
+.inkRule button{grid-area:1/4}
+.inkRule input[type=color]{grid-area:2/3/3/5;padding:3px}
+.inkRule.range input[type=color]{grid-row:2/4;height:100%}
+.inkRule.range input[aria-label="Upper bound"]{grid-column:2}
+#inkForm .inkButtons:not([hidden]){display:flex;gap:10px;align-items:center}
+#inkForm .inkButtons>*{flex:1;margin:0}
+#inkForm label.inline{display:flex;align-items:center;gap:10px;margin:16px 0}
+#inkForm footer{margin-top:16px}
