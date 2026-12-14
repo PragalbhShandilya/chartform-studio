@@ -3,7 +3,7 @@
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=e8af0746bebb">
-<link rel="stylesheet" href="./home.css?v=2d3be7a7ee56">
+<link rel="stylesheet" href="./home.css?v=109cf37bda1d">
 <link rel="stylesheet" href="./gallery.css?v=85f91986e23a">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
@@ -39,117 +39,40 @@
 <!-- Home is the initial route. The router switches the hidden state of Home, Templates, AI and Studio without replacing their DOM. -->
 <div id="homeView">
 <header class="top home-top">
-<div class="brand">Chartform</div>
-<nav class="studio-nav" aria-label="Main navigation"><a href="#ai">Chartform AI</a><a class="studio-home" href="#templates">Templates</a><a class="studio-link" href="#studio">Open Studio</a></nav>
+<a class="brand" href="#intro" aria-label="Chartform home">Chartform</a>
+<nav class="studio-nav" aria-label="Main navigation">
+<a href="#ai">Chartform AI</a><a href="#templates">Templates</a>
+<a class="studio-link" href="#studio">Open Studio <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9" stroke="currentColor" stroke-width="1.6"/></svg></a>
+</nav>
 </header>
 <main class="intro">
-<!-- The heading labels this section through aria-labelledby. Rename the ID and its reference together. -->
+<!-- The foreground is one series. Trails behind it are decorative echoes. -->
 <section class="home-hero" aria-labelledby="homeHeading">
 <div class="intro-copy">
-<h1 id="homeHeading" tabindex="-1">Your data, <span>in focus</span></h1>
-<p>Turn a spreadsheet, screenshot or prompt into editable charts, infographics and slides</p>
+<h1 id="homeHeading" tabindex="-1">Data in <em>motion</em></h1>
+<p>Turn a prompt, spreadsheet or screenshot into editable charts and infographics</p>
 <form id="introForm">
-<label for="introPrompt" class="visually-hidden">What would you like to explain?</label>
-<div class="intro-composer"><textarea id="introPrompt" required rows="2" placeholder="Describe the chart you want"></textarea><button class="primary" type="submit">Create <span aria-hidden="true">↗</span></button></div>
-</form>
-
+<label for="introPrompt" class="visually-hidden">Describe your chart or infographic</label>
+<div class="intro-composer">
+<svg class="form-spark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M10 3C11.2 10 12 11 19 12C12 13.2 11 14.2 10 21C9 14.2 8 13 1 12C8 11 9 10 10 3ZM19 0Q19.6 4.5 24 5Q19.5 5.5 19 10Q18.5 5.5 14 5Q18.5 4.5 19 0Z"/></svg>
+<textarea id="introPrompt" required rows="1" placeholder="What would you like to visualize?"></textarea>
+<button class="primary" type="submit" aria-label="Create with Chartform AI"><svg width="21" height="21" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 17V3m-6 6 6-6 6 6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</div></form>
 </div>
-<!-- Original silver hero artwork. The last quarter stays fixed on hover. -->
-<figure class="cf-finance" aria-label="Illustrative quarterly revenue in millions of dollars, rising from 12 million to 38 million">
-<figcaption><span>Quarterly revenue</span><small>Sample data · USD</small></figcaption>
-<svg viewBox="0 -70 540 460" aria-hidden="true">
-<defs>
-<linearGradient id="cf-silver" x2=".27" y2="1"><stop stop-color="#ffffff"/><stop offset=".46" stop-color="#d0d0d0"/><stop offset=".98" stop-color="#838383"/></linearGradient>
-<linearGradient id="cf-sheen"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".075" stop-color="#fff" stop-opacity=".1"/><stop offset=".95" stop-color="#000" stop-opacity=".03"/><stop offset="1" stop-color="#fff" stop-opacity=".4"/></linearGradient>
-<linearGradient id="cf-top"><stop stop-color="#ddd"/><stop offset=".75" stop-color="#fff"/></linearGradient>
-<linearGradient id="cf-edge" x2="0" y2="1"><stop stop-color="#808080"/><stop offset="1" stop-color="#252525"/></linearGradient>
-</defs>
-<g fill="none" stroke="#505050" stroke-dasharray="2 6"><path d="M0 67H540M0 132H540M0 197H540M0 262H540"/></g>
-<path d="M0 327H540" stroke="#666"/>
-<g class="cf-sample" transform="translate(5 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-column" style="--delay:0ms" opacity="0.48">
- <rect x="0" y="243" width="43" height="84" fill="url(#cf-silver)"/>
- <rect x="0" y="243" width="43" height="84" fill="url(#cf-sheen)"/>
- <path d="M43 243l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 243l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:0ms" x="27" y="220">12</text><text x="27" y="356">Q1</text></g>
-<g class="cf-sample" transform="translate(72 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-column" style="--delay:75ms" opacity="0.55">
- <rect x="0" y="208" width="43" height="119" fill="url(#cf-silver)"/>
- <rect x="0" y="208" width="43" height="119" fill="url(#cf-sheen)"/>
- <path d="M43 208l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 208l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:75ms" x="27" y="185">17</text><text x="27" y="356">Q2</text></g>
-<g class="cf-sample" transform="translate(139 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-column" style="--delay:150ms" opacity="0.63">
- <rect x="0" y="222" width="43" height="105" fill="url(#cf-silver)"/>
- <rect x="0" y="222" width="43" height="105" fill="url(#cf-sheen)"/>
- <path d="M43 222l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 222l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:150ms" x="27" y="199">15</text><text x="27" y="356">Q3</text></g>
-<g class="cf-sample" transform="translate(206 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-column" style="--delay:225ms" opacity="0.70">
- <rect x="0" y="173" width="43" height="154" fill="url(#cf-silver)"/>
- <rect x="0" y="173" width="43" height="154" fill="url(#cf-sheen)"/>
- <path d="M43 173l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 173l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:225ms" x="27" y="150">22</text><text x="27" y="356">Q4</text></g>
-<g class="cf-sample" transform="translate(273 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-column" style="--delay:300ms" opacity="0.78">
- <rect x="0" y="159" width="43" height="168" fill="url(#cf-silver)"/>
- <rect x="0" y="159" width="43" height="168" fill="url(#cf-sheen)"/>
- <path d="M43 159l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 159l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:300ms" x="27" y="136">24</text><text x="27" y="356">Q1</text></g>
-<g class="cf-sample" transform="translate(340 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-column" style="--delay:375ms" opacity="0.85">
- <rect x="0" y="124" width="43" height="203" fill="url(#cf-silver)"/>
- <rect x="0" y="124" width="43" height="203" fill="url(#cf-sheen)"/>
- <path d="M43 124l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 124l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:375ms" x="27" y="101">29</text><text x="27" y="356">Q2</text></g>
-<g class="cf-sample" transform="translate(407 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-column" style="--delay:450ms" opacity="0.92">
- <rect x="0" y="145" width="43" height="182" fill="url(#cf-silver)"/>
- <rect x="0" y="145" width="43" height="182" fill="url(#cf-sheen)"/>
- <path d="M43 145l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 145l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:450ms" x="27" y="122">26</text><text x="27" y="356">Q3</text></g>
-<g class="cf-sample" transform="translate(474 0)">
- <rect x="-4" y="0" width="66" height="363" fill="transparent"/>
- <g class="cf-readout" transform="translate(-474 0)">
- <text class="cf-value" x="0" y="-13">$38M</text><text class="cf-period" x="145" y="-16">Q4 2025</text><text class="cf-delta" x="537" y="-16">↑ 73% YoY</text>
- </g><g class="cf-column" style="--delay:525ms" opacity="1.00">
- <rect x="0" y="61" width="43" height="266" fill="url(#cf-silver)"/>
- <rect x="0" y="61" width="43" height="266" fill="url(#cf-sheen)"/>
- <path d="M43 61l14 -9V318l-14 9Z" fill="url(#cf-edge)"/>
- <path d="M0 61l14 -9h43l-14 9Z" fill="url(#cf-top)" stroke="#fff" stroke-width=".55"/>
- </g><text class="cf-amount" style="--delay:525ms" x="27" y="38">38</text><text x="27" y="356">Q4</text></g>
-<path d="M266 344V379" stroke="#555"/>
-<text x="128" y="380">2024</text><text x="400" y="380">2025</text>
-</svg></figure>
+<figure id="signal" aria-label="Monthly revenue example">
+<canvas id="signalArt" aria-hidden="true"></canvas>
+<div id="signalExplore" role="slider" tabindex="0" aria-label="Explore monthly revenue" aria-valuemin="1" aria-valuemax="12" aria-valuenow="10">
+<div id="signalPoint"><span></span><b></b></div>
+</div>
+<div class="signal-months" aria-hidden="true"></div>
+<figcaption><span>Monthly revenue <small>Sample data</small></span>
+<div role="group" aria-label="Change preview style">
+<button type="button" data-signal="0" aria-pressed="true" title="Contours" aria-label="Contours"><svg viewBox="0 0 24 24"><path d="M2 9q5-6 10-2t10-2M2 14q5-6 10-2t10-2M2 19q5-6 10-2t10-2"/></svg></button>
+<button type="button" data-signal="1" aria-pressed="false" title="Columns" aria-label="Columns"><svg viewBox="0 0 24 24"><path d="M4 20v-7m5 7V6m6 14V9m5 11V3" stroke-width="2.6"/></svg></button>
+<button type="button" data-signal="2" aria-pressed="false" title="Line" aria-label="Line"><svg viewBox="0 0 24 24"><path d="m2 18 7-8 5 4 8-10"/></svg></button>
+</div></figcaption>
+</figure>
 </section>
-<!-- The relay reuses the revenue example to demonstrate switching between columns and a line. -->
-<section class="cf-relay" aria-labelledby="relayTitle">
-<div class="cf-relay-stage">
-<h2 id="relayTitle">One dataset, many views</h2>
-<div class="cf-stream">
-<div class="cf-ports"><span>Spreadsheet</span><span>Screenshot</span><span>Prompt</span></div>
-<svg viewBox="0 0 600 380" aria-hidden="true">
-<defs><radialGradient id="relayGlow"><stop stop-color="#9abffe" stop-opacity=".2"/><stop offset="1" stop-color="#91bfff" stop-opacity="0"/></radialGradient></defs>
-<circle cx="300" cy="190" r="184" fill="url(#relayGlow)"/>
-<path d="M0 48 C100 48 66 190 164 190" stroke="#646871" fill="none" stroke-dasharray="2 5"/><path class="cf-pulse" style="animation-delay:-0.0s" d="M0 48 C100 48 66 190 164 190" pathLength="100"/><path d="M0 190 C100 190 66 190 164 190" stroke="#646871" fill="none" stroke-dasharray="2 5"/><path class="cf-pulse" style="animation-delay:-0.6s" d="M0 190 C100 190 66 190 164 190" pathLength="100"/><path d="M0 332 C100 332 66 190 164 190" stroke="#646871" fill="none" stroke-dasharray="2 5"/><path class="cf-pulse" style="animation-delay:-1.2s" d="M0 332 C100 332 66 190 164 190" pathLength="100"/><path d="M436 190 C534 190 500 48 600 48" stroke="#646871" fill="none" stroke-dasharray="2 5"/><path class="cf-pulse" style="animation-delay:-0.3s" d="M436 190 C534 190 500 48 600 48" pathLength="100"/><path d="M436 190 C534 190 500 190 600 190" stroke="#646871" fill="none" stroke-dasharray="2 5"/><path class="cf-pulse" style="animation-delay:-0.8999999999999999s" d="M436 190 C534 190 500 190 600 190" pathLength="100"/><path d="M436 190 C534 190 500 332 600 332" stroke="#646871" fill="none" stroke-dasharray="2 5"/><path class="cf-pulse" style="animation-delay:-1.5s" d="M436 190 C534 190 500 332 600 332" pathLength="100"/><circle cx="300" cy="190" r="136" stroke="#52627a" fill="#0a0b0e"/>
-<circle class="cf-orbit" cx="300" cy="190" r="131" stroke="#c7dfff" stroke-width="2" stroke-dasharray="128 284" fill="none"/>
-<g stroke="#272c36"><path d="M200 140H400 M200 180H400 M200 220H400 M200 260H400"/></g>
-<rect class="cf-stick" x="208" y="218.0" width="16" height="42.0" rx="2" fill="white" opacity="0.4"/><circle cx="216" cy="218.0" r="3" fill="white"/><text x="216" y="207.0" text-anchor="middle" fill="#eee" font-size="11">12</text><rect class="cf-stick" x="232" y="200.5" width="16" height="59.5" rx="2" fill="white" opacity="0.48000000000000004"/><circle cx="240" cy="200.5" r="3" fill="white"/><text x="240" y="189.5" text-anchor="middle" fill="#eee" font-size="11">17</text><rect class="cf-stick" x="256" y="207.5" width="16" height="52.5" rx="2" fill="white" opacity="0.56"/><circle cx="264" cy="207.5" r="3" fill="white"/><text x="264" y="196.5" text-anchor="middle" fill="#eee" font-size="11">15</text><rect class="cf-stick" x="280" y="183.0" width="16" height="77.0" rx="2" fill="white" opacity="0.64"/><circle cx="288" cy="183.0" r="3" fill="white"/><text x="288" y="172.0" text-anchor="middle" fill="#eee" font-size="11">22</text><rect class="cf-stick" x="304" y="176.0" width="16" height="84.0" rx="2" fill="white" opacity="0.72"/><circle cx="312" cy="176.0" r="3" fill="white"/><text x="312" y="165.0" text-anchor="middle" fill="#eee" font-size="11">24</text><rect class="cf-stick" x="328" y="158.5" width="16" height="101.5" rx="2" fill="white" opacity="0.8"/><circle cx="336" cy="158.5" r="3" fill="white"/><text x="336" y="147.5" text-anchor="middle" fill="#eee" font-size="11">29</text><rect class="cf-stick" x="352" y="169.0" width="16" height="91.0" rx="2" fill="white" opacity="0.88"/><circle cx="360" cy="169.0" r="3" fill="white"/><text x="360" y="158.0" text-anchor="middle" fill="#eee" font-size="11">26</text><rect class="cf-stick" x="376" y="127.0" width="16" height="133.0" rx="2" fill="white" opacity="0.9600000000000001"/><circle cx="384" cy="127.0" r="3" fill="white"/><text x="384" y="116.0" text-anchor="middle" fill="#eee" font-size="11">38</text><polyline class="cf-trace" points="216,218.0 240,200.5 264,207.5 288,183.0 312,176.0 336,158.5 360,169.0 384,127.0" pathLength="1" fill="none" stroke="#b3d4ff" stroke-width="2"/></svg><div class="cf-ports"><span>Chart</span><span>Infographic</span><span>Slide deck</span></div>
-</div><p>Quarterly revenue · USD millions</p></div></section>
 <!-- Keep the walkthrough scenes in chapter order. The navigation rail and scroll handler both use their DOM index. -->
 <!-- This section supplies the scroll distance. A pinned inner scene can stay visible while the outer page advances. -->
 <section class="home-scroll-sequence" id="homeScrollSequence" aria-labelledby="scrollStoryHeading">
@@ -204,12 +127,12 @@
 </div></section>
 
 <section class="home-section" aria-labelledby="examplesHeading">
-<div class="home-section-heading"><div><h2 id="examplesHeading">Start with a layout</h2><p>Explore chart and infographic templates</p></div><a class="studio-home" href="#templates">Browse all templates</a></div>
+<div class="home-section-heading"><div><h2 id="examplesHeading">Choose a starting point</h2><p>Open a design and make it yours in Studio</p></div><a class="studio-home" href="#templates">Browse all templates</a></div>
 <!-- The template renderer fills this smaller gallery with examples that open in Studio. -->
 <div id="homeExampleCards" class="template-grid"></div>
 </section>
 <section class="home-section home-feature-section" aria-labelledby="featuresHeading">
-<div class="home-section-heading"><h2 id="featuresHeading">Build a presentation</h2></div>
+<div class="home-section-heading"><h2 id="featuresHeading">From file to final slide</h2></div>
 <ol class="home-features home-workflow">
 <li class="workflow-import">
 <h3>Bring your data</h3><p>Paste cells or import a CSV or Excel workbook</p>
@@ -226,54 +149,16 @@
 </li>
 </ol>
 </section>
-<!-- Decorative paths describe the Studio workflow. No project data or interactive controls. -->
-<section id="cfFlow" aria-labelledby="cfFlowTitle">
-<header><h2 id="cfFlowTitle">How Studio works</h2><p>Edit the data, design and timing in one project</p></header>
-<div class="workflow-map">
-<div class="workflow-inputs">
-<div>Data editor<strong>Update values</strong></div>
-<div>Inspector<strong>Style the chart</strong></div>
-<div>Timeline<strong>Set the timing</strong></div>
-</div>
-<div class="workflow-weave">
-<svg viewBox="0 0 900 420" preserveAspectRatio="none" aria-hidden="true">
-<defs>
-<linearGradient id="cfIncoming" gradientUnits="userSpaceOnUse" x1="4" x2="450"><stop stop-color="#a5ceff" stop-opacity=".13"/><stop offset=".72" stop-color="#8fb2da" stop-opacity=".62"/><stop offset="1" stop-color="#e3f2ff"/></linearGradient>
-<linearGradient id="cfOutgoing" gradientUnits="userSpaceOnUse" x1="450" x2="896"><stop stop-color="#dcf2ff"/><stop offset=".55" stop-color="#9ecfff" stop-opacity=".72"/><stop offset="1" stop-color="#7baaf5" stop-opacity=".25"/></linearGradient>
-</defs>
-<g><path d="M4 70 C244 70 210 170 450 170" fill="none" stroke="url(#cfIncoming)" stroke-width="36" opacity=".65"/><path d="M4 70 C244 70 210 170 450 170" class="workflow-specks" pathLength="120" style="animation-delay:-0.00s"/><path d="M4 52v36" class="workflow-pin"/></g>
-<g><path d="M4 210 C244 210 210 210 450 210" fill="none" stroke="url(#cfIncoming)" stroke-width="36" opacity=".65"/><path d="M4 210 C244 210 210 210 450 210" class="workflow-specks" pathLength="120" style="animation-delay:-0.43s"/><path d="M4 192v36" class="workflow-pin"/></g>
-<g><path d="M4 350 C244 350 210 250 450 250" fill="none" stroke="url(#cfIncoming)" stroke-width="36" opacity=".65"/><path d="M4 350 C244 350 210 250 450 250" class="workflow-specks" pathLength="120" style="animation-delay:-0.86s"/><path d="M4 332v36" class="workflow-pin"/></g>
-<g><path d="M450 170 C690 170 656 70 896 70" fill="none" stroke="url(#cfOutgoing)" stroke-width="36" opacity=".65"/><path d="M450 170 C690 170 656 70 896 70" class="workflow-specks" pathLength="120" style="animation-delay:-1.29s"/><path d="M896 52v36" class="workflow-pin"/></g>
-<g><path d="M450 210 C690 210 656 210 896 210" fill="none" stroke="url(#cfOutgoing)" stroke-width="36" opacity=".65"/><path d="M450 210 C690 210 656 210 896 210" class="workflow-specks" pathLength="120" style="animation-delay:-1.72s"/><path d="M896 192v36" class="workflow-pin"/></g>
-<g><path d="M450 250 C690 250 656 350 896 350" fill="none" stroke="url(#cfOutgoing)" stroke-width="36" opacity=".65"/><path d="M450 250 C690 250 656 350 896 350" class="workflow-specks" pathLength="120" style="animation-delay:-2.15s"/><path d="M896 332v36" class="workflow-pin"/></g>
-</svg>
-<div class="workflow-total"><span>Chartform</span><strong>Studio</strong></div>
-</div>
-<div class="workflow-outputs">
-<div>Preview<strong>Check the result</strong></div>
-<div>Present<strong>Play the slides</strong></div>
-<div>Export<strong>Share your work</strong></div>
-</div>
-</div>
-</section>
 <div class="home-archive-charts" hidden><div id="homeTrendChart"></div><div id="homeMixChart"></div></div>
-<section class="home-section home-output" aria-labelledby="outputHeading">
-<div class="home-section-heading"><div><h2 id="outputHeading">Export your work</h2><p>Save the deck or download a single slide</p></div></div>
-<dl class="home-formats">
-<div><dt>PowerPoint</dt><dd>Download all slides as a presentation</dd></div>
-<div><dt>PDF</dt><dd>Share all slides in one document</dd></div>
-<div><dt>PNG</dt><dd>Copy or download the current slide as an image with an optional transparent background</dd></div>
-<div><dt>SVG</dt><dd>Download the current slide as a scalable image with an optional transparent background</dd></div>
-</dl>
-</section>
 <section class="home-section home-questions" aria-labelledby="questionsHeading">
-<h2 id="questionsHeading">Before you start</h2>
+<h2 id="questionsHeading">Common questions</h2>
+<details><summary>Which formats can I export?</summary><p>Download the full deck as PowerPoint or PDF, or save one slide as PNG or SVG with an optional transparent background</p></details>
 <details><summary>Where do my uploaded files go?</summary><p>Chartform reads CSV and Excel files in your browser. When you ask AI about a table, it receives a portion of that data. Save a project file to keep your slides and data</p></details>
 <details><summary>Can I bring data from a spreadsheet?</summary><p>Paste cells into the Data editor, or add CSV and Excel files from Datasets</p></details>
 <details><summary>Can I change a template after opening it?</summary><p>Every example opens in Studio with editable data and formatting</p></details>
 </section>
-<footer class="home-footer"><span>Chartform</span><a href="#ai">Start with Chartform AI ↗</a></footer>
+<section class="finish-hero"><h2>Start with a <em>question</em></h2><a href="#ai">Open Chartform AI ↗</a></section>
+<footer class="home-footer"><span>Chartform</span><a href="#intro" id="backToHero">Back to top ↑</a></footer>
 </main>
 </div>
 <!-- Template filters share one search state across separate chart and infographic grids. -->
@@ -615,7 +500,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=7d9b66f5c2d2" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=50316609e634" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
 <form id="inkForm">
 <header><h2 id="inkHeading">Colour rules &amp; labels</h2><button type="button" id="inkClose" aria-label="Close colour rules">×</button></header>
 <p>First match wins on this slide. Unmatched values keep their original colours.</p>
