@@ -261,3 +261,11 @@ console.log('Paired columns use data-bound vertical labels with contrast and hor
  assert.match(exported,/rotate\(-90 51 204\)/);
  assert.doesNotMatch(exported,/data-axis-title/);
 }
+
+// One narrow FY tick previously broke into "FY201" and "7".
+{
+ const fiscal={...planets,aiComposition:true,type:'bar',axisLabelSize:16,
+  headers:['Year','Revenue'],rows:Array.from({length:10},(_,i)=>['FY'+(2017+i),i+10])};
+ const markup=context.svg(-1,fiscal);
+ for(const [year] of fiscal.rows)assert.ok(markup.includes('>'+year+'</tspan>'));
+}
