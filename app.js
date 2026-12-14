@@ -10039,19 +10039,6 @@ $('homeDatasets').addEventListener('click',event=>{
   $('datasetsDock').scrollIntoView({block:'start'});
  },{once:true});
 });
-function initHomeReveals(){
- if(typeof IntersectionObserver!=='function'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const targets=document.querySelectorAll('#homeView .home-section-heading, #homeExampleCards .template-card, #homeView .home-workflow li, #homeView .home-story-copy, #homeView .home-story-figure, #homeView .feature-demo, #homeView .home-formats, #homeView .home-questions, #homeView .home-composition-frame');
- const observer=new IntersectionObserver(entries=>{
-  for(const entry of entries){
-   if(!entry.isIntersecting)continue;
-   entry.target.classList.remove('home-await');
-   entry.target.classList.add('home-revealed');
-   observer.unobserve(entry.target);
-  }
- },{rootMargin:'0px 0px -7% 0px'});
- for(const target of targets){target.classList.add('home-await');observer.observe(target);}
-}
 function initHomeMotion(){
  const demos=document.querySelectorAll('[data-motion-demo]');
  const preference=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -10971,7 +10958,7 @@ for(const dock of docks)showDockPanel(dock);
 render();drawTemplates();
 initHomeShowcase();
 showRoute();
-initHomeReveals();
+
 restoreStudioUI();studioRecoveryReady=true;persistStudioRecovery();restoreDatasetFiles();
 
 // Load the chosen dataset for inspection without replacing the chart automatically.
@@ -11719,68 +11706,54 @@ function mountRevenueLandscape(){
 }
 mountRevenueLandscape();
 
-// Echo the first screen in the footer using scalable bezier threads.
-// Two opposing fans leave the central action free of visual noise.
-const closingWave=document.getElementById('closingWave');
-if(closingWave)for(let i=0;i<68;i++){
- const path=document.createElementNS('http://www.w3.org/2000/svg','path');
- path.setAttribute('d','M-10 '+(35+i*3)+' C260 '+(320-i*5)+' 320 '+(170+i*4)+' 590 '+(196+i)+' S975 '+(i*5-60)+' 1210 '+(185-i*2));
- path.setAttribute('stroke','url(#thread)');
- path.setAttribute('opacity',.65-i*.007);
- closingWave.append(path);
-}
-
-// A shared family of Bézier ribbons connects the spaces between sections.
-// One geometry per view keeps the colour stops consistent with the hero.
-function installContourFlow(){
- const home=$('homeView'),tour=$('homeScrollSequence');
- if(!home||!tour)return;
- const motion=matchMedia('(prefers-reduced-motion: reduce)');
- const ns='http://www.w3.org/2000/svg';
- function ribbon(parent,id){
-  const svg=document.createElementNS(ns,'svg');
-  svg.setAttribute('aria-hidden','true');
-  svg.setAttribute('viewBox','0 0 1200 240');
-  svg.setAttribute('preserveAspectRatio','none');
-  svg.classList.add('flow-thread');
-  svg.innerHTML='<defs><linearGradient id="'+id+'"><stop stop-color="#489cff"/><stop offset=".32" stop-color="#9674ff"/><stop offset=".56" stop-color="#cf8cff"/><stop offset=".8" stop-color="#ff94ad"/><stop offset="1" stop-color="#ffc58b"/></linearGradient></defs>';
-  for(let n=0;n<44;n++){
-   const path=document.createElementNS(ns,'path'),t=n/43;
-   // Change the fold of each ribbon as the page approaches the footer.
-   const bend=({'flow-0':-90,'flow-1':44,'flow-2':-42,'flow-3':75})[id]||0;
-   path.setAttribute('d','M-10 '+(10+t*165)+' C230 '+(315-340*t+bend)+' 360 '+(10+285*t-bend)+' 620 '+(121-40*t+bend*.35)+' S980 '+(220*t-40)+' 1210 '+(178-145*t));
-   path.setAttribute('stroke','url(#'+id+')');
-   path.setAttribute('opacity',.65-.46*t);
-   svg.append(path);
-  }
-  parent.append(svg);return svg;
- }
- ribbon($('aiView'),'chat-light');
- ribbon($('templatesView').querySelector('.library-header'),'library-light');
- const sections=[tour,home.querySelector('[aria-labelledby=examplesHeading]'),home.querySelector('.studio-orbit'),home.querySelector('.home-questions'),home.querySelector('.finish-hero')];
- const seams=sections.slice(1).map((el,i)=>ribbon(home,'flow-'+i));
- let pending=false;
- function place(){
-  pending=false;
+// The entire document shares a camera position. No timers or section
+// triggers: a reverse scroll restores each object to its previous depth.
+function installPageMotion(){
+ const home=$('homeView');
+ if(!home)return;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const light=document.createElement('div');
+ light.className='ambient-light';
+ light.setAttribute('aria-hidden','true');
+ home.prepend(light);
+ const items=[...home.querySelectorAll('.home-section-heading,#homeExampleCards .template-card,.orbital-art,.orbit-copy h2,.orbit-copy a,.home-questions h2,.home-questions details,.finish-hero h2,.finish-hero a,.home-footer>span')];
+ let queued=false;
+ const clamp=x=>Math.min(1,Math.max(0,x));
+ const ease=x=>x*x*(3-2*x);
+ function update(){
+  queued=false;
   if(home.hidden)return;
-  const root=home.getBoundingClientRect();
-  const rects=sections.map(el=>el.getBoundingClientRect());
-  seams.forEach((svg,i)=>{
-   const start=rects[i].bottom,end=rects[i+1].top;
-   const gap=Math.max(0,end-start);
-   const y=start+gap/2;
-   const height=i===0?Math.min(360,gap+190):Math.min(220,gap+55);
-   const progress=motion.matches?0:Math.max(-1,Math.min(1,2*y/innerHeight-1));
-   svg.style.top=(y-root.top-height/2)+'px';
-   svg.style.height=height+'px';
-   svg.style.transform='translateX('+(progress*6*(i%2?-1:1))+'%) scaleY('+((i%2?-1:1)*(1-.3*progress))+')';
+  const h=innerHeight;
+  const depth=scrollY/h;
+  const phase=reduced.matches?0:depth*.96;
+  // Offset coordinates exclude our own transforms, avoiding feedback
+  // loops when the scroll direction changes or an FAQ expands.
+  const frames=items.map(el=>{
+   let y=0;
+   for(let node=el;node;node=node.offsetParent)y+=node.offsetTop;
+   return {el,top:(y-scrollY)/h,bottom:(y+el.offsetHeight-scrollY)/h};
   });
+  light.style.opacity=reduced.matches?.32:clamp(depth*1.7);
+  light.style.transform='translate3d('+Math.sin(phase)*14+'%,'+Math.cos(phase*.77)*11+'%,0) rotate('+phase*14+'deg)';
+  for(const {el,top,bottom} of frames){
+   const art=el.classList.contains('orbital-art');
+   const card=el.classList.contains('template-card');
+   const index=card?[...el.parentElement.children].indexOf(el):0;
+   const enter=ease(clamp((top-.61+index*.035)/.46))*clamp((document.documentElement.scrollHeight-innerHeight-scrollY)/(h*.25));
+   const exit=ease(clamp((.34-bottom)/.51));
+   const amount=reduced.matches?0:enter-exit;
+   // Keep controls visible on keyboard focus, including in short windows.
+   const focus=el.matches(':focus-within');
+   el.style.opacity=focus?1:1-.72*Math.abs(amount);
+   el.style.translate='0 '+(focus?0:amount*(art?94:card?62:32))+'px';
+   el.style.scale=1-Math.abs(amount)*(art?.22:card?.09:.035);
+   if(art)el.style.rotate=(reduced.matches?0:(top+bottom-1)*24)+'deg';
+  }
  }
- function schedule(){if(!pending){pending=true;requestAnimationFrame(place)}}
- new ResizeObserver(schedule).observe(home);
- addEventListener('scroll',schedule,{passive:true});
- addEventListener('resize',schedule);
- motion.addEventListener('change',schedule);
- schedule();
+ function queue(){if(!queued){queued=true;requestAnimationFrame(update)}}
+ new ResizeObserver(queue).observe(home);
+ for(const name of ['scroll','resize','hashchange','focusin','focusout'])addEventListener(name,queue,{passive:true});
+ reduced.addEventListener('change',queue);
+ queue();
 }
-installContourFlow();
+installPageMotion();
