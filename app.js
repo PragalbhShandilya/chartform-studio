@@ -10068,62 +10068,123 @@ function initHomeMotion(){
  refresh();
 }
 // Map scroll distance to six scenes. Compact layouts and reduced motion use the same controls manually.
-// Project a moving field of points through six depths. Scroll is the clock, so
-// reversing direction retraces the same shot without a timer running offscreen.
+// One frame is a pure function of scroll position. Coordinates are in a
+// 960 × 500 design space, with the origin at the centre of the screen.
 function createHomeCinema(stage){
- const canvas=document.createElement('canvas');
- canvas.className='cinema-field';canvas.setAttribute('aria-hidden','true');stage.prepend(canvas);
- const ctx=canvas.getContext('2d');
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+ canvas.className='film-chart';canvas.setAttribute('aria-hidden','true');
+ stage.append(canvas);
+ const rows=[['North',120,80,1],['South',90,60,3],['West',150,95,0],['East',110,75,2]];
+ const colors=['#74aaff','#a18aff','#ffbc93','#e398dd'];
+ const mix=(a,b,t)=>a+(b-a)*t;
  let last='';
  return (p,still)=>{
-  const box=stage.getBoundingClientRect();
-  if(!ctx||still||box.bottom<=0||box.top>=innerHeight)return;
-  const w=stage.clientWidth,h=stage.clientHeight,d=Math.min(1.5,devicePixelRatio||1);
-  const key=[w,h,p.toFixed(5),d].join('/');
+  const rect=stage.getBoundingClientRect();
+  if(!ctx||still||rect.bottom<=0||rect.top>=innerHeight){last='';return}
+  const w=stage.clientWidth,h=stage.clientHeight,d=Math.min(devicePixelRatio,2);
+  const key=[w,h,d,p.toFixed(5)].join('/');
   if(key===last)return;
   last=key;
   if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){
    canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
   }
-  ctx.setTransform(d,0,0,d,w*d/2,h*d*.57);
-  ctx.clearRect(-w/2,-h*.57,w,h);
-  const time=p*Math.PI*2;
-  // Two ribbons fan out beyond the product frame and converge at each cut.
-  for(let side of [-1,1]){
-   for(let row=0;row<28;row++){
-    const r=row/27;
-    ctx.beginPath();
-    for(let i=0;i<=64;i++){
-     const u=i/64;
-     const x=side*w*(.13+.42*u);
-     const y=h*(.28*Math.sin(u*3.25+time*2+side*.68+r*.86)+.15*Math.cos(time*3+side*u*4)+(r-.5)*(.16+.16*u));
-     ctx.lineTo(x,y);
+  ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);
+  // Each chapter is centred at an integer. Overlap the end of one
+  // movement with the beginning of the next so there are no cuts.
+  const time=p*6-.5;
+  function cue(a,b){
+   const x=Math.max(0,Math.min(1,(time-a)/(b-a)));
+   return x*x*(3-2*x);
+  }
+  const plot=cue(.08,1),sort=cue(1.12,2.06),deck=cue(2.04,3),clear=cue(3.08,4),share=cue(4,5);
+  const spread=deck-cue(3.08,3.68), paper=1-cue(3.68,4.08)+share;
+  const portrait=h>w*1.35;
+  const size=Math.min(w*(portrait?.94:.78)/960,h*.58/500);
+  const framing=portrait?1:Math.min(1,w/(size*1610));
+  const zoom=mix(1,framing,spread);
+  ctx.translate(w/2,h*.575);ctx.scale(size*zoom,size*zoom);
+  function box(x,y,width,height,r,color,alpha=1,stroke=false){
+   if(alpha<=0||width<=0||height<=0)return;
+   ctx.globalAlpha=alpha;ctx.beginPath();ctx.roundRect(x,y,width,height,r);
+   if(stroke){ctx.strokeStyle=color;ctx.stroke()}else{ctx.fillStyle=color;ctx.fill()}
+  }
+  function label(value,x,y,font,align='left',color='#faf9ff',opacity=1){
+   ctx.globalAlpha=opacity;ctx.textAlign=align;ctx.fillStyle=color;
+   ctx.font='500 '+(portrait&&font<30?font*1.16:font)+'px system-ui,sans-serif';ctx.fillText(value,x,y);
+  }
+  // The second and third slides fan out behind the original chart.
+  const scale=1-.39*spread-.13*clear-.26*share;
+  if(spread>0){
+   for(const side of [-1,1]){
+    ctx.save();ctx.translate((portrait?125:475)*side*spread,(portrait?302*side:-22)*spread);ctx.rotate(side*.105*spread);ctx.scale(.57,.57);
+    box(-460,-230,920,460,26,'#121222',spread);
+    box(-460,-230,920,460,26,'#ffffff60',spread,true);
+    label(side<0?'Revenue by region':'Total cost',0,-135,42,'center','#fff',spread);
+    if(side<0){
+     let angle=-Math.PI/2;
+     rows.forEach((row,i)=>{
+      const end=angle+Math.PI*2*row[1]/470;
+      ctx.globalAlpha=spread;ctx.strokeStyle=colors[i];ctx.lineWidth=44;
+      ctx.beginPath();ctx.arc(0,36,121,angle,end-.02);ctx.stroke();angle=end;
+     });
+     label('470',0,50,48,'center','#fff',spread);
+    }else{
+     label('310',0,90,170,'center','#e5cdff',spread);
     }
-    ctx.strokeStyle='rgba(133,184,250,'+(.045+.15*(1-r))+')';
-    ctx.lineWidth=.8;ctx.stroke();
+    ctx.restore();
    }
   }
-  // Deterministic coordinates avoid shimmer when the viewport is resized.
-  for(let i=0;i<530;i++){
-   const z=(i*.61803399+p*3)%1;
-   const a=i*2.39996+time*.14;
-   const radius=.14+.72*z*z;
-   const x=w*radius*Math.cos(a),y=h*radius*Math.sin(a);
-   const size=.5+z*z*2;
-   ctx.fillStyle='rgba(193,220,255,'+(.68*Math.sin(Math.PI*z))+')';
-   ctx.fillRect(x,y,size,size);
+  // Pull the transparent plot away from its background, then fold it
+  // into the cover of a three-slide export.
+  ctx.save();ctx.translate(0,-54*share+12*spread);ctx.scale(scale,scale);
+  for(let j=2;j>=1;j--){
+   box(-460+j*18*share,-230-j*19*share,920,460,24,j===2?'#e5b6b0':'#9382df',share);
   }
+  const surface=ctx.createLinearGradient(-460,-230,460,230);
+  surface.addColorStop(0,'#191c31');surface.addColorStop(.55,'#0b0b16');surface.addColorStop(1,'#211829');
+  box(-460,-230,920,460,24,surface,paper);
+  box(-460,-230,920,460,24,'#ffffff50',paper,true);
+  label('Regional sales',-400,-155,38);
+  label('Revenue',36+plot*214,-155,22,'right','#c9ccff');
+  label('Cost',390,-155,22,'right','#ddd8ef');
+  colors.forEach((color,i)=>box(125+i*6,-171,6,16,1,color,plot));
+  box(311,-171,16,16,4,'#605a89',plot);
+  // A row keeps its identity, colour and numbers through sorting.
+  // Separate horizontal lanes prevent crossing labels during the move.
+  rows.forEach(([name,revenue,cost,rank],i)=>{
+   const crossing=Math.sin(Math.PI*sort);
+   const y=-65+mix(i,rank,sort)*78;
+   const lift=i===2?crossing:0;
+   const shift=i===2?-16*crossing:0;
+   // Only fade an overtaken row while its label would collide.
+   const westGap=Math.abs(i-2+(rank-i+2)*sort);
+   const eastGap=i===1?Math.abs(-2+3*sort):1;
+   const alpha=i>=2?1:Math.max(0,Math.min(1,(Math.min(westGap,eastGap)-.65)*3));
+   box(-402,-118+78*i,804,1,0,'#ffffff38',1-plot);
+   box(-435,y-42,870,68,12,'#fdab78',lift*.15);
+   label(name,-397+shift,y+2,27,'left',colors[i],alpha);
+   const x=-235+shift;
+   const barWidth=revenue*3.56*plot;
+   box(x,y-30,barWidth,24,5,colors[i],alpha);
+   box(x,y+1,cost*3.56*plot,15,4,'#696287',alpha);
+   label(revenue,mix(36,x+barWidth+54,plot),y+2-11*plot,28-6*plot,'right','#fff',alpha);
+   label(cost,mix(390,x+cost*3.56+53,plot),y+2+13*plot,28-8*plot,'right','#d3cfea',alpha);
+  });
+  ctx.restore();
+  if(!portrait)label('01    /    03',0,216,22,'center','#c8baff',spread);
+  label('PowerPoint     /     PDF',0,212,32,'center','#fff',share);
+  ctx.globalAlpha=1;
  };
 }
 function initHomeScrollStory(){
  const sequence=$('homeScrollSequence');
  if(!sequence)return;
  const stage=sequence.querySelector('.home-scroll-stage');
- const relay=document.querySelector('.cf-relay');
+
  const cinema=createHomeCinema(stage);
  const description=$('homeScrollDescription');
- const titles=['Start with a table','See the breakdown','Move the bars','Build a deck','Remove the background','Share the slides'];
- const descriptions=['Paste data or import a spreadsheet','Switch views to compare revenue and costs','Watch the leading region move into first place','Arrange multiple views in a single presentation','Layer a transparent PNG or SVG over your design','Download the entire deck as PowerPoint or PDF'];
+ const titles=['Start with a table','Compare regions','Rank by revenue','Build a deck','Go transparent','Share the slides'];
+ const descriptions=['Paste data or import a spreadsheet','Compare revenue and cost for each region','West leads with 150 in revenue','Arrange multiple views in a single presentation','Keep the chart and drop the background in PNG or SVG','Download the entire deck as PowerPoint or PDF'];
  const title=$('scrollStoryHeading');
  const rail=document.createElement('div');
  rail.className='story-rail';rail.setAttribute('role','group');rail.setAttribute('aria-label','Presentation walkthrough');
@@ -10137,7 +10198,7 @@ function initHomeScrollStory(){
   button.onclick=()=>{
    if(compact.matches||reduced.matches){manual=index;render();return;}
    const top=scrollY+sequence.getBoundingClientRect().top-parseFloat(getComputedStyle(stage).top);
-   scrollTo({top:top+(sequence.offsetHeight-stage.offsetHeight)*(index+.72)/titles.length,behavior:'smooth'});
+   scrollTo({top:top+(sequence.offsetHeight-stage.offsetHeight)*(index+.58)/titles.length,behavior:'smooth'});
   };
   rail.append(button);return button;
  });
@@ -10145,7 +10206,7 @@ function initHomeScrollStory(){
  const preview=sequence.querySelector('.scroll-product');
  const features=[...document.querySelectorAll('#homeView .home-story')];
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const compact=matchMedia('(max-width:950px), (max-height:650px)');
+ const compact=matchMedia('(max-height:480px)');
  const clamp=value=>Math.max(0,Math.min(1,value));
  const ease=value=>value*value*(3-2*value);
  let queued=false,chapter,wasStill;
@@ -10163,13 +10224,6 @@ function initHomeScrollStory(){
   const viewportWidth=document.documentElement.clientWidth+'px';
   if(sequence.style.getPropertyValue('--screen')!==viewportWidth)sequence.style.setProperty('--screen',viewportWidth);
   const stickyTop=parseFloat(getComputedStyle(stage).top)||0;
-  if(relay){
-   const box=relay.getBoundingClientRect();
-   if(box.bottom>0&&box.top<innerHeight){
-    const mix=still?.68:ease(clamp((80-box.top)/Math.max(1,box.height-innerHeight)*1.35));
-    relay.style.setProperty('--trace',mix.toFixed(4));
-   }
-  }
   const distance=Math.max(1,sequence.offsetHeight-stage.offsetHeight);
   const progress=still?(manual+.5)/scenes.length:clamp((stickyTop-sequence.getBoundingClientRect().top)/distance);
   // Offset by half a scene so transitions happen between chapters instead of at their centres.

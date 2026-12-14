@@ -1,6 +1,7 @@
 """Build the Chartform hosting Worker and its embedded browser assets."""
 
 import argparse
+import base64
 import json
 import re
 from pathlib import Path
@@ -74,6 +75,10 @@ def build(root: Path, output_dir: Path) -> Path:
     # Calculate asset versions in memory so a build leaves the checkout untouched.
     html, app = versioned_assets(root, (root / "index.html").read_bytes(), (root / "app.js").read_bytes())
     versioned = {"index.html": html.decode("utf-8"), "app.js": app.decode("utf-8")}
+    # The hosted worker serves text assets. Embed the panorama there,
+    # while GitHub Pages loads the JPEG separately from the stylesheet.
+    tunnel = base64.b64encode((root / "contour-tunnel.jpg").read_bytes()).decode("ascii")
+    versioned["home.css"] = source("home.css").replace("contour-tunnel.jpg", "data:image/jpeg;base64," + tunnel)
     assets = {
         "/" + name: {
             "content": versioned[name] if name in versioned else source(name),
