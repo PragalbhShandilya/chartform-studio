@@ -741,3 +741,18 @@ console.log('Embedded chart save checks passed: linked drafts, style and formula
  project.infographic.blocks[0].chartOptions.pointColors={'0:0':'#782dea'};
  assert.match(draw(),/#782dea/);
 }
+
+// A summary donut and a detail bar chart share a table, but no categories.
+{
+ const project={...initial,headers:['Source','Overall','Detail'],rows:[['Thermal',70,null],['Renewable',30,null],['Solar',null,20],['Wind',null,10]],
+  infographic:{format:'portrait',blocks:[
+   {id:'mix',kind:'chart',chartType:'donut',series:1},
+   {id:'detail',kind:'chart',chartType:'horizontal',series:2,chartOptions:{pointColors:{'2:0':'#ff5522'}}}
+  ]}};
+ const panels=[];
+ const markup=I.render(project,mini=>{panels.push(mini);return '<svg><rect data-chart-row="0"/></svg>'});
+ assert.deepEqual(panels.map(p=>p.rows.map(r=>r[0])),[['Thermal','Renewable'],['Solar','Wind']]);
+ assert.equal(panels[1].pointColors['0:0'],'#ff5522');
+ assert.match(markup,/data-chart-row="2"/);
+ assert.equal(project.rows.length,4);
+}
