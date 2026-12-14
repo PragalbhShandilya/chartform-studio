@@ -125,3 +125,26 @@
 /* Route changes focus static headings for screen readers. Keep focus
    indicators on the interactive controls that follow those headings. */
 :is(#aiView,#templatesView,#homeView) h1[tabindex="-1"]:focus{outline:none}
+
+/* Shared interface colours. Keep chart surfaces independent so that
+   user-defined fills and exported artwork always match the project. */
+#studioView,#chatPanel,dialog{
+ --chartform-wordmark:linear-gradient(108deg,#fff 10%,#adcbff 38%,#cdadff 60%,#ffbcb1 89%,#ffdbab);
+ --ice:#d3c5ff;--ice-focus:#b59efa;--ice-line:#ac97f06b;--ice-glow:0 0 0 3px #ac83ff1a
+}
+#studioView{background:#08080d}
+#studioView .studio-brand-bar{background:#09090e;border-color:#ffffff12}
+#studioView > main > .fcp-project-toolbar{background:linear-gradient(110deg,#17192b,#191625 58%,#21171d);border-color:#ffffff18}
+#studioView main .card:not(.monitor),#chatPanel{background:#121218;border-color:#ffffff15}
+#studioView .panel-caption,#studioView .settings summary{background:#171720;border-color:#ffffff12}
+#studioView .slide-list button[aria-pressed=true]{background:linear-gradient(125deg,#212442,#282034);border-color:#baa4ff;box-shadow:inset 0 0 0 1px #ddc3ff20}
+#studioView #floatingPrompt,#chatPanel #promptForm{background:#191823;border-color:#c8b4ff4d;box-shadow:0 4px 16px #0003}
+#studioView :is(.settings,.fcp-project-toolbar,.bottom-editor,.data-dock) :is(input[type=text],input[type=number],select){background-color:#1b1a23;border-color:#ffffff1c}
+#studioView :is(.settings,.fcp-project-toolbar,.slide-list,.data-dock) :is(button,select,summary):focus-visible{outline-color:#c3aaff}
+:is(#templatesView,#aiView) .home-top .studio-nav a.studio-link,#templatesView .library-header .recreate-template button,#studioView .fcp-project-toolbar .output-action,#chatPanel button[type=submit]{
+ background:linear-gradient(115deg,#c9deff,#e3d3ff 60%,#ffdcc4);color:#111018
+}
+#templatesView .template-card{content-visibility:auto;contain-intrinsic-block-size:auto 340px}
+@media(prefers-reduced-motion:reduce){
+ :is(#studioView,#aiView,#templatesView,#homeView) :is(button,select,summary){transition:none}
+}
