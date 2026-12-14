@@ -11560,3 +11560,100 @@ $('inkForm').onsubmit=event=>{
  update({colourRules,keepInk:$('keepInk').checked,labelColumn:Number($('labelColumn').value),fitMarks:$('fitMarks').checked,signMarks:$('signMarks').checked,upInk:$('upInk').value,downInk:$('downInk').value});
  $('inkDialog').close();
 };
+
+// The homepage uses one monthly series in three views. The rear edge is
+// fixed to the observations. Only the decorative threads in front move.
+function mountRevenueLandscape(){
+ const canvas=document.getElementById('signalArt');
+ if(!canvas)return;
+ const ctx=canvas.getContext('2d'), slider=$('signalExplore'), figure=$('signal');
+ const values=[32,52,74,48,30,38,34,46,64,88,59,72];
+ const months='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+ const axis=figure.querySelector('.signal-months'), buttons=figure.querySelectorAll('button');
+ const ticks=months.map(name=>{const el=document.createElement('span');el.textContent=name;axis.append(el);return el});
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ let w,h,left,step,active=9,mode=0,visible=false,frame=0,last=0,ink;
+ let weights=[1,0,0];
+ function select(i){
+  active=Math.max(0,Math.min(11,i));
+  const label='$'+values[active]+'M', x=left+step*active;
+  figure.style.setProperty('--mark',x+'px');
+  figure.style.setProperty('--level',h*values[active]/110+'px');
+  const tag=$('signalPoint').querySelector('span');
+  tag.textContent=label;
+  tag.style.left=(Math.max(30,Math.min(w-30,x))-x)+'px';
+  ticks.forEach((tick,j)=>tick.classList.toggle('active',j===active));
+  slider.setAttribute('aria-valuenow',active+1);
+  slider.setAttribute('aria-valuetext',months[active]+' '+label);
+ }
+ function scrub(e){select(Math.round((e.clientX-slider.getBoundingClientRect().left-left)/step))}
+ slider.onpointermove=slider.onpointerdown=scrub;
+ slider.onkeydown=e=>{
+  const j={ArrowLeft:active-1,ArrowDown:active-1,ArrowRight:active+1,ArrowUp:active+1,Home:0,End:11}[e.key];
+  if(j!==undefined){e.preventDefault();select(j)}
+ };
+ // Cubic interpolation keeps each month on the ridge even between frames.
+ const series=[46,26,...values,78,51];
+ function ridge(x){
+  const u=Math.max(1,Math.min(13.999,(x-left)/step+2)),i=Math.floor(u),f=u-i;
+  const a=series[i-1],b=series[i],c=series[i+1],d=series[i+2];
+  return (b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a))))/110;
+ }
+ function draw(now){
+  frame=0;
+  if(!visible||!w||document.hidden)return;
+  const moving=!motion.matches;
+  if(moving&&now-last<32){wake();return}
+  last=now;
+  weights=weights.map((v,i)=>{const target=+(mode===i);return !moving||Math.abs(target-v)<.005?target:v+(target-v)*.19});
+  const [silk,bars,line]=weights,t=moving?now*.00048:1;
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle=ctx.strokeStyle=ink;
+  if(silk||line){
+   const count=silk?96:0;
+   for(let n=count;n>=0;n--){
+    const depth=n/96;
+    ctx.beginPath();
+    for(let x=-4;x<=w+5;x+=3){
+     const p=x/w,wind=Math.sin(10*p+t+depth*3);
+     const shift=depth*w*(.085*Math.cos(7*p+t*.6)+.055*wind);
+     const height=ridge(x+shift)*(1-depth*.88)+depth*(.16*Math.sin(p*15-t+depth*4)+.09*wind);
+     ctx.lineTo(x,h*(1-height));
+    }
+    ctx.globalAlpha=n?silk*(.48-.39*depth):silk+line;
+    ctx.lineWidth=n?.8:1.3+line*2;
+    ctx.stroke();
+    if(!n){
+     ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath();
+     ctx.globalAlpha=.085*silk+.15*line;ctx.fill();
+    }
+   }
+  }
+  values.forEach((v,i)=>{
+   const x=left+i*step,y=h*(1-v/110);
+   if(bars){ctx.globalAlpha=bars;ctx.fillRect(x-step*.32,y,step*.64,h-y)}
+   if(line){ctx.globalAlpha=line;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill()}
+  });
+  if(moving&&(silk||weights[mode]<1))wake();
+ }
+ function wake(){if(!frame)frame=requestAnimationFrame(draw)}
+ buttons.forEach((button,i)=>button.onclick=()=>{
+  mode=i;buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===mode)));wake();
+ });
+ new ResizeObserver(()=>{
+  w=canvas.clientWidth;h=canvas.clientHeight;
+  if(!w)return;
+  const scale=Math.min(2,devicePixelRatio);
+  canvas.width=w*scale;canvas.height=h*scale;ctx.scale(scale,scale);
+  left=axis.offsetLeft;step=axis.clientWidth/11;
+  ink=ctx.createLinearGradient(0,0,w,0);
+  ['#484aff','#399bff','#8362ff','#d073ff','#ff699d','#ff9b67','#ffe2a1'].forEach((c,i)=>ink.addColorStop(i/6,c));
+  select(active);wake();
+ }).observe(canvas);
+ new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;wake()}).observe(canvas);
+ document.addEventListener('visibilitychange',wake);motion.addEventListener('change',wake);
+ $('backToHero').onclick=e=>{e.preventDefault();window.scrollTo({top:0,behavior:motion.matches?'instant':'smooth'})};
+ const prompt=$('introPrompt');
+ prompt.addEventListener('input',()=>{prompt.style.height='auto';prompt.style.height=prompt.scrollHeight+'px'});
+}
+mountRevenueLandscape();
