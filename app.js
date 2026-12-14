@@ -2336,7 +2336,7 @@ function dataLabelLayer(project,records,animationClass='',animationAttrs='',buil
   return wrapper(roundOutsideLabelLayer(project,records,size,ink,buildLabel,legendBoxes,plot));
  }
  const labels=[];
- const resized=plot&&(project._panelChartHeight||['bar','horizontal'].includes(project.type)&&(chartCanvasHeight(project)<480||chartTickSize(project)!==11));
+ const resized=plot&&(project._panelChartHeight||['bar','horizontal'].includes(project.type)&&(chartCanvasHeight(project)!==480||chartTickSize(project)!==11));
  const top=resized?plot.top-15:119,bottom=resized?plot.bottom+8:442;
  for(const record of records){
   const source=project.fitMarks&&project.labelColumn;
@@ -2527,6 +2527,13 @@ function chartCanvasHeight(project){
  const panelHeight=proportionSetting(project._panelChartHeight,230,760);
  if(panelHeight!==undefined)return panelHeight;
  if(!['bar','horizontal'].includes(project.type))return 480;
+ // A ranking is a list. Each category needs a line, even after the
+ // standard 480px frame runs out of room. Embedded panels own their bounds.
+ const count=project.rows?.length||0;
+ if(project.aiComposition&&!project.fixedTypography&&project.type==='horizontal'&&!project._panelWidth&&count>12&&count<=60){
+  const lane=Math.max(27,chartTickSize(project)+10,(project.headers.length-1)*20+5);
+  return Math.min(2160,232+count*lane);
+ }
  const compact=proportionSetting(project.chartHeight,320,480)??(isSparseBarChart(project)?360:480);
  // Preserve absolute positions in charts with manually placed titles, legends or notes.
  const placed=[
@@ -2538,6 +2545,7 @@ function chartCanvasHeight(project){
 }
 function chartTickSize(project){
  if(project.type!=='box'&&axislessTypes.includes(project.type))return 11;
+ if(project.aiComposition&&!project._panelWidth&&project.type==='horizontal'&&project.rows.length>12&&project.rows.length<=60&&!project.fixedTypography)return Math.max(16,Number(project.axisLabelSize)||0);
  const requested=proportionSetting(project.axisLabelSize,10,24);
  if(requested!==undefined)return requested;
  if(['bar','horizontal'].includes(project.type))return project.rows?.length<=8?16:project.rows?.length<=20?14:12;
@@ -2716,10 +2724,14 @@ function chartPlotBounds(project,legend,xTitle,yTitle){
  if(project.type==='horizontal'&&project.showYAxis!==false){
   const size=chartTickSize(project),padding=yTitle?52:30;
   const limit=bounds&&(position==='left'||position==='right')?270:416;
-  for(const i of categoryTickIndices(project.rows.length,12)){
+  for(const i of categoryTickIndices(project.rows.length,project.aiComposition?60:12)){
    const name=String(project.rows[i][0]);
    left=Math.max(left,Math.min(limit,padding+rankedLabelWidth(name,project,size)));
   }
+ }
+ if(project.type==='heatmap'&&project.aiComposition){
+  const size=chartTickSize(project);
+  for(const name of project.headers.slice(1))left=Math.max(left,Math.min(248,rankedLabelWidth(name,project,size)+32));
  }
  const topMinimum=project._fluidPanel?114:chartCanvasHeight(project)<480?112:132;
  const bottom=chartCanvasHeight(project)-(xTitle?67:47)-extraLabelSize*2;
@@ -2727,7 +2739,8 @@ function chartPlotBounds(project,legend,xTitle,yTitle){
  const secondaryAxisSpace=hasComboSecondaryAxis(project)&&project.showYAxis!==false?62+extraLabelSize*4:0;
  return {
   left:bounds&&position==='left'?bounds.right+(axisless?16:left-24):left,
-  right:(bounds&&position==='right'?bounds.left-16:780)-secondaryAxisSpace,
+  right:(bounds&&position==='right'?bounds.left-16:780)-secondaryAxisSpace-
+   (project.aiComposition&&project.type==='horizontal'&&project.dataLabels&&project.rows.length>12&&project.dataLabelPosition==='outsideEnd'?86:0),
   top:bounds&&position==='top'?Math.max(topMinimum,bounds.bottom+(['histogram','waterfall'].includes(project.type)?36:['pie','donut'].includes(project.type)&&project.rows.some(row=>row[1]===null)?32:18)):topMinimum,
   bottom:bounds&&position==='bottom'?Math.min(bottom,bounds.top-bottomLegendGap):bottom
  };
@@ -3666,9 +3679,25 @@ function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bo
   const invalid=()=>hint('Use nonnegative values with at least one positive value.');
   function tile(item,x,y,width,height,text,buildKey){
    const fill=pointColor(state,item.index,0);
-   dataLabel(item.value,item.row[0],0,x+width/2,y+height/2,{rowIndex:item.index,barInk:fill,width,height,inside:true,buildKey,buildAt:0});
+   // Keep tile labels inside their own rectangles. The shared collision
+   // fallback can move a small label into a neighbouring category.
+   const direct=type==='treemap'&&(state.aiComposition||state._fluidPanel)&&state.dataLabels&&
+    ['categoryValue','category'].includes(state.dataLabelContent)&&!state.fitMarks&&!state.signMarks&&
+    ['auto','center',undefined].includes(state.dataLabelPosition);
+   if(!direct)dataLabel(item.value,item.row[0],0,x+width/2,y+height/2,{rowIndex:item.index,barInk:fill,width,height,inside:true,buildKey,buildAt:0});
    const mark='<rect'+attr(item.index)+' x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" fill="'+fill+'">'+title(item.row[0]+' · '+item.value)+'</rect>';
    marks+=buildKey?buildWrap(mark,buildKey):mark;
+   if(direct&&width>=45&&height>=21){
+    const ink=heatmapLabelInk(fill,1,state.background);
+    const value=state.dataLabelContent==='categoryValue'?num(item.value):'';
+    const size=Math.min(20,Math.max(11,Math.floor(Math.min(width/7,height/3))));
+    const showValue=value&&height>=size*2.6&&rankedLabelWidth(value,state,size)+12<width;
+    const lines=rankedLabelLines(item.row[0],state,size,width-12,height-8-(showValue?size+5:0));
+    const gap=size+3,baseline=y+height/2+size*.34-(lines.length-1+(showValue?1:0))*gap/2;
+    const content=[...lines,...(showValue?[value]:[])].map((line,i)=>
+     '<text text-anchor="middle" x="'+(x+width/2)+'" y="'+(baseline+i*gap)+'" font-size="'+size+'" font-weight="'+(i===lines.length?700:500)+'" fill="'+ink+'">'+escape(line)+'</text>').join('');
+    marks+='<g data-chart-edit="labels" pointer-events="none">'+content+'</g>';
+   }
    if(text&&!state.dataLabels)marks+=label(x+width/2,y+height/2+4,text,'font-size="12" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="2" paint-order="stroke" pointer-events="none"');
   }
   if(type==='funnel'){
@@ -3831,11 +3860,14 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
    if(gridVertical||tickValue(i)===0)axes+='<path d="M'+px+' '+top+'V'+bottom+'" stroke="'+rule+'"/>';
    axes+=label(px,xLabelY,num(tickValue(i)),'data-chart-edit="xAxis" font-size="'+size+'" fill="'+muted+'" text-anchor="middle"');
   }
-  const tickIndices=new Set(categoryTickIndices(rows.length,12));
+  // Base label density on measured space. Count the gap to the next
+  // printed row when wrapping, rather than assuming exactly twelve ticks.
+  const capacity=Math.max(2,Math.floor((bottom-top)/(size+3)));
+  const tickIndices=new Set(categoryTickIndices(rows.length,state.aiComposition||state._fluidPanel?capacity:12));
   for(const [i,row] of rows.entries()){
    const cy=top+step*(i+.5);
    if(tickIndices.has(i)){
-    const available=step*Math.max(1,Math.floor((rows.length-1)/11));
+    const available=step*Math.max(1,Math.floor((rows.length-1)/Math.max(1,tickIndices.size-1)));
     const parts=rankedLabelLines(row[0],state,size,start-(state.yTitle?52:30),available);
     axes+=label(start-8,cy+Math.round(size*.35)-(parts.length>1?Math.ceil(size/2):0),row[0],'data-chart-edit="yAxis" font-size="'+size+'" fill="'+muted+'" text-anchor="end"'+categoryDragBinding(state,i,editable),parts);
    }
@@ -3867,7 +3899,8 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   }else axes+=caption(left,top-8,'Intensity: '+num(lo)+' to '+num(hi)+' · blanks are unfilled');
   const seriesMarks=Array(series).fill('');
   for(const [i,row] of rows.entries()){
-   if(i%Math.ceil(rows.length/10)===0)axes+=caption(left+cw*(i+.5),xLabelY,short(row[0],12),'middle',size);
+   const spacing=state.aiComposition?Math.max(1,Math.floor((right-left)/(size*3))):10;
+   if(i%Math.ceil(rows.length/spacing)===0)axes+=caption(left+cw*(i+.5),xLabelY,short(row[0],12),'middle',size);
    row.slice(1).forEach((v,j)=>{
     if(v===null)return;
     const intensity=signed?.25+.75*Math.min(1,Math.abs(v)/extent):hi===lo?1:.15+.85*(v-lo)/(hi-lo);
@@ -3887,7 +3920,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   }
   for(let j=0;j<series;j++){
    const key='heatmap:'+j;
-   axes+=buildWrap(caption(left-8,top+(j+.5)*rh+Math.round(size*.35),short(headers[j+1],10),'end',size),key,{labelAt:.8});
+   axes+=buildWrap(caption(left-8,top+(j+.5)*rh+Math.round(size*.35),state.aiComposition?rankedLabelLines(headers[j+1],state,size,left-24,0)[0]:short(headers[j+1],10),'end',size),key,{labelAt:.8});
    marks+=buildWrap(seriesMarks[j],key);
   }
   if(focusIndex>=0)marks+='<rect x="'+(left+cw*focusIndex)+'" y="'+top+'" width="'+cw+'" height="'+(bottom-top)+'" fill="none" stroke="'+state.color+'" stroke-width="2"/>';
@@ -5550,7 +5583,10 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
    const infographic=nextInfographic===undefined?{}:{infographic:mergeInfographicAssets(nextInfographic,newSlide?null:state.infographic,keepMarkColors||!!permutation,permutation,state)};
    const markColors=permutation?chartPermutationColors(state,permutation,result.chart):keepMarkColors?{}:{pointColors:{},categoryColorSlots:[]};
    const changes={...(payload.chart===null?structuredClone(initial):{}),...result.chart,...infographic,...sourceChanges,...markColors};
-   if(payload.chart===null||newSlide)changes.aiComposition=!payload.image&&!payload.referenceImage;
+   if(payload.chart===null||newSlide){
+    changes.aiComposition=!payload.image&&!payload.referenceImage;
+    changes.fixedTypography=/\b(?:px|font|typography|label size|height)\b/i.test(prompt);
+   }
    const base=newSlide?initial:state;
    let finalChanges=applyPointStyleEdits(changes,base,result.pointStyleEdits);
    finalChanges=applyAIOverlayEdits(finalChanges,base,result.overlayEdits);
