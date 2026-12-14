@@ -2,9 +2,9 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
-<link rel="stylesheet" href="./styles.css?v=e8af0746bebb">
-<link rel="stylesheet" href="./home.css?v=acd6a4a1d6c0">
-<link rel="stylesheet" href="./gallery.css?v=0d408587c278">
+<link rel="stylesheet" href="./styles.css?v=fa6750192972">
+<link rel="stylesheet" href="./home.css?v=0aae3363157d">
+<link rel="stylesheet" href="./gallery.css?v=88ab65837794">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <!-- Dataset dialogs are outside the routed views so the same table viewer can serve several entry points. -->
@@ -65,7 +65,7 @@
 <div id="signalPoint"><span></span><b></b></div>
 </div>
 <div class="signal-months" aria-hidden="true"></div>
-<figcaption><span>Monthly revenue <small>Sample data</small></span>
+<figcaption><span>Monthly revenue</span>
 <span class="tour-hint">Scroll to explore ↓</span></figcaption>
 </figure>
 </section>
@@ -485,7 +485,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=567d89b2e789" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=94b15c496fa9" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
 <form id="inkForm">
 <header><h2 id="inkHeading">Colour rules &amp; labels</h2><button type="button" id="inkClose" aria-label="Close colour rules">×</button></header>
 <p>First match wins on this slide. Unmatched values keep their original colours.</p>

@@ -9981,7 +9981,7 @@ function makeTemplateCard(entry,project=projectFromTemplate(entry)){
  graphic.className='template-graphic';
  graphic.setAttribute('aria-hidden','true');
  graphic.inert=true;
- graphic.innerHTML=svg(-1,{...project,transparentBackground:true});
+ mountGalleryGraphic(graphic,project);
  const name=document.createElement('strong');
  name.textContent=title;
  const detail=document.createElement('span');
@@ -10069,7 +10069,7 @@ function createHomeCinema(stage){
  return (p,still)=>{
   const rect=stage.getBoundingClientRect();
   if(!ctx||still||rect.bottom<=0||rect.top>=innerHeight){last='';return}
-  const w=stage.clientWidth,h=stage.clientHeight,d=Math.min(devicePixelRatio,1.5);
+  const w=stage.clientWidth,h=stage.clientHeight,d=Math.min(devicePixelRatio,1.25);
   const key=[w,h,d,p.toFixed(5),Math.round(rect.top)].join('/');
   if(key===last)return;
   last=key;
@@ -10087,7 +10087,9 @@ function createHomeCinema(stage){
    if(side){ctx.translate(w,0);ctx.scale(-1,1)}
    const ink=ctx.createLinearGradient(0,0,0,h);
    const colors=side?['#945fda','#ff9c88','#ffcf95','#da79db']:['#ab7cff','#7197ff','#47bfff','#8261fa'];
-   colors.forEach((color,i)=>ink.addColorStop(i/3,color));
+   ink.addColorStop(0,'transparent');
+   colors.forEach((color,i)=>ink.addColorStop(.09+.27*i,color));
+   ink.addColorStop(1,'transparent');
    ctx.strokeStyle=ink;
    const a=angle+side*1.85;
    const band=w*(w<700?.105:.145);
@@ -11078,15 +11080,6 @@ function standardizeActionButtons(){
 }
 standardizeActionButtons();
 
-const studioPreview=document.createElement('div');studioPreview.className='studio-link-preview';studioPreview.id='studioLinkPreview';studioPreview.hidden=true;studioPreview.setAttribute('role','tooltip');studioPreview.innerHTML='<strong>Inside Chartform Studio</strong><div class="mini-workspace"><span>Datasets</span><div>'+svg(-1,freshStudioProject())+'</div><span>Inspector</span></div><p>Edit cells, arrange chart elements, and export your work</p>';document.body.append(studioPreview);
-for(const link of document.querySelectorAll('a[href="#studio"].studio-link')){
- const show=()=>{link.setAttribute('aria-describedby','studioLinkPreview');studioPreview.hidden=false;const r=link.getBoundingClientRect();studioPreview.style.top=Math.min(innerHeight-studioPreview.offsetHeight-12,r.bottom+12)+'px';studioPreview.style.left=Math.max(12,Math.min(innerWidth-studioPreview.offsetWidth-12,r.right-studioPreview.offsetWidth))+'px';};
- const hide=()=>{studioPreview.hidden=true;link.removeAttribute('aria-describedby');};
- link.addEventListener('mouseenter',show);link.addEventListener('focus',show);link.addEventListener('mouseleave',hide);link.addEventListener('blur',hide);link.addEventListener('click',hide);link.addEventListener('keydown',event=>{if(event.key==='Escape')hide();});
-}
-
-window.addEventListener('scroll',()=>{if(!studioPreview.hidden)studioPreview.hidden=true;},{passive:true});
-
 // The public Pages interface links to the protected server-backed AI workspace.
 if(location.hostname.endsWith('github.io'))for(const link of document.querySelectorAll('a[href="#ai"]'))link.href='https://chartform-studio.shandilya-pragalbh.chatgpt.site/#ai';
 
@@ -11223,12 +11216,26 @@ function alignInfoBlocks(position){
  const dy=vertical==='top'?32-minY:vertical==='bottom'?height-48-maxY:(height-24)/2-(minY+maxY)/2;
  update({infographic:InfographicStudio.normalize({...doc,blocks:doc.blocks.map(b=>selectedInfoBlocks.has(b.id)?{...b,x:b.x+dx,y:b.y+dy}:b)})});
 }
-function infographicCard(name){
+function infographicCard(name,defer=false){
  const record=InfographicStudio.galleryPresets.find(p=>p[0]===name),project=InfographicStudio.example(name,initial),button=document.createElement('button');
  button.type='button';button.className='template-card infographic-template';button.dataset.search=[...record,project.title,templateKeywords(name)].join(' ').toLowerCase();
- const graphic=document.createElement('span');graphic.className='template-graphic';graphic.setAttribute('aria-hidden','true');graphic.innerHTML=svg(-1,{...project,transparentBackground:true}).replace(/ tabindex="[^"]*"/g,'').replace(/ role="button"/g,'');graphic.inert=true;
+ const graphic=document.createElement('span');graphic.className='template-graphic';graphic.setAttribute('aria-hidden','true');mountGalleryGraphic(graphic,project,defer);graphic.inert=true;
  const title=document.createElement('strong');title.textContent=record[1];const detail=document.createElement('small');detail.textContent=record[2];button.append(graphic,title,detail);
  button.onclick=()=>openTemplateProject(project);return button;
+}
+// A searchable card only needs text and metadata. Generate its SVG
+// when the preview is approaching the viewport, including after filtering.
+function mountGalleryGraphic(element,project,defer=true){
+ function paint(){
+  element.innerHTML=svg(-1,{...project,transparentBackground:true})
+   .replace(/ tabindex="[^"]*"/g,'').replace(/ role="button"/g,'');
+ }
+ if(!defer||typeof IntersectionObserver!=='function'){paint();return}
+ const observer=new IntersectionObserver(entries=>{
+  if(!entries.some(entry=>entry.isIntersecting))return;
+  observer.disconnect();paint();
+ },{rootMargin:'360px 0px'});
+ observer.observe(element);
 }
 // Create gallery cards from the same presets used when opening an editable infographic.
 function renderInfographicTemplates(){
@@ -11236,7 +11243,7 @@ function renderInfographicTemplates(){
  if(!container||container.childElementCount)return;
  const purposes={budget:'compare',conversion:'compare',margin:'compare',report:'compare',scorecard:'compare',flow:'parts',mix:'parts',comparison:'compare',timeline:'trend',poster:'compare',wordcloud:'distribution'};
  for(const [name,,,purpose] of InfographicStudio.galleryPresets){
-  const card=infographicCard(name);card.dataset.purpose=purpose||purposes[name];container.append(card);
+  const card=infographicCard(name,true);card.dataset.purpose=purpose||purposes[name];container.append(card);
  }
  filterTemplateLibrary();
 }
@@ -11569,7 +11576,7 @@ function setupInfographicStudio(){
 function populateVisibleExamples(){
  if(!$('templatesView').hidden)renderInfographicTemplates();
  if(!$('homeView').hidden&&!$('homeExampleCards').childElementCount){
-  $('homeExampleCards').replaceChildren(...['report','flow','mix'].map(infographicCard));
+  $('homeExampleCards').replaceChildren(...['report','flow','mix'].map(name=>infographicCard(name)));
  }
 }
 setupInfographicStudio();
@@ -11639,19 +11646,35 @@ function mountRevenueLandscape(){
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  let w,h,left,step,active=9,visible=false,frame=0,last=0,ink;
 
- function select(i){
-  active=Math.max(0,Math.min(11,i));
-  const label='$'+values[active]+'M', x=left+step*active;
-  figure.style.setProperty('--mark',x+'px');
-  figure.style.setProperty('--level',h*values[active]/110+'px');
-  const tag=$('signalPoint').querySelector('span');
-  tag.textContent=label;
-  tag.style.left=(Math.max(30,Math.min(w-30,x))-x)+'px';
-  ticks.forEach((tick,j)=>tick.classList.toggle('active',j===active));
-  slider.setAttribute('aria-valuenow',active+1);
-  slider.setAttribute('aria-valuetext',months[active]+' '+label);
+ // Follow the exact ridge under the pointer. The label and keyboard
+ // controls still describe the nearest real monthly observation.
+ const point=$('signalPoint'),tag=point.querySelector('span');
+ let target=9,cursor=9,markerFrame=0,markerTime=0,displayed=-1;
+ function moveMarker(now){
+  markerFrame=0;
+  if(!w||!step)return;
+  const elapsed=Math.min(48,Math.max(1,now-markerTime));markerTime=now;
+  cursor+=(target-cursor)*(motion.matches?1:1-Math.exp(-elapsed/38));
+  if(Math.abs(target-cursor)*step<.2)cursor=target;
+  const x=left+step*cursor;
+  point.style.transform='translate3d('+x+'px,'+(-h*ridge(x))+'px,0)';
+  tag.style.left=(Math.max(29,Math.min(w-29,x))-x)+'px';
+  const month=Math.round(cursor);
+  if(displayed!==month){
+   displayed=month;
+   const label='$'+values[month]+'M';
+   tag.textContent=label;
+   ticks.forEach((tick,j)=>tick.classList.toggle('active',j===month));
+   slider.setAttribute('aria-valuenow',month+1);
+   slider.setAttribute('aria-valuetext',months[month]+' '+label);
+  }
+  if(cursor!==target)markerFrame=requestAnimationFrame(moveMarker);
  }
- function scrub(e){select(Math.round((e.clientX-slider.getBoundingClientRect().left-left)/step))}
+ function select(i){
+  target=Math.max(0,Math.min(11,i));active=Math.round(target);
+  if(!markerFrame){markerTime=performance.now()-12;markerFrame=requestAnimationFrame(moveMarker)}
+ }
+ function scrub(e){if(step)select((e.clientX-slider.getBoundingClientRect().left-left)/step)}
  slider.onpointermove=slider.onpointerdown=scrub;
  slider.onkeydown=e=>{
   const j={ArrowLeft:active-1,ArrowDown:active-1,ArrowRight:active+1,ArrowUp:active+1,Home:0,End:11}[e.key];
@@ -11674,17 +11697,19 @@ function mountRevenueLandscape(){
   // Unfurl the very same ridge below the month axis. Scroll, rather
   // than elapsed time, determines how far it reaches into the next scene.
   const bounds=figure.parentElement.getBoundingClientRect();
+  // A route switch can hide the hero before the observer fires.
+  if(!bounds.height||!canvas.clientHeight)return;
   const phase=moving?Math.min(1,Math.max(0,-bounds.top/bounds.height)):0;
   if(phase>=1){canvas.style.opacity=0;return}
   const unfold=phase*phase*(3-2*phase);
   const fade=Math.max(0,1-unfold*2.6);
   canvas.style.opacity=Math.min(1,(1-phase)*3.2);
   figure.style.setProperty('--keys',fade);
-  canvas.style.setProperty('--spill',Math.round(unfold*canvas.clientHeight*.52)+'px');
+
   ctx.clearRect(0,0,w,canvas.clientHeight);
   ctx.fillStyle=ctx.strokeStyle=ink;
   {
-   const count=w<600?38:58,canvasHeight=canvas.clientHeight;
+   const count=w<600?32:46,canvasHeight=canvas.clientHeight;
    for(let n=count;n>=0;n--){
     const depth=n/count;
     ctx.beginPath();
@@ -11707,18 +11732,26 @@ function mountRevenueLandscape(){
     }
    }
   }
+  // Fade the mesh within its drawing buffer instead of applying a
+  // full-screen CSS mask to a high-DPI layer on every animation frame.
+  const edgeY=h+unfold*canvas.clientHeight*.52;
+  const mask=ctx.createLinearGradient(0,edgeY-64,0,edgeY);
+  mask.addColorStop(0,'transparent');mask.addColorStop(1,'black');
+  ctx.globalAlpha=1;ctx.globalCompositeOperation='destination-out';
+  ctx.fillStyle=mask;ctx.fillRect(0,edgeY-64,w,canvas.clientHeight);
+  ctx.globalCompositeOperation='source-over';
   if(moving)wake();
  }
  function wake(){if(!frame)frame=requestAnimationFrame(draw)}
  new ResizeObserver(()=>{
   w=canvas.clientWidth;h=axis.offsetTop;
   if(!w)return;
-  const scale=Math.min(1.5,devicePixelRatio);
+  const scale=Math.min(1.15,devicePixelRatio);
   canvas.width=w*scale;canvas.height=canvas.clientHeight*scale;ctx.scale(scale,scale);
   left=axis.offsetLeft;step=axis.clientWidth/11;
   ink=ctx.createLinearGradient(0,0,w,0);
   ['#484aff','#399bff','#8362ff','#d073ff','#ff699d','#ff9b67','#ffe2a1'].forEach((c,i)=>ink.addColorStop(i/6,c));
-  select(active);wake();
+  select(target);wake();
  }).observe(canvas);
  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;wake()}).observe(figure);
  document.addEventListener('visibilitychange',wake);motion.addEventListener('change',wake);
@@ -11746,8 +11779,6 @@ function installPageMotion(){
   queued=false;
   if(home.hidden)return;
   const h=innerHeight;
-  const depth=scrollY/h;
-  const phase=reduced.matches?0:depth*.96;
   // Offset coordinates exclude our own transforms, avoiding feedback
   // loops when the scroll direction changes or an FAQ expands.
   if(!layout)layout=items.map(el=>{
@@ -11756,8 +11787,7 @@ function installPageMotion(){
    return {el,y,height:el.offsetHeight};
   });
   const remaining=clamp((document.documentElement.scrollHeight-h-scrollY)/(h*.25));
-  light.style.opacity=reduced.matches?.32:clamp(depth*1.7);
-  light.style.transform='translate3d('+Math.sin(phase)*10+'%,'+Math.cos(phase*.77)*11+'%,0) ';
+
   for(const {el,y,height} of layout){
    const top=(y-scrollY)/h,bottom=top+height/h;
    if(bottom<-.2||top>1.2)continue;
@@ -11803,7 +11833,7 @@ function mountLightKnot(){
  const ctx=surface.getContext('2d');
  if(!ctx)return;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const tau=2*Math.PI,steps=192,strands=32;
+ const tau=2*Math.PI,steps=152,strands=28;
  const samples=Array.from({length:steps+1},(_,i)=>{
   const u=tau*i/steps;
   return [Math.cos(2*u),Math.sin(2*u),Math.cos(3*u),Math.sin(3*u),Math.cos(u),Math.sin(u)];
@@ -11866,7 +11896,7 @@ function mountLightKnot(){
  new ResizeObserver(()=>{
   const side=surface.clientWidth;
   if(!side)return;
-  width=surface.width=surface.height=Math.min(960,Math.round(side*devicePixelRatio));
+  width=surface.width=surface.height=Math.min(800,Math.round(side*Math.min(devicePixelRatio,1.35)));
   ink=ctx.createLinearGradient(-width*.38,-width*.26,width*.38,width*.22);
   ['#ffa279','#ffd7c0','#af92ff','#548aff','#97deff'].forEach((color,i)=>ink.addColorStop(i/4,color));
   wake();

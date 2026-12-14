@@ -148,3 +148,23 @@
 @media(prefers-reduced-motion:reduce){
  :is(#studioView,#aiView,#templatesView,#homeView) :is(button,select,summary){transition:none}
 }
+
+/* Align ordinary charts and infographic captions to the card inset.
+   Reset inherited title margins so wrapped text has the full line width. */
+#templatesView .library-header h1#templatesHeading{
+ background:none;color:#fff;-webkit-text-fill-color:#fff
+}
+#templatesView .template-grid button.template-card{
+ padding:15px 18px 20px;gap:0;grid-template-rows:auto auto 1fr;align-content:start
+}
+#templatesView .template-grid button.template-card>.template-graphic{margin:0 0 12px}
+#templatesView .template-grid button.template-card>strong{
+ display:block;margin:0;padding:16px 0 0;line-height:1.28;align-self:start;white-space:normal
+}
+#templatesView .template-grid button.template-card>:is(small,span:last-child){
+ margin:0;padding:6px 0 0;align-self:start;line-height:1.45
+}
+@media(max-width:600px){
+ #templatesView .template-grid button.template-card{padding:12px 16px 18px}
+}
+:is(#aiView,#templatesView) .home-top{backdrop-filter:none;background:#09090e}
