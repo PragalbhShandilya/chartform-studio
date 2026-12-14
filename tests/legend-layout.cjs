@@ -269,3 +269,11 @@ console.log('Paired columns use data-bound vertical labels with contrast and hor
  const markup=context.svg(-1,fiscal);
  for(const [year] of fiscal.rows)assert.ok(markup.includes('>'+year+'</tspan>'));
 }
+
+// A shallow embedded plot still needs the physical unit on its value axis.
+{
+ const narrow={...planets,type:'bar',_panelChartHeight:340,_fluidPanel:true,axisLabelSize:18,
+  yTitle:'Installed capacity (MW)'};
+ const markup=context.svg(-1,narrow);
+ assert.ok(markup.includes('(MW)</text>'));
+}
