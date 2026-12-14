@@ -1520,6 +1520,13 @@ export function prepareGeneratedVisual(response,{fresh=false,prompt=''}={}){
   if(!automatic)return;
   if(target===c&&supportsChartSize(type,'axisLabelSize'))target.axisLabelSize=Math.max(target.axisLabelSize||0,dense?13:count>8?15:17);
   if(target.dataLabels&&(!target.dataLabelSize||target.dataLabelSize==='auto'||Number(target.dataLabelSize)<13))target.dataLabelSize=dense?'13':'16';
+  if(type==='horizontal'&&count>12&&count<=60&&target===c&&c.headers?.length===2){
+   target.dataLabels=true;
+   target.dataLabelContent='value';
+   target.dataLabelPosition='outsideEnd';
+   target.dataLabelSize='16';
+   target.axisLabelSize=16;
+  }
   if(['bar','horizontal'].includes(type)&&target===c&&count<=6){
    target.barWidth=target.barWidth??.62;
    target.chartHeight=target.chartHeight??(count<=3?360:410);
@@ -1533,6 +1540,9 @@ export function prepareGeneratedVisual(response,{fresh=false,prompt=''}={}){
  }
  if(Array.isArray(c.infographic?.blocks))for(const b of c.infographic.blocks){
   if(!b||typeof b!=='object')continue;
+  // The provider fills a common block schema, sometimes including zero
+  // rotation on a KPI or chart. Only text supports this property.
+  if(b.kind!=='text')delete b.rotation;
   if(b.kind==='chart')tune(b,b.chartType,c.rows.length);
   else for(const key of Object.keys(chartLabelOptions))delete b[key];
   if(b.kind!=='shape')for(const k of ['shapeType','lineDirection','lineDash','stroke','strokeWidth','cornerRadius'])delete b[k];

@@ -277,3 +277,15 @@ console.log('Paired columns use data-bound vertical labels with contrast and hor
  const markup=context.svg(-1,narrow);
  assert.ok(markup.includes('(MW)</text>'));
 }
+
+// A ranking must retain a visible category for each bar as it grows.
+{
+ const airports={...planets,aiComposition:true,type:'horizontal',headers:['Airport','Passengers'],axisLabelSize:13,
+  rows:Array.from({length:25},(_,i)=>['Airport '+(i+1),100-i]),dataLabelPosition:'outsideEnd',dataLabels:true,dataLabelSize:'16'};
+ const html=context.svg(-1,airports);
+ assert.equal((html.match(/<title>Airport \d+<\/title>/g)||[]).length,25);
+ assert.equal((html.match(/class="data-label"/g)||[]).length,25);
+ assert.ok(context.chartCanvasHeight(airports)>800);
+ const tiles=context.svg(-1,{...airports,type:'treemap',dataLabelPosition:'center',dataLabelContent:'categoryValue',rows:airports.rows.slice(0,8)});
+ assert.ok(tiles.includes('>Airport 1</text>'));
+}

@@ -362,3 +362,14 @@ assert.match(outsideRoundSvg,/viewBox="20 84 790 396"/);
  assert.equal(generated.infographic.blocks[1].fontFamily,'condensed');
  assert.deepEqual(generated.rows,chart.rows);
 }
+
+// Shared model schema can return rotation:0 on a non-rotatable block.
+{
+ const {prepareGeneratedVisual}=await import('../scripts/chart-ai.mjs');
+ const result=prepareGeneratedVisual({message:'Budget',chart:{...chart,infographic:{...infographic,blocks:[
+  {...block,id:'heading',rotation:15},{...block,id:'budget',kind:'chart',rotation:0,y:130}
+ ]}}},{fresh:true});
+ const [heading,panel]=validateChartResponse(result).chart.infographic.blocks;
+ assert.equal(heading.rotation,15);
+ assert.equal(panel.rotation,undefined);
+}
