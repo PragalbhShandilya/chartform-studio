@@ -10193,7 +10193,10 @@ function initHomeScrollStory(){
   });
   if(next!==chapter){
    chapter=next;
-   title.textContent=titles[next];
+   // Pair a plain verb with the same italic emphasis as the opening headline.
+   const words=titles[next].split(' '),em=document.createElement('em');
+   em.textContent=words.pop();
+   title.replaceChildren(words.join(' ')+' ',em);
    description.textContent=descriptions[next];
    counter.textContent='0'+(next+1)+' / 06    ·    Spreadsheet to slides';
    stops.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===next)));
@@ -11561,7 +11564,7 @@ $('inkForm').onsubmit=event=>{
  $('inkDialog').close();
 };
 
-// The homepage uses one monthly series in three views. The rear edge is
+// The homepage uses a sample monthly series. The rear edge is
 // fixed to the observations. Only the decorative threads in front move.
 function mountRevenueLandscape(){
  const canvas=document.getElementById('signalArt');
@@ -11569,11 +11572,11 @@ function mountRevenueLandscape(){
  const ctx=canvas.getContext('2d'), slider=$('signalExplore'), figure=$('signal');
  const values=[32,52,74,48,30,38,34,46,64,88,59,72];
  const months='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
- const axis=figure.querySelector('.signal-months'), buttons=figure.querySelectorAll('button');
+ const axis=figure.querySelector('.signal-months');
  const ticks=months.map(name=>{const el=document.createElement('span');el.textContent=name;axis.append(el);return el});
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
- let w,h,left,step,active=9,mode=0,visible=false,frame=0,last=0,ink;
- let weights=[1,0,0];
+ let w,h,left,step,active=9,visible=false,frame=0,last=0,ink;
+
  function select(i){
   active=Math.max(0,Math.min(11,i));
   const label='$'+values[active]+'M', x=left+step*active;
@@ -11605,12 +11608,11 @@ function mountRevenueLandscape(){
   const moving=!motion.matches;
   if(moving&&now-last<32){wake();return}
   last=now;
-  weights=weights.map((v,i)=>{const target=+(mode===i);return !moving||Math.abs(target-v)<.005?target:v+(target-v)*.19});
-  const [silk,bars,line]=weights,t=moving?now*.00048:1;
+  const t=moving?now*.00048:1;
   ctx.clearRect(0,0,w,h);
   ctx.fillStyle=ctx.strokeStyle=ink;
-  if(silk||line){
-   const count=silk?96:0;
+  {
+   const count=96;
    for(let n=count;n>=0;n--){
     const depth=n/96;
     ctx.beginPath();
@@ -11620,26 +11622,18 @@ function mountRevenueLandscape(){
      const height=ridge(x+shift)*(1-depth*.88)+depth*(.16*Math.sin(p*15-t+depth*4)+.09*wind);
      ctx.lineTo(x,h*(1-height));
     }
-    ctx.globalAlpha=n?silk*(.48-.39*depth):silk+line;
-    ctx.lineWidth=n?.8:1.3+line*2;
+    ctx.globalAlpha=n?.48-.39*depth:1;
+    ctx.lineWidth=n?.8:1.3;
     ctx.stroke();
     if(!n){
      ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath();
-     ctx.globalAlpha=.085*silk+.15*line;ctx.fill();
+     ctx.globalAlpha=.085;ctx.fill();
     }
    }
   }
-  values.forEach((v,i)=>{
-   const x=left+i*step,y=h*(1-v/110);
-   if(bars){ctx.globalAlpha=bars;ctx.fillRect(x-step*.32,y,step*.64,h-y)}
-   if(line){ctx.globalAlpha=line;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill()}
-  });
-  if(moving&&(silk||weights[mode]<1))wake();
+  if(moving)wake();
  }
  function wake(){if(!frame)frame=requestAnimationFrame(draw)}
- buttons.forEach((button,i)=>button.onclick=()=>{
-  mode=i;buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===mode)));wake();
- });
  new ResizeObserver(()=>{
   w=canvas.clientWidth;h=canvas.clientHeight;
   if(!w)return;
@@ -11657,3 +11651,14 @@ function mountRevenueLandscape(){
  prompt.addEventListener('input',()=>{prompt.style.height='auto';prompt.style.height=prompt.scrollHeight+'px'});
 }
 mountRevenueLandscape();
+
+// Echo the first screen in the footer using scalable bezier threads.
+// Two opposing fans leave the central action free of visual noise.
+const closingWave=document.getElementById('closingWave');
+if(closingWave)for(let i=0;i<68;i++){
+ const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+ path.setAttribute('d','M-10 '+(35+i*3)+' C260 '+(320-i*5)+' 320 '+(170+i*4)+' 590 '+(196+i)+' S975 '+(i*5-60)+' 1210 '+(185-i*2));
+ path.setAttribute('stroke','url(#thread)');
+ path.setAttribute('opacity',.65-i*.007);
+ closingWave.append(path);
+}
