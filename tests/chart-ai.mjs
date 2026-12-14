@@ -950,3 +950,20 @@ assert.deepEqual(validatedPanel.chartSeries,[1,2]);
 const autoAxisEdits=['secondaryMin','secondaryMax'].map(field=>({blockId:'',field,value:''}));
 assert.deepEqual(validateChartResponse({message:'Automatic range',chart:null,appearanceEdits:autoAxisEdits},validatedCombo).appearanceEdits,autoAxisEdits);
 console.log('AI dual-axis options preserve native values and support panel settings, custom limits, and automatic scaling.');
+
+// Only recover presentation mistakes. No silent changes to supplied numbers,
+// explicit scales or requested font sizes, even when a provider wraps JSON.
+{
+ const {parseVisualResponse,prepareGeneratedVisual}=await import('../scripts/chart-ai.mjs');
+ const input={chart:{...chart,type:'line',axisLabelSize:10,barWidth:.7,valueMin:5,secondaryTitle:'Revenue',dataLabels:true,dataLabelSize:'9'}};
+ const parsed=parseVisualResponse('```json\n'+JSON.stringify(input)+'\n```');
+ const fixed=prepareGeneratedVisual(parsed,{fresh:true}).chart;
+ assert.deepEqual(fixed.rows,input.chart.rows);
+ assert.equal(fixed.valueMin,undefined);
+ assert.equal(fixed.barWidth,undefined);
+ assert.equal(fixed.secondaryTitle,undefined);
+ assert.equal(fixed.axisLabelSize,17);
+ assert.equal(fixed.dataLabelSize,'16');
+ assert.equal(prepareGeneratedVisual(input,{fresh:true,prompt:'axis labels 10 px'}).chart.axisLabelSize,10);
+ assert.throws(()=>parseVisualResponse('{"chart":'),SyntaxError);
+}
