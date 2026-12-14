@@ -756,3 +756,16 @@ console.log('Embedded chart save checks passed: linked drafts, style and formula
  assert.match(markup,/data-chart-row="2"/);
  assert.equal(project.rows.length,4);
 }
+
+// A wide ring can reserve a readable numeric key instead of printing long
+// labels over small slices. Its source table must not be reordered.
+{
+ const data={...initial,aiComposition:true,rows:[['One',90],['Two',10]],headers:['Category','Share'],infographic:{format:'portrait',blocks:[
+ {kind:'chart',chartType:'donut',series:1,id:'parts',width:740,height:330,chartOptions:{dataLabels:true,dataLabelContent:'categoryShare',legendPosition:'right'}}
+ ]}};
+ const out=I.render(data,mini=>{assert.equal(mini.dataLabels,false);return '<svg width="820" height="480" viewBox="0 0 820 480"></svg>'});
+ assert.match(out,/90%/);
+ assert.match(out,/10%/);
+ assert.match(out,/256 116 308 308/);
+ assert.equal(data.infographic.blocks[0].chartOptions.dataLabels,true);
+}
