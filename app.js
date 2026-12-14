@@ -10070,13 +10070,46 @@ function createHomeCinema(stage){
   const rect=stage.getBoundingClientRect();
   if(!ctx||still||rect.bottom<=0||rect.top>=innerHeight){last='';return}
   const w=stage.clientWidth,h=stage.clientHeight,d=Math.min(devicePixelRatio,1.5);
-  const key=[w,h,d,p.toFixed(5)].join('/');
+  const key=[w,h,d,p.toFixed(5),Math.round(rect.top)].join('/');
   if(key===last)return;
   last=key;
   if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){
    canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
   }
   ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);
+  // Draw two moving banks of filaments directly on the existing stage.
+  // Scroll is the only clock. An idle page doesn't repaint this canvas.
+  // The entry/exit offsets keep the banks flowing before and after pinning.
+  const angle=p*Math.PI*3.5-rect.top/h;
+  ctx.save();
+  for(const side of [0,1]){
+   ctx.save();
+   if(side){ctx.translate(w,0);ctx.scale(-1,1)}
+   const ink=ctx.createLinearGradient(0,0,0,h);
+   const colors=side?['#945fda','#ff9c88','#ffcf95','#da79db']:['#ab7cff','#7197ff','#47bfff','#8261fa'];
+   colors.forEach((color,i)=>ink.addColorStop(i/3,color));
+   ctx.strokeStyle=ink;
+   const a=angle+side*1.85;
+   const band=w*(w<700?.105:.145);
+   for(let j=0;j<42;j++){
+    const v=j/41,f=v-.5;
+    const bend=Math.sin(a+v*2.1);
+    const waist=(.51+.13*Math.sin(a*.88+v))*h;
+    const x=band*(.52+.48*Math.sin(a*1.21+v*1.55)+.58*f);
+    const dx=band*(.88*Math.cos(a+v*2.7)-f);
+    ctx.beginPath();
+    ctx.moveTo(band*(1.7+f*2+.6*bend),-h*.07);
+    ctx.bezierCurveTo(band*(.4+2*v),h*.07,
+     x-dx,waist-h*.22,x,waist);
+    ctx.bezierCurveTo(x+dx,waist+h*.22,
+     band*(.8+1.8*Math.cos(a*.92+v*1.9)),h*.92,
+     band*(2.5-1.4*v+.7*bend),1.08*h);
+    ctx.globalAlpha=(.15+.37*(1-v))*(w<700?.64:1);
+    ctx.lineWidth=.85;ctx.stroke();
+   }
+   ctx.restore();
+  }
+  ctx.restore();
   // Each chapter is centred at an integer. Overlap the end of one
   // movement with the beginning of the next so there are no cuts.
   const time=p*6-.5;
