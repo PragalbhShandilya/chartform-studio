@@ -244,7 +244,7 @@ const InfographicStudio=(()=>{
   const base=showBase?(recovery?number(result.base)+' incidents included':(rowIndex===null?'Overall base: ':'Selected base: ')+number(result.base)):'';
   const partial=result&&!result.error&&block.completeRows&&result.used<result.total;
   const coverage=partial?(showBase?'':'Overall: ')+result.used+' of '+result.total+(recovery?' months':showBase?(result.total===1?' cohort':' cohorts'):' rows'):'';
-  return {value,base,coverage};
+  return {value,base,coverage,calculation:result};
  }
  function lines(text,width,size,characterWidth=.52){
   const measure=value=>typeof characterWidth==='function'?characterWidth(value):value.length*characterWidth;
@@ -728,11 +728,23 @@ const InfographicStudio=(()=>{
     if(b.rotation)body='<g transform="rotate('+b.rotation+' '+(b.x+b.width/2)+' '+(b.y+b.height/2)+')">'+body+'</g>';
    }
    else if(b.kind==='metric'){
-    const {value,base,coverage}=metricDisplay(project,b);
+    const {value,base,coverage,calculation}=metricDisplay(project,b);
     const noteCount=base?2:coverage?1:0;
     const titleMarkup=title=>text(title,b.x+18,b.y+Math.min(26,b.height*.26),b.width-36,Math.max(9,Math.min(editorial?17:13,b.height*.2)),color,500,Math.max(30,b.height*.38));
     const solarAverage=b.id==='average'&&b.title===solarAverageTitle&&b.operation==='value'&&b.stat==='average'&&b.series===1;
-    const title=solarAverage?'<g data-info-title-scope="overall"><g class="info-title-overall">'+titleMarkup(b.title)+'</g><g class="info-title-selected">'+titleMarkup('Selected day (kWh)')+'</g></g>':titleMarkup(b.title);
+    // Name a verified endpoint comparison on the card. Do not infer growth
+    // from a percentage alone (a margin or a market share is different).
+    const start=project.rows[0]?.[0],end=project.rows.at(-1)?.[0];
+    const firstLast=b.operation==='formula'&&/FIRST\s*\(/i.test(b.formula)&&/LAST\s*\(/i.test(b.formula);
+    const period=editorial&&project.rows.length>1&&/^\d{4}$/.test(start)&&/^\d{4}$/.test(end)&&
+     (firstLast||b.stat==='growth'&&b.operation==='value')&&!/\d{4}/.test(b.title);
+    const refs=calculation?.references||[];
+    const endpoint=row=>refs.reduce((sum,ref)=>sum+(row[ref.index]??NaN),0);
+    const from=endpoint(project.rows[0]||[]),to=endpoint(project.rows.at(-1)||[]);
+    const growth=b.operation==='value'||(b.metricFormat==='percent'&&from>0&&Number.isFinite(calculation?.value)&&
+     Math.abs((to/from-1)*100-calculation.value)<1e-6);
+    const caption=period?b.title+' · '+(growth&&!/growth|change/i.test(b.title)?'growth ':'')+start+'–'+end:b.title;
+    const title=solarAverage?'<g data-info-title-scope="overall"><g class="info-title-overall">'+titleMarkup(b.title)+'</g><g class="info-title-selected">'+titleMarkup('Selected day (kWh)')+'</g></g>':titleMarkup(caption.length*9<b.width-32?caption:b.title);
     const rawMetric=metric(project,b);
     const metricInk=ruleInk(Math.max(1,b.series),rawMetric)||color;
     const glyph=signGlyph(project,rawMetric,metricInk);
@@ -792,7 +804,7 @@ const InfographicStudio=(()=>{
     const side=fluid&&circle&&showLegend&&b.width>=510&&b.height>=200&&mini.rows.length>0&&
      mini.rows.length<=Math.min(8,Math.floor((b.height-64)/32))&&mini.rows.every(r=>Number.isFinite(r[1])&&r[1]>=0)&&
      mini.rows.some(r=>r[1]>0)&&!mini.hiddenLegends?.length&&!Object.keys(mini.legendStyles||{}).length&&
-     !['left','bottom'].includes(legendPosition)&&mini.dataLabelPosition!=='outsideEnd'&&
+     legendPosition!=='left'&&mini.dataLabelPosition!=='outsideEnd'&&
      ['share','categoryShare','category'].includes(mini.dataLabelContent);
     const compact=(fluid&&!categorical||b.chartOptions?.compactPanel)&&!manualLegend&&(!legendPosition||legendPosition==='top'||fluid&&column!==null)&&
      !mini.overlays.length&&!mini.markers.length&&!Object.keys(mini.elementPositions).length;
@@ -803,7 +815,7 @@ const InfographicStudio=(()=>{
      const dense=mini.rows.length>12;
      const desired=b.width<540?20:18;
      if(!b.chartOptions?.axisLabelSize)mini.axisLabelSize=dense?14:desired;
-     if(!b.chartOptions?.dataLabelSize||b.chartOptions.dataLabelSize==='auto')mini.dataLabelSize=dense?'13':b.width<540?'20':'16';
+     if(!b.chartOptions?.dataLabelSize||b.chartOptions.dataLabelSize==='auto'||project.aiComposition==null&&Number(b.chartOptions.dataLabelSize)<13)mini.dataLabelSize=dense?'13':b.width<540?'20':'16';
     }
     if((categorical&&!round)||placedLegend){
      mini.legend=showLegend;
@@ -833,8 +845,8 @@ const InfographicStudio=(()=>{
        '<text x="'+right+'" y="'+(y+6)+'" text-anchor="end" font-size="20" font-weight="700" fill="'+color+'">'+esc(amount)+'</text>';
      }).join('');
     }
-    const legendColumns=Math.max(1,Math.floor((b.width-36)/115)),cellWidth=Math.max(1,(b.width-36)/legendColumns);
-    const legendRowHeight=19,baseHeader=(fluid||compact)&&!b.title.trim()?8:fluid?42:36,minimumChartHeight=Math.min(120,b.height*.6);
+    const legendColumns=Math.max(1,Math.min(fluid?entries.length:Infinity,Math.floor((b.width-36)/(fluid?158:115)))),cellWidth=Math.max(1,(b.width-36)/legendColumns);
+    const legendRowHeight=fluid?24:19,baseHeader=(fluid||compact)&&!b.title.trim()?8:fluid?42:36,minimumChartHeight=Math.min(120,b.height*.6);
     const maxRows=b.width>=100?Math.max(0,Math.floor((b.height-baseHeader-minimumChartHeight-8)/legendRowHeight)):0;
     const rowCount=Math.min(maxRows,Math.ceil(entries.length/legendColumns));
     const capacity=rowCount*legendColumns;
@@ -843,7 +855,7 @@ const InfographicStudio=(()=>{
     const headerSpace=baseHeader+(round?0:legendHeight),legendY=round?b.y+b.height-legendHeight:b.y+baseHeader;
     const legend=visible.map((entry,i)=>{
      const x=b.x+18+(i%legendColumns)*cellWidth,y=legendY+12+Math.floor(i/legendColumns)*legendRowHeight;
-     const style=mini.legendStyles?.[entry.id]??{},fontSize=clamp(style.fontSize,10,14,round?12:11),name=String(entry.name);
+     const style=mini.legendStyles?.[entry.id]??{},fontSize=clamp(style.fontSize,10,fluid?19:14,fluid?16:round?12:11),name=String(entry.name);
      const maxChars=Math.max(3,Math.floor((cellWidth-15)/(fontSize*.68)));
      const label=name.length>maxChars?name.slice(0,maxChars-1)+'…':name;
      return '<g><title>'+esc(name)+'</title><circle cx="'+x+'" cy="'+(y-3)+'" r="3" fill="'+hex(entry.fill,mini.color)+'"/><text x="'+(x+8)+'" y="'+y+'" font-size="'+fontSize+'" fill="'+hex(style.color,color)+'">'+esc(label)+'</text></g>';
@@ -868,7 +880,8 @@ const InfographicStudio=(()=>{
     chart=chart.replace(/^<svg\b[^>]*>/,root=>{
      const chartHeight=Number(root.match(/viewBox="0 0 820 (\d+)"/)?.[1])||480;
      const outsideRound=round&&mini.dataLabels&&mini.dataLabelPosition==='outsideEnd';
-     const viewBox=side?'256 116 308 308':round&&!outsideRound?'250 106 320 320':'20 '+cropTop+' 790 '+(chartHeight-cropTop);
+     const viewBox=side?'256 116 308 308':round&&!outsideRound?'250 106 320 320':
+      fluid?'0 '+cropTop+' 820 '+(chartHeight-cropTop):'20 '+cropTop+' 790 '+(chartHeight-cropTop);
      return root.replace('<svg ','<svg x="'+(b.x+8)+'" y="'+(b.y+headerSpace)+'" ')
       .replace('width="820"','width="'+chartWidth+'"').replace(/height="\d+"/,'height="'+availableHeight+'"')
       .replace(/viewBox="0 0 820 \d+"/,'viewBox="'+viewBox+'"'+(compact?' preserveAspectRatio="xMidYMin meet"':''));
@@ -917,7 +930,7 @@ const InfographicStudio=(()=>{
   }
   // Avoid printing an automatic source footer over an authored source note.
   if(!doc.blocks.some(b=>b.kind==='text'&&/^sources?\s*:/i.test(b.body.trim())&&b.y+b.height>=height-90))
-   out+=text(String(project.sourceLinks?.length?project.sourceNote||'':'').slice(0,130),32,height-40,756,10,'#999',400,20);
+   out+=text(String(project.sourceLinks?.length?project.sourceNote||'':'').slice(0,130),32,height-40,756,editorial?13:10,editorial?(project.background==='#ffffff'?'#525866':'#aaa'):'#999',400,20);
   out+='<text data-info-filter-label="true" x="32" y="'+(height-18)+'" font-size="11" fill="#aaa"></text><text data-info-reset="true" tabindex="0" role="button" x="788" y="'+(height-18)+'" text-anchor="end" font-size="11" fill="#ddd" style="cursor:pointer" visibility="hidden">Reset selection</text></svg>';
   return out;
  }

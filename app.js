@@ -374,7 +374,7 @@ const InfographicStudio=(()=>{
   const base=showBase?(recovery?number(result.base)+' incidents included':(rowIndex===null?'Overall base: ':'Selected base: ')+number(result.base)):'';
   const partial=result&&!result.error&&block.completeRows&&result.used<result.total;
   const coverage=partial?(showBase?'':'Overall: ')+result.used+' of '+result.total+(recovery?' months':showBase?(result.total===1?' cohort':' cohorts'):' rows'):'';
-  return {value,base,coverage};
+  return {value,base,coverage,calculation:result};
  }
  function lines(text,width,size,characterWidth=.52){
   const measure=value=>typeof characterWidth==='function'?characterWidth(value):value.length*characterWidth;
@@ -858,11 +858,23 @@ const InfographicStudio=(()=>{
     if(b.rotation)body='<g transform="rotate('+b.rotation+' '+(b.x+b.width/2)+' '+(b.y+b.height/2)+')">'+body+'</g>';
    }
    else if(b.kind==='metric'){
-    const {value,base,coverage}=metricDisplay(project,b);
+    const {value,base,coverage,calculation}=metricDisplay(project,b);
     const noteCount=base?2:coverage?1:0;
     const titleMarkup=title=>text(title,b.x+18,b.y+Math.min(26,b.height*.26),b.width-36,Math.max(9,Math.min(editorial?17:13,b.height*.2)),color,500,Math.max(30,b.height*.38));
     const solarAverage=b.id==='average'&&b.title===solarAverageTitle&&b.operation==='value'&&b.stat==='average'&&b.series===1;
-    const title=solarAverage?'<g data-info-title-scope="overall"><g class="info-title-overall">'+titleMarkup(b.title)+'</g><g class="info-title-selected">'+titleMarkup('Selected day (kWh)')+'</g></g>':titleMarkup(b.title);
+    // Name a verified endpoint comparison on the card. Do not infer growth
+    // from a percentage alone (a margin or a market share is different).
+    const start=project.rows[0]?.[0],end=project.rows.at(-1)?.[0];
+    const firstLast=b.operation==='formula'&&/FIRST\s*\(/i.test(b.formula)&&/LAST\s*\(/i.test(b.formula);
+    const period=editorial&&project.rows.length>1&&/^\d{4}$/.test(start)&&/^\d{4}$/.test(end)&&
+     (firstLast||b.stat==='growth'&&b.operation==='value')&&!/\d{4}/.test(b.title);
+    const refs=calculation?.references||[];
+    const endpoint=row=>refs.reduce((sum,ref)=>sum+(row[ref.index]??NaN),0);
+    const from=endpoint(project.rows[0]||[]),to=endpoint(project.rows.at(-1)||[]);
+    const growth=b.operation==='value'||(b.metricFormat==='percent'&&from>0&&Number.isFinite(calculation?.value)&&
+     Math.abs((to/from-1)*100-calculation.value)<1e-6);
+    const caption=period?b.title+' · '+(growth&&!/growth|change/i.test(b.title)?'growth ':'')+start+'–'+end:b.title;
+    const title=solarAverage?'<g data-info-title-scope="overall"><g class="info-title-overall">'+titleMarkup(b.title)+'</g><g class="info-title-selected">'+titleMarkup('Selected day (kWh)')+'</g></g>':titleMarkup(caption.length*9<b.width-32?caption:b.title);
     const rawMetric=metric(project,b);
     const metricInk=ruleInk(Math.max(1,b.series),rawMetric)||color;
     const glyph=signGlyph(project,rawMetric,metricInk);
@@ -922,7 +934,7 @@ const InfographicStudio=(()=>{
     const side=fluid&&circle&&showLegend&&b.width>=510&&b.height>=200&&mini.rows.length>0&&
      mini.rows.length<=Math.min(8,Math.floor((b.height-64)/32))&&mini.rows.every(r=>Number.isFinite(r[1])&&r[1]>=0)&&
      mini.rows.some(r=>r[1]>0)&&!mini.hiddenLegends?.length&&!Object.keys(mini.legendStyles||{}).length&&
-     !['left','bottom'].includes(legendPosition)&&mini.dataLabelPosition!=='outsideEnd'&&
+     legendPosition!=='left'&&mini.dataLabelPosition!=='outsideEnd'&&
      ['share','categoryShare','category'].includes(mini.dataLabelContent);
     const compact=(fluid&&!categorical||b.chartOptions?.compactPanel)&&!manualLegend&&(!legendPosition||legendPosition==='top'||fluid&&column!==null)&&
      !mini.overlays.length&&!mini.markers.length&&!Object.keys(mini.elementPositions).length;
@@ -933,7 +945,7 @@ const InfographicStudio=(()=>{
      const dense=mini.rows.length>12;
      const desired=b.width<540?20:18;
      if(!b.chartOptions?.axisLabelSize)mini.axisLabelSize=dense?14:desired;
-     if(!b.chartOptions?.dataLabelSize||b.chartOptions.dataLabelSize==='auto')mini.dataLabelSize=dense?'13':b.width<540?'20':'16';
+     if(!b.chartOptions?.dataLabelSize||b.chartOptions.dataLabelSize==='auto'||project.aiComposition==null&&Number(b.chartOptions.dataLabelSize)<13)mini.dataLabelSize=dense?'13':b.width<540?'20':'16';
     }
     if((categorical&&!round)||placedLegend){
      mini.legend=showLegend;
@@ -963,8 +975,8 @@ const InfographicStudio=(()=>{
        '<text x="'+right+'" y="'+(y+6)+'" text-anchor="end" font-size="20" font-weight="700" fill="'+color+'">'+esc(amount)+'</text>';
      }).join('');
     }
-    const legendColumns=Math.max(1,Math.floor((b.width-36)/115)),cellWidth=Math.max(1,(b.width-36)/legendColumns);
-    const legendRowHeight=19,baseHeader=(fluid||compact)&&!b.title.trim()?8:fluid?42:36,minimumChartHeight=Math.min(120,b.height*.6);
+    const legendColumns=Math.max(1,Math.min(fluid?entries.length:Infinity,Math.floor((b.width-36)/(fluid?158:115)))),cellWidth=Math.max(1,(b.width-36)/legendColumns);
+    const legendRowHeight=fluid?24:19,baseHeader=(fluid||compact)&&!b.title.trim()?8:fluid?42:36,minimumChartHeight=Math.min(120,b.height*.6);
     const maxRows=b.width>=100?Math.max(0,Math.floor((b.height-baseHeader-minimumChartHeight-8)/legendRowHeight)):0;
     const rowCount=Math.min(maxRows,Math.ceil(entries.length/legendColumns));
     const capacity=rowCount*legendColumns;
@@ -973,7 +985,7 @@ const InfographicStudio=(()=>{
     const headerSpace=baseHeader+(round?0:legendHeight),legendY=round?b.y+b.height-legendHeight:b.y+baseHeader;
     const legend=visible.map((entry,i)=>{
      const x=b.x+18+(i%legendColumns)*cellWidth,y=legendY+12+Math.floor(i/legendColumns)*legendRowHeight;
-     const style=mini.legendStyles?.[entry.id]??{},fontSize=clamp(style.fontSize,10,14,round?12:11),name=String(entry.name);
+     const style=mini.legendStyles?.[entry.id]??{},fontSize=clamp(style.fontSize,10,fluid?19:14,fluid?16:round?12:11),name=String(entry.name);
      const maxChars=Math.max(3,Math.floor((cellWidth-15)/(fontSize*.68)));
      const label=name.length>maxChars?name.slice(0,maxChars-1)+'…':name;
      return '<g><title>'+esc(name)+'</title><circle cx="'+x+'" cy="'+(y-3)+'" r="3" fill="'+hex(entry.fill,mini.color)+'"/><text x="'+(x+8)+'" y="'+y+'" font-size="'+fontSize+'" fill="'+hex(style.color,color)+'">'+esc(label)+'</text></g>';
@@ -998,7 +1010,8 @@ const InfographicStudio=(()=>{
     chart=chart.replace(/^<svg\b[^>]*>/,root=>{
      const chartHeight=Number(root.match(/viewBox="0 0 820 (\d+)"/)?.[1])||480;
      const outsideRound=round&&mini.dataLabels&&mini.dataLabelPosition==='outsideEnd';
-     const viewBox=side?'256 116 308 308':round&&!outsideRound?'250 106 320 320':'20 '+cropTop+' 790 '+(chartHeight-cropTop);
+     const viewBox=side?'256 116 308 308':round&&!outsideRound?'250 106 320 320':
+      fluid?'0 '+cropTop+' 820 '+(chartHeight-cropTop):'20 '+cropTop+' 790 '+(chartHeight-cropTop);
      return root.replace('<svg ','<svg x="'+(b.x+8)+'" y="'+(b.y+headerSpace)+'" ')
       .replace('width="820"','width="'+chartWidth+'"').replace(/height="\d+"/,'height="'+availableHeight+'"')
       .replace(/viewBox="0 0 820 \d+"/,'viewBox="'+viewBox+'"'+(compact?' preserveAspectRatio="xMidYMin meet"':''));
@@ -1047,7 +1060,7 @@ const InfographicStudio=(()=>{
   }
   // Avoid printing an automatic source footer over an authored source note.
   if(!doc.blocks.some(b=>b.kind==='text'&&/^sources?\s*:/i.test(b.body.trim())&&b.y+b.height>=height-90))
-   out+=text(String(project.sourceLinks?.length?project.sourceNote||'':'').slice(0,130),32,height-40,756,10,'#999',400,20);
+   out+=text(String(project.sourceLinks?.length?project.sourceNote||'':'').slice(0,130),32,height-40,756,editorial?13:10,editorial?(project.background==='#ffffff'?'#525866':'#aaa'):'#999',400,20);
   out+='<text data-info-filter-label="true" x="32" y="'+(height-18)+'" font-size="11" fill="#aaa"></text><text data-info-reset="true" tabindex="0" role="button" x="788" y="'+(height-18)+'" text-anchor="end" font-size="11" fill="#ddd" style="cursor:pointer" visibility="hidden">Reset selection</text></svg>';
   return out;
  }
@@ -2546,6 +2559,13 @@ function chartHeading(project,key,attrs,editable){
  if(!value)return '';
  const {x,y,anchor}=elementPlacement(project,key);
  const style=project.textStyles?.[key]??{};
+ // Reserve both margins for long generated titles without shrinking user-set type.
+ if(project.aiComposition&&!project._panelWidth&&!style.fontSize&&!project.elementPositions?.[key]){
+  const target=key==='title'?31:17;
+  chartLabelMetrics.font=(key==='title'?'750 ':'400 ')+target+'px '+(chartFonts[project.chartFont]||chartFonts.system);
+  const fit=Math.min(target,Math.floor(target*740/Math.max(1,chartLabelMetrics.measureText(value).width)));
+  attrs=attrs.replace(/font-size="[^"]*"/,'font-size="'+Math.max(11,fit)+'"');
+ }
  if(Number.isFinite(style.fontSize))attrs=attrs.replace(/font-size="[^"]*"/,'font-size="'+Math.max(8,Math.min(72,style.fontSize))+'"');
  if(colorHex(style.color))attrs=attrs.replace(/fill="[^"]*"/,'')+' fill="'+style.color+'"';
  if(Object.hasOwn(chartFonts,style.font))attrs+=' font-family="'+chartFonts[style.font]+'"';
@@ -2596,7 +2616,7 @@ function chartLegendLayout(project){
  const entries=[],manual=[];
  for(const entry of legendEntries(project)){
   const saved=project.legendPositions?.[entry.id]??{},style=project.legendStyles?.[entry.id]??{};
-  const fontSize=Math.max(8,Math.min(72,Number(style.fontSize)||11)),lineHeight=fontSize+3;
+  const fontSize=Math.max(8,Math.min(72,Number(style.fontSize)||(project.aiComposition?15:11))),lineHeight=fontSize+3;
   chartLabelMetrics.font=fontSize+'px '+(chartFonts[style.font]||chartFonts[project.chartFont]||chartFonts.system);
   const naturalWidth=Math.ceil(chartLabelMetrics.measureText(entry.name).width)+30;
   const width=Math.max(48,Math.min(340,Number(saved.width)||Math.max(side?150:130,Math.min(side?210:340,naturalWidth))));
@@ -3397,7 +3417,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
   const yAxisCenter=(top+bottom)/2;
   let text=short(title,48);
   if(canvasHeight<480){
-   chartLabelMetrics.font='650 12px '+(chartFonts[state.chartFont]||chartFonts.system);
+   chartLabelMetrics.font='650 '+(state._fluidPanel||state.aiComposition?Math.min(tickSize,16):12)+'px '+(chartFonts[state.chartFont]||chartFonts.system);
    for(let count=text.length;count>2&&chartLabelMetrics.measureText(text).width>bottom-top;count--)text=short(title,count-1);
   }
   return axisHeading(key,'yAxis',text,yAxisX,yAxisCenter);
@@ -3407,7 +3427,7 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
   const secondaryTitle=String(state.secondaryTitle??'').trim()||(series===2?headers[2]:'');
   if(secondaryTitle)axisTitles+=verticalAxisTitle(secondaryTitle,right+76+Math.max(0,tickSize-11)*4,'secondaryTitle');
  }
- const credit=state.sourceNote&&state.sourceLinks?.length?label(34,canvasHeight-7,short(state.sourceNote,112),'font-size="9" fill="'+muted+'"'):'';
+ const credit=state.sourceNote&&state.sourceLinks?.length?label(34,canvasHeight-7,short(state.sourceNote,state.aiComposition?98:112),'font-size="'+(state.aiComposition?12:9)+'" fill="'+muted+'"'):'';
  const wrap=content=>'<svg data-domain="'+domain.join(',')+'"'+(secondary?' data-secondary-domain="'+secondary.domain.join(',')+'"':'')+' data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+editableGridMarkup(content,rule,editable)+chartLegendLayer(state,editable,legend)+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null,legend.boxes,plot)+axisTitles+credit+categoryBaseLayer(state,{left,top,right,bottom})+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable)+'</g>'+readoutLayer(state,height)+'</svg>';
  const plotLeft=left;
  const clipStart=range||xRange||secondaryRange?'<svg x="'+plotLeft+'" y="'+top+'" width="'+(right-plotLeft)+'" height="'+(bottom-top)+'" viewBox="'+plotLeft+' '+top+' '+(right-plotLeft)+' '+(bottom-top)+'" style="overflow:hidden">':'';
@@ -3436,8 +3456,14 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
  function xTick(px,text,index,full=null){
   if(gridVertical)body+='<path d="M'+px+' '+top+'V'+bottom+'" stroke="'+rule+'" stroke-dasharray="2 3"/>';
   const capacity=Math.max(5,Math.min(36,Math.floor(Math.min(step*stride,2*(px-24),2*(806-px))/(tickSize*6.5/11))-1));
-  const parts=full===null?(index===undefined?null:categoryTickLines(text,capacity)):[text];
-  body+=label(px,xLabelY-(parts?.length>1?Math.ceil(tickSize/2):0),full??text,'data-chart-edit="xAxis" text-anchor="middle" font-size="'+tickSize+'" fill="'+muted+'"'+categoryDragBinding(state,index,editable),parts);
+  // Fiscal years, calendar years and quarters must read as one token.
+  // Use the measured font width rather than splitting off a final digit.
+  const period=index!==undefined&&/^(?:FY[ -]?)?\d{4}(?:[–/-]\d{2,4})?$|^Q[1-4]\s*[’']?\d{2,4}$/i.test(text);
+  const slot=Math.max(1,Math.min(step*stride,2*(px-14),2*(806-px))-5);
+  const measured=period?rankedLabelWidth(text,state,tickSize):0;
+  const tickFont=period?Math.max(10,Math.min(tickSize,Math.floor(slot*tickSize/Math.max(1,measured)))):tickSize;
+  const parts=period&&measured*tickFont/tickSize<=slot?[text]:full===null?(index===undefined?null:categoryTickLines(text,capacity)):[text];
+  body+=label(px,xLabelY-(parts?.length>1?Math.ceil(tickSize/2):0),full??text,'data-chart-edit="xAxis" text-anchor="middle" font-size="'+tickFont+'" fill="'+muted+'"'+categoryDragBinding(state,index,editable),parts);
  }
  if(numericX){
   const intervals=xMin===xMax?0:5,span=xMax-xMin;
