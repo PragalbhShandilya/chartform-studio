@@ -454,3 +454,40 @@
 #homeView .orbital-art{overflow:clip}
 #homeView #homeExampleCards .template-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
 #homeView #homeExampleCards .template-card :is(strong,small){padding:0;margin-inline:0}
+
+/* A single pinned stage. The rail still provides direct chapter jumps,
+   and reduced motion keeps the original static, manually selected views. */
+#homeView #homeScrollSequence.scroll-animated{
+ width:var(--screen);margin-inline:calc((100% - var(--screen))/2);height:620svh;
+ background:#050507;border:0;padding:0;overflow:visible
+}
+#homeView #homeScrollSequence.scroll-animated .home-scroll-stage{
+ display:block;position:sticky;top:0;height:100svh;min-height:0;isolation:isolate;
+ overflow:hidden;background:#050507;padding:0;width:100%;max-width:none
+}
+#homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{
+ content:'';position:absolute;inset:0;background:center/100% 100% no-repeat url("contour-tunnel.jpg");
+ opacity:.68;transform:scale(calc(1.04 + .36 * var(--story-progress))) rotate(calc(-4deg + 8deg * var(--story-progress)));
+ mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent);pointer-events:none
+}
+#homeView #homeScrollSequence.scroll-animated .scroll-product-wrap,.film-chart{display:none}
+#homeView #homeScrollSequence.scroll-animated .film-chart{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#homeView #homeScrollSequence.scroll-animated .scroll-story-heading{
+ display:flex;position:static;width:100%;height:28%;align-items:center;flex-direction:column;
+ justify-content:center;gap:1.2svh;text-align:center;padding:0 16px
+}
+#homeView #homeScrollSequence.scroll-animated .scroll-story-heading>*{z-index:2}
+#homeView #homeScrollSequence.scroll-animated h2#scrollStoryHeading{
+ font-size:min(7.8svh,7.2vw);line-height:1.1;text-wrap:balance;margin:0;padding:0 0 .04em
+}
+#homeView #homeScrollSequence.scroll-animated .scroll-story-description{min-height:0;margin:0;max-width:52ch;text-wrap:balance}
+#homeView #homeScrollSequence.scroll-animated .story-rail{
+ position:absolute;bottom:3%;left:50%;transform:translateX(-50%);width:min(75vw,440px);pointer-events:auto
+}
+@media(max-width:760px){
+ #homeView #homeScrollSequence.scroll-animated .scroll-story-heading{height:40%}
+ #homeView #homeScrollSequence.scroll-animated h2#scrollStoryHeading{font-size:9vw}
+ #homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{background-size:128% 76%;opacity:.46}
+ #homeView #homeScrollSequence.scroll-animated .story-rail{bottom:11%}
+}
+#homeView #homeScrollSequence.scroll-animated .home-scroll-stage{align-content:start}
