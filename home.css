@@ -457,11 +457,6 @@
  display:block;position:sticky;top:0;height:100svh;min-height:0;isolation:isolate;
  overflow:hidden;background:#050507;padding:0;width:100%;max-width:none
 }
-#homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{
- content:'';position:absolute;inset:0;background:center/100% 100% no-repeat url("contour-tunnel.jpg");
- opacity:.68;transform:scale(calc(1.04 + .36 * var(--story-progress))) rotate(calc(-4deg + 8deg * var(--story-progress)));
- mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent);pointer-events:none
-}
 #homeView #homeScrollSequence.scroll-animated .scroll-product-wrap,.film-chart{display:none}
 #homeView #homeScrollSequence.scroll-animated .film-chart{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #homeView #homeScrollSequence.scroll-animated .scroll-story-heading{
@@ -479,7 +474,6 @@
 @media(max-width:760px){
  #homeView #homeScrollSequence.scroll-animated .scroll-story-heading{height:40%}
  #homeView #homeScrollSequence.scroll-animated h2#scrollStoryHeading{font-size:9vw}
- #homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{background-size:128% 76%;opacity:.46}
  #homeView #homeScrollSequence.scroll-animated .story-rail{bottom:11%}
 }
 #homeView #homeScrollSequence.scroll-animated .home-scroll-stage{align-content:start}
@@ -493,9 +487,6 @@
  mask-image:linear-gradient(transparent,#000 7%,#000 calc(100% - 44svh - var(--axis) - 55px + var(--spill,0px)),transparent calc(100% - 44svh - var(--axis) + var(--spill,0px)))
 }
 #signal :is(.signal-months,figcaption,#signalPoint){opacity:var(--keys,1)}
-#homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{
- mask-image:linear-gradient(transparent,#000 27%,#000 74%,transparent)
-}
 #homeView .home-questions{border:0;padding-top:0;margin-top:clamp(104px,12vw,186px)}
 #homeView .finish-hero{margin-top:clamp(90px,10vw,172px)}
 #homeView .studio-orbit{margin-block:clamp(116px,13vw,200px)}
@@ -511,12 +502,8 @@
  mask-image:linear-gradient(transparent,#000 7%,#000 94%,transparent)
 }
 #homeView #homeScrollSequence.scroll-animated .story-rail{bottom:5%}
-#homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{
- mask-image:linear-gradient(transparent 10%,#000 32%,#000 72%,transparent 89%)
-}
 #homeView #homeScrollSequence.scroll-animated .scroll-story-heading{text-shadow:0 2px 10px #050507}
 @media(max-width:760px){
- #homeView #homeScrollSequence.scroll-animated .home-scroll-stage:before{background-size:135% 100%}
  #homeView #homeScrollSequence.scroll-animated .story-rail{bottom:10%}
 }
 
@@ -547,5 +534,4 @@
 #lightKnot{display:block;width:100%;aspect-ratio:1;height:auto;contain:strict}
 #homeView .orbital-art{width:104%;mix-blend-mode:normal}
 @media(max-width:760px){#homeView .orbital-art{width:100%}}
-#homeView .home-scroll-stage:before{will-change:transform}
 #homeView .ambient-light{contain:strict}
