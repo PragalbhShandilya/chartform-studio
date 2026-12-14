@@ -53,3 +53,19 @@ console.log('Cached recovery API upgrades passed');
  assert.equal(user.getItem('archive'),before);
  assert.equal(JSON.parse(qa.getItem('archive')).length,1);
 }
+
+// Copy a two-column range, tile it and cut to an overlapping destination.
+{
+ const source=fs.readFileSync('app.js','utf8');
+ const env=vm.createContext({sheetDraft:[['Building','Height'],['A','828'],['B','632']]});
+ vm.runInContext(source.slice(source.indexOf('function sheetTsv('),source.indexOf('function pasteSheetCells('))+
+ source.slice(source.indexOf('function clearSheetCells('),source.indexOf('function rememberSheetClipboard(')),env);
+ const pair=env.sheetTsv([1,0,1,1]);
+ assert.equal(pair,'A\t828');
+ env.pasteRange(pair,3,0,null,[3,0,4,1]);
+ assert.equal(env.sheetTsv([3,0,4,1]),pair+'\n'+pair);
+ env.pasteRange(pair,1,1,[1,0,1,1]);
+ assert.equal(env.sheetTsv([1,1,1,2]),pair);
+ assert.equal(env.sheetDraft[1][0],'');
+ assert.throws(()=>env.pasteRange(pair,1,0,null,[1,0,1,2]),/matching/);
+}

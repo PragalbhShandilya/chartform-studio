@@ -3362,3 +3362,21 @@ body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-
 @media(forced-colors:active){
  #homeView #homeHeading span,#templatesView .library-header #templatesHeading {background:none;-webkit-text-fill-color:CanvasText}
 }
+
+/* The entire table cell is a single focus and clipboard target, including
+   the extra width distributed to sparse tables and the full-screen editor. */
+@media screen {
+ #studioView #data #sheet td { padding:0; height:36px; min-width:116px; }
+ #studioView #data #sheet td input {
+   display:block; width:100%; min-width:0; max-width:none; height:100%;
+   box-sizing:border-box; margin:0; border:0; border-radius:0; padding:0 9px;
+   caret-color:transparent; cursor:crosshair;
+ }
+ #studioView #data #sheet td input.editing-cell { caret-color:currentColor; cursor:text; }
+ #studioView #data #sheet th { cursor:pointer; user-select:none; }
+ #studioView #data #sheet tr>th:first-child { width:42px; }
+ #chart [data-axis-title] text { cursor:grab; touch-action:none; }
+ #chart [data-axis-title]:active text { cursor:grabbing; }
+ #chart [data-axis-title]:hover text { text-decoration:underline; }
+ #chartContextForm.info-context-form input[name=autoSign] { width:18px; height:18px; }
+}

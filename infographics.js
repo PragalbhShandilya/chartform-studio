@@ -572,7 +572,7 @@ const InfographicStudio=(()=>{
    const max=split?(sign<0?negative:positive):Math.max(positive,negative);
    const span=b.width*(split?(sign<0?.425:.36):.39);
    const length=span*Math.abs(v)/(max||1),end=base+sign*length;
-   const fill=hex(opts.pointColors?.[i+':0'],sign<0?'#ed2027':'#0b9e1e');
+   const fill=hex(opts.pointColors?.[i+':0'],v===0?'#888888':sign<0?'#ed2027':'#0b9e1e');
    const value=String(Math.abs(v));
    const label=Number.isFinite(secondary)?(opts.profileCurrency?'$':'')+secondary+(opts.profileCurrency?' BN':''):'';
    const text=(s,x,anchor,font,ink)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" dominant-baseline="central" font-size="'+font+'" fill="'+ink+'" font-weight="650">'+esc(s)+'</text>';
@@ -638,6 +638,21 @@ const InfographicStudio=(()=>{
   const fontCss=project.chartFont==='condensed'||doc.blocks.some(block=>block.fontFamily==='condensed')?condensedFace:'';
   let out='<svg xmlns="http://www.w3.org/2000/svg" width="820" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+esc(project.title)+'" font-family="'+font+'" fill="'+ink+'" data-infographic="true"><style>'+fontCss+'.info-block{cursor:default}.info-frame{fill:none;stroke:transparent;stroke-width:1.5}.info-handle{opacity:0}.info-block:hover>.info-frame,.info-block.info-selected>.info-frame{stroke:#a4b6ec;stroke-opacity:.7}.info-block:hover>.info-handle,.info-block.info-selected>.info-handle,.info-block:focus-within>.info-handle{opacity:1}.info-muted{opacity:.18}[data-info-title-scope="overall"]>.info-title-selected,[data-info-title-scope="selected"]>.info-title-overall{display:none}.markpoint{cursor:crosshair}.markpoint:hover{opacity:.7}</style>';
   if(!project.transparentBackground)out+='<rect width="820" height="'+height+'" fill="'+hex(project.background,'#080808')+'"/>';
+  // Company logos in a signed ranking are independent image blocks. When a
+  // sign flips, reflect the matching logo across zero to keep the bar clear.
+  // Only adjust the normalized render copy, leaving the saved crop untouched.
+  for(const panel of doc.blocks.filter(t=>t.kind==='chart'&&t.chartOptions.divergingProfile&&t.chartOptions.profileLogos)){
+   const step=panel.height/project.rows.length,base=panel.x+panel.width*(panel.chartOptions.splitScale?.558:.5);
+   const column=panelColumns(project,panel)[0]||1;
+   for(const logo of doc.blocks){
+    if(logo.kind!=='image'||logo.height>step*1.18||logo.width>panel.width*.25)continue;
+    const center=logo.y+logo.height/2;
+    const row=Math.floor((center-panel.y)/step),value=project.rows[row]?.[column];
+    if(!Number.isFinite(value)||!value||Math.abs(center-panel.y-(row+.5)*step)>step*.30)continue;
+    const gap=value>0?logo.x-base:base-logo.x-logo.width;
+    if(gap>=-1&&gap<=panel.width*.055)logo.x=2*base-logo.x-logo.width;
+   }
+  }
   for(const b of doc.blocks){
    let body='',color=b.color,description='';
    if(b.kind==='text'){

@@ -726,3 +726,18 @@ console.log('Embedded chart save checks passed: linked drafts, style and formula
  project.rows[1][1]=5;
  assert.ok(render().includes('5 ▲'));
 }
+
+// The independent valuation is a label. It never controls the direction of the bar.
+{
+ const project={...initial,rows:[['A',-2,7],['B',5,1]],infographic:{format:'portrait',blocks:[{id:'rank',kind:'chart',chartType:'horizontal',chartSeries:[1,2],x:40,y:70,width:740,height:80,chartOptions:{divergingProfile:true,profileLogos:true,profileCurrency:true}},
+ {id:'logo',kind:'image',body:'reference',x:420,y:75,width:60,height:30}]}};
+ const draw=()=>I.render(project,()=>assert.fail());
+ assert.match(draw(),/fill="#ed2027"/);
+ project.rows[0][2]=12;
+ assert.match(draw(),/fill="#ed2027"/);
+ project.rows[0][1]=2;
+ assert.doesNotMatch(draw(),/fill="#ed2027"/);
+ assert.equal(project.infographic.blocks[1].x,420);
+ project.infographic.blocks[0].chartOptions.pointColors={'0:0':'#782dea'};
+ assert.match(draw(),/#782dea/);
+}

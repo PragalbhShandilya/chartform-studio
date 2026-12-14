@@ -248,3 +248,16 @@ console.log('Paired columns use data-bound vertical labels with contrast and hor
  for(const name of names)assert.ok(large.includes('>'+name+'</tspan>'),name);
  context.chartLabelMetrics.measureText=oldMeasure;
 }
+
+// Axis title positions are absolute SVG coordinates. Export keeps the positions
+// and the vertical rotation but omits editor-only drag targets.
+{
+ const buildings={...planets,type:'horizontal',headers:['Building','Height (m)'],rows:[['Burj Khalifa',828],['Shanghai Tower',632]],
+  xTitle:'Metres',yTitle:'Height (m)',elementPositions:{xTitle:{x:370,y:329},yTitle:{x:51,y:204}}};
+ const markup=context.svg(-1,buildings,false,null,true);
+ assert.match(markup,/data-chart-element="yTitle" data-axis-title="yAxis" data-position-x="51" data-position-y="204"/);
+ assert.match(markup,/data-chart-element="xTitle" data-axis-title="xAxis" data-position-x="370" data-position-y="329"/);
+ const exported=context.svg(-1,buildings);
+ assert.match(exported,/rotate\(-90 51 204\)/);
+ assert.doesNotMatch(exported,/data-axis-title/);
+}
