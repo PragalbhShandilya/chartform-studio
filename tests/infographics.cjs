@@ -769,3 +769,20 @@ console.log('Embedded chart save checks passed: linked drafts, style and formula
  assert.match(out,/256 116 308 308/);
  assert.equal(data.infographic.blocks[0].chartOptions.dataLabels,true);
 }
+
+// Live text fields use the same spreadsheet coordinates in Studio and Present.
+// Test zero baselines, alternate measures, uncertain years and escaped labels.
+{
+ const data={headers:['Date','Sales','Costs'],rows:[['Q1 ’24',8,0],['Q4 ’24',12,5],['Q1 ’25',16,10]],decimals:2};
+ const before=JSON.stringify(data);
+ assert.equal(I.hoverText('{{hoverLabel}} {{hoverSeries}} {{hoverValue}} {{hoverChange}} {{hoverYear}}',data),'Q1 ’25 Sales 16 ↑ 33.33% ↑ 100%');
+ assert.equal(I.hoverText('{{hoverSeries}} {{hoverValue}} {{hoverChange}}',data,1,2),'Costs 5 —');
+ assert.equal(I.hoverText('{{hoverLabel}} {{hoverValue}}',data,0,1,{label:'Bin',value:0}),'Bin 0');
+ assert.equal(I.hoverText('{{hoverYear}}',data,0),'—');
+ assert.equal(JSON.stringify(data),before);
+ const doc={...initial,rows:[['<unsafe>',12,24]],infographic:{format:'landscape',blocks:[{id:'caption',kind:'text',body:'{{hoverLabel}} {{hoverValue}}',width:600,height:80,fontSize:20}]}};
+ const rendered=I.render(doc,()=>'<svg/>');
+ assert.match(rendered,/data-hover-template=/);
+ assert.match(rendered,/&lt;unsafe&gt; 12/);
+ assert.doesNotMatch(rendered,/<unsafe>/);
+}

@@ -250,6 +250,33 @@ const InfographicStudio=(()=>{
   const measure=value=>typeof characterWidth==='function'?characterWidth(value):value.length*characterWidth;
   const output=[];for(const paragraph of String(text).split('\n')){let line='';for(const word of paragraph.split(/\s+/)){if(line&&(typeof characterWidth==='function'?measure(line+' '+word):(line.length+word.length)*characterWidth)*size>width){output.push(line);line='';}line+=(line?' ':'')+word;}output.push(line);}return output;
  }
+ // Resolve only known placeholders. User text stays plain text and is escaped
+ // by the SVG lettering functions. With no pointer, show the final row.
+ function hoverText(template,project,index=project.rows.length-1,column=1,aggregate=null){
+  const row=project.rows[index],value=aggregate?aggregate.value:row?.[column];
+  const format=n=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:Math.max(0,Math.min(8,Number(project.decimals??2)||0))}):'—';
+  return template.replace(/\{\{hover(Value|Label|Series|Change|Year)\}\}/g,(_,field)=>{
+   if(field==='Value')return format(value);
+   if(field==='Label')return String(aggregate?.label??row?.[0]??'—');
+   if(field==='Series')return String(aggregate?.series??project.headers[column]??'—');
+   if(aggregate||!Number.isFinite(value))return '—';
+   let previous=index-1;
+   if(field==='Year'){
+    const label=String(row[0]);
+    const prior=label.replace(/(\d{4}|\d{2})$/,n=>String(Number(n)-1).padStart(n.length,'0'));
+    previous=prior===label?-1:project.rows.findIndex(r=>String(r[0])===prior);
+   }
+   const base=project.rows[previous]?.[column];
+   if(!Number.isFinite(base)||!base)return '—';
+   const delta=(value-base)/Math.abs(base)*100;
+   return (delta>0?'↑ ':delta<0?'↓ ':'')+format(Math.abs(delta))+'%';
+  });
+ }
+ function hoverLettering(b,content){
+  const x=b.textAlign==='center'?b.x+b.width/2:b.textAlign==='right'?b.x+b.width-8:b.x+8;
+  const size=Math.min(b.fontSize,b.height*.7);
+  return b.fontFamily==='condensed'?condensedText(content,b,x):text(content,x,b.y+size,b.width-16,size,b.color,b.fontWeight,b.height);
+ }
  function text(text,x,y,width,size,color,weight=400,height=Infinity){
   while(size>10&&lines(text,width,size).length*size*1.3>height)size=Math.max(10,size-1);
   return lines(text,width,size).slice(0,Math.max(1,Math.floor(height/(size*1.3))))
@@ -723,7 +750,9 @@ const InfographicStudio=(()=>{
     if(b.body.includes('{{intakeDropOff}}'))description=content.replaceAll('\n',' ');
     const tx=b.textAlign==='center'?b.x+b.width/2:b.textAlign==='right'?b.x+b.width-8:b.x+8;
     const size=Math.min(b.fontSize,b.height*.7);
-    const lettering=b.fontFamily==='condensed'?condensedText(content,b,tx):text(content,tx,b.y+size,b.width-16,size,color,b.fontWeight,b.height);
+    const lettering=/\{\{hover(Value|Label|Series|Change|Year)\}\}/.test(content)
+     ?'<g data-hover-template="'+esc(content)+'">'+hoverLettering(b,hoverText(content,project))+'</g>'
+     :b.fontFamily==='condensed'?condensedText(content,b,tx):text(content,tx,b.y+size,b.width-16,size,color,b.fontWeight,b.height);
     body=(b.highlight?'<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" fill="'+b.highlight+'" fill-opacity=".35"/>':'')+'<g'+(b.fontFamily?' font-family="'+textFonts[b.fontFamily][1]+'"':'')+' text-anchor="'+(b.textAlign==='center'?'middle':b.textAlign==='right'?'end':'start')+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'">'+lettering+'</g>';
     if(b.rotation)body='<g transform="rotate('+b.rotation+' '+(b.x+b.width/2)+' '+(b.y+b.height/2)+')">'+body+'</g>';
    }
@@ -1422,6 +1451,6 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+','+updateFilter.toString()+');</script>';
  }
 
- return {normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
+ return {hoverText,hoverLettering,normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
