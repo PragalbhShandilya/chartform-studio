@@ -408,6 +408,10 @@ const InfographicStudio=(()=>{
   return b.fontFamily==='condensed'?condensedText(content,b,x):text(content,x,b.y+size,b.width-16,size,b.color,b.fontWeight,b.height);
  }
  function text(text,x,y,width,size,color,weight=400,height=Infinity){
+  // Imported mastheads use repeated spaces as tab stops. Preserve them
+  // for single lines that fit, leaving normal word wrapping unchanged.
+  if(/ {2,}/.test(text)&&!text.includes('\n')&&text.length*size*.55<=width)
+   return textLine(text.replace(/ {2,}/g,spaces=>'\u00a0'.repeat(spaces.length)),x,y,size,color,weight);
   while(size>10&&lines(text,width,size).length*size*1.3>height)size=Math.max(10,size-1);
   return lines(text,width,size).slice(0,Math.max(1,Math.floor(height/(size*1.3))))
    .map((line,i)=>textLine(line,x,y+i*size*1.3,size,color,weight)).join('');
@@ -968,7 +972,10 @@ const InfographicStudio=(()=>{
      mini.rows.some(r=>r[1]>0)&&!mini.hiddenLegends?.length&&!Object.keys(mini.legendStyles||{}).length&&
      legendPosition!=='left'&&mini.dataLabelPosition!=='outsideEnd'&&
      ['share','categoryShare','category'].includes(mini.dataLabelContent);
-    const compact=(fluid&&!categorical||b.chartOptions?.compactPanel)&&!manualLegend&&(!legendPosition||legendPosition==='top'||fluid&&column!==null)&&
+    // Reserve a footer for the imported legend without shrinking the plot
+    // into a full standalone chart with its own empty heading.
+    const footer=fluid&&!categorical&&showLegend&&legendPosition==='bottom'&&column===null;
+    const compact=(fluid&&!categorical||b.chartOptions?.compactPanel)&&!manualLegend&&(footer||!legendPosition||legendPosition==='top'||fluid&&column!==null)&&
      !mini.overlays.length&&!mini.markers.length&&!Object.keys(mini.elementPositions).length;
     const placedLegend=!side&&(manualLegend||Boolean(legendPosition&&!compact));
     const round=circle&&!placedLegend&&!mini.overlays.length&&!mini.markers.length&&!Object.keys(b.chartOptions?.elementPositions||{}).length;
@@ -1014,7 +1021,7 @@ const InfographicStudio=(()=>{
     const capacity=rowCount*legendColumns;
     const visible=entries.slice(0,entries.length>capacity?Math.max(0,capacity-1):capacity);
     const more=entries.length-visible.length,legendHeight=rowCount*legendRowHeight;
-    const headerSpace=baseHeader+(round?0:legendHeight),legendY=round?b.y+b.height-legendHeight:b.y+baseHeader;
+    const headerSpace=baseHeader+(round||footer?0:legendHeight),legendY=round||footer?b.y+b.height-legendHeight:b.y+baseHeader;
     const legend=visible.map((entry,i)=>{
      const x=b.x+18+(i%legendColumns)*cellWidth,y=legendY+12+Math.floor(i/legendColumns)*legendRowHeight;
      const style=mini.legendStyles?.[entry.id]??{},fontSize=clamp(style.fontSize,10,fluid?19:14,fluid?16:round?12:11),name=String(entry.name);
@@ -1022,7 +1029,7 @@ const InfographicStudio=(()=>{
      const label=name.length>maxChars?name.slice(0,maxChars-1)+'…':name;
      return '<g><title>'+esc(name)+'</title><circle cx="'+x+'" cy="'+(y-3)+'" r="3" fill="'+hex(entry.fill,mini.color)+'"/><text x="'+(x+8)+'" y="'+y+'" font-size="'+fontSize+'" fill="'+hex(style.color,color)+'">'+esc(label)+'</text></g>';
     }).join('')+(capacity&&more?text('+'+more+' more '+(round?'categories':'series'),b.x+18+(visible.length%legendColumns)*cellWidth,legendY+12+Math.floor(visible.length/legendColumns)*legendRowHeight,cellWidth,10,color,400,16):'');
-    const availableHeight=Math.max(1,b.height-headerSpace-8-(round?legendHeight:0));
+    const availableHeight=Math.max(1,b.height-headerSpace-8-(round||footer?legendHeight:0));
     const chartWidth=side?sideWidth:b.width-16,cropTop=placedLegend?0:fluid&&!circle?96:84;
     mini._panelWidth=b.width;
     mini._fluidPanel=fluid;
@@ -4383,7 +4390,10 @@ async function readReport(file){
     for(const row of series)lines.push(row.parentElement.localName+' '+all(row,'v').map(n=>n.textContent).join(' | '));
     const grouping=attr(all(plot,'grouping')[0],'val');
     const chartType=({lineChart:'line',pieChart:'pie',doughnutChart:'donut',areaChart:'area',barChart:grouping==='stacked'?'stacked':grouping==='percentStacked'?'normalized':attr(all(plot,'barDir')[0],'val')==='bar'?'horizontal':'bar'})[plot?.localName];
-    if(chartType&&series.every(row=>row.parentElement===plot))charts.set(id,{chartType,legend:!!all(chart,'legend').length,
+    if(chartType&&series.every(row=>row.parentElement===plot))charts.set(id,{chartType,
+     legendPosition:({b:'bottom',t:'top',l:'left',r:'right'})[attr(all(chart,'legendPos')[0],'val')],
+     axisSize:Number(attr(all(all(chart,'valAx')[0],'defRPr')[0],'sz'))*127*sx,
+     legend:!!all(chart,'legend').length,
      series:series.map(row=>({label:all(all(row,'tx')[0],'v')[0]?.textContent||'',color:rgb(all(row,'spPr')[0])}))});
    }
    // Keep geometry attached to its shape in z-order. Unsupported objects
@@ -5789,7 +5799,9 @@ async function refreshSlides(reference,table,prompt,signal,progress){
    if(b.kind==='chart'){
     b.seriesSlots=item.series.map(s=>slot('series',s.label));
     b.chartOptions={color:item.series[0].color||initial.color,seriesColors:Object.fromEntries(item.series.flatMap((s,i)=>i&&s.color?[[i,s.color]]:[])),
-     grid:true,gridVertical:false,points:true,dataLabels:false,legend:item.legend,axisLabelSize:14,chartFont:'arial',columnDepth:false};
+     grid:true,gridVertical:false,points:true,dataLabels:false,legend:item.legend,legendPosition:item.legendPosition,
+     // The nested chart uses an 820-unit canvas even in a narrow column.
+     axisLabelSize:Math.max(10,Math.min(24,Math.round((item.axisSize||12)*820/Math.max(1,item.width-16)))),chartFont:'arial',columnDepth:false};
     delete b.series;
    }
    blocks.push(b);
