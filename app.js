@@ -4210,6 +4210,11 @@ function drawDatasetBin(){
    const actions=document.createElement('div');
    actions.className='floating-actions';
    menu.append(actions);
+   if(entry.report){
+    const view=document.createElement('button');view.type='button';view.textContent='View reference';
+    view.onclick=()=>{menu.open=false;info.hidden=!info.hidden;info.textContent=entry.report.map(s=>s.text).join('\n\n');info.style.whiteSpace='pre-wrap'};
+    actions.append(view);
+   }
    if(entry.tables?.length){
     const view=document.createElement('button');
     view.type='button';view.textContent='View dataset';
@@ -4233,7 +4238,7 @@ function drawDatasetBin(){
     try{
      if(entry.tables)await datasetRequest('remove',{path});
      await StudioRecovery.removeFile(path);
-     datasetFiles.delete(path);
+     datasetFiles.delete(path);updateAIDatasetStatus();
      drawDatasetBin();
      $('addDatasetFiles').focus();
     }catch(error){$('datasetStatus').textContent=error.message}
@@ -4247,7 +4252,7 @@ function drawDatasetBin(){
    };
    item.append(menu);
   }
-  if(entry.tables?.length)item.append(info);
+  if(entry.tables?.length||entry.report)item.append(info);
   list.append(item);
  }
  if(focusPath)Array.from(list.querySelectorAll('summary')).find(toggle=>toggle.dataset.path===focusPath)?.focus();
@@ -4286,10 +4291,106 @@ async function waitForDatasetImports(signal,progress){
  if(state!==before||hasWorkingDataDraft())throw Error('The chart changed during import. Review your edits and try again.');
  if(pending.some(entry=>entry.importFailed))throw Error('A dataset could not be imported. Check the file status in Datasets and try again.');
 }
+// Read only visible Office content. Never run macros, fetch external resources,
+// or extract archive paths onto disk. Limit compressed and expanded work separately.
+async function readReport(file){
+ if(file.size>25*1024*1024)throw Error('Choose a report under 25 MB.');
+ if(/\.(txt|md)$/i.test(file.name)){
+  const text=(await file.text()).trim();
+  if(!text||text.length>24000)throw Error('Use a non-empty text excerpt up to 24,000 characters.');
+  return [{text}];
+ }
+ const bytes=new Uint8Array(await file.arrayBuffer()),view=new DataView(bytes.buffer);
+ const u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true);
+ let end=bytes.length-22;
+ while(end>=0&&end>=bytes.length-65557&&u32(end)!==0x06054b50)end--;
+ if(end<0||end<bytes.length-65557||u16(end+10)>5000)throw Error('Use an unlocked DOCX or PPTX file.');
+ const entries=new Map(),decoder=new TextDecoder();
+ for(let i=0,p=u32(end+16);i<u16(end+10);i++){
+  if(u32(p)!==0x02014b50)throw Error('Invalid Office archive.');
+  const name=decoder.decode(bytes.subarray(p+46,p+46+u16(p+28)));
+  entries.set(name,p);
+  p+=46+u16(p+28)+u16(p+30)+u16(p+32);
+ }
+ let remaining=12*1024*1024;
+ async function xml(name){
+  const p=entries.get(name);
+  if(p===undefined)return null;
+  const local=u32(p+42),start=local+30+u16(local+26)+u16(local+28);
+  if(u16(p+8)&1||![0,8].includes(u16(p+10))||u32(p+24)>remaining||start+u32(p+20)>bytes.length)throw Error('Report is encrypted or too large.');
+  let stream=new Blob([bytes.subarray(start,start+u32(p+20))]).stream();
+  if(u16(p+10)===8)stream=stream.pipeThrough(new DecompressionStream('deflate-raw'));
+  const reader=stream.getReader(),chunks=[];
+  while(true){
+   const {done,value}=await reader.read();if(done)break;
+   remaining-=value.length;
+   if(remaining<0){await reader.cancel();throw Error('Report content exceeds 12 MB.')}
+   chunks.push(value);
+  }
+  const source=await new Blob(chunks).text();
+  if(/<!DOCTYPE|<!ENTITY/i.test(source))throw Error('Unsupported XML in report.');
+  const doc=new DOMParser().parseFromString(source,'application/xml');
+  if(doc.querySelector('parsererror'))throw Error('Unreadable report XML.');
+  return doc;
+ }
+ const all=(node,key)=>Array.from(node?.getElementsByTagNameNS('*',key)||[]);
+ const attr=(node,key)=>Array.from(node?.attributes||[]).find(a=>a.localName===key)?.value;
+ const words=node=>all(node,'t').map(t=>t.textContent).join('').trim();
+ const relations=async path=>new Map(all(await xml(path),'Relationship').filter(r=>!r.hasAttribute('TargetMode')||attr(r,'TargetMode')==='Internal').map(r=>[attr(r,'Id'),attr(r,'Target')]));
+ const sections=[];
+ if(/\.docx$/i.test(file.name)){
+  const doc=await xml('word/document.xml');
+  let lines=[];
+  for(const el of all(doc,'body')[0]?.children||[]){
+   if(el.localName==='tbl'){
+    for(const row of all(el,'tr'))lines.push(all(row,'tc').map(words).join(' | '));
+   }else if(el.localName==='p'&&words(el)){
+    const style=attr(all(el,'pStyle')[0],'val')||'';
+    if(/^heading1$/i.test(style)&&lines.length){sections.push({text:lines.join('\n')});lines=[]}
+    lines.push(words(el));
+   }
+  }
+  if(lines.length)sections.push({text:lines.join('\n')});
+ }else{
+  // Follow presentation order (PowerPoint slide filenames need not be sequential).
+  const rel=await relations('ppt/_rels/presentation.xml.rels');
+  const ids=all(await xml('ppt/presentation.xml'),'sldId');
+  const names=ids.length?ids.map(id=>rel.get(Array.from(id.attributes).find(a=>a.prefix&&a.localName==='id')?.value)).map(path=>path?.replace(/^\/?ppt\//,'')):
+   [...entries.keys()].filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true})).map(n=>n.slice(4));
+  if(names.length>50)throw Error('Use a reference deck with up to 50 slides.');
+  for(const name of names){
+   if(!/^slides\/slide\d+\.xml$/.test(name))throw Error('Missing a referenced slide.');
+   const doc=await xml('ppt/'+name);
+   if(!doc||attr(doc.documentElement,'show')==='0')continue;
+   const lines=all(doc,'p').map(words).filter(Boolean);
+   const layout=all(doc,'xfrm').slice(0,12).map(el=>[attr(all(el,'off')[0],'x'),attr(all(el,'off')[0],'y'),attr(all(el,'ext')[0],'cx'),attr(all(el,'ext')[0],'cy')].map(Number)).filter(a=>a.every(Number.isFinite));
+   const colors=[...new Set(all(doc,'srgbClr').map(c=>attr(c,'val')).filter(v=>/^[0-9a-f]{6}$/i.test(v)))].slice(0,6);
+   for(const path of (await relations('ppt/slides/_rels/'+name.split('/')[1]+'.rels')).values()){
+    if(!/^(?:\.\.\/|\/ppt\/)charts\/chart\d+\.xml$/.test(path))continue;
+    const chart=await xml('ppt/charts/'+path.split('/').pop());
+    for(const series of all(chart,'ser'))lines.push(series.parentElement.localName+' '+all(series,'v').map(n=>n.textContent).join(' | '));
+   }
+   sections.push({text:lines.join('\n'),layout,colors});
+  }
+ }
+ if(!sections.some(s=>s.text))throw Error('No readable text or chart data found. For scanned pages, upload a reference image.');
+ if(JSON.stringify(sections).length>24000)throw Error('Use a shorter excerpt of this report (24,000 characters including layout).');
+ return sections;
+}
+function reportContext(prompt){
+ const candidates=[...datasetFiles].filter(([,v])=>v.report||v.importFailed);
+ const named=candidates.filter(([path])=>prompt.toLowerCase().includes(path.toLowerCase()));
+ const selected=named.length?named:/\b(?:uploads?|uploaded|attached|reference|prior|previous|last year|pptx?|docx?|word|reports?|powerpoint)\b/i.test(prompt)?candidates.filter(([path])=>/\.(pptx|docx|txt|md)$/i.test(path)):[];
+ if(selected.some(([,v])=>v.importFailed))throw Error('A reference could not be read. Check the file list before generating.');
+ const reports=selected.map(([name,v])=>({name,sections:v.report}));
+ if(JSON.stringify(reports).length>32000)throw Error('Name a smaller set of reference documents in your request.');
+ return reports;
+}
+
 function enqueueDatasets(selection,recoveryPaths=null,restoring=false){
- const files=Array.from(selection).filter(file=>/\.(csv|xlsx?)$/i.test(file.name)&&!file.name.startsWith('~$'));
+ const files=Array.from(selection).filter(file=>/\.(csv|xlsx?|pptx|docx|txt|md)$/i.test(file.name)&&!file.name.startsWith('~$'));
  if(!files.length){
-  const message='Choose a CSV or Excel file.';
+  const message='Choose CSV, Excel, PPTX, DOCX, TXT or Markdown.';
   $('datasetStatus').textContent=message;
   if(location.hash==='#ai'&&$('aiFileStatus'))$('aiFileStatus').textContent=message;
   return;
@@ -4308,6 +4409,12 @@ function enqueueDatasets(selection,recoveryPaths=null,restoring=false){
      ?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),
       byte=>byte.toString(16).padStart(2,'0')).join('')
      :null;
+    if(/\.(pptx|docx|txt|md)$/i.test(file.name)){
+     entry.report=await readReport(file);
+     entry.status=file.name+' · '+entry.report.length+' reference '+(entry.report.length===1?'section':'sections');
+     if(!restoring)try{await StudioRecovery.saveFile(path,file)}catch{notice('Keep the original report for recovery.')}
+     return;
+    }
     const {tables,skipped}=await datasetRequest('load',{path,file});
     entry.tables=tables;
     entry.fingerprint=fingerprint;
@@ -4839,7 +4946,7 @@ async function aiUploadedDatasetContext(prompt,signal,progress){
  const request=previous||prompt;
  const lower=request.toLowerCase();
  const named=tables=>tables.filter(table=>table.name?.length>3&&lower.includes(table.name.toLowerCase()));
- const referencesUploads=/\b(?:uploaded|datasets?|csvs?|excel|files?|spreadsheets?|workbooks?)\b/i.test(request)
+ const referencesUploads=/\b(?:uploaded|attached|datasets?|csvs?|excel|files?|spreadsheets?|workbooks?)\b/i.test(request)
   ||named(datasetChartTables()).length;
  if(!referencesUploads)return [];
  await waitForDatasetImports(signal,progress);
@@ -5054,6 +5161,12 @@ function applyAIChartChanges(changes,newSlide,verification){
 // The signal belongs to this turn. Cancellation should stop pending work before it edits the project.
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
+ const deckPlan=requestedDeck(prompt);
+ if(deckPlan)return generateAIDeck(prompt,deckPlan,signal,progress);
+ if(typeof datasetFiles!=='undefined'&&[...datasetFiles.keys()].some(path=>/\.(docx|pptx|txt|md)$/i.test(path))&&/\b(?:pptx?|docx?|word|reports?|reference|uploaded|attached|powerpoint)\b/i.test(prompt)){
+  await waitForDatasetImports(signal,progress);
+  return hostedChartAssistant(prompt,signal,progress,state,newSlide);
+ }
  const blankAI=isBlankAIConversation();
  const needsChart='Create or open a chart first, then send the edit again.';
  const overlay=anchoredOverlayCommand(prompt);
@@ -5559,11 +5672,82 @@ async function readHostedChartResponse(response,onProgress){
   reader.releaseLock();
  }
 }
-async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
- if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace for public research or open-ended requests. Pasted values, spreadsheet commands and supported edits work here.');
- progress('Processing request');
- const datasets=await aiUploadedDatasetContext(prompt,signal,progress);
- const payload=aiRequestPayload(prompt,newSlide,datasets);
+// A deck request is a transaction. Stage each AI result outside the live
+// editor, check the complete set, then install it in one operation.
+function requestedDeck(prompt){
+ if(!/\b(?:make|build|create|generate|design|prepare|produce|update|refresh|recreate|assemble|turn|compose)\b/i.test(prompt)||/^(how|why|what|can i)\b/i.test(prompt.trim()))return null;
+ const count=prompt.match(/\b(\d{1,3}|two|three|four|five|six|seven|eight|nine|ten)[ -]+slides?\b/i);
+ const outline=[...prompt.matchAll(/\bslide\s*#?(\d+)\s*[:.\-–—]/gi)];
+ const n=count?Number(count[1])||['zero','one','two','three','four','five','six','seven','eight','nine','ten'].indexOf(count[1].toLowerCase()):outline.length;
+ if(count&&n===1)return null;
+ const report=/\breport\b/i.test(prompt)&&/\b(?:previous|prior|last|cycle|pptx|docx|attached|uploaded)\b/i.test(prompt);
+ if(n<2&&!report&&!/\b(?:presentation|deck|multiple slides|slide show|slideshow)\b/i.test(prompt))return null;
+ if(n>maxProjectSlides)throw Error('Use up to '+maxProjectSlides+' slides.');
+ return {count:n,outline,report};
+}
+function addLiveCaption(p,prompt){
+ if(!/\b(?:hover|live text|dynamic text)/i.test(prompt)||!p.rows.length)return p;
+ const unit=/\bmillions?\b/i.test(prompt)?'M':/\bbillions?\b/i.test(prompt)?'B':'';
+ const caption='{{hoverLabel}}  ·  {{hoverSeries}}   {{hoverValue}}'+unit+(/\b(?:yoy|year.over.year)\b/i.test(prompt)?'   {{hoverYear}} YoY':'');
+ const ink=parseInt(p.background.slice(1,3),16)*.299+parseInt(p.background.slice(3,5),16)*.587+parseInt(p.background.slice(5),16)*.114>146?'#151821':'#ffffff';
+ if(p.infographic){
+  const doc=InfographicStudio.normalize(p.infographic),height=InfographicStudio.formats[doc.format];
+  if(doc.blocks.some(b=>b.kind==='text'&&b.body.includes('{{hover')))return p;
+  if(doc.blocks.length>=InfographicStudio.maxBlocks)throw Error('The infographic needs room for a live caption.');
+  const scale=Math.min(1,(height-48)/Math.max(1,...doc.blocks.map(b=>b.y+b.height)));
+  const blocks=doc.blocks.map(b=>({...b,y:b.y*scale,height:b.height*scale,fontSize:Math.max(10,b.fontSize*scale)}));
+  blocks.push({kind:'text',id:'live-'+crypto.randomUUID().slice(0,8),title:'Live values',body:caption,x:20,y:height-40,width:780,height:36,fontSize:18,color:ink,transparentBackground:true});
+  return {...p,infographic:InfographicStudio.normalize({...doc,blocks})};
+ }
+ // Keep the value below the heading and above the plotting area.
+ const overlays=(p.overlays||[]).filter(item=>!item.text?.includes('{{hover'));
+ return {...p,legendPosition:'bottom',overlays:identifyOverlays([...overlays,{type:'text',text:caption,x:4,y:96/overlayUnitY(p),width:0,height:0,fontSize:18,color:ink}])};
+}
+async function generateAIDeck(prompt,plan,signal,progress){
+ if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace to generate a presentation.');
+ requireAppliedChartDrafts();
+ if(editingInfoChart)throw Error('Return to the infographic before building a deck.');
+ const before=state,blank=isBlankAIConversation(),projects=[];
+ await waitForDatasetImports(signal,progress);
+ const reports=reportContext(prompt);
+ const datasets=await aiUploadedDatasetContext(prompt+(reports.length?' uploaded spreadsheets':''),signal,progress);
+ const reference=reports.find(r=>/\.pptx$/i.test(r.name))||reports[0];
+ const count=plan.count||Math.max(2,reference?.sections.length||3);
+ if(count+(blank?0:slideDeck.length)>maxProjectSlides)throw Error('There is room for '+(maxProjectSlides-(blank?0:slideDeck.length))+' new slides.');
+ const prefix=plan.outline.length?prompt.slice(0,plan.outline[0].index):prompt;
+ for(let i=0;i<count;i++){
+  signal?.throwIfAborted();
+  const step=plan.outline.find(s=>Number(s[1])===i+1);
+  const next=plan.outline[plan.outline.indexOf(step)+1];
+  const brief=step?prompt.slice(step.index+step[0].length,next?.index).trim().split(/(?<=[.!?])\s+(?=Use a dark|Include a live|On every slide)/i)[0]:'';
+  const overview=!brief&&(/infographic/i.test(prompt)||reports.length)&&i===0;
+  const outputMode=/infographic|scorecard|dashboard/i.test(brief)||overview?'infographic':'chart';
+  const focus=brief||(reference?.sections[i]?'Follow reference section '+(i+1):i===0?'Executive overview':i===count-1?'Trend and key takeaway':'Comparison '+i);
+  const task='Create one '+(outputMode==='chart'?'chart':'landscape infographic with a data-linked chart')+' for this part only: '+focus+'. '+prefix.replace(/\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten)[ -]+slides?\b/gi,'')+(/dark|black background/i.test(prompt)?' Use a dark background.':'');
+  const payload=aiRequestPayload(prompt,true,datasets);
+  payload.prompt=task.slice(0,6000);payload.outputMode=outputMode;
+  payload.deckPart={number:i+1,total:count,brief:prompt,prior:projects.map(p=>p.title),first:projects.length?{headers:projects[0].headers,rows:projects[0].rows.slice(0,60)}:null};
+  if(reports.length)payload.reports=reports;
+  const stage=(label,sources,detail)=>progress('Slide '+(i+1)+' of '+count+' · '+label,sources,detail);
+  stage('Preparing '+outputMode);
+  const result=await requestChartResult(payload,signal,stage);
+  if(!result.chart)throw Error('Slide '+(i+1)+' needs attention. '+result.message);
+  const chart=result.chart;
+  let p={...structuredClone(initial),...chart,...aiChartSourceChanges(result,payload,null),aiComposition:true,projectName:state.projectName,readout:null,overlays:[],infographic:chart.infographic?InfographicStudio.normalize(chart.infographic):null};
+  if(!recoverableProject(p)||Boolean(p.infographic)!==(outputMode==='infographic'))throw Error('Slide '+(i+1)+' did not match the requested format. No slides were added.');
+  p=addLiveCaption(p,prompt);
+  svg(-1,p);
+  projects.push(p);
+ }
+ signal?.throwIfAborted();
+ if(before!==state)throw Error('The project changed while preparing the slides. No slides were added.');
+ requireAppliedChartDrafts();
+ if(blank){installSlideDeck({active:0,slides:projects.map(project=>({project}))});showSlide(0)}
+ else addProjectSlides(projects);
+ return 'I built '+count+' slides'+(reports.length?' using '+reports.map(r=>r.name).join(', ')+' as reference':'')+'. '+projects.map((p,i)=>(i+1)+'. '+p.title).join(' · ')+'. Use Present to walk through the deck.';
+}
+
+async function requestChartResult(payload,signal,progress){
  const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,stream:true}),signal});
  const stageLabels={reading:'Processing request',planning:'Breaking down your request',applying:'Working through the plan',searching:'Finding data',sources:'Reading sources',
   calculating:'Calculating and cross-checking data',building:'Building the chart',formatting:'Formatting the chart',verifying:'Checking the requested changes',checked:'Checking each requirement',verified:'Request checks passed',repairing:'Refining the result'};
@@ -5571,6 +5755,18 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   if(stageLabels[task.stage])progress(stageLabels[task.stage],task.sources,task);
  });
  signal?.throwIfAborted();
+ return result;
+}
+async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
+ if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace for public research or open-ended requests. Pasted values, spreadsheet commands and supported edits work here.');
+ progress('Processing request');
+ const datasets=await aiUploadedDatasetContext(prompt,signal,progress);
+ const payload=aiRequestPayload(prompt,newSlide,datasets);
+ if(typeof reportContext==='function'&&typeof datasetFiles!=='undefined'){
+  const reports=reportContext(prompt);
+  if(reports.length)payload.reports=reports;
+ }
+ const result=await requestChartResult(payload,signal,progress);
  if(payload.chart===null&&result.chart){result.currentDataUse='none';result.referenceSlides=[];}
  pendingNewAISlide=newSlide&&state===before&&result.dataOrigin==='clarification'?before:null;
  const markColorsOnly=!newSlide&&result.pointStylesOnly&&result.pointStyleEdits?.length;
@@ -6571,6 +6767,11 @@ function renderAIChart(){
   aiRedoChart.hidden=!redoStack.length;
   aiRedoChart.disabled=Boolean(assistantRequest);
  }
+ $('aiSlides').hidden=!hasChart||slideDeck.length<2;
+ $('aiSlideCount').textContent=(activeSlide+1)+' / '+slideDeck.length;
+ $('aiSlideBack').disabled=!!assistantRequest||activeSlide===0;
+ $('aiSlideForward').disabled=!!assistantRequest||activeSlide===slideDeck.length-1;
+ $('aiPresent').disabled=!!assistantRequest;
  aiEditResult.hidden=!hasChart;
  aiEditResult.disabled=Boolean(assistantRequest);
  if(aiSaveProject)aiSaveProject.hidden=!hasChart;
@@ -8355,11 +8556,13 @@ deckDialog.addEventListener('keydown',event=>{
  event.preventDefault();
 });
 bindComparisonPreview(deckStage,()=>slideDeck[showing].project);
-for(const [id,direction] of [['slideBack',-1],['slideForward',1]]){
+$('aiPresent').onclick=()=>$('presentDeck').click();
+for(const [id,direction] of [['aiSlideBack',-1],['aiSlideForward',1],['slideBack',-1],['slideForward',1]]){
  $(id).onclick=()=>{
   const next=activeSlide+direction;
   if(!slideDeck[next]||!prepareSlideChange())return;
   storeCurrentSlide();showSlide(next);
+  if(id.startsWith('ai')){renderAIChart();archiveAIChat()}
   if(!$(id).disabled)$(id).focus({preventScroll:true});
  };
 }
@@ -11141,7 +11344,7 @@ async function restoreDatasetFiles(){
   const records=await StudioRecovery.files();if(!records.length)return;
   const previous=recoveredStudio?.datasetPaths||[];records.sort((a,b)=>(previous.indexOf(a.path)<0?Infinity:previous.indexOf(a.path))-(previous.indexOf(b.path)<0?Infinity:previous.indexOf(b.path)));
   const paths=new Map(),files=records.filter(record=>!datasetFiles.has(record.path)).map(record=>{const file=new File([record.blob],record.name,{type:record.type,lastModified:record.lastModified});paths.set(file,record.path);return file});
-  if(files.length){$('datasetStatus').textContent='Restoring uploaded datasets…';enqueueDatasets(files,paths,true);await datasetQueue;$('datasetStatus').textContent=files.every(file=>datasetFiles.get(paths.get(file))?.tables?.length)?'Uploaded datasets restored':'Some datasets could not be restored. Select files to retry'}
+  if(files.length){$('datasetStatus').textContent='Restoring uploaded datasets…';enqueueDatasets(files,paths,true);await datasetQueue;$('datasetStatus').textContent=files.every(file=>datasetFiles.get(paths.get(file))?.tables?.length||datasetFiles.get(paths.get(file))?.report)?'Uploaded datasets restored':'Some datasets could not be restored. Select files to retry'}
  }catch{recoveryFileSaveFailed=true;notice('Uploaded-file recovery is unavailable in this browser. Keep the source files before refreshing')}
  finally{datasetRestoring=false;persistStudioRecovery()}
 }
