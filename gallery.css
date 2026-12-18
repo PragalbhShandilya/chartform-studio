@@ -215,3 +215,7 @@ body:has(#deckShow[open]){overflow:hidden}
 .live-demo{display:grid;gap:10px;padding:14px;background:linear-gradient(130deg,#252634,#15151c);border-radius:10px;overflow:hidden}
 #liveSample{display:block;min-height:2.5em;font-weight:600;font-size:16px;line-height:1.25;font-variant-numeric:tabular-nums;color:#f7f6ff;overflow-wrap:anywhere}
 #liveTry{justify-self:start;font-size:12px}
+#slideMotion{margin:12px 0;padding:10px 12px;border:1px solid #ffffff1f;border-radius:12px}
+#slideMotion summary{cursor:pointer;font-weight:600}
+#slideMotion label{display:grid;gap:6px;margin:10px 0}
+#slideMotion :is(button,select){width:100%}

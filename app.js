@@ -2143,8 +2143,12 @@ $('liveAdd').onclick=()=>{
   const doc=InfographicStudio.normalize(state.infographic);
   if(doc.blocks.length>=InfographicStudio.maxBlocks)return notice('Remove a block to make space for live text.');
   const id='live-'+crypto.randomUUID().slice(0,8);
-  const y=InfographicStudio.formats[doc.format]-66;
-  const block={id,kind:'text',body:template,title:'Live values',x:26,y,width:768,height:40,fontSize:18,color:liveInk(state),transparentBackground:true};
+  // Prefer a free 40px strip over covering existing notes and captions.
+  const bottom=InfographicStudio.formats[doc.format]-66;
+  let y=bottom;
+  while(y>=16&&doc.blocks.some(b=>b.y<y+44&&b.y+b.height>y-4))y-=8;
+  if(y<16)y=Math.max(16,bottom-44*doc.blocks.filter(b=>b.body?.includes('{{hover')).length);
+  const block={id,kind:'text',body:template,title:'Live values',textAlign:'center',x:26,y,width:768,height:40,fontSize:18,color:liveInk(state),transparentBackground:true};
   selectedInfoBlocks.clear();selectedInfoBlocks.add(id);
   update({infographic:InfographicStudio.normalize({...doc,blocks:[...doc.blocks,block]})});
  }else{
@@ -2157,7 +2161,31 @@ function liveInk(p){
  const [r,g,b]=p.background.slice(1).match(/../g).map(v=>parseInt(v,16));
  return .299*r+.587*g+.114*b>146?'#151821':'#ffffff';
 }
+// Animate the outer canvas independently of the mark timeline. Backward
+// navigation reverses the direction and never advances a click build.
+const entranceAnimations=new WeakMap();
+function slideEntrance(node,p,direction=1){
+ if(!node?.animate)return;
+ entranceAnimations.get(node)?.cancel();
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const start={
+  fade:{opacity:0},
+  push:{opacity:.25,transform:'translateX('+direction*8+'%)'},
+  zoom:{opacity:.2,transform:'scale(.94)'},
+  wipe:{clipPath:direction<0?'inset(0 0 0 100%)':'inset(0 100% 0 0)'}
+ };
+ if(!Object.hasOwn(start,p.slideEffect))return;
+ const duration=[220,400,700].includes(Number(p.slideSpeed))?Number(p.slideSpeed):400;
+ entranceAnimations.set(node,node.animate([start[p.slideEffect],{opacity:1,transform:'none',clipPath:'inset(0)'}],{duration,easing:'cubic-bezier(.22,.72,.26,1)'}));
+}
+$('trySlide').onclick=()=>slideEntrance($('chart').querySelector('svg'),state);
+for(const key of ['slideSpeed','slideEffect'])$(key).onchange=()=>{
+ update({[key]:$(key).value});$('trySlide').click();
+};
 function syncElementMotion(){
+ $('slideEffect').value=state.slideEffect||'none';
+ $('slideSpeed').value=state.slideSpeed||'400';
+ $('trySlide').disabled=$('slideEffect').value==='none';
  $('liveEffect').value=state.liveEffect||'rise';
  $('liveSpeed').value=state.liveSpeed||'230';
  $('liveHold').value=state.liveHold||'brief';
@@ -8848,12 +8876,14 @@ function bindComparisonPreview(container,getProject){
 const deckDialog=$('deckShow'),deckStage=$('deckStage');
 let showing=0,showPlan=null,showStep=0;
 function drawSlide(index){
+ const direction=deckDialog.open&&index<showing?-1:1;
  showing=index;
  const project=slideDeck[index].project;
  showPlan=project.motion==='build'&&project.motionTrigger==='click'?chartBuildPlan(project):null;
  showStep=0;
  const autoplay=!showPlan&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
  deckStage.innerHTML=svg(-1,project,autoplay,showPlan?.steps?0:null,false,showPlan);
+ slideEntrance(deckStage.firstElementChild,project,direction);
  deckStage.querySelectorAll('[data-chart-row],[data-hover-value]').forEach(mark=>mark.setAttribute('tabindex','0'));
  if(showPlan?.steps)applyChartBuildPlan(deckStage,showPlan,0,motionKey(project));
  $('showCount').textContent=(index+1)+' / '+slideDeck.length;

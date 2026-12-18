@@ -830,3 +830,11 @@ console.log('Embedded chart save checks passed: linked drafts, style and formula
  assert.deepEqual(calls,[120,120,120,120]);assert.equal(cancelled,4);
  reduced=true;ctx.animateLive(node,{});assert.equal(calls.length,4);
 }
+{
+ const src=require('fs').readFileSync('app.js','utf8');
+ const ctx={matchMedia:()=>({matches:false})};
+ vm.runInNewContext(src.slice(src.indexOf('const entranceAnimations='),src.indexOf("$('trySlide').onclick")),ctx);
+ const frames=[],node={animate(f,o){frames.push([f[0],o.duration]);return {cancel(){}}}};
+ for(const slideEffect of ['push','zoom','fade','wipe','none'])ctx.slideEntrance(node,{slideEffect,slideSpeed:'700'},-1);
+ assert.equal(frames.length,4);assert.equal(frames[0][0].transform,'translateX(-8%)');assert.equal(frames[3][1],700);
+}
