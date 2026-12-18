@@ -184,3 +184,25 @@ body:has(#deckShow[open]){overflow:hidden}
 #aiSlides:not([hidden]){display:flex;align-items:center;justify-content:center;gap:10px;margin:4px auto 12px;font-variant-numeric:tabular-nums}
 #aiSlides button{min-width:32px;padding:6px 10px;border-radius:9px}
 #aiSlides button:disabled{opacity:.35}
+
+/* A shared glass edge for the two composers, with a stable focus ring. */
+#aiView .ai-chat-card #aiForm,.intro-composer{
+ background:linear-gradient(120deg,#201f2bf5,#15151cf7 65%,#221d26f5);
+ border:1px solid #eceaff35;box-shadow:inset 0 1px #ffffff0d,0 16px 54px #0005;
+ border-radius:22px;
+}
+#aiView .ai-chat-card #aiForm:focus-within,.intro-composer:focus-within{
+ border-color:#c2c6ff99;box-shadow:0 0 0 3px #afbaff15,0 18px 54px #100c3044;
+}
+#templatesView .template-grid button.template-card{
+ background:linear-gradient(155deg,#1b1c24,#101015 74%);border:1px solid #ffffff17;
+ border-radius:20px;box-shadow:inset 0 1px #ffffff08;
+}
+#templatesView .template-grid button.template-card>strong{letter-spacing:-.025em;line-height:1.3}
+#studioView .fcp-project-toolbar{background:linear-gradient(180deg,#1b1b22,#141419);box-shadow:inset 0 -1px #ffffff10}
+#aiSlides button,#studioView .fcp-project-toolbar button{font-variant-numeric:tabular-nums}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ #templatesView .template-grid button.template-card{transition:transform .28s ease,border-color .28s ease,box-shadow .28s ease}
+ #templatesView .template-grid button.template-card:hover{transform:translateY(-3px);border-color:#bac7ff65;box-shadow:0 14px 32px #0005}
+ #aiView .ai-chat-card #aiForm,.intro-composer{transition:border-color .22s,box-shadow .22s}
+}

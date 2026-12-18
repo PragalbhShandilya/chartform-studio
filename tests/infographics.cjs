@@ -806,3 +806,10 @@ console.log('Embedded chart save checks passed: linked drafts, style and formula
  assert.match(svg,/clipPath/);
  assert.doesNotMatch(svg,/unsafe/);
 }
+
+// A PowerPoint group becomes editable children with their own rotation.
+{
+ const infographic=I.normalize({format:'landscape',blocks:['shape','text','image'].map((kind,i)=>({kind,body:'Revenue',x:50+200*i,y:80,width:100,height:50,rotation:-12}))});
+ const svg=I.render({...initial,infographic},()=> '');
+ for(const x of [100,300,500])assert.ok(svg.includes('rotate(-12 '+x+' 105)'));
+}
