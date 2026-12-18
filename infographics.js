@@ -85,7 +85,12 @@ const InfographicStudio=(()=>{
   const blocks=value.blocks.slice(0,maxBlocks).filter(b=>b&&kinds.includes(b.kind)).map((b,i)=>{
    let id=String(b.id||'block-'+i).replace(/[^a-z0-9_-]/gi,'').slice(0,40)||'block-'+i;if(seen.has(id))id+='-'+i;seen.add(id);
    const shapeType=shapeTypes.includes(b.shapeType)?b.shapeType:'rectangle';
+   // Imported fills use bounded numeric stops, never raw SVG from a document.
+   const stops=b.kind==='shape'&&Array.isArray(b.gradient?.stops)?b.gradient.stops.slice(0,16)
+    .filter(s=>s&&hex(s.color,null)).map(s=>({pos:clamp(s.pos,0,1,0),opacity:clamp(s.opacity,0,1,1),color:s.color})):[];
    const shape=b.kind==='shape'?{shapeType,stroke:hex(b.stroke,null),
+    ...(stops.length>1?{gradient:{angle:clamp(b.gradient.angle,-360,360,0),stops}}:{}),
+    ...(Number.isFinite(b.fillOpacity)?{fillOpacity:clamp(b.fillOpacity,0,1,1)}:{}),
     strokeWidth:b.strokeWidth==null?null:clamp(b.strokeWidth,0,24,null),
     cornerRadius:b.cornerRadius==null?null:clamp(b.cornerRadius,0,100,null),
     ...(shapeType==='line'&&lineDirections.includes(b.lineDirection)?{lineDirection:b.lineDirection}:{}),
@@ -627,13 +632,22 @@ const InfographicStudio=(()=>{
   return output;
  }
  function shapeMarkup(block,bounds){
+  if(!block.gradient||block.transparentBackground)return shapeGeometry(block,bounds,block.fill);
+  const {angle,stops}=block.gradient;
+  const id='info-gradient-'+block.id+'-'+stops.map(s=>s.color.slice(1)).join('');
+  const rad=angle*Math.PI/180,x=Math.cos(rad),y=Math.sin(rad),span=(Math.abs(x)+Math.abs(y))/2;
+  const defs='<defs><linearGradient id="'+id+'" x1="'+(.5-span*x)+'" y1="'+(.5-span*y)+'" x2="'+(.5+span*x)+'" y2="'+(.5+span*y)+'">'+
+   stops.map(s=>'<stop offset="'+s.pos+'" stop-color="'+s.color+'" stop-opacity="'+s.opacity+'"/>').join('')+'</linearGradient></defs>';
+  return defs+shapeGeometry(block,bounds,'url(#'+id+')');
+ }
+ function shapeGeometry(block,bounds,paint){
   const {x,y,width,height,shapeType,color,fill,stroke,strokeWidth,cornerRadius,transparentBackground,lineDirection,lineDash}=block;
   const line=shapeType==='line';
   const outline=strokeWidth??(line||stroke||transparentBackground?1:0);
   let strokeStyle=outline>0?' stroke="'+(stroke||color)+'" stroke-width="'+outline+'"':'';
   if(outline>0&&lineDash==='dashed')strokeStyle+=' stroke-dasharray="'+(3*outline)+' '+(2*outline)+'"';
   if(outline>0&&lineDash==='dotted')strokeStyle+=' stroke-dasharray="0 '+(2.5*outline)+'" stroke-linecap="round"';
-  const style=(line||transparentBackground?'':' data-info-background=""')+' data-info-shape="'+shapeType+'" fill="'+(line||transparentBackground?'none':fill)+'"'+strokeStyle;
+  const style=(line||transparentBackground?'':' data-info-background=""')+' data-info-shape="'+shapeType+'" fill="'+(line||transparentBackground?'none':paint)+'"'+(block.fillOpacity<1?' fill-opacity="'+block.fillOpacity+'"':'')+strokeStyle;
   if(line){
    const direction=lineDirection||(width>=height?'horizontal':'vertical');
    const x1=direction==='vertical'?x+width/2:x;

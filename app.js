@@ -215,7 +215,12 @@ const InfographicStudio=(()=>{
   const blocks=value.blocks.slice(0,maxBlocks).filter(b=>b&&kinds.includes(b.kind)).map((b,i)=>{
    let id=String(b.id||'block-'+i).replace(/[^a-z0-9_-]/gi,'').slice(0,40)||'block-'+i;if(seen.has(id))id+='-'+i;seen.add(id);
    const shapeType=shapeTypes.includes(b.shapeType)?b.shapeType:'rectangle';
+   // Imported fills use bounded numeric stops, never raw SVG from a document.
+   const stops=b.kind==='shape'&&Array.isArray(b.gradient?.stops)?b.gradient.stops.slice(0,16)
+    .filter(s=>s&&hex(s.color,null)).map(s=>({pos:clamp(s.pos,0,1,0),opacity:clamp(s.opacity,0,1,1),color:s.color})):[];
    const shape=b.kind==='shape'?{shapeType,stroke:hex(b.stroke,null),
+    ...(stops.length>1?{gradient:{angle:clamp(b.gradient.angle,-360,360,0),stops}}:{}),
+    ...(Number.isFinite(b.fillOpacity)?{fillOpacity:clamp(b.fillOpacity,0,1,1)}:{}),
     strokeWidth:b.strokeWidth==null?null:clamp(b.strokeWidth,0,24,null),
     cornerRadius:b.cornerRadius==null?null:clamp(b.cornerRadius,0,100,null),
     ...(shapeType==='line'&&lineDirections.includes(b.lineDirection)?{lineDirection:b.lineDirection}:{}),
@@ -757,13 +762,22 @@ const InfographicStudio=(()=>{
   return output;
  }
  function shapeMarkup(block,bounds){
+  if(!block.gradient||block.transparentBackground)return shapeGeometry(block,bounds,block.fill);
+  const {angle,stops}=block.gradient;
+  const id='info-gradient-'+block.id+'-'+stops.map(s=>s.color.slice(1)).join('');
+  const rad=angle*Math.PI/180,x=Math.cos(rad),y=Math.sin(rad),span=(Math.abs(x)+Math.abs(y))/2;
+  const defs='<defs><linearGradient id="'+id+'" x1="'+(.5-span*x)+'" y1="'+(.5-span*y)+'" x2="'+(.5+span*x)+'" y2="'+(.5+span*y)+'">'+
+   stops.map(s=>'<stop offset="'+s.pos+'" stop-color="'+s.color+'" stop-opacity="'+s.opacity+'"/>').join('')+'</linearGradient></defs>';
+  return defs+shapeGeometry(block,bounds,'url(#'+id+')');
+ }
+ function shapeGeometry(block,bounds,paint){
   const {x,y,width,height,shapeType,color,fill,stroke,strokeWidth,cornerRadius,transparentBackground,lineDirection,lineDash}=block;
   const line=shapeType==='line';
   const outline=strokeWidth??(line||stroke||transparentBackground?1:0);
   let strokeStyle=outline>0?' stroke="'+(stroke||color)+'" stroke-width="'+outline+'"':'';
   if(outline>0&&lineDash==='dashed')strokeStyle+=' stroke-dasharray="'+(3*outline)+' '+(2*outline)+'"';
   if(outline>0&&lineDash==='dotted')strokeStyle+=' stroke-dasharray="0 '+(2.5*outline)+'" stroke-linecap="round"';
-  const style=(line||transparentBackground?'':' data-info-background=""')+' data-info-shape="'+shapeType+'" fill="'+(line||transparentBackground?'none':fill)+'"'+strokeStyle;
+  const style=(line||transparentBackground?'':' data-info-background=""')+' data-info-shape="'+shapeType+'" fill="'+(line||transparentBackground?'none':paint)+'"'+(block.fillOpacity<1?' fill-opacity="'+block.fillOpacity+'"':'')+strokeStyle;
   if(line){
    const direction=lineDirection||(width>=height?'horizontal':'vertical');
    const x1=direction==='vertical'?x+width/2:x;
@@ -4371,6 +4385,36 @@ async function readReport(file){
   const manifest=await xml('ppt/presentation.xml'),ids=all(manifest,'sldId'),size=all(manifest,'sldSz')[0];
   const sx=820/Number(attr(size,'cx')),sy=480/Number(attr(size,'cy')),media=new Map();
   const rgb=node=>{const c=attr(all(node,'srgbClr')[0],'val');return /^[a-f0-9]{6}$/i.test(c)?'#'+c:null};
+  // A group has its own coordinate system. Compose offsets and scales
+  // at every level, including a diagram inside a resized group.
+  const child=(el,key)=>Array.from(el?.children||[]).find(n=>n.localName===key);
+  const theme=new Map();
+  for(const el of all(await xml('ppt/theme/theme1.xml'),'clrScheme')[0]?.children||[]){
+   const c=attr(el.firstElementChild,'lastClr')||attr(el.firstElementChild,'val');
+   if(/^[a-f0-9]{6}$/i.test(c))theme.set(el.localName,'#'+c);
+  }
+  function paint(el){
+   const scheme=all(el,'schemeClr')[0],key=attr(scheme,'val');
+   const color=rgb(el)||theme.get(({bg1:'lt1',tx1:'dk1',bg2:'lt2',tx2:'dk2'})[key]||key);
+   if(!color||!scheme)return color;
+   // SmartArt uses relative hue, saturation and lightness offsets on theme swatches.
+   const offset=name=>Number(attr(child(scheme,name),'val'))||0;
+   if(!offset('hueOff')&&!offset('satOff')&&!offset('lumOff'))return color;
+   const [r,g,b]=color.slice(1).match(/../g).map(c=>parseInt(c,16)/255);
+   const hi=Math.max(r,g,b),lo=Math.min(r,g,b),delta=hi-lo,l=(hi+lo)/2;
+   const h=(delta===0?0:hi===r?(g-b)/delta:hi===g?2+(b-r)/delta:4+(r-g)/delta)*60+offset('hueOff')/60000;
+   const unit=x=>Math.min(1,Math.max(0,x));
+   const saturation=unit((delta?delta/(1-Math.abs(2*l-1)):0)+offset('satOff')/100000),light=unit(l+offset('lumOff')/100000);
+   return '#'+[0,8,4].map(n=>{
+    const k=((n+h/30)%12+12)%12;
+    return Math.round(255*(light-saturation*Math.min(light,1-light)*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0');
+   }).join('');
+  }
+  const opacity=node=>Number(attr(all(node,'alpha')[0],'val')??100000)/100000;
+  const bounds=(t,m)=>{
+   const o=child(t,'off'),e=child(t,'ext');
+   return {x:m.x+attr(o,'x')*m.sx,y:m.y+attr(o,'y')*m.sy,width:attr(e,'cx')*m.sx,height:attr(e,'cy')*m.sy};
+  };
   const names=ids.length?ids.map(id=>rel.get(Array.from(id.attributes).find(a=>a.prefix&&a.localName==='id')?.value)).map(path=>path?.replace(/^\/?ppt\//,'')):
    [...entries.keys()].filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true})).map(n=>n.slice(4));
   if(names.length>50)throw Error('Use a reference deck with up to 50 slides.');
@@ -4400,38 +4444,78 @@ async function readReport(file){
    // fall back to generative composition instead of silently dropping them.
    const items=[],background=rgb(all(doc,'bg')[0])||'#ffffff';
    let supported=true;
-   for(const el of all(doc,'spTree')[0]?.children||[]){
-    if(['nvGrpSpPr','grpSpPr','extLst'].includes(el.localName))continue;
-    const transform=all(el,'xfrm')[0],off=all(transform,'off')[0],ext=all(transform,'ext')[0];
-    const box={x:attr(off,'x')*sx,y:attr(off,'y')*sy,width:attr(ext,'cx')*sx,height:attr(ext,'cy')*sy};
-    if(!Object.values(box).every(Number.isFinite)||!box.width||!box.height){supported=false;continue}
-    if(el.localName==='pic'){
-     const target=links.get(attr(all(el,'blip')[0],'embed'));
-     if(!/^(?:\.\.\/|\/ppt\/)media\/[\w.-]+\.(png|jpe?g|webp)$/i.test(target)){supported=false;continue}
-     const path='ppt/media/'+target.split('/').pop();
-     if(!media.has(path)){
-      const blob=await part(path);
-      if(!blob||blob.size>3*1024*1024){supported=false;continue}
-      const mime=path.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg');
-      const data=await new Promise((resolve,reject)=>{
-       const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);
-       reader.readAsDataURL(blob.slice(0,blob.size,'image/'+mime));
-      });
-      media.set(path,data);
+   async function visit(tree,m,localLinks,depth=0,diagram=false){
+    if(depth>16||!tree){supported=false;return}
+    for(const el of tree.children){
+     if(['nvGrpSpPr','grpSpPr','extLst'].includes(el.localName))continue;
+     const props=child(el,el.localName==='grpSp'?'grpSpPr':'spPr');
+     const t=child(props,'xfrm')||child(el,'xfrm'),box=bounds(t,m);
+     if(!Object.values(box).every(Number.isFinite)||box.width<=0||box.height<=0||Number(attr(t,'rot'))||['flipH','flipV'].some(k=>['1','true'].includes(attr(t,k)))){supported=false;continue}
+     if(el.localName==='grpSp'){
+      const origin=child(t,'chOff'),extent=child(t,'chExt');
+      const dx=box.width/attr(extent,'cx'),dy=box.height/attr(extent,'cy');
+      await visit(el,{x:box.x-dx*attr(origin,'x'),y:box.y-dy*attr(origin,'y'),sx:dx,sy:dy},localLinks,depth+1,diagram);
+      continue;
      }
-     items.push({...box,kind:'image',asset:media.get(path),imageFit:'contain'});
-    }else if(el.localName==='sp'&&words(el)){
-     const r=all(el,'rPr')[0]||all(el,'defRPr')[0],fontSize=Number(attr(r,'sz'))*127*sx||Math.min(box.height*.65,24);
-     const family=attr(all(r,'latin')[0],'typeface')?.toLowerCase();
-     items.push({...box,kind:'text',body:all(el,'p').map(words).join('\n').trim(),fontSize,fontFamily:family||'arial',
-      textAlign:({ctr:'center',r:'right'})[attr(all(el,'pPr')[0],'algn')]||'left',fontWeight:['1','true'].includes(attr(r,'b'))?700:400,
-      color:rgb(r)||'#202020',italic:attr(r,'i')==='1'});
-    }else{
-     const chart=charts.get(attr(all(el,'chart')[0],'id'));
-     if(!chart){supported=false;continue}
-     items.push({...box,kind:'chart',...chart});
+     const ids=all(el,'relIds')[0];
+     if(ids&&!diagram){
+      // Resolve both relationships, never assume drawingN matches dataN.
+      // Only read internal parts, never external URLs or executable content.
+      const dataPath=localLinks.get(attr(ids,'dm'));
+      if(!/^(?:\.\.\/|\/ppt\/)diagrams\/data\d+\.xml$/.test(dataPath)){supported=false;continue}
+      const data=await xml('ppt/diagrams/'+dataPath.split('/').pop());
+      lines.push(...all(data,'p').map(words).filter(Boolean));
+      const drawing=localLinks.get(attr(all(data,'dataModelExt')[0],'relId'));
+      if(!/^(?:\.\.\/|\/ppt\/)diagrams\/drawing\d+\.xml$/.test(drawing)){supported=false;continue}
+      const partName=drawing.split('/').pop(),drawingDoc=await xml('ppt/diagrams/'+partName);
+      await visit(all(drawingDoc,'spTree')[0],{...m,x:box.x,y:box.y},await relations('ppt/diagrams/_rels/'+partName+'.rels'),depth+1,true);
+      continue;
+     }
+     const geom=attr(child(props,'prstGeom'),'prst'),picture=el.localName==='pic'||child(props,'blipFill');
+     if(picture){
+      const target=localLinks.get(attr(all(el,'blip')[0],'embed'));
+      if(!/^(?:\.\.\/|\/ppt\/)media\/[\w.-]+\.(png|jpe?g|webp)$/i.test(target)){supported=false;continue}
+      const path='ppt/media/'+target.split('/').pop();
+      if(!media.has(path)){
+       const blob=await part(path);
+       if(!blob||blob.size>3*1024*1024){supported=false;continue}
+       const mime=path.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg');
+       const data=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);
+        reader.readAsDataURL(blob.slice(0,blob.size,'image/'+mime));
+       });
+       media.set(path,data);
+      }
+      items.push({...box,kind:'image',asset:media.get(path),imageFit:geom==='ellipse'?'cover':'contain',imageClip:geom==='ellipse'?'circle':'rectangle'});
+     }else if(el.localName==='sp'){
+      const solid=child(props,'solidFill'),gradient=child(props,'gradFill'),line=child(props,'ln');
+      const stops=all(gradient,'gs').map(g=>({pos:Number(attr(g,'pos'))/100000,color:paint(g),opacity:opacity(g)})).sort((a,b)=>a.pos-b.pos);
+      const fill=paint(solid)||stops[0]?.color,stroke=paint(child(line,'solidFill'));
+      if(fill||stroke){
+       if(!['rect','roundRect','ellipse','chevron','rightArrow'].includes(geom)){supported=false;continue}
+       const path=geom==='chevron'?'M 0 0 L 80 0 L 100 50 L 80 100 L 0 100 L 20 50 Z':geom==='rightArrow'?'M 0 25 L 65 25 L 65 0 L 100 50 L 65 100 L 65 75 L 0 75 Z':'';
+       items.push({...box,kind:'shape',shapeType:path?'path':geom==='ellipse'?'ellipse':'rectangle',body:path,
+        cornerRadius:geom==='roundRect'?Math.min(box.width,box.height)/6:0,fill,transparentBackground:!fill,
+        fillOpacity:opacity(solid),gradient:stops.length?{stops,angle:Number(attr(child(gradient,'lin'),'ang')||0)/60000}:null,
+        stroke,strokeWidth:stroke?Number(attr(line,'w')||12700)*m.sx:0});
+      }else if(!words(el)){supported=false;continue}
+     }else{
+      const chart=charts.get(attr(all(el,'chart')[0],'id'));
+      if(!chart){supported=false;continue}
+      items.push({...box,kind:'chart',...chart});
+     }
+     if(el.localName==='sp'&&words(el)){
+      // Diagram labels have independent frames even when their parent is an ellipse.
+      const label=child(el,'txXfrm')?bounds(child(el,'txXfrm'),m):box;
+      const r=all(el,'rPr')[0]||all(el,'defRPr')[0],fontSize=Number(attr(r,'sz'))*127*m.sy||Math.min(label.height*.65,24);
+      const family=attr(all(r,'latin')[0],'typeface')?.toLowerCase();
+      items.push({...label,kind:'text',body:all(el,'p').map(words).join('\n').trim(),fontSize,fontFamily:family||'arial',
+       textAlign:({ctr:'center',r:'right'})[attr(all(el,'pPr')[0],'algn')]||'left',fontWeight:['1','true'].includes(attr(r,'b'))?700:400,
+       color:paint(r)||paint(all(el,'fontRef')[0])||'#202020',italic:attr(r,'i')==='1'});
+     }
     }
    }
+   await visit(all(doc,'spTree')[0],{x:0,y:0,sx,sy},links);
    const section={text:lines.join('\n'),layout,colors};
    // A local-only property keeps image bytes out of JSON requests and summaries.
    if(supported&&items.length)Object.defineProperty(section,'page',{value:{background,items}});
@@ -5785,7 +5869,7 @@ async function refreshSlides(reference,table,prompt,signal,progress){
   const blocks=[];
   const slot=(kind,label)=>{const slot=slots.length+1;slots.push({slot,slide:pages.length+1,title,kind,label});return slot};
   for(const item of page.items){
-   const b={...item,transparentBackground:true,fill:page.background};
+   const b={transparentBackground:true,fill:page.background,...item};
    if(b.kind==='text'){
     b.body=update(b.body);
     if(/^[+-]?[\d,]+(?:\.\d+)?$/.test(b.body)&&!/^20\d\d$/.test(b.body)){
