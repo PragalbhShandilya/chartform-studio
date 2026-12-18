@@ -984,3 +984,14 @@ for(const name of ['Clustered Columns','grouped_column_chart','invalid layout'])
  }});
  assert.deepEqual(result.bindings,bindings);
 }
+
+// Design studies should be distinct, and never override reference decks or ordinary edits.
+{
+ const {creativeBrief}=await import('../scripts/chart-ai.mjs');
+ const briefs=['loses customers','city budget','production ramp','price vs demand','distribution','milestones','top 10','unclassified'].map(prompt=>creativeBrief({prompt}));
+ assert.equal(new Set(briefs).size,8);
+ assert.match(briefs[0],/Never sum/);
+ assert.match(briefs[1],/Reconcile/);
+ assert.equal(creativeBrief({prompt:'change this budget',chart:{},destination:'current'}),'');
+ assert.equal(creativeBrief({prompt:'match budget',reports:[{}]}),'');
+}
