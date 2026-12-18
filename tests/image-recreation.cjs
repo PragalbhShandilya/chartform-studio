@@ -132,7 +132,7 @@ const timeline=vm.createContext({
  state:poster,$:node,document:{createElement:element},chartExplorer:node('chart'),
  lineTypes:[],overlayIndex:-1,previewProject:()=>timeline.state,
  showChartDataIssue(){},clearChartReadout(){},prepareChartKeyboardMarks(){},
- bindInfographicView(){},refreshInfoSelection(){},fitChartCanvas(){},selectChartOverlay(){},
+ bindInfographicView(){},refreshInfoSelection(){},fitNewSurface(){},selectChartOverlay(){},
  refreshMultipleSelection(){},renderMarkers(){},
  svg:(_focus,project)=>project.infographic?InfographicStudio.render(project,()=>'<svg/>'):'<svg/>',
 });
