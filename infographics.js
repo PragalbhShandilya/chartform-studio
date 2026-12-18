@@ -921,7 +921,7 @@ const InfographicStudio=(()=>{
     // landscape viewBox otherwise letterboxes funnels and treemaps.
     if(fluid&&['funnel','treemap'].includes(b.chartType)&&!b.chartOptions?.chartHeight){
      mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*820/chartWidth,340,760,480));
-     if(b.chartType==='funnel'&&!b.chartOptions?.dataLabelContent&&!mini.fitMarks&&!mini.signMarks)mini.dataLabels=false;
+     if(b.chartType==='funnel'&&['auto',undefined].includes(b.chartOptions?.dataLabelPosition)&&[undefined,'value','category','categoryValue'].includes(b.chartOptions?.dataLabelContent)&&!mini.fitMarks&&!mini.signMarks)mini.dataLabels=false;
     }
     const positioned=placedLegend||mini.overlays.length||mini.markers.length||Object.keys(mini.elementPositions).length||project.overlays?.some(overlay=>overlay.anchorBlockId===b.id);
     const savedHeight=Number(b.chartOptions?.chartHeight);

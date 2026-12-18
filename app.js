@@ -1051,7 +1051,7 @@ const InfographicStudio=(()=>{
     // landscape viewBox otherwise letterboxes funnels and treemaps.
     if(fluid&&['funnel','treemap'].includes(b.chartType)&&!b.chartOptions?.chartHeight){
      mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*820/chartWidth,340,760,480));
-     if(b.chartType==='funnel'&&!b.chartOptions?.dataLabelContent&&!mini.fitMarks&&!mini.signMarks)mini.dataLabels=false;
+     if(b.chartType==='funnel'&&['auto',undefined].includes(b.chartOptions?.dataLabelPosition)&&[undefined,'value','category','categoryValue'].includes(b.chartOptions?.dataLabelContent)&&!mini.fitMarks&&!mini.signMarks)mini.dataLabels=false;
     }
     const positioned=placedLegend||mini.overlays.length||mini.markers.length||Object.keys(mini.elementPositions).length||project.overlays?.some(overlay=>overlay.anchorBlockId===b.id);
     const savedHeight=Number(b.chartOptions?.chartHeight);
@@ -3778,7 +3778,8 @@ function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bo
     const y=top+index*step,w=(right-left)*.60*fractions[index],buildKey='funnel:'+index;
     if(index%Math.ceil(rows.length/12)===0){
      const size=state._fluidPanel?Math.min(18,Math.max(12,step*.45)):12;
-     const captions=caption(left+4,y+step/2+4,short(row[0],Math.floor(252/size)),'start',size)+
+     const parts=state._fluidPanel?rankedLabelLines(row[0],state,size,(right-left)*.19,step-6):[short(row[0],21)];
+     const captions=parts.map((part,j)=>caption(left+4,y+step/2+4+(j-(parts.length-1)/2)*(size+3),part,'start',size)).join('')+
       caption(right-10,y+step/2+4,row[1]==null?'–':num(row[1]),'end',size);
      axes+=w>0&&captions?buildWrap(captions,buildKey):captions;
     }
