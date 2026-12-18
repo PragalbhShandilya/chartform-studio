@@ -844,7 +844,10 @@ const InfographicStudio=(()=>{
     const legacyNote=variance&&b.title==='Variance calculation'&&/^Variance = .+ − .+ for categories with both values\.$/.test(b.body);
     const coverage=b.body.includes('{{budgetCoverage}}')||legacyNote?budgetCoverage(project,variance||b):null;
     description=coverage?.detail||'';
-    const boundBody=formulas.mapTextBindings(linkedCaption(b.body,project),(formula,decimals)=>{
+    // Older AI decks sometimes stored a headline in the block label alone.
+    // Leave intentionally blank ordinary text boxes and subtitles alone.
+    const copy=project.aiComposition&&b.id==='headline'&&!b.body.trim()&&b.title===project.title?'{{title}}':b.body;
+    const boundBody=formulas.mapTextBindings(linkedCaption(copy,project),(formula,decimals)=>{
      if(!formula||!project.rows.length)return '—';
      const {value,references}=formulas.evaluate(formula,project);
      return number(references.length?value:null,false,decimals??project.decimals,'standard');
@@ -4379,8 +4382,8 @@ async function readReport(file){
 }
 function reportContext(prompt){
  const candidates=[...datasetFiles].filter(([,v])=>v.report||v.importFailed);
- const named=candidates.filter(([path])=>prompt.toLowerCase().includes(path.toLowerCase()));
- const selected=named.length?named:/\b(?:uploads?|uploaded|attached|reference|prior|previous|last year|pptx?|docx?|word|reports?|powerpoint)\b/i.test(prompt)?candidates.filter(([path])=>/\.(pptx|docx|txt|md)$/i.test(path)):[];
+ const named=candidates.filter(([path,v])=>v.report&&prompt.toLowerCase().includes(path.toLowerCase()));
+ const selected=named.length?named:/\b(?:reference|prior report|previous (?:cycle|report|deck)|last year.s report|pptx?|docx?|word|reports?|powerpoint|attached (?:files|documents)|uploaded (?:files|documents))\b/i.test(prompt)?candidates.filter(([path])=>/\.(pptx|docx|txt|md)$/i.test(path)):[];
  if(selected.some(([,v])=>v.importFailed))throw Error('A reference could not be read. Check the file list before generating.');
  const reports=selected.map(([name,v])=>({name,sections:v.report}));
  if(JSON.stringify(reports).length>32000)throw Error('Name a smaller set of reference documents in your request.');
@@ -5680,13 +5683,14 @@ function requestedDeck(prompt){
  const outline=[...prompt.matchAll(/\bslide\s*#?(\d+)\s*[:.\-–—]/gi)];
  const n=count?Number(count[1])||['zero','one','two','three','four','five','six','seven','eight','nine','ten'].indexOf(count[1].toLowerCase()):outline.length;
  if(count&&n===1)return null;
+ if(!count&&!outline.length&&/\b(?:new|another|one|single|current|this) slide\b/i.test(prompt))return null;
  const report=/\breport\b/i.test(prompt)&&/\b(?:previous|prior|last|cycle|pptx|docx|attached|uploaded)\b/i.test(prompt);
  if(n<2&&!report&&!/\b(?:presentation|deck|multiple slides|slide show|slideshow)\b/i.test(prompt))return null;
  if(n>maxProjectSlides)throw Error('Use up to '+maxProjectSlides+' slides.');
  return {count:n,outline,report};
 }
 function addLiveCaption(p,prompt){
- if(!/\b(?:hover|live text|dynamic text)/i.test(prompt)||!p.rows.length)return p;
+ if(!/\b(?:hover|live text|dynamic text)/i.test(prompt)||/\b(?:no|without|remove|disable) (?:a |the |live )?hover/i.test(prompt)||!p.rows.length)return p;
  const unit=/\bmillions?\b/i.test(prompt)?'M':/\bbillions?\b/i.test(prompt)?'B':'';
  const caption='{{hoverLabel}}  ·  {{hoverSeries}}   {{hoverValue}}'+unit+(/\b(?:yoy|year.over.year)\b/i.test(prompt)?'   {{hoverYear}} YoY':'');
  const ink=parseInt(p.background.slice(1,3),16)*.299+parseInt(p.background.slice(3,5),16)*.587+parseInt(p.background.slice(5),16)*.114>146?'#151821':'#ffffff';
@@ -5694,9 +5698,9 @@ function addLiveCaption(p,prompt){
   const doc=InfographicStudio.normalize(p.infographic),height=InfographicStudio.formats[doc.format];
   if(doc.blocks.some(b=>b.kind==='text'&&b.body.includes('{{hover')))return p;
   if(doc.blocks.length>=InfographicStudio.maxBlocks)throw Error('The infographic needs room for a live caption.');
-  const scale=Math.min(1,(height-48)/Math.max(1,...doc.blocks.map(b=>b.y+b.height)));
+  const scale=Math.min(1,(height-68)/Math.max(1,...doc.blocks.map(b=>b.y+b.height)));
   const blocks=doc.blocks.map(b=>({...b,y:b.y*scale,height:b.height*scale,fontSize:Math.max(10,b.fontSize*scale)}));
-  blocks.push({kind:'text',id:'live-'+crypto.randomUUID().slice(0,8),title:'Live values',body:caption,x:20,y:height-40,width:780,height:36,fontSize:18,color:ink,transparentBackground:true});
+  blocks.push({kind:'text',id:'live-'+crypto.randomUUID().slice(0,8),title:'Live values',body:caption,x:24,y:height-60,width:772,height:36,fontSize:18,color:ink,transparentBackground:true});
   return {...p,infographic:InfographicStudio.normalize({...doc,blocks})};
  }
  // Keep the value below the heading and above the plotting area.
@@ -5712,7 +5716,7 @@ async function generateAIDeck(prompt,plan,signal,progress){
  const reports=reportContext(prompt);
  const datasets=await aiUploadedDatasetContext(prompt+(reports.length?' uploaded spreadsheets':''),signal,progress);
  const reference=reports.find(r=>/\.pptx$/i.test(r.name))||reports[0];
- const count=plan.count||Math.max(2,reference?.sections.length||3);
+ const count=plan.count||(reference?.sections.length>1?reference.sections.length:3);
  if(count+(blank?0:slideDeck.length)>maxProjectSlides)throw Error('There is room for '+(maxProjectSlides-(blank?0:slideDeck.length))+' new slides.');
  const prefix=plan.outline.length?prompt.slice(0,plan.outline[0].index):prompt;
  for(let i=0;i<count;i++){
@@ -5720,8 +5724,9 @@ async function generateAIDeck(prompt,plan,signal,progress){
   const step=plan.outline.find(s=>Number(s[1])===i+1);
   const next=plan.outline[plan.outline.indexOf(step)+1];
   const brief=step?prompt.slice(step.index+step[0].length,next?.index).trim().split(/(?<=[.!?])\s+(?=Use a dark|Include a live|On every slide)/i)[0]:'';
-  const overview=!brief&&(/infographic/i.test(prompt)||reports.length)&&i===0;
-  const outputMode=/infographic|scorecard|dashboard/i.test(brief)||overview?'infographic':'chart';
+  const heading=reference?.sections[i]?.text.split('\n')[0]||'';
+  const overview=!brief&&!heading&&(/infographic/i.test(prompt)||reports.length)&&i===0;
+  const outputMode=/infographic|scorecard|dashboard/i.test(brief||heading)||overview?'infographic':'chart';
   const focus=brief||(reference?.sections[i]?'Follow reference section '+(i+1):i===0?'Executive overview':i===count-1?'Trend and key takeaway':'Comparison '+i);
   const task='Create one '+(outputMode==='chart'?'chart':'landscape infographic with a data-linked chart')+' for this part only: '+focus+'. '+prefix.replace(/\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten)[ -]+slides?\b/gi,'')+(/dark|black background/i.test(prompt)?' Use a dark background.':'');
   const payload=aiRequestPayload(prompt,true,datasets);
@@ -5735,6 +5740,11 @@ async function generateAIDeck(prompt,plan,signal,progress){
   const chart=result.chart;
   let p={...structuredClone(initial),...chart,...aiChartSourceChanges(result,payload,null),aiComposition:true,projectName:state.projectName,readout:null,overlays:[],infographic:chart.infographic?InfographicStudio.normalize(chart.infographic):null};
   if(!recoverableProject(p)||Boolean(p.infographic)!==(outputMode==='infographic'))throw Error('Slide '+(i+1)+' did not match the requested format. No slides were added.');
+  // Use a common slide height. Keep the original panel data and formulas,
+  // including series indices for non-adjacent comparison columns.
+  if(!p.infographic)p.chartHeight=480;
+  const names=reports.map(r=>r.name);
+  if(names.length)p.sourceNote=[p.sourceNote,'Reference: '+names.join(', ')].filter(Boolean).join(' · ').slice(0,240);
   p=addLiveCaption(p,prompt);
   svg(-1,p);
   projects.push(p);
@@ -6322,7 +6332,7 @@ if(aiDownloadProject)aiDownloadProject.onclick=()=>{
   $('aiStatus').textContent='Apply or discard pending spreadsheet edits before downloading the project';
   return;
  }
- download(JSON.stringify(state,null,2),'application/json','json',state.projectName||state.title);
+ download(JSON.stringify(serializeDeckProject(),null,2),'application/json','json',state.projectName||state.title);
 };
 const aiDownloadHtml=$('aiDownloadHtml');
 if(aiDownloadHtml)aiDownloadHtml.onclick=()=>{
@@ -10389,6 +10399,18 @@ function chooseHomeDemo(type){
 }
 for(const button of homeDemos)button.onclick=()=>chooseHomeDemo(button.dataset.homeDemo);
 for(const button of document.querySelectorAll('[data-open-story]'))button.onclick=()=>{const project=homeExampleProject(button.dataset.openStory);if(button.dataset.storyMotion)Object.assign(project,{motion:'build',motionTrigger:'click',motionSequence:'elements'});openTemplateProject(project);if(button.dataset.storyMotion)selectStudioSection('animationPanel');if(button.hasAttribute('data-story-export'))$('export').click();};
+$('refreshReport').addEventListener('click',event=>{
+ if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ window.addEventListener('hashchange',()=>{
+  if(location.hash!=='#ai'||assistantRequest)return;
+  const input=$('aiPrompt');
+  if(!input.value.trim()){
+   input.value='Refresh my previous report using the uploaded spreadsheet for this cycle. Follow the original structure, compare periods and add live hover text on each slide.';
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  $('aiUpload').click();
+ },{once:true});
+});
 $('homeDatasets').addEventListener('click',event=>{
  if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
  window.addEventListener('hashchange',()=>{
