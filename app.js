@@ -2153,7 +2153,12 @@ $('liveAdd').onclick=()=>{
   update({infographic:InfographicStudio.normalize({...doc,blocks:[...doc.blocks,block]})});
  }else{
   const offset=(state.overlays||[]).filter(o=>o.text?.includes('{{hover')).length;
-  update({overlays:identifyOverlays([...(state.overlays||[]),{type:'text',text:template,x:4,y:(96+24*(offset%6))/overlayUnitY(state),width:0,height:0,fontSize:18,color:liveInk(state)}])});
+  // Use the open band between the title and the legend. A subtitle
+  // consumes this band, so reserve a footer for automatic legend entries.
+  const baseline=(state.subtitle?.trim()?96:76)+24*(offset%6);
+  const layout=chartLegendLayout(state);
+  const moveLegend=layout.position==='top'&&layout.bounds&&layout.bounds.top<baseline+10;
+  update({...(moveLegend?{legendPosition:'bottom'}:{}),overlays:identifyOverlays([...(state.overlays||[]),{type:'text',text:template,x:4,y:baseline/overlayUnitY(state),width:0,height:0,fontSize:18,color:liveInk(state)}])});
  }
  notice('Hover over a data point to update the text. Drag the box to reposition it.');
 };
