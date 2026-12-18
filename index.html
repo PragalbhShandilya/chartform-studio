@@ -4,7 +4,7 @@
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=fa6750192972">
 <link rel="stylesheet" href="./home.css?v=8927241566a2">
-<link rel="stylesheet" href="./gallery.css?v=fe5b45a63a09">
+<link rel="stylesheet" href="./gallery.css?v=6562327f0246">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <!-- Dataset dialogs are outside the routed views so the same table viewer can serve several entry points. -->
@@ -331,6 +331,15 @@
 </div><div id="animationPanel" hidden>
 <label>Effect<select id="motion"><option value="none">None</option><option value="build">Animate elements</option><option value="reveal">Whole chart reveal</option><option value="fade">Fade in</option><option value="stagger">Point-by-point</option></select></label>
 <label><span id="motionDurationLabel">Duration</span><select id="motionDuration" aria-label="Animation duration"><option value="0.5">0.5 seconds</option><option value="1">1 second</option><option value="1.5">1.5 seconds</option><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></label>
+<fieldset id="liveMotion">
+ <legend>Live text</legend>
+ <div class="live-demo"><output id="liveSample" aria-live="off"></output><button type="button" id="liveTry" aria-label="Preview next value">Next value</button></div>
+ <label>Content<select id="liveContent"><option value="point">Label and value</option><option value="series">Label, series and value</option><option value="delta">Change from previous</option><option value="year">Year over year</option></select></label>
+ <button type="button" id="liveAdd">Add live text box</button>
+ <label>Transition<select id="liveEffect"><option value="rise">Rise</option><option value="fade">Fade</option><option value="slide">Slide</option><option value="pulse">Pulse</option><option value="none">Instant</option></select></label>
+ <label>Speed<select id="liveSpeed"><option value="120">Fast</option><option value="230">Medium</option><option value="420">Slow</option></select></label>
+ <label>Between points<select id="liveHold"><option value="brief">Hold briefly</option><option value="keep">Hold until exit</option><option value="off">Reset immediately</option></select></label>
+</fieldset>
 <div id="elementMotionControls" hidden><p id="elementMotionHint"></p><label>Playback<select id="motionTrigger"><option value="automatic">Automatic</option><option value="click">Advance on click</option></select></label><label>Sequence<select id="motionSequence"><option value="elements">One element at a time</option><option value="together">Together</option></select></label><p id="elementMotionEstimate"></p><div class="data-actions"><button id="previewElementBuild" type="button">Preview build</button><button id="presentElementBuild" type="button">Presentation view</button><button id="resetElementBuild" type="button">Reset order and effects</button></div><p>Unchecked elements stay visible; move elements up or down to change the build order</p><ol id="elementMotionList" aria-label="Animation elements"></ol><p>Advance on click in Studio or HTML; video and animated SVG play the sequence automatically</p></div>
 <details id="advancedMotionTiming"><summary>Advanced timing</summary><fieldset id="motionTiming"><legend>Timing keyframe</legend>
 <div class="pair"><label>Time (%)<input id="motionKeyTime" type="number" min="1" max="99" step="1"></label><label>Effect (%)<input id="motionKeyValue" type="number" min="0" max="100" step="1"></label></div>
@@ -491,7 +500,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=5b1b5f8b6b4b" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=dec50fed56c0" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
 <form id="inkForm">
 <header><h2 id="inkHeading">Colour rules &amp; labels</h2><button type="button" id="inkClose" aria-label="Close colour rules">×</button></header>
 <p>First match wins on this slide. Unmatched values keep their original colours.</p>
