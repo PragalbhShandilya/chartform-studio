@@ -790,3 +790,19 @@ console.log('Embedded chart save checks passed: linked drafts, style and formula
  const project={...initial,aiComposition:true,infographic:{format:'landscape',blocks:[{id:'headline',kind:'text',title:initial.title,body:'',width:720,height:46}]}};
  assert.match(I.render(project,()=>''),/>Revenue<\/text>/);
 }
+
+// A cached SmartArt drawing can mix transparency, gradients and picture fills.
+// Round-trip through the same normalizer as a saved, reopened project.
+{
+ const ellipse={kind:'shape',shapeType:'ellipse',width:150,height:150,y:30,fill:'#ff9900',transparentBackground:false};
+ const doc=I.normalize({format:'landscape',blocks:[
+  {...ellipse,x:30,fillOpacity:.5},
+  {...ellipse,x:110,gradient:{angle:45,stops:[{pos:0,color:'#01C3CC',opacity:1},{pos:1,color:'#7D2AE7',opacity:.75},{pos:1,color:'url(unsafe)'}]}},
+  {kind:'image',imageClip:'circle',asset:'data:image/png;base64,AAAA',x:30,y:130,width:150,height:150}
+ ]});
+ const svg=I.render({...initial,infographic:I.normalize(JSON.parse(JSON.stringify(doc)))},()=> '');
+ assert.match(svg,/fill-opacity="0.5"/);
+ assert.match(svg,/stop-color="#7D2AE7" stop-opacity="0.75"/);
+ assert.match(svg,/clipPath/);
+ assert.doesNotMatch(svg,/unsafe/);
+}
