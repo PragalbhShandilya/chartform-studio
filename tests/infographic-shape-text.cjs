@@ -31,7 +31,7 @@ assert.match(rotated,/Speed to answers/);
 assert.match(rotated,/<rect class="info-frame" [^>]*x="50" y="75" width="120" height="40"/);
 assert.match(render({...label,rotation:220}),/rotate\(180 110 95\)/);
 assert.doesNotMatch(render({...label,rotation:'45" onload="oops'}),/rotate\(|onload/);
-assert.doesNotMatch(render({...shape,rotation:45}),/rotate\(/);
+assert.match(render({...shape,rotation:45}),/rotate\(/);
 console.log('Infographic geometry preserves legacy guide directions and renders editable diagonal, dashed, dotted, and rotated elements.');
 const routed={...shape,shapeType:'path',body:'M 0 0 Q 50 100 100 0 L 100 100 Z'};
 assert.match(render(routed),/M 50 75 Q 110 115 170 75 L 170 115 Z/);
