@@ -813,3 +813,7 @@ console.log('Embedded chart save checks passed: linked drafts, style and formula
  const svg=I.render({...initial,infographic},()=> '');
  for(const x of [100,300,500])assert.ok(svg.includes('rotate(-12 '+x+' 105)'));
 }
+{
+ const clipAt=x=>I.render({...initial,infographic:{format:'landscape',blocks:[{id:'photo',kind:'image',asset:'data:image/png;base64,AAAA',imageClip:'circle',x,y:80,width:120,height:120}]}},()=> '').match(/clipPath id="([^"]+)"/)[1];
+ assert.notEqual(clipAt(40),clipAt(45));
+}

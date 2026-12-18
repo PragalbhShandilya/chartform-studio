@@ -91,7 +91,7 @@ assert.doesNotMatch(defaultFontMarkup,/@font-face|Chartform Condensed/);
 const roundPhoto={...icon,id:'round-photo',imageClip:'circle'};
 const roundPage=validateInfographic({format:'portrait',blocks:[roundPhoto]});
 assert.equal(studioInfographics.normalize(roundPage).blocks[0].imageClip,'circle');
-assert.match(studioInfographics.render({...chart,referenceImage:'data:image/png;base64,dGVzdA==',infographic:roundPage},()=>''),/<clipPath id="info-image-clip-round-photo"><ellipse/);
+assert.match(studioInfographics.render({...chart,referenceImage:'data:image/png;base64,dGVzdA==',infographic:roundPage},()=>''),/<clipPath id="info-image-clip-round-photo-[0-9-]+"><ellipse/);
 assert.throws(()=>validateInfographic({format:'portrait',blocks:[{...roundPhoto,imageClip:'star'}]}),/invalid image clip/);
 const normalizedIcon=studioInfographics.normalize(transmitted).blocks.at(-1);
 assert.deepEqual(normalizedIcon.crop,sourceCrop);
