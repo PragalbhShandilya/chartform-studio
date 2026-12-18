@@ -1612,7 +1612,7 @@ if(recoverableProject(recoveredProject))state={...structuredClone(initial),...re
 if(!recoverableProject(baseline))baseline=null;
 const maxProjectSlides=30;
 let slideDeck=[{}],activeSlide=0,removedSlide=null;
-const slideThumbnails=new WeakMap();
+const slideThumbnails=new WeakMap(),thumbnailTimers=new WeakMap();
 
 function readSlideDeck(deck,readProject){
  if(!deck)return {active:0,slides:[{}]};
@@ -5711,9 +5711,17 @@ function renderSlideStrip(){
   }
   if(slideThumbnails.get(button)!==project){
    const thumbnail=button.firstElementChild;
-   if(thumbnail.src)URL.revokeObjectURL(thumbnail.src);
-   thumbnail.src=URL.createObjectURL(new Blob([svg(-1,project)],{type:'image/svg+xml'}));
+   // Keep the canvas live. Coalesce only the sidebar image during a burst of edits.
+   clearTimeout(thumbnailTimers.get(button));
    slideThumbnails.set(button,project);
+   const paint=()=>{
+    if(!button.isConnected||slideThumbnails.get(button)!==project)return;
+    const old=thumbnail.src;
+    thumbnail.src=URL.createObjectURL(new Blob([svg(-1,project)],{type:'image/svg+xml'}));
+    if(old)URL.revokeObjectURL(old);
+   };
+   if(thumbnail.src&&index===activeSlide)thumbnailTimers.set(button,setTimeout(paint,130));
+   else paint();
   }
   button.setAttribute('aria-pressed',String(index===activeSlide));
   button.setAttribute('aria-label','Slide '+(index+1)+' of '+slideDeck.length+': '+title);
@@ -8927,9 +8935,8 @@ function drawPlayhead(){
  const gesture=display.type==='scatter'&&hasNumericScatter(display)?'Drag points to adjust X and Y':gestureHints[display.type]||'Drag marks to rearrange · Alt-drag to adjust values';
  $('chartInteractionHelp').textContent=display.infographic?'Drag blocks · resize from the bottom-right corner · Shift-click to select several · right-click to format':gesture+(lineTypes.includes(display.type)?' | Shift-drag lines to compare':'')+' | Right-click or Shift+F10 to format';
 
- fitChartCanvas();
  selectChartOverlay(overlayIndex);
- refreshMultipleSelection();
+ fitNewSurface();
  if($('sheetChartPreview').open)drawSheetChartPreview();
  if($('pointCompare').open)renderPointComparison();
 }
@@ -9031,7 +9038,7 @@ function showMotionPosition(value){
  if(project.motion==='build'){
   if(!motionSurface||motionSurface.root!==root||!motionSurface.build){
    clearChartReadout();chartExplorer.innerHTML=svg(-1,project,false,value/100,true);prepareChartKeyboardMarks();
-   motionSurface={root:chartExplorer.firstElementChild,build:chartBuildPlan(project)};fitChartCanvas();
+   motionSurface={root:chartExplorer.firstElementChild,build:chartBuildPlan(project)};fitNewSurface();
   }
   applyChartBuildPlan(motionSurface.root,motionSurface.build,value/100,motionKey(project));
   return;
@@ -9040,8 +9047,7 @@ function showMotionPosition(value){
   clearChartReadout();
   chartExplorer.innerHTML=svg(-1,project,false,value/100,true);prepareChartKeyboardMarks();
   selectChartOverlay(overlayIndex);
- refreshMultipleSelection();
-  fitChartCanvas();
+  fitNewSurface();
   const mounted=chartExplorer.firstElementChild;
   motionSurface={
    root:mounted,
@@ -9120,13 +9126,21 @@ $('playMotion').onclick=()=>{
  motionPresentation=false;
  playMotionRange(motionPosition===100?0:motionPosition,100);
 };
-let fittingChartCanvas=false;
+// Stage resizing is handled by ResizeObserver. Replacing marks at the same
+// aspect ratio should not force a synchronous layout of the entire workspace.
+let fittingChartCanvas=false,fittedViewBox=null;
+function fitNewSurface(){
+ const box=chartExplorer.firstElementChild?.getAttribute('viewBox');
+ if(!box||box!==fittedViewBox)fitChartCanvas();
+ else refreshMultipleSelection();
+}
 function fitChartCanvas(){
  if(fittingChartCanvas)return;
  const root=chartExplorer.querySelector(':scope>svg'),stage=$('stage'),layout=$('studioView').querySelector('.layout');
  if(!root||!stage.clientWidth||!stage.clientHeight)return;
  fittingChartCanvas=true;
  try{
+  fittedViewBox=root.getAttribute("viewBox");
   const style=getComputedStyle(stage);
   const paddingX=parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
   const paddingY=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
@@ -10062,7 +10076,7 @@ function createHomeCinema(stage){
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
  canvas.className='film-chart';canvas.setAttribute('aria-hidden','true');
  stage.append(canvas);
- const rows=[['North',120,80,1],['South',90,60,3],['West',150,95,0],['East',110,75,2]];
+ const rows=[['North',120,80,1],['South',90,60,2],['West',150,95,0],['East',110,75,3]];
  const colors=['#74aaff','#a18aff','#ffbc93','#e398dd'];
  const mix=(a,b,t)=>a+(b-a)*t;
  let last='';
@@ -10119,21 +10133,37 @@ function createHomeCinema(stage){
    const x=Math.max(0,Math.min(1,(time-a)/(b-a)));
    return x*x*(3-2*x);
   }
-  const plot=cue(.08,1),sort=cue(1.12,2.06),deck=cue(2.04,3),clear=cue(3.08,4),share=cue(4,5);
+  const plot=cue(1.04,1.53),sort=cue(1.62,2.28),deck=cue(2.32,3),clear=cue(3.08,4),share=cue(4,5);
   const spread=deck-cue(3.08,3.68), paper=1-cue(3.68,4.08)+share;
   const portrait=h>w*1.35;
   const size=Math.min(w*(portrait?.94:.78)/960,h*.58/500);
   const framing=portrait?1:Math.min(1,w/(size*1610));
   const zoom=mix(1,framing,spread);
   ctx.translate(w/2,h*.575);ctx.scale(size*zoom,size*zoom);
+  let sceneOpacity=1;
   function box(x,y,width,height,r,color,alpha=1,stroke=false){
    if(alpha<=0||width<=0||height<=0)return;
-   ctx.globalAlpha=alpha;ctx.beginPath();ctx.roundRect(x,y,width,height,r);
+   ctx.globalAlpha=alpha*sceneOpacity;ctx.beginPath();ctx.roundRect(x,y,width,height,r);
    if(stroke){ctx.strokeStyle=color;ctx.stroke()}else{ctx.fillStyle=color;ctx.fill()}
   }
   function label(value,x,y,font,align='left',color='#faf9ff',opacity=1){
-   ctx.globalAlpha=opacity;ctx.textAlign=align;ctx.fillStyle=color;
+   ctx.globalAlpha=opacity*sceneOpacity;ctx.textAlign=align;ctx.fillStyle=color;
    ctx.font='500 '+(portrait&&font<30?font*1.16:font)+'px system-ui,sans-serif';ctx.fillText(value,x,y);
+  }
+  // The prompt expands into the table. All phases reverse with the scroll.
+  const table=cue(.2,.82);
+  if(table<1){
+   const prompt='Compare regional sales and costs';
+   const typed=prompt.slice(0,8+Math.round((prompt.length-8)*cue(-.46,0)));
+   box(-460,-75,920,150,38,'#171627',1-table);
+   box(-460,-75,920,150,38,'#c4b8ff88',1-table,true);
+   label(typed,-405,12,36,'left','#fff',1-table);
+   box(-401+ctx.measureText(typed).width,-25,3,45,1,'#b7a7ff',1-table);
+   box(326,-42,84,84,25,'#cbc1ff',1-table);
+   label('↑',368,15,47,'center','#171627',1-table);
+   if(!table){ctx.globalAlpha=1;return}
+   sceneOpacity=table;
+   ctx.scale(1,.8+.2*table);
   }
   // The second and third slides fan out behind the original chart.
   const scale=1-.39*spread-.13*clear-.26*share;
@@ -10168,6 +10198,7 @@ function createHomeCinema(stage){
   box(-460,-230,920,460,24,surface,paper);
   box(-460,-230,920,460,24,'#ffffff50',paper,true);
   label('Regional sales',-400,-155,38);
+  label('Web results',-400,-127,19,'left','#beaaff',1-plot);
   label('Revenue',36+plot*214,-155,22,'right','#c9ccff');
   label('Cost',390,-155,22,'right','#ddd8ef');
   colors.forEach((color,i)=>box(125+i*6,-171,6,16,1,color,plot));
@@ -10181,8 +10212,8 @@ function createHomeCinema(stage){
    const shift=i===2?-16*crossing:0;
    // Only fade an overtaken row while its label would collide.
    const westGap=Math.abs(i-2+(rank-i+2)*sort);
-   const eastGap=i===1?Math.abs(-2+3*sort):1;
-   const alpha=i>=2?1:Math.max(0,Math.min(1,(Math.min(westGap,eastGap)-.65)*3));
+
+   const alpha=i>=2?1:Math.max(0,Math.min(1,(westGap-.65)*3));
    box(-402,-118+78*i,804,1,0,'#ffffff38',1-plot);
    box(-435,y-42,870,68,12,'#fdab78',lift*.15);
    label(name,-397+shift,y+2,27,'left',colors[i],alpha);
@@ -10193,6 +10224,15 @@ function createHomeCinema(stage){
    label(revenue,mix(36,x+barWidth+54,plot),y+2-11*plot,28-6*plot,'right','#fff',alpha);
    label(cost,mix(390,x+cost*3.56+53,plot),y+2+13*plot,28-8*plot,'right','#d3cfea',alpha);
   });
+  // Track the lifted bar instead of jumping straight to its destination.
+  const pointer=cue(1.34,1.61)-cue(2.28,2.49);
+  if(pointer>0){
+   ctx.save();ctx.globalAlpha=pointer;
+   ctx.translate(132+120*(1-pointer)-16*Math.sin(Math.PI*sort),73-156*sort+50*(1-pointer));
+   ctx.fillStyle='#fff';ctx.strokeStyle='#151322';ctx.lineWidth=3;
+   const arrow=new Path2D('M0 0 L1 42 L12 31 L22 50 L31 45 L21 27 L38 26 Z');
+   ctx.stroke(arrow);ctx.fill(arrow);ctx.restore();
+  }
   ctx.restore();
   if(!portrait)label('01    /    03',0,216,22,'center','#c8baff',spread);
   label('PowerPoint     /     PDF',0,212,32,'center','#fff',share);
@@ -10206,8 +10246,8 @@ function initHomeScrollStory(){
 
  const cinema=createHomeCinema(stage);
  const description=$('homeScrollDescription');
- const titles=['Start with a table','Compare regions','Rank by revenue','Build a deck','Go transparent','Share the slides'];
- const descriptions=['Paste data or import a spreadsheet','Compare revenue and cost for each region','West leads with 150 in revenue','Arrange multiple views in a single presentation','Keep the chart and drop the background in PNG or SVG','Download the entire deck as PowerPoint or PDF'];
+ const titles=['Start with an idea','Collect web data','Drag the bars','Build a deck','Go transparent','Share the slides'];
+ const descriptions=['Describe the comparison you want','Chartform AI gathers a table from online sources','Move West to the top with its values attached','Arrange multiple views in a single presentation','Keep the chart and drop the background in PNG or SVG','Download the entire deck as PowerPoint or PDF'];
  const title=$('scrollStoryHeading');
  const rail=document.createElement('div');
  rail.className='story-rail';rail.setAttribute('role','group');rail.setAttribute('aria-label','Presentation walkthrough');
@@ -10263,7 +10303,7 @@ function initHomeScrollStory(){
    em.textContent=words.pop();
    title.replaceChildren(words.join(' ')+' ',em);
    description.textContent=descriptions[next];
-   counter.textContent='0'+(next+1)+' / 06    ·    Spreadsheet to slides';
+   counter.textContent='0'+(next+1)+' / 06    ·    Idea to slides';
    stops.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===next)));
    scenes.forEach((scene,i)=>{scene.toggleAttribute('data-active',i===next);});
    preview.inert=scenes[next]!==preview;
@@ -10347,6 +10387,8 @@ const sheetAddress=(row,column)=>String.fromCharCode(65+column)+(row+1);
 // Start the spreadsheet view with data from the working project.
 // The spreadsheet has a draft lifecycle. Follow loadSheet, drawSheet and saveSheetDraft to trace one cell edit.
 function loadSheet(){
+ finishCellEdit();
+ const firstPage=sheetPage===0;
  pendingSheetCut=null;copiedSheetBounds=null;sheetDragStart=null;sheetEdit=null;
  if(sheetPreviewRequest!==null)cancelAnimationFrame(sheetPreviewRequest);
  sheetPreviewRequest=null;
@@ -10361,7 +10403,18 @@ function loadSheet(){
  sheetAnchor=null;
  $('discardSheet').hidden=!restored;
  sheetNotice(restored?'Draft restored. Apply it to update the chart.':'');
- drawSheet();
+ // Preserve the grid when a data edit changes values but not its dimensions.
+ const body=$('sheet').tBodies[0];
+ if(firstPage&&body&&Number($('sheetJumpRow').max)===sheetDraft.length&&
+    body.rows.length===Math.min(sheetDraft.length,sheetPageSize+1)&&
+    Array.from(body.rows).every((row,i)=>row.cells.length===sheetDraft[i].length+1&&
+      row.querySelector('input')?.dataset.row===String(i))){
+  for(const input of body.querySelectorAll('input')){
+   const value=sheetDraft[input.dataset.row][input.dataset.column];
+   if(input.value!==value)input.value=value;
+  }
+  paintCellSelection();
+ }else drawSheet();
  refreshSheetPreview(restored);
 }
 function previewProject(){

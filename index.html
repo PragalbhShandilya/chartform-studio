@@ -3,8 +3,8 @@
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=fa6750192972">
-<link rel="stylesheet" href="./home.css?v=0aae3363157d">
-<link rel="stylesheet" href="./gallery.css?v=88ab65837794">
+<link rel="stylesheet" href="./home.css?v=8927241566a2">
+<link rel="stylesheet" href="./gallery.css?v=58f62bd80288">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <!-- Dataset dialogs are outside the routed views so the same table viewer can serve several entry points. -->
@@ -73,18 +73,19 @@
 <!-- This section supplies the scroll distance. A pinned inner scene can stay visible while the outer page advances. -->
 <section class="home-scroll-sequence" id="homeScrollSequence" aria-labelledby="scrollStoryHeading">
 <div class="home-scroll-stage">
-<div class="scroll-story-heading"><h2 id="scrollStoryHeading">From spreadsheet to slides</h2><p class="scroll-story-description" id="homeScrollDescription">Bring in a table from CSV, Excel, or your clipboard.</p></div>
+<div class="scroll-story-heading"><h2 id="scrollStoryHeading">Start with an idea</h2><p class="scroll-story-description" id="homeScrollDescription">Describe the comparison you want</p></div>
 <div class="scroll-product-wrap">
+<div class="scroll-scene scroll-data-card scroll-product" aria-hidden="true"><div class="scroll-demo-header">Chartform AI</div><strong>Compare regional sales and costs</strong></div>
 <div class="scroll-scene scroll-data-card" aria-hidden="true">
 <div class="scroll-demo-header"><strong>Regional sales</strong><span>Datasets</span></div>
-<div class="scroll-import-source"><span>regional-sales.csv</span><span>4 rows imported</span></div>
+<div class="scroll-import-source"><span>Web results</span><span>4 rows imported</span></div>
 <div class="scroll-data-row"><span>Region</span><span>Revenue</span><span>Cost</span></div>
 <div class="scroll-data-row"><span>North</span><b style="--level:80.0%;--order:0">120</b><span>80</span></div>
 <div class="scroll-data-row"><span>South</span><b style="--level:60.0%;--order:1">90</b><span>60</span></div>
 <div class="scroll-data-row"><span>West</span><b style="--level:100.0%;--order:2">150</b><span>95</span></div>
 <div class="scroll-data-row"><span>East</span><b style="--level:73.3%;--order:3">110</b><span>75</span></div>
 </div>
-<section class="home-demo scroll-scene scroll-product" aria-labelledby="homeDemoHeading" data-motion-demo>
+<section class="home-demo" hidden aria-labelledby="homeDemoHeading" data-motion-demo>
 <div class="home-demo-top">
 <h2 id="homeDemoHeading">Infographic preview</h2>
 <div class="home-demo-tabs" aria-label="Preview examples">
@@ -122,11 +123,6 @@
 <p class="scroll-cue">Scroll to advance ↓</p>
 </div></section>
 
-<section class="home-section" aria-labelledby="examplesHeading">
-<div class="home-section-heading"><div><h2 id="examplesHeading">Explore <em>templates</em></h2></div><a class="studio-home" href="#templates">All templates ↗</a></div>
-<!-- The template renderer fills this smaller gallery with examples that open in Studio. -->
-<div id="homeExampleCards" class="template-grid"></div>
-</section>
 <section class="studio-orbit" aria-labelledby="featuresHeading">
 <div class="orbital-art" aria-hidden="true"><canvas id="lightKnot"></canvas></div>
 <div class="orbit-copy"><h2 id="featuresHeading">Inside <em>Studio</em></h2>
@@ -134,6 +130,11 @@
 <a href="#templates"><small>02</small><span>Shape the story<small>Choose a layout, move bars and add notes</small></span>↗</a>
 <a href="#studio"><small>03</small><span>Build a deck<small>Arrange slides and export to PowerPoint or PDF</small></span>↗</a>
 </div></section>
+<section class="home-section" aria-labelledby="examplesHeading">
+<div class="home-section-heading"><div><h2 id="examplesHeading">Explore <em>templates</em></h2></div><a class="studio-home" href="#templates">All templates ↗</a></div>
+<!-- The template renderer fills this smaller gallery with examples that open in Studio. -->
+<div id="homeExampleCards" class="template-grid"></div>
+</section>
 <div class="home-archive-charts" hidden><div id="homeTrendChart"></div><div id="homeMixChart"></div></div>
 <section class="home-section home-questions" aria-labelledby="questionsHeading">
 <h2 id="questionsHeading">Common <em>questions</em></h2>
@@ -142,8 +143,8 @@
 <details><summary>Can I bring data from a spreadsheet?</summary><p>Paste cells into the Data editor, or add CSV and Excel files from Datasets</p></details>
 <details><summary>Can I change a template after opening it?</summary><p>Every example opens in Studio with editable data and formatting</p></details>
 </section>
-<section class="finish-hero"><h2>Start with a <em>question</em></h2><a href="#ai">Open Chartform AI ↗</a></section>
-<footer class="home-footer"><span>Chartform</span><nav><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><a href="#studio">Studio</a></nav><a href="#intro" id="backToHero">Back to top ↑</a></footer>
+<div class="home-outro"><section class="finish-hero"><h2>Start with a <em>question</em></h2><a href="#ai">Open Chartform AI ↗</a></section>
+<footer class="home-footer"><span>Chartform</span><nav><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><a href="#studio">Studio</a></nav><a href="#intro" id="backToHero">Back to top ↑</a></footer></div>
 </main>
 </div>
 <!-- Template filters share one search state across separate chart and infographic grids. -->
@@ -485,7 +486,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=94b15c496fa9" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=5f34333fdc5c" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
 <form id="inkForm">
 <header><h2 id="inkHeading">Colour rules &amp; labels</h2><button type="button" id="inkClose" aria-label="Close colour rules">×</button></header>
 <p>First match wins on this slide. Unmatched values keep their original colours.</p>

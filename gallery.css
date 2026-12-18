@@ -141,7 +141,7 @@
 #studioView #floatingPrompt,#chatPanel #promptForm{background:#191823;border-color:#c8b4ff4d;box-shadow:0 4px 16px #0003}
 #studioView :is(.settings,.fcp-project-toolbar,.bottom-editor,.data-dock) :is(input[type=text],input[type=number],select){background-color:#1b1a23;border-color:#ffffff1c}
 #studioView :is(.settings,.fcp-project-toolbar,.slide-list,.data-dock) :is(button,select,summary):focus-visible{outline-color:#c3aaff}
-:is(#templatesView,#aiView) .home-top .studio-nav a.studio-link,#templatesView .library-header .recreate-template button,#studioView .fcp-project-toolbar .output-action,#chatPanel button[type=submit]{
+:is(#homeView,#templatesView,#aiView) .home-top .studio-nav a.studio-link,#templatesView .library-header .recreate-template button,#studioView .fcp-project-toolbar .output-action,#chatPanel button[type=submit]{
  background:linear-gradient(115deg,#c9deff,#e3d3ff 60%,#ffdcc4);color:#111018
 }
 #templatesView .template-card{content-visibility:auto;contain-intrinsic-block-size:auto 340px}
