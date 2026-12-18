@@ -917,10 +917,16 @@ const InfographicStudio=(()=>{
     const chartWidth=side?sideWidth:b.width-16,cropTop=placedLegend?0:fluid&&!circle?96:84;
     mini._panelWidth=b.width;
     mini._fluidPanel=fluid;
+    // Tall editorial panels need their own plotting height. A fixed
+    // landscape viewBox otherwise letterboxes funnels and treemaps.
+    if(fluid&&['funnel','treemap'].includes(b.chartType)&&!b.chartOptions?.chartHeight){
+     mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*820/chartWidth,340,760,480));
+     if(b.chartType==='funnel'&&!b.chartOptions?.dataLabelContent&&!mini.fitMarks&&!mini.signMarks)mini.dataLabels=false;
+    }
     const positioned=placedLegend||mini.overlays.length||mini.markers.length||Object.keys(mini.elementPositions).length||project.overlays?.some(overlay=>overlay.anchorBlockId===b.id);
     const savedHeight=Number(b.chartOptions?.chartHeight);
     const compactBar=compact&&['bar','horizontal'].includes(b.chartType);
-    if((compactBar||!positioned&&!['pie','donut','radar','radarFilled'].includes(b.chartType))&&!(savedHeight>=320&&savedHeight<=480)){
+    if(!mini._panelChartHeight&&(compactBar||!positioned&&!['pie','donut','radar','radarFilled'].includes(b.chartType))&&!(savedHeight>=320&&savedHeight<=480)){
      mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*790/chartWidth,compactBar?320:230,compactBar?760:480,480));
     }
     if(fluid&&!placedLegend&&['bar','horizontal','line','step','area','combo','stacked','normalized','lollipop'].includes(b.chartType)){

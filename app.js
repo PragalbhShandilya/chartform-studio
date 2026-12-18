@@ -1047,10 +1047,16 @@ const InfographicStudio=(()=>{
     const chartWidth=side?sideWidth:b.width-16,cropTop=placedLegend?0:fluid&&!circle?96:84;
     mini._panelWidth=b.width;
     mini._fluidPanel=fluid;
+    // Tall editorial panels need their own plotting height. A fixed
+    // landscape viewBox otherwise letterboxes funnels and treemaps.
+    if(fluid&&['funnel','treemap'].includes(b.chartType)&&!b.chartOptions?.chartHeight){
+     mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*820/chartWidth,340,760,480));
+     if(b.chartType==='funnel'&&!b.chartOptions?.dataLabelContent&&!mini.fitMarks&&!mini.signMarks)mini.dataLabels=false;
+    }
     const positioned=placedLegend||mini.overlays.length||mini.markers.length||Object.keys(mini.elementPositions).length||project.overlays?.some(overlay=>overlay.anchorBlockId===b.id);
     const savedHeight=Number(b.chartOptions?.chartHeight);
     const compactBar=compact&&['bar','horizontal'].includes(b.chartType);
-    if((compactBar||!positioned&&!['pie','donut','radar','radarFilled'].includes(b.chartType))&&!(savedHeight>=320&&savedHeight<=480)){
+    if(!mini._panelChartHeight&&(compactBar||!positioned&&!['pie','donut','radar','radarFilled'].includes(b.chartType))&&!(savedHeight>=320&&savedHeight<=480)){
      mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*790/chartWidth,compactBar?320:230,compactBar?760:480,480));
     }
     if(fluid&&!placedLegend&&['bar','horizontal','line','step','area','combo','stacked','normalized','lollipop'].includes(b.chartType)){
@@ -3771,8 +3777,9 @@ function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bo
    rows.forEach((row,index)=>{
     const y=top+index*step,w=(right-left)*.60*fractions[index],buildKey='funnel:'+index;
     if(index%Math.ceil(rows.length/12)===0){
-     const captions=caption(left+4,y+step/2+4,short(row[0],21),'start')+
-      caption(right-10,y+step/2+4,row[1]==null?'–':num(row[1]),'end');
+     const size=state._fluidPanel?Math.min(18,Math.max(12,step*.45)):12;
+     const captions=caption(left+4,y+step/2+4,short(row[0],Math.floor(252/size)),'start',size)+
+      caption(right-10,y+step/2+4,row[1]==null?'–':num(row[1]),'end',size);
      axes+=w>0&&captions?buildWrap(captions,buildKey):captions;
     }
     if(w>0)tile({row,index,value:row[1]},(left+right-w)/2,y,w,Math.max(.5,step-2),'',buildKey);
