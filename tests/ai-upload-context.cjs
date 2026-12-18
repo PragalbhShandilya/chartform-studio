@@ -14,6 +14,9 @@ vm.runInContext(source.slice(source.indexOf('async function aiUploadedDatasetCon
  expectedCount=1;await scope.aiUploadedDatasetContext('Use Financials for a chart',signal,()=>{});assert.equal(read,2);
  chatHistory.push({role:'user',message:'Use Financials for a chart'},{role:'assistant',message:'Failed.'},{role:'user',message:'Retry'});
  await scope.aiUploadedDatasetContext('Retry',signal,()=>{});assert.equal(read,3);
+ await scope.aiUploadedDatasetContext('Use only Financials to update all charts and both totals',signal,()=>{});
+ expectedCount=2;
+ await scope.aiUploadedDatasetContext('Compare Financials with all uploaded spreadsheets',signal,()=>{});
  tables.push(...Array.from({length:5},(_,i)=>({path:String(i),index:0,name:'Table '+i})));
  await assert.rejects(()=>scope.aiUploadedDatasetContext('Use uploaded files',signal,()=>{}),/six/);
  console.log('Uploaded AI context is explicit, waits for imports, includes both tables and enforces bounds.');
