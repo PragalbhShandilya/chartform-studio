@@ -380,6 +380,33 @@ const InfographicStudio=(()=>{
   const measure=value=>typeof characterWidth==='function'?characterWidth(value):value.length*characterWidth;
   const output=[];for(const paragraph of String(text).split('\n')){let line='';for(const word of paragraph.split(/\s+/)){if(line&&(typeof characterWidth==='function'?measure(line+' '+word):(line.length+word.length)*characterWidth)*size>width){output.push(line);line='';}line+=(line?' ':'')+word;}output.push(line);}return output;
  }
+ // Resolve only known placeholders. User text stays plain text and is escaped
+ // by the SVG lettering functions. With no pointer, show the final row.
+ function hoverText(template,project,index=project.rows.length-1,column=1,aggregate=null){
+  const row=project.rows[index],value=aggregate?aggregate.value:row?.[column];
+  const format=n=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:Math.max(0,Math.min(8,Number(project.decimals??2)||0))}):'—';
+  return template.replace(/\{\{hover(Value|Label|Series|Change|Year)\}\}/g,(_,field)=>{
+   if(field==='Value')return format(value);
+   if(field==='Label')return String(aggregate?.label??row?.[0]??'—');
+   if(field==='Series')return String(aggregate?.series??project.headers[column]??'—');
+   if(aggregate||!Number.isFinite(value))return '—';
+   let previous=index-1;
+   if(field==='Year'){
+    const label=String(row[0]);
+    const prior=label.replace(/(\d{4}|\d{2})$/,n=>String(Number(n)-1).padStart(n.length,'0'));
+    previous=prior===label?-1:project.rows.findIndex(r=>String(r[0])===prior);
+   }
+   const base=project.rows[previous]?.[column];
+   if(!Number.isFinite(base)||!base)return '—';
+   const delta=(value-base)/Math.abs(base)*100;
+   return (delta>0?'↑ ':delta<0?'↓ ':'')+format(Math.abs(delta))+'%';
+  });
+ }
+ function hoverLettering(b,content){
+  const x=b.textAlign==='center'?b.x+b.width/2:b.textAlign==='right'?b.x+b.width-8:b.x+8;
+  const size=Math.min(b.fontSize,b.height*.7);
+  return b.fontFamily==='condensed'?condensedText(content,b,x):text(content,x,b.y+size,b.width-16,size,b.color,b.fontWeight,b.height);
+ }
  function text(text,x,y,width,size,color,weight=400,height=Infinity){
   while(size>10&&lines(text,width,size).length*size*1.3>height)size=Math.max(10,size-1);
   return lines(text,width,size).slice(0,Math.max(1,Math.floor(height/(size*1.3))))
@@ -853,7 +880,9 @@ const InfographicStudio=(()=>{
     if(b.body.includes('{{intakeDropOff}}'))description=content.replaceAll('\n',' ');
     const tx=b.textAlign==='center'?b.x+b.width/2:b.textAlign==='right'?b.x+b.width-8:b.x+8;
     const size=Math.min(b.fontSize,b.height*.7);
-    const lettering=b.fontFamily==='condensed'?condensedText(content,b,tx):text(content,tx,b.y+size,b.width-16,size,color,b.fontWeight,b.height);
+    const lettering=/\{\{hover(Value|Label|Series|Change|Year)\}\}/.test(content)
+     ?'<g data-hover-template="'+esc(content)+'">'+hoverLettering(b,hoverText(content,project))+'</g>'
+     :b.fontFamily==='condensed'?condensedText(content,b,tx):text(content,tx,b.y+size,b.width-16,size,color,b.fontWeight,b.height);
     body=(b.highlight?'<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" fill="'+b.highlight+'" fill-opacity=".35"/>':'')+'<g'+(b.fontFamily?' font-family="'+textFonts[b.fontFamily][1]+'"':'')+' text-anchor="'+(b.textAlign==='center'?'middle':b.textAlign==='right'?'end':'start')+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'">'+lettering+'</g>';
     if(b.rotation)body='<g transform="rotate('+b.rotation+' '+(b.x+b.width/2)+' '+(b.y+b.height/2)+')">'+body+'</g>';
    }
@@ -1552,7 +1581,7 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+','+updateFilter.toString()+');</script>';
  }
 
- return {normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
+ return {hoverText,hoverLettering,normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
 
@@ -2210,13 +2239,15 @@ function chartOverlayMarkup(item,editable,project=state){
  const handle=(cx,cy)=>editable?'<circle class="overlay-handle" cx="'+cx+'" cy="'+cy+'" r="6"/>':'';
  const rotation=Number.isFinite(item.angle)&&item.angle?' transform="rotate('+item.angle+' '+x+' '+y+')"':'';
  if(type==='text'){
-  const text=String(item.text??'').slice(0,100);
+  const template=String(item.text??'').slice(0,100);
+  const linked=/\{\{hover(Value|Label|Series|Change|Year)\}\}/.test(template);
+  const text=linked?InfographicStudio.hoverText(template,project):template;
   const font=chartFonts[item.font]??chartFonts.system;
   const fontSize=Math.max(8,Math.min(72,Number(item.fontSize)||20));
   overlayTextMetrics.font='650 '+fontSize+'px '+font;
   const width=overlayTextMetrics.measureText(text).width;
   const highlight=colorHex(item.highlight)?'<rect x="'+(x-3)+'" y="'+(y-fontSize-1)+'" width="'+(width+6)+'" height="'+(fontSize+7)+'" rx="3" fill="'+item.highlight+'"/>':'';
-  return '<g'+rotation+'>'+highlight+'<text x="'+x+'" y="'+y+'" fill="'+color+'" font-family="'+font+'" font-size="'+fontSize+'" font-weight="650">'+escape(text)+'</text></g>';
+  return '<g'+rotation+(linked?' data-hover-template="'+escape(template)+'"':'')+'>'+highlight+'<text x="'+x+'" y="'+y+'" fill="'+color+'" font-family="'+font+'" font-size="'+fontSize+'" font-weight="650">'+escape(text)+'</text></g>';
  }
  if(centeredShape(type)){
   const width=Math.max(2,Math.abs(dx)),height=Math.max(2,Math.abs(dy));
@@ -3777,7 +3808,7 @@ function renderAdditionalChart({state,rows,headers,type,series,left,right,top,bo
   if(inside(median))dataLabel(median,name,j,cx,y(median),{width:w,height:Math.abs(y(q1)-y(q3)),inside:true,buildKey:'box:'+j});
   const summary=name+' · n = '+stats.count+' · Q1 '+num(q1)+' · Median '+num(median)+' · Q3 '+num(q3)+
    ' · Whiskers '+num(low)+' to '+num(high)+' · '+stats.outliers.length+' flagged'+(stats.missing?' · '+stats.missing+' missing':'');
-  const box='<g class="markpoint" data-chart-series="'+j+'" data-chart-description="'+escape(summary)+'"'+delayAt(j,series)+'>'+title(summary)+
+  const box='<g class="markpoint" data-chart-series="'+j+'" data-hover-value="'+median+'" data-hover-label="'+escape(name)+'" data-chart-description="'+escape(summary)+'"'+delayAt(j,series)+'>'+title(summary)+
    '<path d="M'+cx+' '+topY+'V'+bottomY+' M'+(cx-w/3)+' '+topY+'H'+(cx+w/3)+' M'+(cx-w/3)+' '+bottomY+'H'+(cx+w/3)+'" stroke="'+fill+'" stroke-width="2"/>'+
    '<rect x="'+(cx-w/2)+'" y="'+y(q3)+'" width="'+w+'" height="'+Math.max(1,y(q1)-y(q3))+'" fill="'+fill+'" fill-opacity=".35" stroke="'+fill+'"/>'+
    '<path d="M'+(cx-w/2)+' '+y(median)+'H'+(cx+w/2)+'" stroke="'+fill+'" stroke-width="3"/></g>';
@@ -4008,7 +4039,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
    const stepMarkup=rect(cx-width/2,markHeight?markY:markY-1,width,Math.max(2,markHeight),fill,delayAt(i,entries.length)+(opening?' data-waterfall-opening=""':closing?' data-waterfall-total=""':' data-chart-row="'+rowIndex+'" data-overlay-tip="'+(to<from?'bottom':'top')+'"'),balanceMark?name+' · '+num(to):name+' · change '+num(to-from)+' · running total '+num(to));
    marks+=buildWrap(stepMarkup,key,{axis:'y',base});
   }else if(!missing){
-   const bar=rect(cx-width/2,Math.min(scale(from),scale(to)),width,Math.abs(scale(from)-scale(to)),fill,delayAt(i,entries.length)+' data-histogram-bin="'+i+'"',interval+' · '+count+' '+(count===1?'observation':'observations')+(percentHistogram&&!histogramEmptyRange?' · '+num(to)+'%':''));
+   const bar=rect(cx-width/2,Math.min(scale(from),scale(to)),width,Math.abs(scale(from)-scale(to)),fill,delayAt(i,entries.length)+' data-histogram-bin="'+i+'" data-hover-value="'+count+'" data-hover-label="'+escape(interval)+'"',interval+' · '+count+' '+(count===1?'observation':'observations')+(percentHistogram&&!histogramEmptyRange?' · '+num(to)+'%':''));
    marks+=buildWrap(bar,'histogram:'+i,{axis:'y',base:scale(0)});
   }
  }
@@ -5679,6 +5710,8 @@ function openSlideActions(index,button,event){
 // Thumbnails represent individual slides. Use the slide snapshot for each preview so one edit cannot repaint every slide identically.
 function renderSlideStrip(){
  if($('studioView').hidden||$('studioView').classList.contains('full-data'))return;
+ $('slideBack').disabled=activeSlide===0;
+ $('slideForward').disabled=activeSlide===slideDeck.length-1;
  const list=$('slideList');
  while(list.children.length>slideDeck.length){
   const button=list.lastElementChild;
@@ -8196,19 +8229,40 @@ function bindComparisonPreview(container,getProject){
   restore=[];activeMark=null;
  }
  function preview(event){
-  const mark=event.target.closest('[data-chart-row]');
+  const mark=event.target.closest('[data-chart-row],[data-hover-value]');
   if(mark===activeMark)return;
   reset();
   if(!mark)return;
   const root=container.querySelector('svg');
-  if(!root||!root.querySelector('[data-value-readout]'))return;
+  if(!root||!root.querySelector('[data-value-readout],[data-hover-template]'))return;
   const project=getProject();
   const index=Number(mark.dataset.chartRow);
-  if(!Number.isInteger(index)||!project.rows[index])return;
+  const aggregate=mark.hasAttribute('data-hover-value')?{value:Number(mark.dataset.hoverValue),label:mark.dataset.hoverLabel,series:mark.hasAttribute('data-histogram-bin')?'Count':'Median'}:null;
+  if(!aggregate&&(!Number.isInteger(index)||!project.rows[index]))return;
+  const series=Number(mark.dataset.chartSeries)||0;
+  // Only replace the lettering. Keep handles, hit targets, and transforms intact.
+  function fillBoxes(surface,source,row,column){
+   for(const group of surface.querySelectorAll('[data-hover-template]')){
+    if(group.closest('svg')!==surface)continue;
+    const output=InfographicStudio.hoverText(group.dataset.hoverTemplate,source,row,column,aggregate);
+    const block=source.infographic?.blocks.find(b=>b.id===group.closest('[data-info-id]')?.dataset.infoId);
+    restore.push([group,[...group.childNodes]]);
+    if(block?.kind==='text')group.innerHTML=InfographicStudio.hoverLettering(block,output);
+    else{
+     const copy=group.cloneNode(true),label=copy.querySelector('text');
+     if(!label)continue;
+     label.textContent=output;
+     group.replaceChildren(...copy.childNodes);
+     const width=label.getComputedTextLength(),limit=Math.max(20,820-Number(label.getAttribute('x'))-4);
+     if(width>limit){label.setAttribute('textLength',limit);label.setAttribute('lengthAdjust','spacingAndGlyphs')}
+     group.querySelector('rect')?.setAttribute('width',Math.min(width,limit)+6);
+    }
+   }
+  }
   activeMark=mark;
   function display(svg,source,i){
    const layer=svg?.querySelector(':scope > [data-value-readout]');
-   if(!layer||!source.readout?.enabled||source.readout.mode==='manual')return;
+   if(aggregate||!layer||!source.readout?.enabled||source.readout.mode==='manual')return;
    const series=Number(mark.dataset.chartSeries);
    const selected=!source.readout.series&&Number.isInteger(series)&&source.headers[series+1]
     ?{...source,readout:{...source.readout,series:source.headers[series+1]}}:source;
@@ -8230,16 +8284,86 @@ function bindComparisonPreview(container,getProject){
    const block=project.infographic.blocks.find(b=>b.id===mark.closest('[data-info-id]')?.dataset.infoId);
    if(block?.kind==='chart'){
     const panel=infoChartPanel(project,block,InfographicStudio.panelColumns(project,block));
-    display(nested,panel,index);
-    display(root,project,panel._panelRowOrder?.[index]??index);
+    // Panel marks already carry the original spreadsheet row after sorting.
+    const local=panel._panelRowOrder.indexOf(index);
+    const column=panel._panelColumns[series]??series+1;
+    fillBoxes(nested,panel,local,series+1);
+    fillBoxes(root,project,index,column);
+    display(nested,panel,local);
+    display(root,project,index);
     return;
    }
   }
+  fillBoxes(root,project,index,series+1);
   display(root,project,index);
  }
  for(const type of ['pointerover','pointermove','focusin'])container.addEventListener(type,preview);
  for(const type of ['pointerleave','pointercancel','focusout'])container.addEventListener(type,reset);
 }
+// Present a snapshot of the current deck. Browsing it never writes editor history.
+const deckDialog=$('deckShow'),deckStage=$('deckStage');
+let showing=0,showPlan=null,showStep=0;
+function drawSlide(index){
+ showing=index;
+ const project=slideDeck[index].project;
+ showPlan=project.motion==='build'&&project.motionTrigger==='click'?chartBuildPlan(project):null;
+ showStep=0;
+ const autoplay=!showPlan&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ deckStage.innerHTML=svg(-1,project,autoplay,showPlan?.steps?0:null,false,showPlan);
+ deckStage.querySelectorAll('[data-chart-row],[data-hover-value]').forEach(mark=>mark.setAttribute('tabindex','0'));
+ if(showPlan?.steps)applyChartBuildPlan(deckStage,showPlan,0,motionKey(project));
+ $('showCount').textContent=(index+1)+' / '+slideDeck.length;
+ $('showBack').disabled=index===0;
+ $('showForward').disabled=index===slideDeck.length-1;
+}
+function stepShow(direction){
+ const step=showStep+direction;
+ if(showPlan?.steps&&step>=0&&step<=showPlan.steps){
+  showStep=step;
+  applyChartBuildPlan(deckStage,showPlan,step/showPlan.steps,motionKey(slideDeck[showing].project));
+ }else if(slideDeck[showing+direction])drawSlide(showing+direction);
+}
+$('presentDeck').onclick=()=>{
+ if(!prepareSlideChange())return;
+ stopPlayback();pauseMotion();storeCurrentSlide();drawSlide(activeSlide);
+ deckDialog.showModal();deckStage.focus();
+};
+$('showBack').onclick=()=>drawSlide(showing-1);
+$('showForward').onclick=()=>drawSlide(showing+1);
+$('showClose').onclick=()=>deckDialog.close();
+let showFullscreen=false;
+$('showFull').onclick=async()=>{
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen();
+  else{await document.documentElement.requestFullscreen();showFullscreen=true}
+ }catch{$('showFull').hidden=true}
+};
+if(!document.fullscreenEnabled)$('showFull').hidden=true;
+deckDialog.onclose=()=>{deckStage.replaceChildren();showPlan=null;if(showFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});showFullscreen=false};
+deckStage.onclick=event=>{if(!event.target.closest('[data-chart-row],[data-hover-value]'))stepShow(1)};
+deckDialog.addEventListener('keydown',event=>{
+ event.stopPropagation();
+ if(event.altKey||event.ctrlKey||event.metaKey)return;
+ if(event.key===' '&&event.target.closest('button'))return;
+ switch(event.key){
+  case 'ArrowRight':case 'PageDown':case ' ':stepShow(1);break;
+  case 'ArrowLeft':case 'PageUp':stepShow(-1);break;
+  case 'Home':drawSlide(0);break;
+  case 'End':drawSlide(slideDeck.length-1);break;
+  default:return;
+ }
+ event.preventDefault();
+});
+bindComparisonPreview(deckStage,()=>slideDeck[showing].project);
+for(const [id,direction] of [['slideBack',-1],['slideForward',1]]){
+ $(id).onclick=()=>{
+  const next=activeSlide+direction;
+  if(!slideDeck[next]||!prepareSlideChange())return;
+  storeCurrentSlide();showSlide(next);
+  if(!$(id).disabled)$(id).focus({preventScroll:true});
+ };
+}
+
 const chartExplorer=$('chart');
 bindComparisonPreview(chartExplorer,()=>state.infographic?state:previewProject());
 bindComparisonPreview($('aiChart'),()=>state);
@@ -9605,6 +9729,22 @@ function syncOverlayDetails(item){
  $('overlayHighlightTools').hidden=!text;
  $('overlayHighlight').value=item.highlight||'#fff083';
 }
+// Text fields store tokens with the caption, so duplicating or saving a slide
+// needs no extra state. The editor exposes them without requiring syntax.
+function hoverPicker(input){
+ const label=document.createElement('label'),picker=document.createElement('select');
+ label.className='info-context-wide';label.textContent='On hover';
+ for(const [key,name] of Object.entries({'':'Insert a live field…',Value:'Value',Label:'Category',Series:'Series name',Change:'Change vs previous row',Year:'Year-over-year change'}))picker.add(new Option(name,key));
+ picker.onchange=()=>{
+  if(!picker.value)return;
+  const token='{{hover'+picker.value+'}}';picker.value='';
+  const replace=input.value==='Text'||input.value==='Double-click to edit this text'||input.value==='New text';
+  const start=replace?0:input.selectionStart,end=replace?input.value.length:input.selectionEnd;
+  if(input.maxLength>0&&input.value.length+token.length-(end-start)>input.maxLength){notice('Shorten the text to add a live field');return}
+  input.setRangeText(token,start,end,'end');input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();
+ };
+ label.append(picker);input.closest('label').after(label);return label;
+}
 function openOverlayDetails(group,event){
  const index=Number(group.dataset.overlay),item=state.overlays?.[index];if(!item)return;
  selectChartOverlay(index);chartOverlayTools.hidden=true;
@@ -9618,7 +9758,7 @@ function openOverlayDetails(group,event){
   control.value=value;wrapper.append(control);form.append(wrapper);return control;
  };
  const text=item.type==='text',linear=connectorKinds.includes(item.type),geometry=overlayGeometry(item);
- if(text){field('text','Text','text',item.text||'').maxLength=100;}
+ if(text){const input=field('text','Text','text',item.text||'');input.maxLength=100;hoverPicker(input);}
  field('color','Colour','color',item.color);
  const opacity=field('opacity','Opacity (%)','number',Math.round((Number.isFinite(item.opacity)?item.opacity:1)*100));opacity.min=0;opacity.max=100;
  if(text){
@@ -10228,7 +10368,7 @@ function createHomeCinema(stage){
   const pointer=cue(1.34,1.61)-cue(2.28,2.49);
   if(pointer>0){
    ctx.save();ctx.globalAlpha=pointer;
-   ctx.translate(132+120*(1-pointer)-16*Math.sin(Math.PI*sort),73-156*sort+50*(1-pointer));
+   ctx.translate(38+120*(1-pointer)-16*Math.sin(Math.PI*sort),73-156*sort+50*(1-pointer));
    ctx.fillStyle='#fff';ctx.strokeStyle='#151322';ctx.lineWidth=3;
    const arrow=new Path2D('M0 0 L1 42 L12 31 L22 50 L31 45 L21 27 L38 26 Z');
    ctx.stroke(arrow);ctx.fill(arrow);ctx.restore();
@@ -11242,6 +11382,7 @@ function syncInfographicControls(){
  $('infoSecondaryField').hidden=!b||b.kind!=='metric'||['value','formula'].includes(b.operation);$('infoFormulaFields').hidden=b?.operation!=='formula';$('infoAggregationField').hidden=b?.operation==='formula';$('infoSeries').closest('label').hidden=!!b&&(['text','image','shape','flow','chart'].includes(b.kind)||b.operation==='formula'&&b.kind==='metric');if(b){if(document.activeElement!==$('infoFormula'))$('infoFormula').value=formulaDrafts.get(b.id)??b.formula??'';$('infoCompleteRows').checked=b.completeRows!==false;$('infoMetricFormat').value=b.metricFormat||'number';if(b.operation==='formula')previewMetricFormula();}$('infoStat').disabled=['ratio','percentage'].includes(b?.operation);$('infoSeries').querySelector('option[value="0"]').disabled=b?.kind!=='chart';
  $('infoMetricFields').hidden=b?.kind!=='metric';$('infoChartFields').hidden=b?.kind!=='chart';$('infoImageFields').hidden=b?.kind!=='image';
  $('infoCloudFields').hidden=b?.kind!=='wordcloud';
+ $('infoLiveField').hidden=b?.kind!=='text';
  $('infoBodyField').hidden=!b||(!['text','timeline','image'].includes(b.kind)&&b.shapeType!=='path');
  $('infoDuplicate').disabled=$('infoDelete').disabled=!b;
 }
@@ -11483,7 +11624,7 @@ function openInfoContext(id,event,mark){
   }
  }else{
   field('title','Label','text',true);
-  if(block.kind==='text')field('body','Text','textarea',true);
+  if(block.kind==='text'){field('body','Text','textarea',true);hoverPicker(fields.body);}
   field('color',block.kind==='shape'?'Outline colour':'Text colour','color');field('fill','Background','color');
   field('transparentBackground','Transparent background','checkbox',true);
   field('x','X','number');field('y','Y','number');field('width','Width','number');field('height','Height','number');field('fontSize','Text size','number');
@@ -11599,6 +11740,7 @@ function setupInfographicStudio(){
  $('infoFormat').onchange=()=>{const format=$('infoFormat').value,factor=(InfographicStudio.formats[format]-60)/(InfographicStudio.formats[state.infographic.format]-60);update({infographic:InfographicStudio.normalize({...state.infographic,format,blocks:state.infographic.blocks.map(b=>({...b,y:16+(b.y-16)*factor,height:b.height*factor,fontSize:Math.max(10,b.fontSize*Math.min(1,factor))}))})});};
  $('infoBlockSelect').onchange=()=>selectInfoBlock($('infoBlockSelect').value);
  for(const [id,field] of Object.entries({infoTitle:'title',infoBody:'body',infoFontSize:'fontSize',infoColor:'color',infoFill:'fill',infoX:'x',infoY:'y',infoWidth:'width',infoHeight:'height',infoSeries:'series',infoSecondarySeries:'secondarySeries',infoStat:'stat',infoChartType:'chartType'}))$(id).oninput=()=>{const key=$('infoBlockSelect').value;if(!key)return;const value=['fontSize','x','y','width','height','series','secondarySeries'].includes(field)?Number($(id).value):$(id).value;changeInfoBlock(key,{[field]:value});};
+ hoverPicker($('infoBody')).id='infoLiveField';
  $('infoAddBlock').onclick=()=>addInfoBlock($('infoAddKind').value);
  $('infoDelete').onclick=()=>removeInfoBlock($('infoBlockSelect').value);
  $('infoDuplicate').onclick=()=>{const blocks=state.infographic.blocks.filter(b=>selectedInfoBlocks.has(b.id));if(state.infographic.blocks.length+blocks.length>InfographicStudio.maxBlocks){notice('An infographic can contain up to '+InfographicStudio.maxBlocks+' blocks.');return;}const copies=blocks.map(b=>({...b,id:'block-'+crypto.randomUUID().slice(0,8),x:b.x+16,y:b.y+16,title:b.title+' copy'}));selectedInfoBlocks=new Set(copies.map(b=>b.id));update({infographic:InfographicStudio.normalize({...state.infographic,blocks:[...state.infographic.blocks,...copies]})});};
@@ -11699,8 +11841,7 @@ function mountRevenueLandscape(){
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  let w,h,left,step,active=9,visible=false,frame=0,last=0,ink;
 
- // Follow the exact ridge under the pointer. The label and keyboard
- // controls still describe the nearest real monthly observation.
+ // Interpolate the tag on the same curve as the artwork. Arrow keys land on observations.
  const point=$('signalPoint'),tag=point.querySelector('span');
  let target=9,cursor=9,markerFrame=0,markerTime=0,displayed=-1;
  function moveMarker(now){
@@ -11711,15 +11852,16 @@ function mountRevenueLandscape(){
   if(Math.abs(target-cursor)*step<.2)cursor=target;
   const x=left+step*cursor;
   point.style.transform='translate3d('+x+'px,'+(-h*ridge(x))+'px,0)';
-  tag.style.left=(Math.max(29,Math.min(w-29,x))-x)+'px';
+  tag.style.left=(Math.max(42,Math.min(w-42,x))-x)+'px';
   const month=Math.round(cursor);
+  const exact=Math.abs(cursor-month)<.0001;
+  const label='$'+(exact?values[month]:(110*ridge(x)).toFixed(1))+'M';
+  if(tag.textContent!==label)tag.textContent=label;
   if(displayed!==month){
    displayed=month;
-   const label='$'+values[month]+'M';
-   tag.textContent=label;
    ticks.forEach((tick,j)=>tick.classList.toggle('active',j===month));
    slider.setAttribute('aria-valuenow',month+1);
-   slider.setAttribute('aria-valuetext',months[month]+' '+label);
+   slider.setAttribute('aria-valuetext',months[month]+' $'+values[month]+'M');
   }
   if(cursor!==target)markerFrame=requestAnimationFrame(moveMarker);
  }
