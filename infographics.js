@@ -714,7 +714,10 @@ const InfographicStudio=(()=>{
     const legacyNote=variance&&b.title==='Variance calculation'&&/^Variance = .+ − .+ for categories with both values\.$/.test(b.body);
     const coverage=b.body.includes('{{budgetCoverage}}')||legacyNote?budgetCoverage(project,variance||b):null;
     description=coverage?.detail||'';
-    const boundBody=formulas.mapTextBindings(linkedCaption(b.body,project),(formula,decimals)=>{
+    // Older AI decks sometimes stored a headline in the block label alone.
+    // Leave intentionally blank ordinary text boxes and subtitles alone.
+    const copy=project.aiComposition&&b.id==='headline'&&!b.body.trim()&&b.title===project.title?'{{title}}':b.body;
+    const boundBody=formulas.mapTextBindings(linkedCaption(copy,project),(formula,decimals)=>{
      if(!formula||!project.rows.length)return '—';
      const {value,references}=formulas.evaluate(formula,project);
      return number(references.length?value:null,false,decimals??project.decimals,'standard');

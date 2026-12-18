@@ -18,3 +18,19 @@ vm.runInContext(source.slice(source.indexOf('async function aiUploadedDatasetCon
  await assert.rejects(()=>scope.aiUploadedDatasetContext('Use uploaded files',signal,()=>{}),/six/);
  console.log('Uploaded AI context is explicit, waits for imports, includes both tables and enforces bounds.');
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+// Report requests should use only the documents the user referenced.
+// A slide edit in an existing deck must never start a second deck.
+{
+ const refs=new Map([['prior.pptx',{report:[{text:'Prior figures'}]}],['other.docx',{report:[{text:'Unrelated'}]}]]);
+ const env=vm.createContext({datasetFiles:refs,maxProjectSlides:30});
+ vm.runInContext(source.slice(source.indexOf('function reportContext('),source.indexOf('function enqueueDatasets('))+
+ source.slice(source.indexOf('function requestedDeck('),source.indexOf('function addLiveCaption(')),env);
+ assert.equal(env.reportContext('Use uploaded spreadsheets').length,0);
+ assert.equal(env.reportContext('Compare prior.pptx with the current spreadsheet').length,1);
+ assert.equal(env.requestedDeck('Build a three-slide presentation').count,3);
+ assert.equal(env.requestedDeck('Create a deck. Slide 1: columns. Slide 2: infographic.').count,2);
+ assert.equal(env.requestedDeck('Make a new slide in this deck'),null);
+ assert.equal(env.requestedDeck('How can I create a presentation?'),null);
+ assert.throws(()=>env.requestedDeck('Create 32 slides'),/30/);
+}

@@ -786,3 +786,7 @@ console.log('Embedded chart save checks passed: linked drafts, style and formula
  assert.match(rendered,/&lt;unsafe&gt; 12/);
  assert.doesNotMatch(rendered,/<unsafe>/);
 }
+{
+ const project={...initial,aiComposition:true,infographic:{format:'landscape',blocks:[{id:'headline',kind:'text',title:initial.title,body:'',width:720,height:46}]}};
+ assert.match(I.render(project,()=>''),/>Revenue<\/text>/);
+}
