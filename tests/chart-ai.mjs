@@ -967,3 +967,20 @@ console.log('AI dual-axis options preserve native values and support panel setti
  assert.equal(prepareGeneratedVisual(input,{fresh:true,prompt:'axis labels 10 px'}).chart.axisLabelSize,10);
  assert.throws(()=>parseVisualResponse('{"chart":'),SyntaxError);
 }
+
+// A malformed type may be repaired once, but the corrected type still has
+// to match the delivered visual. Ordinary aliases need no second request.
+for(const name of ['Clustered Columns','grouped_column_chart','invalid layout']){
+ let calls=0;
+ const result=await generateChart({prompt:'Create a clustered column chart and show values above the bars.',chart:null,slides:[],destination:'new'},{key:'test-only',fetcher:async(_url,{body})=>mockProviderJSON(JSON.parse(body).text.format.name==='chartform_request_plan'?{steps:[planStep('Use columns','equals','type',calls++?'bar':name)]}:{message:'Created',chart,dataOrigin:'provided',currentDataUse:'none'})});
+ assert.equal(result.requestPlan[0].expected,'bar');
+ assert.equal(calls,name==='invalid layout'?2:1);
+}
+{
+ const bindings=[{slot:1,column:'Profit',operation:'SUM'}];
+ const result=await generateChart({prompt:'Refresh this presentation',slides:[],reportSlots:[{slot:1,label:'Annual profit',kind:'KPI'}],datasets:[{id:'dataset-0',name:'FY2026',columns:['Quarter','Profit'],rowCount:1,rows:[['Q1',7]],complete:true}]},{key:'test',fetcher:async(_url,{body})=>{
+  assert.equal(JSON.parse(body).text.format.name,'presentation_bindings');
+  return mockProviderJSON({bindings});
+ }});
+ assert.deepEqual(result.bindings,bindings);
+}

@@ -4316,7 +4316,7 @@ async function readReport(file){
   p+=46+u16(p+28)+u16(p+30)+u16(p+32);
  }
  let remaining=12*1024*1024;
- async function xml(name){
+ async function part(name){
   const p=entries.get(name);
   if(p===undefined)return null;
   const local=u32(p+42),start=local+30+u16(local+26)+u16(local+28);
@@ -4330,7 +4330,11 @@ async function readReport(file){
    if(remaining<0){await reader.cancel();throw Error('Report content exceeds 12 MB.')}
    chunks.push(value);
   }
-  const source=await new Blob(chunks).text();
+  return new Blob(chunks);
+ }
+ async function xml(name){
+  const blob=await part(name);if(!blob)return null;
+  const source=await blob.text();
   if(/<!DOCTYPE|<!ENTITY/i.test(source))throw Error('Unsupported XML in report.');
   const doc=new DOMParser().parseFromString(source,'application/xml');
   if(doc.querySelector('parsererror'))throw Error('Unreadable report XML.');
@@ -4357,7 +4361,9 @@ async function readReport(file){
  }else{
   // Follow presentation order (PowerPoint slide filenames need not be sequential).
   const rel=await relations('ppt/_rels/presentation.xml.rels');
-  const ids=all(await xml('ppt/presentation.xml'),'sldId');
+  const manifest=await xml('ppt/presentation.xml'),ids=all(manifest,'sldId'),size=all(manifest,'sldSz')[0];
+  const sx=820/Number(attr(size,'cx')),sy=480/Number(attr(size,'cy')),media=new Map();
+  const rgb=node=>{const c=attr(all(node,'srgbClr')[0],'val');return /^[a-f0-9]{6}$/i.test(c)?'#'+c:null};
   const names=ids.length?ids.map(id=>rel.get(Array.from(id.attributes).find(a=>a.prefix&&a.localName==='id')?.value)).map(path=>path?.replace(/^\/?ppt\//,'')):
    [...entries.keys()].filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true})).map(n=>n.slice(4));
   if(names.length>50)throw Error('Use a reference deck with up to 50 slides.');
@@ -4368,12 +4374,59 @@ async function readReport(file){
    const lines=all(doc,'p').map(words).filter(Boolean);
    const layout=all(doc,'xfrm').slice(0,12).map(el=>[attr(all(el,'off')[0],'x'),attr(all(el,'off')[0],'y'),attr(all(el,'ext')[0],'cx'),attr(all(el,'ext')[0],'cy')].map(Number)).filter(a=>a.every(Number.isFinite));
    const colors=[...new Set(all(doc,'srgbClr').map(c=>attr(c,'val')).filter(v=>/^[0-9a-f]{6}$/i.test(v)))].slice(0,6);
-   for(const path of (await relations('ppt/slides/_rels/'+name.split('/')[1]+'.rels')).values()){
+   const links=await relations('ppt/slides/_rels/'+name.split('/')[1]+'.rels');
+   const charts=new Map();
+   for(const [id,path] of links){
     if(!/^(?:\.\.\/|\/ppt\/)charts\/chart\d+\.xml$/.test(path))continue;
     const chart=await xml('ppt/charts/'+path.split('/').pop());
-    for(const series of all(chart,'ser'))lines.push(series.parentElement.localName+' '+all(series,'v').map(n=>n.textContent).join(' | '));
+    const series=all(chart,'ser'),plot=series[0]?.parentElement;
+    for(const row of series)lines.push(row.parentElement.localName+' '+all(row,'v').map(n=>n.textContent).join(' | '));
+    const grouping=attr(all(plot,'grouping')[0],'val');
+    const chartType=({lineChart:'line',pieChart:'pie',doughnutChart:'donut',areaChart:'area',barChart:grouping==='stacked'?'stacked':grouping==='percentStacked'?'normalized':attr(all(plot,'barDir')[0],'val')==='bar'?'horizontal':'bar'})[plot?.localName];
+    if(chartType&&series.every(row=>row.parentElement===plot))charts.set(id,{chartType,legend:!!all(chart,'legend').length,
+     series:series.map(row=>({label:all(all(row,'tx')[0],'v')[0]?.textContent||'',color:rgb(all(row,'spPr')[0])}))});
    }
-   sections.push({text:lines.join('\n'),layout,colors});
+   // Keep geometry attached to its shape in z-order. Unsupported objects
+   // fall back to generative composition instead of silently dropping them.
+   const items=[],background=rgb(all(doc,'bg')[0])||'#ffffff';
+   let supported=true;
+   for(const el of all(doc,'spTree')[0]?.children||[]){
+    if(['nvGrpSpPr','grpSpPr','extLst'].includes(el.localName))continue;
+    const transform=all(el,'xfrm')[0],off=all(transform,'off')[0],ext=all(transform,'ext')[0];
+    const box={x:attr(off,'x')*sx,y:attr(off,'y')*sy,width:attr(ext,'cx')*sx,height:attr(ext,'cy')*sy};
+    if(!Object.values(box).every(Number.isFinite)||!box.width||!box.height){supported=false;continue}
+    if(el.localName==='pic'){
+     const target=links.get(attr(all(el,'blip')[0],'embed'));
+     if(!/^(?:\.\.\/|\/ppt\/)media\/[\w.-]+\.(png|jpe?g|webp)$/i.test(target)){supported=false;continue}
+     const path='ppt/media/'+target.split('/').pop();
+     if(!media.has(path)){
+      const blob=await part(path);
+      if(!blob||blob.size>3*1024*1024){supported=false;continue}
+      const mime=path.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg');
+      const data=await new Promise((resolve,reject)=>{
+       const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);
+       reader.readAsDataURL(blob.slice(0,blob.size,'image/'+mime));
+      });
+      media.set(path,data);
+     }
+     items.push({...box,kind:'image',asset:media.get(path),imageFit:'contain'});
+    }else if(el.localName==='sp'&&words(el)){
+     const r=all(el,'rPr')[0]||all(el,'defRPr')[0],fontSize=Number(attr(r,'sz'))*127*sx||Math.min(box.height*.65,24);
+     const family=attr(all(r,'latin')[0],'typeface')?.toLowerCase();
+     items.push({...box,kind:'text',body:all(el,'p').map(words).join('\n').trim(),fontSize,fontFamily:family||'arial',
+      textAlign:({ctr:'center',r:'right'})[attr(all(el,'pPr')[0],'algn')]||'left',fontWeight:['1','true'].includes(attr(r,'b'))?700:400,
+      color:rgb(r)||'#202020',italic:attr(r,'i')==='1'});
+    }else{
+     const chart=charts.get(attr(all(el,'chart')[0],'id'));
+     if(!chart){supported=false;continue}
+     items.push({...box,kind:'chart',...chart});
+    }
+   }
+   const section={text:lines.join('\n'),layout,colors};
+   // A local-only property keeps image bytes out of JSON requests and summaries.
+   if(supported&&items.length)Object.defineProperty(section,'page',{value:{background,items}});
+   sections.push(section);
+
   }
  }
  if(!sections.some(s=>s.text))throw Error('No readable text or chart data found. For scanned pages, upload a reference image.');
@@ -5678,14 +5731,14 @@ async function readHostedChartResponse(response,onProgress){
 // A deck request is a transaction. Stage each AI result outside the live
 // editor, check the complete set, then install it in one operation.
 function requestedDeck(prompt){
- if(!/\b(?:make|build|create|generate|design|prepare|produce|update|refresh|recreate|assemble|turn|compose)\b/i.test(prompt)||/^(how|why|what|can i)\b/i.test(prompt.trim()))return null;
+ if(!/\b(?:make|build|create|generate|design|prepare|produce|update|refresh|replicate|recreate|assemble|turn|compose)\b/i.test(prompt)||/^(how|why|what|can i)\b/i.test(prompt.trim()))return null;
  const count=prompt.match(/\b(\d{1,3}|two|three|four|five|six|seven|eight|nine|ten)[ -]+slides?\b/i);
  const outline=[...prompt.matchAll(/\bslide\s*#?(\d+)\s*[:.\-–—]/gi)];
  const n=count?Number(count[1])||['zero','one','two','three','four','five','six','seven','eight','nine','ten'].indexOf(count[1].toLowerCase()):outline.length;
  if(count&&n===1)return null;
  if(!count&&!outline.length&&/\b(?:new|another|one|single|current|this) slide\b/i.test(prompt))return null;
  const report=/\breport\b/i.test(prompt)&&/\b(?:previous|prior|last|cycle|pptx|docx|attached|uploaded)\b/i.test(prompt);
- if(n<2&&!report&&!/\b(?:presentation|deck|multiple slides|slide show|slideshow)\b/i.test(prompt))return null;
+ if(n<2&&!report&&!/\b(?:presentation|deck|powerpoint|pptx?|multiple slides|slide show|slideshow)\b/i.test(prompt))return null;
  if(n>maxProjectSlides)throw Error('Use up to '+maxProjectSlides+' slides.');
  return {count:n,outline,report};
 }
@@ -5707,6 +5760,70 @@ function addLiveCaption(p,prompt){
  const overlays=(p.overlays||[]).filter(item=>!item.text?.includes('{{hover'));
  return {...p,legendPosition:'bottom',overlays:identifyOverlays([...overlays,{type:'text',text:caption,x:4,y:96/overlayUnitY(p),width:0,height:0,fontSize:18,color:ink}])};
 }
+// Freeze the visual structure before asking for measure mappings. All values
+// come from the new table, so model output cannot invent a chart series.
+async function refreshSlides(reference,table,prompt,signal,progress){
+ const headers=table.columns,rows=table.rows.map(r=>r.map((v,i)=>i?String(v??'').trim()?Number(v):NaN:String(v??'')));
+ if(headers.length<2||headers.length>9||rows.length>500||rows.some(r=>!r[0]||r.slice(1).some(n=>!Number.isFinite(n))))return [];
+ const year=table.name.match(/20\d\d/)?.[0]||prompt.match(/(?:to|for|using)\s+(?:FY)?(20\d\d)/i)?.[1];
+ const prior=reference.name.match(/20\d\d/)?.[0]||reference.sections[0].text.match(/FY\s*(20\d\d)/i)?.[1];
+ const update=text=>year&&prior?text.replaceAll(prior,year):text;
+ const slots=[],pages=[];
+ for(const {page} of reference.sections){
+  if(!page||page.items.length>InfographicStudio.maxBlocks)return [];
+  const title=page.items.filter(b=>b.kind==='text'&&/[a-z]/i.test(b.body)).sort((a,b)=>b.fontSize-a.fontSize)[0]?.body||'Slide '+(pages.length+1);
+  const blocks=[];
+  const slot=(kind,label)=>{const slot=slots.length+1;slots.push({slot,slide:pages.length+1,title,kind,label});return slot};
+  for(const item of page.items){
+   const b={...item,transparentBackground:true,fill:page.background};
+   if(b.kind==='text'){
+    b.body=update(b.body);
+    if(/^[+-]?[\d,]+(?:\.\d+)?$/.test(b.body)&&!/^20\d\d$/.test(b.body)){
+     const label=page.items.filter(t=>t.kind==='text'&&t.y<b.y&&/[a-z]/i.test(t.body))
+      .sort((a,c)=>Math.hypot(a.x-b.x,a.y-b.y)-Math.hypot(c.x-b.x,c.y-b.y))[0];
+     b.metricSlot=slot('KPI',label?.body||title);
+    }else if(/\d/.test(b.body.replace(/(?:FY)?20\d\d|0?\d{1,2}\s*\/\s*0?\d{1,2}|Q[1-4]/gi,'')))return [];
+    // Compensate for the editor's text inset and top-aligned baseline.
+    b.x-=8;b.width+=16;b.y+=(b.height-b.fontSize*1.3)/2;b.height=Math.max(b.height,b.fontSize*1.45);
+   }
+   if(b.kind==='chart'){
+    b.seriesSlots=item.series.map(s=>slot('series',s.label));
+    b.chartOptions={color:item.series[0].color||initial.color,seriesColors:Object.fromEntries(item.series.flatMap((s,i)=>i&&s.color?[[i,s.color]]:[])),
+     grid:true,gridVertical:false,points:true,dataLabels:false,legend:item.legend,axisLabelSize:14,chartFont:'arial',columnDepth:false};
+    delete b.series;
+   }
+   blocks.push(b);
+  }
+  pages.push({title:update(title),background:page.background,blocks});
+ }
+ if(!slots.length)return [];
+ progress('Matching chart series and annual figures');
+ const result=await requestChartResult({prompt,datasets:[table],reportSlots:slots,slides:[],chart:null,destination:'new'},signal,progress);
+ const binding=id=>{
+  const target=slots[id-1],match=result.bindings?.find(b=>b.slot===id),column=headers.indexOf(match?.column);
+  if(column<1||!(target.kind==='series'?['series']:['SUM','AVERAGE','LAST','MIN','MAX']).includes(match.operation))
+   throw Error('Slide '+target.slide+' needs a matching column for “'+target.label+'”. Check the spreadsheet headings. No slides were added.');
+  return {column,operation:match.operation};
+ };
+ return pages.map(({title,background,blocks},i)=>{
+  progress('Slide '+(i+1)+' · Checking layout and values');
+  for(const b of blocks){
+   if(b.metricSlot){
+    const {column,operation}=binding(b.metricSlot);
+    b.body='{{='+operation+'('+MetricFormulas.reference(headers[column])+')}}';
+   }
+   if(b.seriesSlots){
+    b.chartSeries=b.seriesSlots.map(id=>binding(id).column);
+    if(new Set(b.chartSeries).size!==b.chartSeries.length)throw Error('Slide '+(i+1)+' needs distinct columns for each series.');
+   }
+  }
+  const p=addLiveCaption({...structuredClone(initial),title,background,headers:[...headers],rows:structuredClone(rows),subtitle:'',source:'Uploaded datasets',sourceNote:table.name+' · '+reference.name,
+   projectName:state.projectName,aiComposition:true,readout:null,overlays:[],markers:[],motion:'none',transparentBackground:false,decimals:2,
+   infographic:InfographicStudio.normalize({format:'landscape',blocks})},prompt);
+  if(!recoverableProject(p)||p.infographic.blocks.length<blocks.length)throw Error('Cannot restore the layout on slide '+(i+1)+'.');
+  svg(-1,p);return p;
+ });
+}
 async function generateAIDeck(prompt,plan,signal,progress){
  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace to generate a presentation.');
  requireAppliedChartDrafts();
@@ -5719,7 +5836,11 @@ async function generateAIDeck(prompt,plan,signal,progress){
  const count=plan.count||(reference?.sections.length>1?reference.sections.length:3);
  if(count+(blank?0:slideDeck.length)>maxProjectSlides)throw Error('There is room for '+(maxProjectSlides-(blank?0:slideDeck.length))+' new slides.');
  const prefix=plan.outline.length?prompt.slice(0,plan.outline[0].index):prompt;
- for(let i=0;i<count;i++){
+ const reuse=reports.length===1&&datasets.length===1&&datasets[0].complete&&!plan.outline.length&&reference.sections.length===count&&
+  /\b(refresh|update|replicate|match|template|follow|recreate|preserve|same)\b/i.test(prompt)&&!/\b(redesign|reimagine|add slides?|compare|year.over.year|yoy|versus)\b/i.test(prompt);
+ if(reuse)projects.push(...await refreshSlides(reference,datasets[0],prompt,signal,progress));
+ const reused=projects.length>0;
+ for(let i=projects.length;i<count;i++){
   signal?.throwIfAborted();
   const step=plan.outline.find(s=>Number(s[1])===i+1);
   const next=plan.outline[plan.outline.indexOf(step)+1];
@@ -5754,7 +5875,7 @@ async function generateAIDeck(prompt,plan,signal,progress){
  requireAppliedChartDrafts();
  if(blank){installSlideDeck({active:0,slides:projects.map(project=>({project}))});showSlide(0)}
  else addProjectSlides(projects);
- return 'I built '+count+' slides'+(reports.length?' using '+reports.map(r=>r.name).join(', ')+' as reference':'')+'. '+projects.map((p,i)=>(i+1)+'. '+p.title).join(' · ')+'. Use Present to walk through the deck.';
+ return 'I built '+count+' slides'+(reports.length?' using '+reports.map(r=>r.name).join(', ')+' as reference':'')+(reused?' with the original object layout and spreadsheet-linked values':reference?.sections[0]?.layout?' with an approximate layout':'')+'. '+projects.map((p,i)=>(i+1)+'. '+p.title).join(' · ')+'. Use Present to walk through the deck.';
 }
 
 async function requestChartResult(payload,signal,progress){
