@@ -181,3 +181,6 @@ body:has(#deckShow[open]){overflow:hidden}
 #showCount{font:14px system-ui;font-variant-numeric:tabular-nums}
 @media(max-width:1000px){#presentDeck span{display:none}#studioView .toolbar-right #presentDeck{min-width:32px;padding:0 6px}}
 @media(max-width:520px){#studioView>main>.fcp-project-toolbar{grid-template-columns:1fr auto}#studioView .fcp-project-toolbar .toolbar-right{grid-column:1/-1;grid-row:3;justify-content:center}#studioView .fcp-project-toolbar .toolbar-left{grid-column:1/-1;justify-content:center}}
+#aiSlides:not([hidden]){display:flex;align-items:center;justify-content:center;gap:10px;margin:4px auto 12px;font-variant-numeric:tabular-nums}
+#aiSlides button{min-width:32px;padding:6px 10px;border-radius:9px}
+#aiSlides button:disabled{opacity:.35}
