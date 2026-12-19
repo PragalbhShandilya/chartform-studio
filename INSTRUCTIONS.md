@@ -168,3 +168,9 @@ Open **Share → Create link** in the hosted Studio. Copy the link to a trusted 
 - `mergeShared` compares the last shared version with both editors’ changes. Separate edits can merge. In a conflict, **Leave** keeps a local copy, while **Load shared version** replaces your edits. Save your copy separately before reconciling.
 - `hosting/worker.mjs` handles the private link and compares file versions before saving. The hosted Site requires an R2 binding named BUCKET and platform-provided identity headers. GitHub Pages alone cannot run this handler. The limit is 30 slides and 8 MB per request. Stop sharing deletes the hosted copy. It cannot erase copies another editor already saved.
 - `gallery.css` lays out the name tags and splits the outline between editors. `tests/shared-projects.mjs` simulates concurrent requests with no live credentials. Run it with `node tests/shared-projects.mjs`.
+
+### Live movement
+
+- A drag broadcasts geometry in slide coordinates after snapping. The listening editor draws a temporary copy using its own local artwork. Only the drop enters the project and undo history.
+- The hosted Worker needs a D1 binding named DB for these previews. The migration in `drizzle/0000_drag_previews.sql` creates one slot per connected session. Out-of-order frames are ignored and previews expire after 2.1 seconds without an update. Normal slide saves continue if the preview service is unavailable.
+- Run `node tests/drag-previews.mjs` with Node 24 for the SQLite checks covering isolation, cancellation, expiry and access revocation.

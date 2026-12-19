@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import shutil
 from pathlib import Path
 
 from version_assets import ROOT, versioned_assets
@@ -100,6 +101,8 @@ def build(root: Path, output_dir: Path) -> Path:
     output_path = output_dir / "server" / "index.js"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_bytes(bundle.encode("utf-8"))
+    if (root / "drizzle").is_dir():
+        shutil.copytree(root / "drizzle", output_dir / "drizzle", dirs_exist_ok=True)
     return output_path
 
 

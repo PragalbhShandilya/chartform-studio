@@ -1,0 +1,53 @@
+// Run with Node 22.13+ or 24. Exercise the same migration and SQL used by
+// the hosted Worker, without requiring a live project or credentials.
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import worker from '../hosting/worker.mjs';
+const db=new DatabaseSync(':memory:');
+db.exec(readFileSync('drizzle/0000_drag_previews.sql','utf8'));
+const DB={prepare(sql){
+ const statement=db.prepare(sql);
+ return {bind:(...args)=>({run:()=>({meta:statement.run(...args)}),all:()=>({results:statement.all(...args)})})}
+}};
+const store=new Map(),env={DB,BUCKET:{
+ async put(k,data){store.set(k,data);return true},
+ async get(k){if(store.has(k))return {etag:'test',json:()=>JSON.parse(store.get(k))}},
+ async delete(k){store.delete(k)}
+}};
+const origin='https://test.invalid',a=crypto.randomUUID(),b=crypto.randomUUID(),focus=crypto.randomUUID();
+let room;
+async function call(session,op,options={},status=200,user=session){
+ const res=await worker.fetch(new Request(origin+'/api/share',{method:'POST',
+  headers:{origin,'content-type':'application/json','oai-authenticated-user-id':user},
+  body:JSON.stringify({op,room,session,revision:1,focus,...options})}),env);
+ assert.equal(res.status,status);return res.json();
+}
+const slides=[{id:focus,project:{headers:['Month','Value'],rows:[['May',1]]}}];
+room=(await call(a,'create',{slides})).room;
+await call(b,'join');
+const send=(seq,frames,user=a)=>call(a,'frame',{seq,frames},200,user);
+const read=async(options={})=>(await call(b,'watch',options)).moves;
+const drag=[[0,1,0,0,1,34,56]],resize=[[1,1.4,0,0,1.8,-10,-5]];
+assert.equal((await send(1,drag)).accepted,true);
+assert.deepEqual((await read())[0].frames,drag);
+assert.deepEqual(await read({focus:crypto.randomUUID()}),[]);
+assert.deepEqual(await read({revision:2}),[]);
+assert.deepEqual((await call(a,'watch')).moves,[]);
+assert.equal((await send(2,resize)).accepted,true);
+assert.equal((await send(1,drag)).accepted,false);
+assert.equal((await send(3,drag,b)).accepted,false);
+assert.deepEqual((await read())[0].frames,resize);
+await call(a,'frame',{seq:3,frames:[[0,'<svg>',0,0,1,0,0]]},400);
+await send(4,[]);assert.deepEqual(await read(),[]);
+assert.equal((await send(3,drag)).accepted,false);
+await send(5,drag);
+const now=Date.now;Date.now=()=>now()+2500;
+assert.deepEqual(await read(),[]);Date.now=now;
+const saved=await call(b,'join');
+assert.deepEqual(saved.slides,slides);assert.equal(saved.revision,1);
+await call(a,'stop');
+assert.equal((await send(6,drag)).accepted,false);
+assert.equal(db.prepare('SELECT COUNT(*) AS n FROM drag_previews').get().n,0);
+db.close();
+console.log('Motion packets, stale/cancelled frames, isolation and revocation passed');
