@@ -24,6 +24,8 @@ await call(0,'create',{slides:[{...slides[0],project:{...slides[0].project,title
 const created=await call(0,'create',{slides});room=created.room;
 await Promise.all([call(1,'join'),call(2,'join')]);
 const people=await call(0,'sync',{revision:1,focus:slides[1].id});
+assert.equal(new Set(Object.values(people.peers).map(p=>p.slot)).size,3);
+assert.equal(people.peers[ids[0]].slot,created.peers[ids[0]].slot);
 assert.equal(people.peers[ids[0]].focus,slides[1].id);
 assert.deepEqual(Object.values(people.peers).filter(p=>p.focus===slides[0].id).map(p=>p.name).sort(),['Jin','Sam']);
 const edits=[structuredClone(slides),structuredClone(slides)];
