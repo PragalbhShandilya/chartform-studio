@@ -159,3 +159,12 @@ The public website is served as static files from the root of the GitHub Pages `
 In Studio, expand **Value & comparison** in the Inspector and enable **Show on canvas**. Choose a measure and category. Use quarter labels such as Q1 2025 or Q1 ’25 for automatic year-over-year comparisons. Previous row follows table order. Selected category uses a named baseline. Missing and zero baselines suppress percentage changes. Set decimals, affixes, size, colour, backing and position for each slide. Manual text works without a table and stays fixed when values change.
 
 The homepage keeps the latest quarter fixed. In Studio and AI, hover changes the preview only. Select a category in Studio to keep it in the exported image or deck. The export layer is SVG artwork. Edit the saved Chartform project to change the underlying figures.
+
+## Working together in Studio
+
+Open **Share → Create link** in the hosted Studio. Copy the link to a trusted workspace member. Opening the link asks before replacing the current draft. Shared content includes slide data and embedded images. Raw upload libraries, private chat history and undo history stay local. Save a separate copy before joining if you need to keep your draft.
+
+- In `app.js`, the sharing controller assigns each slide a stable ID, paints other editors’ names on their slides and checks for changes every 1.8 seconds. Finish typing and leave the field to sync. Wait for **Changes saved** before leaving. The 18-second presence timeout cleans up disconnected tabs.
+- `mergeShared` compares the last shared version with both editors’ changes. Separate edits can merge. In a conflict, **Leave** keeps a local copy, while **Load shared version** replaces your edits. Save your copy separately before reconciling.
+- `hosting/worker.mjs` handles the private link and compares file versions before saving. The hosted Site requires an R2 binding named BUCKET and platform-provided identity headers. GitHub Pages alone cannot run this handler. The limit is 30 slides and 8 MB per request. Stop sharing deletes the hosted copy. It cannot erase copies another editor already saved.
+- `gallery.css` lays out the name tags and splits the outline between editors. `tests/shared-projects.mjs` simulates concurrent requests with no live credentials. Run it with `node tests/shared-projects.mjs`.

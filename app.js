@@ -1691,6 +1691,7 @@ function readSlideDeck(deck,readProject){
  return {active:deck.active,slides:deck.slides.map((project,index)=>index===deck.active?{}:{project:readProject(project)})};
 }
 function installSlideDeck({active,slides}){
+ window.chartformDisconnect?.();
  activeSlide=active;
  slideDeck=slides;
  removedSlide=null;
@@ -6050,6 +6051,18 @@ async function refreshSlides(reference,table,prompt,signal,progress){
   svg(-1,p);return p;
  });
 }
+// Apply presentation settings after chart generation so both native charts
+// and infographic slides share the same motion vocabulary.
+function deckMotion(p,brief,index){
+ const enabled=/\b(animat\w*|transitions?|entrances?|click builds?)\b/i.test(brief);
+ if(!enabled||/\b(no|without|disable) (?:any )?(animations?|motion|transitions?)\b/i.test(brief))return p;
+ const entrance=brief.match(/\b(glide|zoom|wipe|fade)\s+(?:slide )?(?:entrance|transition)/i)?.[1]?.toLowerCase();
+ const live=brief.match(/\b(pulse|rise|slide|fade)\s+(?:on )?hover/i)?.[1]?.toLowerCase();
+ const click=/\b(on click|click builds?|click to reveal)\b/i.test(brief);
+ return {...p,slideEffect:entrance==='glide'?'push':entrance||['fade','push','zoom','wipe'][index%4],
+  slideSpeed:'400',liveEffect:live||'rise',liveSpeed:'230',liveHold:'brief',
+  ...(click?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{})};
+}
 async function generateAIDeck(prompt,plan,signal,progress){
  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace to generate a presentation.');
  requireAppliedChartDrafts();
@@ -6092,11 +6105,12 @@ async function generateAIDeck(prompt,plan,signal,progress){
   if(!p.infographic)p.chartHeight=480;
   const names=reports.map(r=>r.name);
   if(names.length)p.sourceNote=[p.sourceNote,'Reference: '+names.join(', ')].filter(Boolean).join(' · ').slice(0,240);
-  p=addLiveCaption(p,prompt);
+  p=addLiveCaption(p,prefix+" "+brief);
   svg(-1,p);
   projects.push(p);
  }
  signal?.throwIfAborted();
+ for(let i=0;i<projects.length;i++)projects[i]=deckMotion(projects[i],prefix+' '+(plan.outline[i]?prompt.slice(plan.outline[i].index,plan.outline[i+1]?.index):''),i);
  if(before!==state)throw Error('The project changed while preparing the slides. No slides were added.');
  requireAppliedChartDrafts();
  if(blank){installSlideDeck({active:0,slides:projects.map(project=>({project}))});showSlide(0)}
@@ -6216,6 +6230,7 @@ function showRoute(focus=false){
  const skip=$('skipWorkspace');
  skip.textContent=fullData?'Skip to data editor':inStudio?'Skip to chart':inAI?'Skip to prompt':inTemplates?'Skip to template search':'Skip to prompt';
  skip.onclick=()=>$(page[1]).focus();
+ if(!inStudio)window.chartformDisconnect?.();
  $('studioView').hidden=!inStudio;
  if(inStudio&&!fullData)renderSlideStrip();
  $('templatesView').hidden=!inTemplates;
@@ -6333,7 +6348,7 @@ function prepareSlideChange(){
  return true;
 }
 function storeCurrentSlide(){
- slideDeck[activeSlide]={project:state,undo:[...undoStack],redo:[...redoStack],baseline};
+ slideDeck[activeSlide]={roomId:slideDeck[activeSlide].roomId,project:state,undo:[...undoStack],redo:[...redoStack],baseline};
 }
 function clearSlideEditor(){
  persistedSheetDraft=null;
@@ -8892,13 +8907,16 @@ function drawSlide(index){
  deckStage.querySelectorAll('[data-chart-row],[data-hover-value]').forEach(mark=>mark.setAttribute('tabindex','0'));
  if(showPlan?.steps)applyChartBuildPlan(deckStage,showPlan,0,motionKey(project));
  $('showCount').textContent=(index+1)+' / '+slideDeck.length;
- $('showBack').disabled=index===0;
- $('showForward').disabled=index===slideDeck.length-1;
+ syncShowArrows();
+}
+function syncShowArrows(){
+ $('showBack').disabled=showing===0&&showStep===0;
+ $('showForward').disabled=showing===slideDeck.length-1&&showStep>=(showPlan?.steps||0);
 }
 function stepShow(direction){
  const step=showStep+direction;
  if(showPlan?.steps&&step>=0&&step<=showPlan.steps){
-  showStep=step;
+  showStep=step;syncShowArrows();
   applyChartBuildPlan(deckStage,showPlan,step/showPlan.steps,motionKey(slideDeck[showing].project));
  }else if(slideDeck[showing+direction])drawSlide(showing+direction);
 }
@@ -8907,8 +8925,8 @@ $('presentDeck').onclick=()=>{
  stopPlayback();pauseMotion();storeCurrentSlide();drawSlide(activeSlide);
  deckDialog.showModal();deckStage.focus();
 };
-$('showBack').onclick=()=>drawSlide(showing-1);
-$('showForward').onclick=()=>drawSlide(showing+1);
+$('showBack').onclick=()=>stepShow(-1);
+$('showForward').onclick=()=>stepShow(1);
 $('showClose').onclick=()=>deckDialog.close();
 let showFullscreen=false;
 $('showFull').onclick=async()=>{
@@ -12703,3 +12721,191 @@ function mountLightKnot(){
  document.addEventListener('visibilitychange',wake);
 }
 mountLightKnot();
+
+// Three-way merge. A slide's identity follows it through reorders. Two writers
+// touching the same primitive, or incompatible list structures, need a choice.
+function mergeShared(base,mine,theirs){
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ if(same(base,mine)||same(mine,theirs))return theirs;
+ if(same(base,theirs))return mine;
+ const all=[base,mine,theirs];
+ // Do not apply one person's numbers to categories reordered by another.
+ if(all.every(Array.isArray)&&base.every(r=>Array.isArray(r)&&typeof r[0]==='string')&&
+    !all.every(a=>same(a.map(r=>r?.[0]),base.map(r=>r[0]))))throw Error('Rows changed');
+ if(all.every(Array.isArray)&&all.every(a=>a.length===base.length&&a.every((v,i)=>v?.id===base[i]?.id))){
+  return base.map((v,i)=>mergeShared(v,mine[i],theirs[i]));
+ }
+ if(all.every(v=>v&&typeof v==='object'&&!Array.isArray(v))){
+  const result={};
+  for(const k of new Set(all.flatMap(Object.keys))){
+   const value=mergeShared(base[k],mine[k],theirs[k]);
+   if(value!==undefined)result[k]=value;
+  }
+  return result;
+ }
+ throw Error('Conflicting edits');
+}
+
+(function sharing(){
+ const button=$('shareProject'),dialog=$('shareDialog'),action=$('shareAction'),link=$('shareLink'),leave=$('leaveShare'),stop=$('endShare');
+ const pending=new URL(location.href).searchParams.get('room');
+ let room=null,pressed=false;
+ const session=crypto.randomUUID();
+ const snapshot=()=>JSON.parse(JSON.stringify(slideDeck.map((s,i)=>({
+  id:s.roomId??=crypto.randomUUID(),project:i===activeSlide?currentSlideProject():s.project
+ }))));
+ const busy=()=>pressed||editingInfoChart||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||deckDialog.open||
+  document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&!dialog.open;
+ document.addEventListener('pointerdown',()=>pressed=true,true);
+ for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,()=>pressed=false,true);
+ async function send(data){
+  const response=await fetch('/api/share',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,session}),signal:AbortSignal.timeout(15000)});
+  const result=await response.json().catch(()=>({error:'Open the hosted Chartform workspace to share'}));
+  if(!response.ok||result.error)throw Error(result.error||'Could not sync');
+  return result;
+ }
+ function url(id){
+  const u=new URL(location.href);
+  if(id){u.searchParams.set('room',id);u.hash='studio'}else u.searchParams.delete('room');
+  return u.href;
+ }
+ function badges(){
+  const people=Object.entries(room?.peers||{}).filter(([id])=>id!==session).sort();
+  const paint=(el,focus)=>{
+   const peers=people.filter(([,p])=>p.focus===focus);
+   const key=JSON.stringify(peers.map(([id,p])=>[id,p.name]));
+   if(el.dataset.people===key)return;
+   el.dataset.people=key;
+   el.querySelector(':scope > .peer-names')?.remove();
+   el.classList.toggle('has-peers',peers.length>0);
+   if(!peers.length)return;
+   const names=document.createElement('div');names.className='peer-names';
+   const bands=peers.map(([id,p],i)=>{
+    const name=document.createElement('b');
+    const color='hsl('+room.hues.get(id)+' 82% 75%)';
+    name.style.background=color;name.textContent=p.name;names.append(name);
+    return color+' '+i*100/peers.length+'% '+(i+1)*100/peers.length+'%';
+   });
+   el.style.setProperty('--editors','linear-gradient(90deg,'+bands.join(',')+')');
+   el.insertBefore(names,el===$('stage')?null:el.lastElementChild);
+  };
+  [...$('slideList').children].forEach((el,i)=>paint(el,slideDeck[i]?.roomId));
+  paint($('stage'),slideDeck[activeSlide]?.roomId);
+ }
+ function presence(data){
+  room.peers=data.peers;
+  for(const id of Object.keys(room.peers)){
+   if(room.hues.has(id))continue;
+   let hue=parseInt(id.slice(0,6),16)%360;
+   for(let n=0;n<60&&[...room.hues.values()].some(h=>Math.abs(h-hue)<35||Math.abs(h-hue)>325);n++)hue=(hue+137)%360;
+   room.hues.set(id,hue);
+  }
+  badges();
+ }
+ function status(message='',alert=false){
+  button.toggleAttribute('data-alert',alert);button.toggleAttribute('data-live',!!room);
+  button.textContent=room?(room.conflict?'Resolve edits':alert?'Sync paused':'Shared · '+Object.keys(room.peers).length):'Share';
+  $('shareStatus').textContent=message;
+ }
+ function disconnect(){
+  if(!room)return;
+  const id=room.room;room=null;
+  history.replaceState(history.state,'',url(null));
+  badges();status();dialog.close();
+  send({op:'leave',room:id}).catch(()=>{});
+ }
+ window.chartformDisconnect=disconnect;
+ // Keep this editor's selection and history for untouched slides. A remote
+ // revision must never be undone by restoring an unrelated local snapshot.
+ function receive(slides,joining=false){
+  const focus=joining?0:Math.max(0,slides.findIndex(s=>s.id===slideDeck[activeSlide].roomId));
+  if(!slides.every(s=>recoverableProject(s.project)))throw Error('Unsupported shared slide');
+  const before=joining?[]:snapshot();
+  const entries=slides.map((s,i)=>{
+   const previous=before.findIndex(v=>v.id===s.id);
+   if(previous>=0&&JSON.stringify(before[previous].project)===JSON.stringify(s.project)&&
+      (previous===activeSlide)===(i===focus))return slideDeck[previous];
+   return {roomId:s.id,project:normalizeProjectFileSlide(structuredClone(s.project))};
+  });
+  const changed=entries[focus]!==slideDeck[activeSlide];
+  slideDeck=entries;activeSlide=focus;removedSlide=null;
+  if(changed){
+   clearSlideEditor();baseline=null;undoStack.length=redoStack.length=0;
+   applyState({...structuredClone(initial),...entries[focus].project});
+  }else{renderSlideStrip();persistStudioRecovery()}
+ }
+ async function sync(){
+  const target=room;
+  if(!target||target.saving||target.conflict)return;
+  target.saving=true;
+  try{
+   const local=snapshot();
+   const changed=JSON.stringify(local)!==JSON.stringify(target.base);
+   const data=await send({op:'sync',room:target.room,revision:target.revision,focus:local[activeSlide].id,slides:changed&&!busy()?local:undefined});
+   if(target!==room)return;
+   presence(data);
+   if(data.accepted){target.base=local;target.revision=data.revision}
+   if(data.slides){
+    if(busy()){status('Finish editing to receive changes');return}
+    let merged;
+    try{merged=mergeShared(target.base,snapshot(),data.slides)}
+    catch{
+     target.conflict=true;status('Both versions changed the same content. Leave to keep your local version, or load the shared version and discard local changes.',true);
+     if(dialog.open)openShare();return;
+    }
+    receive(merged);
+    target.base=merged===data.slides?snapshot():data.slides;
+    target.revision=data.revision;
+   }
+   status(JSON.stringify(snapshot())===JSON.stringify(target.base)?'Changes saved':'Changes pending');
+  }catch(e){if(room===target)status(e.message,true)}
+  finally{target.saving=false}
+ }
+ function openShare(join=false){
+  const live=!!room;
+  $('shareHeading').textContent=join?'Join shared project':live?'Shared project':'Share project';
+  $('shareDetails').textContent=join?'Opening this project replaces your current Studio draft. Save a copy first if you need it.':
+   'Anyone with access to this private workspace and the link can edit all slides and their data. Other editors see your name on the slide you are viewing.';
+  link.hidden=leave.hidden=!live;stop.hidden=!room?.owner;
+  if(live)link.value=url(room.room);
+  action.textContent=join?'Join project':room?.conflict?'Load shared version':live?'Copy link':'Create link';
+  action.onclick=async()=>{
+   action.disabled=true;
+   try{
+    if(live&&!room?.conflict){await navigator.clipboard.writeText(link.value);$('shareStatus').textContent='Link copied';return}
+    if(!prepareSlideChange())throw Error('Finish your current edits first');
+    const before=snapshot(),joining=join||live;
+    const data=await send(joining?{op:'join',room:room?.room||pending}:{op:'create',slides:before,focus:before[activeSlide].id});
+    if(joining){
+     if(JSON.stringify(snapshot())!==JSON.stringify(before)||busy())throw Error('Studio changed. Try joining again');
+     receive(data.slides,true);
+    }
+    room={...data,base:joining?snapshot():before,hues:new Map()};
+    history.replaceState(history.state,'',url(data.room));
+    presence(data);status('Changes saved');
+    if(joining)dialog.close();else openShare();
+   }catch(e){$('shareStatus').textContent=e.message}
+   finally{action.disabled=false}
+  };
+  if(!dialog.open)dialog.showModal();
+ }
+ leave.onclick=disconnect;
+ stop.onclick=async()=>{
+  if(!room?.owner||!confirm('Disable this link for everyone and keep your local copy?'))return;
+  try{await send({op:'stop',room:room.room});disconnect()}catch(e){status(e.message,true)}
+ };
+ button.onclick=()=>openShare();
+ $('shareClose').onclick=()=>dialog.close();
+ dialog.onclose=()=>{if(!room&&pending)history.replaceState(history.state,'',url(null))};
+ // A final conditional save on tab close cannot overwrite a newer remote revision.
+ window.addEventListener('pagehide',()=>{
+  if(!room||room.conflict||room.saving)return;
+  const slides=snapshot();
+  if(JSON.stringify(slides)===JSON.stringify(room.base))return;
+  const body=JSON.stringify({op:'sync',room:room.room,revision:room.revision,session,slides,focus:slides[activeSlide].id});
+  if(new Blob([body]).size<64000)fetch('/api/share',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body}).catch(()=>{});
+ });
+ button.hidden=location.hostname.endsWith('github.io');
+ if(pending&&!button.hidden&&location.hash==='#studio')openShare(true);
+ setInterval(sync,1800);
+})();

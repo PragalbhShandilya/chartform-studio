@@ -219,3 +219,19 @@ body:has(#deckShow[open]){overflow:hidden}
 #slideMotion summary{cursor:pointer;font-weight:600}
 #slideMotion label{display:grid;gap:6px;margin:10px 0}
 #slideMotion :is(button,select){width:100%}
+
+/* Names occupy their own grid row so a crowd never covers slide contents. */
+#shareDialog{width:min(430px,94vw);padding:22px;border-radius:20px;background:#18191e;color:white;border:1px solid #ffffff26}
+#shareDialog header,#shareDialog footer{display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:space-between}
+#shareDialog h2{margin:0;font-size:20px}
+#shareDialog p{color:#c4c6ce;line-height:1.55;font-size:14px}
+#shareDialog input{width:100%;padding:11px;background:#101114;color:#ddd;border:1px solid #ffffff30;border-radius:10px}
+#shareAction{margin-left:auto}
+#endShare{color:#ff9299}
+#shareProject[data-live]{color:#96e9c9}
+#shareProject[data-alert]{color:#ffbd74}
+#studioView #slideList button.has-peers{border-color:transparent;position:relative;background-image:linear-gradient(#1a1b22,#1a1b22),var(--editors);background-origin:border-box;background-clip:padding-box,border-box;border-width:2px}
+.peer-names{grid-column:1/-1;grid-row:1;display:flex;flex-wrap:wrap;gap:3px;min-width:0;pointer-events:none}
+.peer-names b{font:600 11px/1.4 system-ui;color:#121318;max-width:100%;padding:1px 5px;border-radius:4px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#stage .peer-names{position:absolute;inset:4px 6px auto;z-index:4;justify-content:center}
+#stage.has-peers::after{content:"";position:absolute;inset:0;pointer-events:none;border:2px solid;border-image:var(--editors) 1;z-index:3}

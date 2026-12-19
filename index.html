@@ -4,7 +4,7 @@
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=fa6750192972">
 <link rel="stylesheet" href="./home.css?v=8927241566a2">
-<link rel="stylesheet" href="./gallery.css?v=6ca38ce0d8a8">
+<link rel="stylesheet" href="./gallery.css?v=a208637dabab">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <!-- Dataset dialogs are outside the routed views so the same table viewer can serve several entry points. -->
@@ -218,7 +218,7 @@
 <nav aria-label="Presentation controls"><button id="showBack" aria-label="Previous slide">←</button><output id="showCount" aria-live="polite"></output><button id="showForward" aria-label="Next slide">→</button><button id="showFull" aria-label="Toggle full screen" title="Full screen">⛶</button><button id="showClose" aria-label="End presentation" title="End presentation">×</button></nav>
 </dialog>
 <div id="studioView" hidden>
-<header class="studio-brand-bar"><h1 id="studioHeading" class="visually-hidden" tabindex="-1">Chart Studio</h1><a href="#intro" aria-label="Chartform home">Chartform</a><nav aria-label="Studio navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><button id="projectActionsButton" type="button" popovertarget="projectActions" popovertargetaction="toggle">Project</button><div id="projectActions" class="action-popover" popover aria-label="Project actions"><button id="openSavedProjects" type="button">Open project</button><button id="saveProject" type="button">Save project</button><button id="downloadProject" type="button">Download project file</button></div></nav></header>
+<header class="studio-brand-bar"><h1 id="studioHeading" class="visually-hidden" tabindex="-1">Chart Studio</h1><a href="#intro" aria-label="Chartform home">Chartform</a><nav aria-label="Studio navigation"><a href="#intro">Home</a><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><button id="shareProject" type="button" aria-haspopup="dialog">Share</button><button id="projectActionsButton" type="button" popovertarget="projectActions" popovertargetaction="toggle">Project</button><div id="projectActions" class="action-popover" popover aria-label="Project actions"><button id="openSavedProjects" type="button">Open project</button><button id="saveProject" type="button">Save project</button><button id="downloadProject" type="button">Download project file</button></div></nav></header>
 <main>
 <div class="workspace-heading"><button id="undoData" class="data-view-exit" aria-label="Undo last chart edit" aria-keyshortcuts="Control+Z Meta+Z" title="Undo last chart edit">↶</button><button id="redoData" class="data-view-exit" type="button" aria-label="Redo chart edit" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y" title="Redo chart edit">↷</button><div class="studio-nav"><a class="studio-home data-view-exit" href="#studio">Back to Studio</a></div></div>
 <nav class="mobile-workspace" aria-label="Workspace shortcuts">
@@ -504,7 +504,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=df529d1befa8" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=b89643f6b1e1" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
 <form id="inkForm">
 <header><h2 id="inkHeading">Colour rules &amp; labels</h2><button type="button" id="inkClose" aria-label="Close colour rules">×</button></header>
 <p>First match wins on this slide. Unmatched values keep their original colours.</p>
@@ -514,4 +514,9 @@
 <label id="fitSource">Label content<select id="labelColumn"></select></label><label class="inline"><input type="checkbox" id="signMarks">Direction arrows</label>
 <div class="inkButtons" id="arrowColours"><label>▲ Positive<input type="color" id="upInk"></label><label>▼ Negative<input type="color" id="downInk"></label></div>
 <footer class="inkButtons"><button type="button" id="inkClear">Clear rules</button><button class="primary" type="submit">Apply</button></footer>
-</form></dialog></body></html>
+</form></dialog><dialog id="shareDialog" aria-labelledby="shareHeading">
+<header><h2 id="shareHeading">Share project</h2><button aria-label="Close" id="shareClose">×</button></header>
+<p id="shareDetails"></p><input readonly id="shareLink" aria-label="Project link" hidden>
+<p role="status" id="shareStatus"></p>
+<footer><button id="endShare" hidden>Stop sharing</button><button id="leaveShare" hidden>Leave</button><button class="primary" id="shareAction">Create link</button></footer>
+</dialog></body></html>

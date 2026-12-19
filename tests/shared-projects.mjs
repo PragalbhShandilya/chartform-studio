@@ -1,0 +1,44 @@
+// Run with node tests/shared-projects.mjs. Use a conditional in-memory object
+// store so concurrent requests have to retry exactly like two separate Workers.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import worker from '../hosting/worker.mjs';
+const source=readFileSync('app.js','utf8');
+const merge=Function(source.slice(source.indexOf('function mergeShared('),source.indexOf('(function sharing()'))+';return mergeShared')();
+const files=new Map(),env={BUCKET:{
+ async get(key){const file=files.get(key);return file&&{etag:file.etag,json:async()=>JSON.parse(file.data)}},
+ async put(key,data,{onlyIf}){if(files.get(key)?.etag!==onlyIf.etagMatches)return null;files.set(key,{data,etag:crypto.randomUUID()});return true},
+ async delete(key){files.delete(key)}
+}};
+const origin='https://test.invalid',ids=Array.from({length:3},()=>crypto.randomUUID());
+let room;
+async function call(user,op,extra={},code=200){
+ const headers={origin,'content-type':'application/json'};
+ if(user>=0)Object.assign(headers,{'oai-authenticated-user-id':String(user),'oai-authenticated-user-full-name':['Maya','Jin','Sam'][user]});
+ const result=await worker.fetch(new Request(origin+'/api/share',{method:'POST',headers,body:JSON.stringify({session:ids[user],room,op,...extra})}),env);
+ const json=await result.json();assert.equal(result.status,code,JSON.stringify(json.error));return json;
+}
+const slides=[1,2].map(n=>({id:crypto.randomUUID(),project:{headers:['Month','Value'],rows:[['June',n],['July',3]]}}));
+await call(-1,'create',{slides},401);
+await call(0,'create',{slides:[{...slides[0],project:{...slides[0].project,title:'<script>'}}]},400);
+const created=await call(0,'create',{slides});room=created.room;
+await Promise.all([call(1,'join'),call(2,'join')]);
+const people=await call(0,'sync',{revision:1,focus:slides[1].id});
+assert.equal(people.peers[ids[0]].focus,slides[1].id);
+assert.deepEqual(Object.values(people.peers).filter(p=>p.focus===slides[0].id).map(p=>p.name).sort(),['Jin','Sam']);
+const edits=[structuredClone(slides),structuredClone(slides)];
+edits[0][0].project.rows[0][1]=40;edits[1][0].project.rows[1][1]=50;
+const writes=await Promise.all(edits.map((s,i)=>call(i,'sync',{revision:1,slides:s})));
+assert.equal(writes.filter(w=>w.accepted).length,1);
+const loser=writes.findIndex(w=>!w.accepted);
+const combined=merge(slides,edits[loser],writes[loser].slides);
+assert.deepEqual(combined[0].project.rows,[['June',40],['July',50]]);
+assert.equal((await call(loser,'sync',{revision:2,slides:combined})).revision,3);
+assert.deepEqual((await call(2,'join')).slides,combined);
+assert.throws(()=>merge(slides,edits[0],[...slides].reverse()));
+assert.throws(()=>merge(3,10,11));
+await call(1,'leave');assert.equal(Object.keys((await call(0,'join')).peers).length,2);
+const now=Date.now;Date.now=()=>now()+20000;
+assert.equal(Object.keys((await call(0,'join')).peers).length,1);Date.now=now;
+await call(1,'stop',{},403);await call(0,'stop');await call(2,'sync',{revision:3,slides},404);
+console.log('Shared project concurrency, presence, conflict and revocation checks passed');

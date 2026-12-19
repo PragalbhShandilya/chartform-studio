@@ -3,6 +3,7 @@ const requests=new Map();
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url),path=url.pathname;
  const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
+ if(path==='/api/share')return sharedProject(request,env,json);
  if(path==='/api/status')return json({ready:Boolean(env.OPENAI_API_KEY)});
  if(path==='/api/chart'){
   if(request.method!=='POST')return json({error:'Use POST'},405);
@@ -40,3 +41,61 @@ export default {async fetch(request,env,ctx){
  const asset=assets[path==='/'?'/index.html':path];if(!asset)return new Response('Not found',{status:404});
  return new Response(request.method==='HEAD'?null:asset.content,{headers:{'Content-Type':asset.type+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'}});
 }};
+
+// Links are capabilities scoped to people who already have access to this Site.
+// Use the platform identity, never an editor name or owner flag supplied by a browser.
+async function sharedProject(request,env,json){
+ const user=request.headers.get('oai-authenticated-user-id');
+ if(!user)return json({error:'Sign in to the Chartform workspace first'},401);
+ if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin||
+    request.headers.get('content-type')?.split(';')[0]!=='application/json')return json({error:'Invalid sharing request'},403);
+ if(!env.BUCKET)return json({error:'Shared storage is unavailable'},503);
+ const limit=8*1024*1024;
+ if(Number(request.headers.get('content-length'))>limit)return json({error:'Shared projects support up to 8 MB'},413);
+ const body=await request.arrayBuffer();
+ if(body.byteLength>limit)return json({error:'Shared projects support up to 8 MB'},413);
+ let input;
+ try{input=JSON.parse(new TextDecoder().decode(body))}catch{}
+ const {op,session,slides,revision,focus}=input||{};
+ const key=op==='create'?crypto.randomUUID():input?.room;
+ const valid=id=>typeof id==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
+ if(!valid(key)||!valid(session)||!['create','join','sync','leave','stop'].includes(op))return json({error:'Invalid sharing link'},400);
+ if(op==='create'||slides!==undefined){
+  if(!['create','sync'].includes(op)||!Array.isArray(slides)||!slides.length||slides.length>30||
+    new Set(slides.map(s=>s?.id)).size!==slides.length||slides.some(s=>!valid(s?.id)||!Array.isArray(s.project?.rows)||!Array.isArray(s.project?.headers)||s.project.deck))
+   return json({error:'Invalid slide data'},400);
+  // Shared files must not carry executable markup or object prototype keys.
+  const safe=(value,depth=0)=>depth<80&&(typeof value==='string'?!/(?:<\s*[a-z!/]|javascript\s*:|data:text\/html)/i.test(value):
+   !value||typeof value!=='object'||Object.entries(value).every(([k,v])=>!['__proto__','constructor','prototype'].includes(k)&&safe(v,depth+1)));
+  if(!safe(slides))return json({error:'Remove embedded markup before sharing'},400);
+ }
+ let name=request.headers.get('oai-authenticated-user-full-name');
+ try{if(name&&request.headers.get('oai-authenticated-user-full-name-encoding')==='percent-encoded-utf-8')name=decodeURIComponent(name)}catch{name=null}
+ name=(name||request.headers.get('oai-authenticated-user-email')?.split('@')[0]||'Editor').slice(0,45);
+ const path='projects/'+key+'.json';
+ // An ETag protects the read/modify/write cycle including revocation and presence.
+ for(let attempt=0;attempt<5;attempt++){
+  const file=op==='create'?null:await env.BUCKET.get(path);
+  if(!file&&op!=='create')return json({error:'This shared project is no longer available'},404);
+  const doc=file?await file.json():{owner:user,slides,revision:1,peers:{}};
+  const owner=user===doc.owner;
+  if(op==='stop'){
+   if(!owner)return json({error:'Only the owner can stop sharing'},403);
+   await env.BUCKET.delete(path);return json({stopped:true});
+  }
+  const now=Date.now(),old=doc.peers[session];
+  let dirty=false;
+  for(const [id,p] of Object.entries(doc.peers))if(now-p.time>18000){delete doc.peers[id];dirty=true}
+  if(op==='leave'){delete doc.peers[session];dirty=!!old||dirty}
+  else if(!old||old.focus!==focus||now-old.time>=6000){
+   if(!old&&Object.keys(doc.peers).length>=40)return json({error:'This project has 40 active editors'},409);
+   doc.peers[session]={name,focus:valid(focus)?focus:doc.slides[0].id,time:now};dirty=true;
+  }
+  const accepted=op==='sync'&&slides!==undefined&&revision===doc.revision;
+  if(accepted){doc.slides=slides;doc.revision++;dirty=true}
+  if(dirty&&!await env.BUCKET.put(path,JSON.stringify(doc),{onlyIf:file?{etagMatches:file.etag}:{etagDoesNotMatch:'*'}}))continue;
+  return json({room:key,owner,revision:doc.revision,accepted,peers:doc.peers,
+   slides:op==='join'||(op==='sync'&&!accepted&&revision!==doc.revision)?doc.slides:undefined});
+ }
+ return json({error:'Busy saving changes, retrying'},503);
+}
