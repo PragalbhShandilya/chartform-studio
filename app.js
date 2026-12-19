@@ -2156,7 +2156,7 @@ $('liveAdd').onclick=()=>{
   const offset=(state.overlays||[]).filter(o=>o.text?.includes('{{hover')).length;
   // Use the open band between the title and the legend. A subtitle
   // consumes this band, so reserve a footer for automatic legend entries.
-  const baseline=(state.subtitle?.trim()?96:76)+24*(offset%6);
+  const baseline=liveCaptionBaseline(state,offset);
   const layout=chartLegendLayout(state);
   const moveLegend=layout.position==='top'&&layout.bounds&&layout.bounds.top<baseline+10;
   update({...(moveLegend?{legendPosition:'bottom'}:{}),overlays:identifyOverlays([...(state.overlays||[]),{type:'text',text:template,x:4,y:baseline/overlayUnitY(state),width:0,height:0,fontSize:18,color:liveInk(state)}])});
@@ -2164,6 +2164,15 @@ $('liveAdd').onclick=()=>{
  if(state.infographic)openLiveEditor([...selectedInfoBlocks][0],true);
  else{selectChartOverlay(state.overlays.length-1);openLiveEditor(state.overlays.at(-1).id,false)}
 };
+// Reserve a separate line below an existing KPI strip. Plot bounds follow
+// that line so tall columns and data labels cannot run into it.
+function liveCaptionBaseline(project,offset=0){
+ const cfg=project.readout;
+ const normal=project.subtitle?.trim()?96:76;
+ const size=Number(cfg?.size)||32;
+ const lower=cfg?.enabled?(cfg.y??19)*(overlayUnitY(project)*100-size-16)/100+size+16:0;
+ return Math.max(normal,lower&&lower<normal+60?lower+23:0)+24*(offset%6);
+}
 function liveInk(p){
  const [r,g,b]=p.background.slice(1).match(/../g).map(v=>parseInt(v,16));
  return .299*r+.587*g+.114*b>146?'#151821':'#ffffff';
@@ -2898,7 +2907,11 @@ function chartPlotBounds(project,legend,xTitle,yTitle){
   const size=chartTickSize(project);
   for(const name of project.headers.slice(1))left=Math.max(left,Math.min(248,rankedLabelWidth(name,project,size)+32));
  }
- const topMinimum=project._fluidPanel?114:chartCanvasHeight(project)<480?112:132;
+ const liveBottom=(project.overlays||[]).reduce((edge,o)=>{
+  const y=o.y*overlayUnitY(project);
+  return o.type==='text'&&o.text?.includes('{{hover')&&y<chartCanvasHeight(project)*.48?Math.max(edge,y+28):edge;
+ },0);
+ const topMinimum=Math.max(liveBottom,project._fluidPanel?114:chartCanvasHeight(project)<480?112:132);
  const bottom=chartCanvasHeight(project)-(xTitle?67:47)-extraLabelSize*2;
  const bottomLegendGap=(xTitle||project.type==='box'?56:41)+extraLabelSize*2;
  const secondaryAxisSpace=hasComboSecondaryAxis(project)&&project.showYAxis!==false?62+extraLabelSize*4:0;
@@ -5982,7 +5995,7 @@ function addLiveCaption(p,prompt){
  }
  // Keep the value below the heading and above the plotting area.
  const overlays=(p.overlays||[]).filter(item=>!item.text?.includes('{{hover'));
- return {...p,legendPosition:'bottom',overlays:identifyOverlays([...overlays,{type:'text',text:caption,x:4,y:96/overlayUnitY(p),width:0,height:0,fontSize:18,color:ink}])};
+ return {...p,legendPosition:'bottom',overlays:identifyOverlays([...overlays,{type:'text',text:caption,x:4,y:liveCaptionBaseline(p)/overlayUnitY(p),width:0,height:0,fontSize:18,color:ink}])};
 }
 // Freeze the visual structure before asking for measure mappings. All values
 // come from the new table, so model output cannot invent a chart series.
@@ -9413,7 +9426,9 @@ chartExplorer.onpointerdown=event=>{
   const target=event.target.closest('[data-overlay],[data-chart-element],[data-chart-edit="grid"]');
   if(target){
    const additive=event.shiftKey||event.metaKey||event.ctrlKey;
-   selectChartObject(target,additive);
+   if(!additive&&target.matches('[data-overlay]')&&target.querySelector('[data-hover-template]')&&selectedChartObjects.size<2){
+    selectedChartObjects.clear();refreshMultipleSelection();
+   }else selectChartObject(target,additive);
    if(additive){event.preventDefault();return}
    if(startMultipleObjectDrag(event))return;
   }else{selectedChartObjects.clear();refreshMultipleSelection()}
@@ -10997,13 +11012,13 @@ function createHomeCinema(stage){
    box(-357,242,714,70,18,'#171627',hover);
    box(-357,242,714,70,18,accent,hover,true);
    label(region+'   ·   Revenue '+value+'   ·   Cost '+cost,0,288,31,'center',accent,hover);
-   ctx.save();ctx.translate(-35+Math.sin(pos)*60,-81+pos*78);
+   ctx.save();ctx.translate(-135+Math.sin(pos)*40,-81+pos*78);
    ctx.globalAlpha=hover;ctx.fillStyle='#fff';ctx.strokeStyle='#171627';ctx.lineWidth=3;
    const cursor=new Path2D('M0 0 L1 42 L12 31 L22 50 L31 45 L21 27 L38 26 Z');
    ctx.fill(cursor);ctx.stroke(cursor);ctx.restore();
   }
   // Track the lifted bar instead of jumping straight to its destination.
-  const pointer=cue(1.34,1.61)-cue(2.28,2.49);
+  const pointer=cue(1.34,1.61)-ramp(2.28,2.45);
   if(pointer>0){
    ctx.save();ctx.globalAlpha=pointer;
    ctx.translate(38+120*(1-pointer)-16*Math.sin(Math.PI*sort),73-156*sort+50*(1-pointer));
@@ -13037,14 +13052,14 @@ function openLiveEditor(id,info){
  };
  // Inspect before the drag handler takes pointer capture. Never intercept
  // the move itself or open editing tools inside a running presentation.
- chartExplorer.addEventListener('pointerdown',e=>{
-  if(e.button||e.shiftKey||e.metaKey||e.ctrlKey||placementType||motionPresentation)return;
+ document.addEventListener('pointerdown',e=>{
+  if(!chartExplorer.contains(e.target)||e.button||e.shiftKey||e.metaKey||e.ctrlKey||placementType||motionPresentation)return;
   const overlay=e.target.closest('[data-overlay]'),block=e.target.closest('[data-info-id]');
   const item=overlay?state.overlays[Number(overlay.dataset.overlay)]:state.infographic?.blocks.find(b=>b.id===block?.dataset.infoId);
   if(!item||!(item.type==='text'||item.kind==='text')||!String(item.text||item.body).includes('{{hover')){
    panel.hidden=true;return;
   }
   const id=item.id,info=!overlay;
-  window.addEventListener('pointerup',()=>queueMicrotask(()=>openLiveEditor(id,info)),{once:true,capture:true});
+  window.addEventListener('pointerup',()=>requestAnimationFrame(()=>openLiveEditor(id,info)),{once:true,capture:true});
  },true);
 })();
