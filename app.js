@@ -2737,20 +2737,26 @@ function elementPlacement(project,key){
  const y=preset.startsWith('bottom')?(chartCanvasHeight(project)-(key==='subtitle'?12:34)):(key==='subtitle'?72:46);
  return {x:Number.isFinite(saved.x)?saved.x:x,y:Number.isFinite(saved.y)?saved.y:y,anchor:saved.anchor??(saved.x!==undefined?'start':preset.endsWith('center')?'middle':preset.endsWith('right')?'end':'start')};
 }
+// The model, legend collision checks and SVG must agree on the starting
+// size. Otherwise a relative edit like “six pixels larger” drifts on every
+// fresh slide. Generated headings may already be fitted to a long title.
+function renderedHeadingSize(project,key){
+ const explicit=project.textStyles?.[key]?.fontSize;
+ if(Number.isFinite(explicit))return Math.max(8,Math.min(72,explicit));
+ const value=String(project[key]??'').trim();
+ if(!value||!project.aiComposition||project._panelWidth||project.elementPositions?.[key])return key==='title'?27:14;
+ const target=key==='title'?31:17;
+ chartLabelMetrics.font=(key==='title'?'750 ':'400 ')+target+'px '+(chartFonts[project.chartFont]||chartFonts.system);
+ return Math.max(11,Math.min(target,Math.floor(target*740/Math.max(1,chartLabelMetrics.measureText(value).width))));
+}
+
 // Measure the title area before laying out the plot and legend.
 function chartHeading(project,key,attrs,editable){
  const value=String(project[key]??'').trim();
  if(!value)return '';
  const {x,y,anchor}=elementPlacement(project,key);
  const style=project.textStyles?.[key]??{};
- // Reserve both margins for long generated titles without shrinking user-set type.
- if(project.aiComposition&&!project._panelWidth&&!style.fontSize&&!project.elementPositions?.[key]){
-  const target=key==='title'?31:17;
-  chartLabelMetrics.font=(key==='title'?'750 ':'400 ')+target+'px '+(chartFonts[project.chartFont]||chartFonts.system);
-  const fit=Math.min(target,Math.floor(target*740/Math.max(1,chartLabelMetrics.measureText(value).width)));
-  attrs=attrs.replace(/font-size="[^"]*"/,'font-size="'+Math.max(11,fit)+'"');
- }
- if(Number.isFinite(style.fontSize))attrs=attrs.replace(/font-size="[^"]*"/,'font-size="'+Math.max(8,Math.min(72,style.fontSize))+'"');
+ attrs=attrs.replace(/font-size="[^"]*"/,'font-size="'+renderedHeadingSize(project,key)+'"');
  if(colorHex(style.color))attrs=attrs.replace(/fill="[^"]*"/,'')+' fill="'+style.color+'"';
  if(Object.hasOwn(chartFonts,style.font))attrs+=' font-family="'+chartFonts[style.font]+'"';
  const binding=editable?' data-chart-element="'+key+'" tabindex="0" role="button" aria-label="Edit '+key+'"':'';
@@ -2791,7 +2797,7 @@ function chartLegendLayout(project){
  if(!project.legend||project.type==='heatmap')return layout;
  const headingBaselines=['title','subtitle'].filter(key=>String(project[key]??'').trim()).map(key=>{
   const {y}=elementPlacement(project,key);
-  const fontSize=Number(project.textStyles?.[key]?.fontSize)||(key==='title'?30:13);
+  const fontSize=renderedHeadingSize(project,key);
   return {top:y-fontSize,bottom:y+Math.ceil(fontSize*.25)};
  });
  const canvasHeight=chartCanvasHeight(project);
@@ -5202,7 +5208,11 @@ function aiAppearanceContext(project){
   }));
  };
  const context=Object.fromEntries(keys.filter(key=>project[key]!==undefined).map(key=>[key,safe(project[key])]));
- context.textStyles={...context.textStyles,title:{fontSize:30,...context.textStyles?.title},subtitle:{fontSize:13,...context.textStyles?.subtitle}};
+ context.textStyles={...context.textStyles};
+ for(const key of ['title','subtitle']){
+  const fontSize=typeof renderedHeadingSize==='function'?renderedHeadingSize(project,key):context.textStyles[key]?.fontSize??(key==='title'?27:14);
+  context.textStyles[key]={...context.textStyles[key],fontSize};
+ }
  if(['bar','horizontal'].includes(project.type)&&typeof barSlotWidth==='function'&&typeof chartCanvasHeight==='function'){
   context.barWidth=barSlotWidth(project)??(project.type==='bar'?.74:.72);
   context.chartHeight=chartCanvasHeight(project);
@@ -5420,7 +5430,10 @@ function aiPlannedAppearance(project,blockId,field){
   return aiPlannedAppearance(mini,'',field);
  }
  if(field==='type')return project.type;
- if(field==='titleFontSize'||field==='subtitleFontSize')return project.textStyles?.[field==='titleFontSize'?'title':'subtitle']?.fontSize??(field==='titleFontSize'?30:13);
+ if(field==='titleFontSize'||field==='subtitleFontSize'){
+  const key=field==='titleFontSize'?'title':'subtitle';
+  return typeof renderedHeadingSize==='function'?renderedHeadingSize(project,key):project.textStyles?.[key]?.fontSize??(key==='title'?27:14);
+ }
  if(field==='chartHeight'&&typeof chartCanvasHeight==='function')return chartCanvasHeight(project);
  if(field==='axisLabelSize'&&typeof chartTickSize==='function')return chartTickSize(project);
  if(field==='barWidth'&&typeof barSlotWidth==='function')return barSlotWidth(project)??(project.type==='bar'?.74:.72);

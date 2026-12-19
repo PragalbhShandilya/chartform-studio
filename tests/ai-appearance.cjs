@@ -40,3 +40,16 @@ assert.throws(()=>context.verifyAIRequestOutput({...base,textStyles:{title:{font
 console.log('Final output checks passed: actual typography and preserved data are verified before commit.');
 
 assert.throws(()=>context.verifyAIRequestOutput({...base,rows:[['Demo',24]]},{chart:{rows,headers},currentDataUse:'none'},base),/does not match/);
+
+// Live collaboration regression. A fresh 27px title became 36px when asked
+// for +6 because the model received a hard-coded 30px starting measurement.
+context.chartLabelMetrics={measureText:value=>({width:value.length*10})};
+context.chartFonts={system:'sans-serif'};
+vm.runInContext(source.slice(source.indexOf('function renderedHeadingSize('),source.indexOf('function chartHeading('))+
+ source.slice(source.indexOf('function aiAppearanceContext('),source.indexOf('\n}',source.indexOf('function aiAppearanceContext('))+2),context);
+const fresh={...base,textStyles:{}};
+assert.equal(context.aiAppearanceContext(fresh).textStyles.title.fontSize+6,33);
+assert.equal(context.aiPlannedAppearance(fresh,'','subtitleFontSize'),14);
+const long={...fresh,aiComposition:true,title:'X'.repeat(100)};
+assert.equal(context.aiAppearanceContext(long).textStyles.title.fontSize,22);
+assert.equal(context.aiPlannedAppearance(long,'','titleFontSize'),22);
