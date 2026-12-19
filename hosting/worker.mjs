@@ -59,9 +59,9 @@ async function sharedProject(request,env,json){
  const {op,session,slides,revision,focus}=input||{};
  const key=op==='create'?crypto.randomUUID():input?.room;
  const valid=id=>typeof id==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
- if(!valid(key)||!valid(session)||!['create','join','sync','presence','leave','stop','frame','watch'].includes(op))return json({error:'Invalid sharing link'},400);
- if(op==='frame'||op==='watch'){
-  if(!env.DB||!valid(focus)||!Number.isSafeInteger(revision)||body.byteLength>24576)return json({error:'Invalid preview'},400);
+ if(!valid(key)||!valid(session)||!['create','join','sync','presence','leave','stop','frame','watch','aiFrame'].includes(op))return json({error:'Invalid sharing link'},400);
+ if(op==='frame'||op==='watch'||op==='aiFrame'){
+  if(!env.DB||!valid(focus)||!Number.isSafeInteger(revision)||body.byteLength>(op==='aiFrame'?350000:24576))return json({error:'Invalid preview'},400);
   return motionRequest(input,user,env.DB,json);
  }
  if(op==='create'||slides!==undefined){
@@ -112,6 +112,8 @@ async function sharedProject(request,env,json){
    if(op==='leave')await env.DB.prepare('DELETE FROM drag_previews WHERE room=? AND editor=? AND member=?').bind(key,session,user).run();
    else if(op==='join'||!old||old.time!==doc.peers[session].time){
     await env.DB.prepare('INSERT INTO drag_previews(room,editor,member,expires) VALUES(?,?,?,?) ON CONFLICT(room,editor) DO UPDATE SET expires=excluded.expires WHERE member=excluded.member').bind(key,session,user,now+18000).run();
+    // Erase expired preview content on heartbeat even for long-lived sessions.
+    if(old)await env.DB.prepare('UPDATE drag_previews SET geometry=NULL WHERE room=? AND editor=? AND changed<? AND geometry IS NOT NULL').bind(key,session,now-3200).run();
     if(!old)await env.DB.prepare('DELETE FROM drag_previews WHERE expires<?').bind(now).run();
    }
   }catch{previews=false}
@@ -121,24 +123,48 @@ async function sharedProject(request,env,json){
  return json({error:'Busy saving changes, retrying'},503);
 }
 
-// Keep motion traffic off the large project file. Only finite transform
-// numbers and local element indexes cross this channel, never SVG or HTML.
-async function motionRequest({op,room,session,focus,revision,seq,frames},user,db,json){
+// The transient channel carries drag geometry or one rasterised Studio
+// step per editor. Neither type of preview updates the saved document.
+async function motionRequest({op,room,session,focus,revision,seq,frames,caption,picture,playback},user,db,json){
  const now=Date.now();
  if(op==='watch'){
-  const result=await db.prepare(`SELECT p.editor,p.geometry,p.seq FROM drag_previews p
+  const result=await db.prepare(`SELECT p.editor,
+   CASE WHEN p.editor=? AND p.seq=? THEN NULL ELSE p.geometry END AS geometry,p.seq,p.changed FROM drag_previews p
    JOIN drag_previews me ON me.room=p.room AND me.editor=? AND me.member=? AND me.expires>?
    WHERE p.room=? AND p.editor<>? AND p.slide=? AND p.revision=? AND p.changed>? AND p.expires>? AND p.geometry IS NOT NULL`)
-   .bind(session,user,now,room,session,focus,revision,now-2100,now).all();
-  return json({moves:result.results.map(p=>({editor:p.editor,seq:p.seq,frames:JSON.parse(p.geometry)}))});
+   .bind(typeof playback?.editor==='string'?playback.editor:'',Number.isSafeInteger(playback?.seq)?playback.seq:-1,
+    session,user,now,room,session,focus,revision,now-3200,now).all();
+  // Older clients only understand numeric geometry. Opt-in viewers receive
+  // the latest step once, then just its sequence on subsequent polls.
+  const moves=[];let ai;
+  for(const p of result.results){
+   if(p.geometry?.startsWith('[')){
+    if(p.changed>now-2100)moves.push({editor:p.editor,seq:p.seq,frames:JSON.parse(p.geometry)});
+   }else if(playback&&(!ai||p.changed>ai.changed)){
+    const known=playback.editor===p.editor&&playback.seq===p.seq;
+    ai={editor:p.editor,seq:p.seq,changed:p.changed,...(known?{}:JSON.parse(p.geometry))};
+   }
+  }
+  return json({moves,ai});
+ }
+ if(op==='aiFrame'){
+  // Explicit raster allowlist: no URLs, SVG, user prompts or arbitrary HTML.
+  if(!Number.isSafeInteger(seq)||seq<=0||typeof caption!=='string'||
+   !/^[1-9]\d? \/ [1-9]\d? · [A-Za-z ]{1,48}$/.test(caption)||
+   typeof picture!=='string'||!/^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(picture))
+   return json({error:'Invalid AI preview'},400);
+  return writePreview(db,room,session,user,focus,revision,seq,now,JSON.stringify({caption,picture}),json);
  }
  const number=n=>Number.isFinite(n)&&Math.abs(n)<=100000;
  if(!Number.isSafeInteger(seq)||seq<=0||!Array.isArray(frames)||frames.length>128||
   !frames.every(row=>Array.isArray(row)&&[7,8,14].includes(row.length)&&row.every(number)&&Number.isInteger(row[0])&&row[0]>=0&&row[0]<50000))
   return json({error:'Invalid geometry'},400);
+ return writePreview(db,room,session,user,focus,revision,seq,now,frames.length?JSON.stringify(frames):null,json);
+}
+async function writePreview(db,room,session,user,focus,revision,seq,now,geometry,json){
  // Late requests cannot revive a cancelled drag or rewind a newer one.
  const result=await db.prepare(`UPDATE drag_previews SET slide=?,revision=?,seq=?,changed=?,geometry=?
   WHERE room=? AND editor=? AND member=? AND expires>? AND seq<?`)
-  .bind(focus,revision,seq,now,frames.length?JSON.stringify(frames):null,room,session,user,now,seq).run();
+  .bind(focus,revision,seq,now,geometry,room,session,user,now,seq).run();
  return json({accepted:result.meta.changes===1});
 }

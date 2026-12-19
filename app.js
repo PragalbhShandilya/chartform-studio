@@ -13004,7 +13004,7 @@ function mergeShared(base,mine,theirs){
   const entry=remote.get(node);if(!entry)return;
   entry.copy.remove();node.classList.remove('peer-moving');remote.delete(node);
  }
- function clearPreviews(){for(const node of remote.keys())forget(node)}
+ function clearPreviews(){clearPlayback();for(const node of remote.keys())forget(node)}
  // Use local SVG artwork, not another editor's markup. The preview sits
  // beside its source in the same coordinate space and cannot receive clicks.
  function paintMotion(node,row,hue){
@@ -13034,6 +13034,81 @@ function mergeShared(base,mine,theirs){
   }
   copy.style.transform='matrix('+row.slice(1,7).join(',')+')';
  }
+ // Share only the rendered slide, never the request, assistant transcript,
+ // source files or editable state. Use the same ordered lease as a drag:
+ // newer steps (or an explicit cancellation) supersede late uploads.
+ globalThis.beginSharedPlayback=()=>{
+  const host=room,focus=slideDeck[activeSlide]?.roomId,revision=host?.revision;
+  if(!host?.previews||host.conflict||!focus||Object.keys(host.peers).length<2)return;
+  let closed=false;
+  const valid=()=>!closed&&host===room&&room.revision===revision&&slideDeck[activeSlide]?.roomId===focus;
+  const envelope={room:host.room,focus,revision};
+  return {
+   async step(svgNode,caption){
+    if(!valid())return;
+    const seq=++sequence;
+    // A bounded bitmap is safe to display in another editor and doesn't
+    // require both browsers to have identical fonts or templates installed.
+    const image=new Image(),bitmap=document.createElement('canvas');
+    const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svgNode)],{type:'image/svg+xml'}));
+    try{
+     image.src=url;await image.decode();
+     const {width,height}=svgNode.viewBox.baseVal;
+     if(!valid()||!width||!height)return;
+     for(const edge of [1600,960,640]){
+      const ratio=edge/Math.max(width,height);
+      bitmap.width=Math.round(width*ratio);bitmap.height=Math.round(height*ratio);
+      bitmap.getContext('2d').drawImage(image,0,0,bitmap.width,bitmap.height);
+      const picture=bitmap.toDataURL('image/webp',.9);
+      if(picture.length>340000)continue;
+      return await send({...envelope,op:'aiFrame',seq,caption,picture});
+     }
+    }finally{URL.revokeObjectURL(url)}
+   },
+   close(cancel){
+    closed=true;
+    // On success keep the last frame until sync installs the final revision.
+    if(cancel)send({...envelope,op:'frame',seq:++sequence,frames:[]}).catch(()=>{});
+   }
+  };
+ };
+ let playing=null,expiry;
+ function clearPlayback(){
+  clearTimeout(expiry);
+  playing?.layer.remove();playing=null;
+ }
+ function showPlayback(frame,current,focus,revision){
+  if(!frame||!current.peers[frame.editor]||current.peers[frame.editor].focus!==focus){
+   clearPlayback();return;
+  }
+  if(playing?.editor===frame.editor&&playing.seq>=frame.seq)return;
+  if(!frame.picture)return;
+  const layer=playing?.layer||document.createElement('div');
+  const img=new Image(),label=document.createElement('span');
+  img.alt='Live AI slide preview';
+  label.textContent=current.peers[frame.editor].name+' · AI · '+frame.caption;
+  label.setAttribute('role','status');
+  const item=playing={layer,seq:frame.seq,editor:frame.editor,focus,revision};
+  clearTimeout(expiry);expiry=setTimeout(clearPlayback,3200);
+  img.onload=()=>{
+   if(playing!==item)return;
+   if(room!==current||room.revision!==revision||slideDeck[activeSlide]?.roomId!==focus||drafting()){clearPlayback();return}
+   layer.className='peer-playback';
+   // Keep the preceding bitmap underneath as the new step fades in.
+   // This avoids a dark flash between panels on light presentations.
+   const previous=layer.querySelector('img');
+   layer.replaceChildren(img,label);
+   chartExplorer.append(layer);
+   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    if(previous){previous.style.position='absolute';previous.style.inset='0';layer.prepend(previous)}
+    img.style.position='relative';
+    const fade=img.animate([{opacity:previous?0:.65},{opacity:1}],{duration:380,easing:'ease-out'});
+    fade.onfinish=()=>previous?.remove();
+   }
+  };
+  img.onerror=()=>{if(playing===item)clearPlayback()};
+  img.src=frame.picture;
+ }
  async function watchMotion(){
   if(watching)return;
   clearTimeout(watchTimer);watchTimer=null;
@@ -13043,10 +13118,12 @@ function mergeShared(base,mine,theirs){
   }
   watching=true;
   try{
-   const {moves}=await send({op:'watch',room:current.room,focus,revision});
+   if(playing&&!playing.layer.isConnected&&playing.layer.childNodes.length)clearPlayback();
+   const {moves,ai}=await send({op:'watch',room:current.room,focus,revision,playback:{editor:playing?.editor,seq:playing?.seq}});
    if(room!==current||focus!==slideDeck[activeSlide]?.roomId||revision!==current.revision||drafting()){
     clearPreviews();return;
    }
+   showPlayback(ai,current,focus,revision);
    const root=chartExplorer.querySelector(':scope>svg'),seen=new Set();
    if(root&&moves?.length){
     const list=nodes(root);
@@ -13060,7 +13137,7 @@ function mergeShared(base,mine,theirs){
     }
    }
    for(const node of remote.keys())if(!seen.has(node))forget(node);
-  }catch{clearPreviews()}
+  }catch{for(const node of remote.keys())forget(node)}
   finally{
    watching=false;
    if(room===current)watchTimer=setTimeout(watchMotion,remote.size?56:155);
@@ -13377,6 +13454,7 @@ async function previewStudioEdits(patch,signal,progress){
  if(!steps.length)return;
  signal.throwIfAborted();
  const originals=[...canvas.childNodes],skip=document.createElement('button');
+ const broadcast=globalThis.beginSharedPlayback?.();
  let finish,skipped=false,current=originals[0];
  const advance=()=>{skipped=true;finish?.()};
  skip.type='button';skip.className='studio-skip';skip.onclick=advance;
@@ -13394,6 +13472,7 @@ async function previewStudioEdits(patch,signal,progress){
    if(!next)continue;
    const caption=(i+1)+' / '+steps.length+' · '+label;
    progress(caption);skip.textContent=caption+' · Skip';
+   const upload=broadcast?.step(next,caption).catch(()=>{});
    const positions=new Map();
    const selector='text,[data-chart-row],[data-info-id],[data-overlay]';
    const identify=(el,j)=>el.localName+':'+(el.dataset.infoId||el.dataset.overlay||j);
@@ -13412,10 +13491,15 @@ async function previewStudioEdits(patch,signal,progress){
     if(Number.isFinite(delta.x+delta.y)&&Math.hypot(delta.x,delta.y)>1)
      el.animate([{translate:delta.x+'px '+delta.y+'px'},{translate:'0px 0px'}],options);
    });
-   await new Promise(resolve=>{const timer=setTimeout(resolve,920);finish=()=>{clearTimeout(timer);resolve()}});
+   // Leave a full viewing interval after delivery on slower connections,
+   // but never block the local edit on a slow or unavailable preview store.
+   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+   const duration=upload?Promise.race([upload,wait(1100)]).then(()=>wait(1050)):wait(920);
+   await Promise.race([duration,new Promise(resolve=>{finish=resolve})]);
    old.remove();
   }
  }finally{
+  broadcast?.close(signal.aborted||skipped||before!==state||activeSlide!==slide||$('studioView').hidden);
   signal.removeEventListener('abort',advance);skip.remove();canvas.inert=false;
   if(current.parentNode===canvas)canvas.replaceChildren(...originals);
  }
