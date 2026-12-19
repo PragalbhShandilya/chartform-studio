@@ -289,3 +289,9 @@ dialog:not(#deckShow) footer button{min-height:36px;line-height:1.2;white-space:
 #chart.picking-parts svg :is(text,path,line,polygon,rect,circle,ellipse,polyline,image){cursor:move;pointer-events:visiblePainted}
 #chart.picking-parts svg :is(.info-handle,.info-handle *,.info-frame,.grid-hit,.legend-hit,.overlay-hit,.overlay-handle,.overlay-bounds,.legend-width-handle){pointer-events:none}
 #chart.picking-parts svg [data-selected-part]{outline:1.5px dashed #859afa;outline-offset:3px}
+
+/* This read-only layer lives outside the SVG, so exports and undo always
+   reflect the saved document. Clicking through returns to local editing. */
+#chart .peer-playback{position:absolute;inset:0;z-index:6;background:var(--stage,#16171a);pointer-events:none}
+#chart .peer-playback img{display:block;width:100%;height:100%;object-fit:contain}
+#chart .peer-playback span{position:absolute;left:50%;top:-20px;transform:translateX(-50%);max-width:96%;padding:4px 10px;border-radius:7px;background:#232731;color:white;font-size:12px;line-height:16px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
