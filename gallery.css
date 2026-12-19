@@ -237,3 +237,31 @@ body:has(#deckShow[open]){overflow:hidden}
 #preview > .peer-names b{font-size:12px;padding:3px 9px;border-radius:6px}
 #slideList .peer-names b{font-variant-numeric:tabular-nums;pointer-events:auto}
 #stage.has-peers::after{content:"";position:absolute;inset:0;pointer-events:none;border:2px solid;border-image:var(--editors) 1;z-index:3}
+
+/* Keep ordinary dialogs on the same spacing scale without resizing the
+   full-screen presenter, dataset viewer or AI history drawer. */
+dialog:not(#deckShow,#datasetViewer,#aiChatDrawer){
+  box-sizing:border-box;max-width:calc(100vw - 28px);max-height:calc(100dvh - 32px);
+  border-radius:18px;border:1px solid #ffffff24;box-shadow:0 20px 80px #0009;
+  scrollbar-width:thin;overscroll-behavior:contain;
+}
+dialog:not(#deckShow,#aiChatDrawer) :is(.dialog-header,.comparison-header,.dataset-view-header,#shareDialog header){
+  display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;margin:0 0 14px;
+}
+dialog:not(#deckShow) h2{overflow-wrap:anywhere;line-height:1.22;letter-spacing:-.025em}
+dialog:not(#deckShow) .dialog-close{display:inline-grid;place-items:center;flex:0 0 32px;width:32px;height:32px;min-width:32px;padding:0;margin:0 0 0 auto;font-size:20px;line-height:1;border-radius:9px}
+dialog:not(#deckShow) :is(label,fieldset,form,footer){min-width:0}
+dialog:not(#deckShow) footer{gap:8px;flex-wrap:wrap;align-items:center}
+dialog:not(#deckShow) footer button{min-height:36px;line-height:1.2;white-space:normal}
+#shareDialog #shareStatus:empty{display:none}
+#shareDialog input{font-size:13px}
+#shareDialog footer{margin-top:18px}
+#liveEditor:not([hidden]){display:grid;gap:13px;padding:14px;min-width:0;overflow:auto;align-content:start;scrollbar-width:thin}
+#liveEditor:not([hidden])+.pad{display:none}
+#liveEditor header,#liveEditor>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#liveEditor label{display:grid;gap:5px;font-size:12px;color:#c4c4cf;min-width:0;flex:1}
+#liveEditor :is(select,textarea,input){width:100%;min-width:0;min-height:34px;border-radius:8px;box-sizing:border-box}
+#liveEditor textarea{padding:8px;font:inherit;line-height:1.5;resize:vertical}
+#liveEditor p{font-size:12px;color:#bdbdc9;line-height:1.45;margin:0}
+#liveEditor #liveRemove{color:#ffa5ad}
+#chart [data-hover-template] text{cursor:move;pointer-events:visiblePainted}
