@@ -265,3 +265,9 @@ dialog:not(#deckShow) footer button{min-height:36px;line-height:1.2;white-space:
 #liveEditor p{font-size:12px;color:#bdbdc9;line-height:1.45;margin:0}
 #liveEditor #liveRemove{color:#ffa5ad}
 #chart [data-hover-template] text{cursor:move;pointer-events:visiblePainted}
+
+/* Remote geometry is transient. Never make it a second selectable object. */
+#chart .peer-moving{opacity:.12!important}
+#chart .peer-geometry,#chart .peer-geometry *{pointer-events:none!important}
+#chart .peer-geometry{opacity:.95!important;filter:drop-shadow(0 0 2px var(--peer-ink));transform-origin:0 0;transform-box:view-box}
+@media(prefers-reduced-motion:no-preference){#chart .peer-geometry{transition:transform 100ms linear}}

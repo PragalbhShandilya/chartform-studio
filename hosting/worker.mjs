@@ -59,7 +59,11 @@ async function sharedProject(request,env,json){
  const {op,session,slides,revision,focus}=input||{};
  const key=op==='create'?crypto.randomUUID():input?.room;
  const valid=id=>typeof id==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
- if(!valid(key)||!valid(session)||!['create','join','sync','presence','leave','stop'].includes(op))return json({error:'Invalid sharing link'},400);
+ if(!valid(key)||!valid(session)||!['create','join','sync','presence','leave','stop','frame','watch'].includes(op))return json({error:'Invalid sharing link'},400);
+ if(op==='frame'||op==='watch'){
+  if(!env.DB||!valid(focus)||!Number.isSafeInteger(revision)||body.byteLength>24576)return json({error:'Invalid preview'},400);
+  return motionRequest(input,user,env.DB,json);
+ }
  if(op==='create'||slides!==undefined){
   if(!['create','sync'].includes(op)||!Array.isArray(slides)||!slides.length||slides.length>30||
     new Set(slides.map(s=>s?.id)).size!==slides.length||slides.some(s=>!valid(s?.id)||!Array.isArray(s.project?.rows)||!Array.isArray(s.project?.headers)||s.project.deck))
@@ -81,7 +85,9 @@ async function sharedProject(request,env,json){
   const owner=user===doc.owner;
   if(op==='stop'){
    if(!owner)return json({error:'Only the owner can stop sharing'},403);
-   await env.BUCKET.delete(path);return json({stopped:true});
+   await env.BUCKET.delete(path);
+   if(env.DB)await env.DB.prepare('DELETE FROM drag_previews WHERE room=?').bind(key).run();
+   return json({stopped:true});
   }
   const now=Date.now(),old=doc.peers[session];
   let dirty=false;
@@ -99,8 +105,40 @@ async function sharedProject(request,env,json){
   const accepted=op==='sync'&&slides!==undefined&&revision===doc.revision;
   if(accepted){doc.slides=slides;doc.revision++;dirty=true}
   if(dirty&&!await env.BUCKET.put(path,JSON.stringify(doc),{onlyIf:file?{etagMatches:file.etag}:{etagDoesNotMatch:'*'}}))continue;
-  return json({room:key,owner,revision:doc.revision,accepted,peers:doc.peers,
+  // A short lease prevents a preview request from granting membership.
+  // An unavailable preview store must never block a slide save.
+  let previews=Boolean(env.DB);
+  if(env.DB)try{
+   if(op==='leave')await env.DB.prepare('DELETE FROM drag_previews WHERE room=? AND editor=? AND member=?').bind(key,session,user).run();
+   else if(op==='join'||!old||old.time!==doc.peers[session].time){
+    await env.DB.prepare('INSERT INTO drag_previews(room,editor,member,expires) VALUES(?,?,?,?) ON CONFLICT(room,editor) DO UPDATE SET expires=excluded.expires WHERE member=excluded.member').bind(key,session,user,now+18000).run();
+    if(!old)await env.DB.prepare('DELETE FROM drag_previews WHERE expires<?').bind(now).run();
+   }
+  }catch{previews=false}
+  return json({room:key,owner,previews,revision:doc.revision,accepted,peers:doc.peers,
    slides:op==='join'||(op==='sync'&&!accepted&&revision!==doc.revision)?doc.slides:undefined});
  }
  return json({error:'Busy saving changes, retrying'},503);
+}
+
+// Keep motion traffic off the large project file. Only finite transform
+// numbers and local element indexes cross this channel, never SVG or HTML.
+async function motionRequest({op,room,session,focus,revision,seq,frames},user,db,json){
+ const now=Date.now();
+ if(op==='watch'){
+  const result=await db.prepare(`SELECT p.editor,p.geometry,p.seq FROM drag_previews p
+   JOIN drag_previews me ON me.room=p.room AND me.editor=? AND me.member=? AND me.expires>?
+   WHERE p.room=? AND p.editor<>? AND p.slide=? AND p.revision=? AND p.changed>? AND p.expires>? AND p.geometry IS NOT NULL`)
+   .bind(session,user,now,room,session,focus,revision,now-2100,now).all();
+  return json({moves:result.results.map(p=>({editor:p.editor,seq:p.seq,frames:JSON.parse(p.geometry)}))});
+ }
+ const number=n=>Number.isFinite(n)&&Math.abs(n)<=100000;
+ if(!Number.isSafeInteger(seq)||seq<=0||!Array.isArray(frames)||frames.length>128||
+  !frames.every(row=>Array.isArray(row)&&[7,8,14].includes(row.length)&&row.every(number)&&Number.isInteger(row[0])&&row[0]>=0&&row[0]<50000))
+  return json({error:'Invalid geometry'},400);
+ // Late requests cannot revive a cancelled drag or rewind a newer one.
+ const result=await db.prepare(`UPDATE drag_previews SET slide=?,revision=?,seq=?,changed=?,geometry=?
+  WHERE room=? AND editor=? AND member=? AND expires>? AND seq<?`)
+  .bind(focus,revision,seq,now,frames.length?JSON.stringify(frames):null,room,session,user,now,seq).run();
+ return json({accepted:result.meta.changes===1});
 }

@@ -1135,7 +1135,7 @@ const InfographicStudio=(()=>{
    if(!drag.changes&&Math.hypot(dx,dy)<2)return;
    if(!container.hasPointerCapture(event.pointerId))container.setPointerCapture(event.pointerId);
    event.preventDefault();event.stopImmediatePropagation();
-   if(drag.wordNode){lastWordTap=null;drag.changes={dx,dy};drag.wordNode.setAttribute('transform','translate('+dx+' '+dy+') '+(drag.wordOriginal||''));return;}
+   if(drag.wordNode){lastWordTap=null;drag.changes={dx,dy};drag.wordNode.setAttribute('transform','translate('+dx+' '+dy+') '+(drag.wordOriginal||''));api.preview?.([drag.wordNode]);return;}
    if(drag.bubble){
     const {node,item,resize,original}=drag.bubble;
     if(resize){
@@ -1149,7 +1149,7 @@ const InfographicStudio=(()=>{
      drag.changes={x,y};
      node.setAttribute('transform','translate('+(x*b.width)+' '+(y*b.height)+')');
     }
-    return;
+    api.preview?.([node]);return;
    }
    if(drag.resize){
     const limits={x:[minimumBlockWidth(b.kind,b.shapeType,b.body)-b.width,Math.min(780,804-b.x)-b.width],y:[minimumBlockHeight(b.kind,b.shapeType,b.body)-b.height,formats[api.project().infographic.format]-24-b.y-b.height]};
@@ -1167,6 +1167,7 @@ const InfographicStudio=(()=>{
    }
    if(!drag.resize&&drag.selected.length>1){for(const item of drag.selected)item.group?.setAttribute('transform','translate('+(drag.changes.x-b.x)+' '+(drag.changes.y-b.y)+')');}
    drag.group.setAttribute('transform',drag.resize?'translate('+b.x+' '+b.y+') scale('+(drag.changes.width/b.width)+' '+(drag.changes.height/b.height)+') translate('+(-b.x)+' '+(-b.y)+')':'translate('+(drag.changes.x-b.x)+' '+(drag.changes.y-b.y)+')');
+   api.preview?.(!drag.resize&&drag.selected.length>1?drag.selected.map(item=>item.group):[drag.group]);
   },true);
   for(const name of ['pointerup','pointercancel','lostpointercapture'])container.addEventListener(name,event=>{if(!drag||event.pointerId!==drag.pointer)return;if(drag.changes)event.stopImmediatePropagation();const previous=drag;drag=null;clearAlignment(previous.root);if(container.hasPointerCapture(event.pointerId))container.releasePointerCapture(event.pointerId);previous.group.removeAttribute('transform');for(const item of previous.selected)item.group?.removeAttribute('transform');if(previous.bubble){
     previous.bubble.node.setAttribute('transform',previous.bubble.original);

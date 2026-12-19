@@ -1265,7 +1265,7 @@ const InfographicStudio=(()=>{
    if(!drag.changes&&Math.hypot(dx,dy)<2)return;
    if(!container.hasPointerCapture(event.pointerId))container.setPointerCapture(event.pointerId);
    event.preventDefault();event.stopImmediatePropagation();
-   if(drag.wordNode){lastWordTap=null;drag.changes={dx,dy};drag.wordNode.setAttribute('transform','translate('+dx+' '+dy+') '+(drag.wordOriginal||''));return;}
+   if(drag.wordNode){lastWordTap=null;drag.changes={dx,dy};drag.wordNode.setAttribute('transform','translate('+dx+' '+dy+') '+(drag.wordOriginal||''));api.preview?.([drag.wordNode]);return;}
    if(drag.bubble){
     const {node,item,resize,original}=drag.bubble;
     if(resize){
@@ -1279,7 +1279,7 @@ const InfographicStudio=(()=>{
      drag.changes={x,y};
      node.setAttribute('transform','translate('+(x*b.width)+' '+(y*b.height)+')');
     }
-    return;
+    api.preview?.([node]);return;
    }
    if(drag.resize){
     const limits={x:[minimumBlockWidth(b.kind,b.shapeType,b.body)-b.width,Math.min(780,804-b.x)-b.width],y:[minimumBlockHeight(b.kind,b.shapeType,b.body)-b.height,formats[api.project().infographic.format]-24-b.y-b.height]};
@@ -1297,6 +1297,7 @@ const InfographicStudio=(()=>{
    }
    if(!drag.resize&&drag.selected.length>1){for(const item of drag.selected)item.group?.setAttribute('transform','translate('+(drag.changes.x-b.x)+' '+(drag.changes.y-b.y)+')');}
    drag.group.setAttribute('transform',drag.resize?'translate('+b.x+' '+b.y+') scale('+(drag.changes.width/b.width)+' '+(drag.changes.height/b.height)+') translate('+(-b.x)+' '+(-b.y)+')':'translate('+(drag.changes.x-b.x)+' '+(drag.changes.y-b.y)+')');
+   api.preview?.(!drag.resize&&drag.selected.length>1?drag.selected.map(item=>item.group):[drag.group]);
   },true);
   for(const name of ['pointerup','pointercancel','lostpointercapture'])container.addEventListener(name,event=>{if(!drag||event.pointerId!==drag.pointer)return;if(drag.changes)event.stopImmediatePropagation();const previous=drag;drag=null;clearAlignment(previous.root);if(container.hasPointerCapture(event.pointerId))container.releasePointerCapture(event.pointerId);previous.group.removeAttribute('transform');for(const item of previous.selected)item.group?.removeAttribute('transform');if(previous.bubble){
     previous.bubble.node.setAttribute('transform',previous.bubble.original);
@@ -12458,7 +12459,7 @@ function setupInfographicStudio(){
   }catch(error){notice(error.message);}
   finally{input.value='';}
  };
- InfographicStudio.bindEditor($('chart'),{project:()=>state,isPlacingOverlay:()=>Boolean(placementType),selection:()=>selectedInfoBlocks,moveMany:(ids,dx,dy)=>update({infographic:InfographicStudio.normalize({...state.infographic,blocks:state.infographic.blocks.map(b=>ids.includes(b.id)?{...b,x:b.x+dx,y:b.y+dy}:b)})}),select:selectInfoBlock,change:changeInfoBlock,remove:removeInfoBlock,update,edit:openInfoContext,editChart:editInfoChart,editWord:openInfoWordContext});
+ InfographicStudio.bindEditor($('chart'),{preview:nodes=>globalThis.chartformDragFrame?.(nodes),project:()=>state,isPlacingOverlay:()=>Boolean(placementType),selection:()=>selectedInfoBlocks,moveMany:(ids,dx,dy)=>update({infographic:InfographicStudio.normalize({...state.infographic,blocks:state.infographic.blocks.map(b=>ids.includes(b.id)?{...b,x:b.x+dx,y:b.y+dy}:b)})}),select:selectInfoBlock,change:changeInfoBlock,remove:removeInfoBlock,update,edit:openInfoContext,editChart:editInfoChart,editWord:openInfoWordContext});
  const recreate=document.createElement('button');recreate.type='button';recreate.textContent='Recreate reference with AI';recreate.onclick=async()=>{if(!state.referenceImage){notice('Import a reference image first.');return;}try{const blob=await (await fetch(state.referenceImage)).blob();await attachInfographicReference(new File([blob],state.referenceName||'reference.webp',{type:blob.type}));$('aiPrompt').value='Recreate this infographic as editable charts, text, metrics and images. Preserve the layout and flag estimates.';}catch(error){notice(error.message);}};$('referencePanel').append(recreate);
  $('homeView').dataset.galleryReady='true';
  populateVisibleExamples();
@@ -12872,6 +12873,147 @@ function mergeShared(base,mine,theirs){
   if(id){u.searchParams.set('room',id);u.hash='studio'}else u.searchParams.delete('room');
   return u.href;
  }
+ // Preview packets use slide coordinates, never viewport pixels. Both
+ // editors can have different zoom levels and inspector widths.
+ const targets='[data-info-id],[data-info-word],[data-info-bubble],[data-overlay],[data-chart-element],[data-chart-row],[data-category-index],[data-histogram-bin],.markpoint[data-chart-series]';
+ const nodes=root=>Array.from(root.querySelectorAll(targets)).filter(n=>!n.closest('.peer-geometry,.category-drag-ghost'));
+ const geometryKeys=['x','y','width','height','angle','fontSize','opacity'];
+ const remote=new Map();
+ let localDrag=null,sequence=Date.now()*100,watching=false,watchTimer,flushTimer;
+ function matrix(node){
+  let m=new DOMMatrix();
+  const list=node.transform?.baseVal;
+  for(let i=0;i<(list?.numberOfItems||0);i++)m=m.multiply(list.getItem(i).matrix);
+  return [m.a,m.b,m.c,m.d,m.e,m.f];
+ }
+ function publishGeometry(items,transform=null,extra=[]){
+  if(!room?.previews||room.conflict||!items.length||Object.keys(room.peers).length<2)return;
+  const focus=slideDeck[activeSlide]?.roomId;
+  const root=chartExplorer.querySelector(':scope>svg');
+  if(!focus||!root)return;
+  if(!localDrag){
+   const indexes=new Map(nodes(root).map((node,i)=>[node,i]));
+   localDrag={room,focus,indexes,last:-Infinity,revision:room.revision};
+  }
+  const d=localDrag;
+  if(d.room!==room||d.focus!==focus)return;
+  d.frames=items.filter(node=>d.indexes.has(node)).slice(0,128).map(node=>
+   [d.indexes.get(node),...matrix(transform||node),...extra].map(v=>Math.round(v*10000)/10000));
+  if(!d.frames.length)return;
+  // New movement supersedes a scheduled keep-alive immediately.
+  if(d.pending)return;
+  clearTimeout(flushTimer);
+  const delay=80-(performance.now()-d.last);
+  if(delay<=0)flushDrag();else flushTimer=setTimeout(flushDrag,delay);
+ }
+ function flushDrag(){
+  flushTimer=null;
+  const d=localDrag;
+  if(!d||d.room!==room||!d.frames?.length||d.pending)return;
+  d.pending=true;d.last=performance.now();
+  const frames=d.frames;
+  send({op:'frame',room:room.room,focus:d.focus,revision:d.revision,seq:++sequence,frames})
+   .catch(()=>{}).finally(()=>{
+    d.pending=false;
+    // Coalesce slow requests. Always send the newest frame, not a queue
+    // of old pointer samples. A held pointer refreshes its short lease.
+    if(localDrag===d&&!flushTimer)flushTimer=setTimeout(flushDrag,d.frames===frames?750:Math.max(0,85-(performance.now()-d.last)));
+   });
+ }
+ function endDrag(cancel){
+  const d=localDrag;
+  if(!d)return;
+  localDrag=null;clearTimeout(flushTimer);flushTimer=null;
+  if(d.room!==room)return;
+  // A drop is replaced by the saved revision. A cancellation instead
+  // clears its last packet immediately and leaves the slide untouched.
+  if(cancel)send({op:'frame',room:room.room,focus:d.focus,revision:d.revision,seq:++sequence,frames:[]}).catch(()=>{});
+  else setTimeout(()=>{if(room===d.room){if(room.saving)room.pending=true;else sync()}},0);
+ }
+ function forget(node){
+  const entry=remote.get(node);if(!entry)return;
+  entry.copy.remove();node.classList.remove('peer-moving');remote.delete(node);
+ }
+ function clearPreviews(){for(const node of remote.keys())forget(node)}
+ // Use local SVG artwork, not another editor's markup. The preview sits
+ // beside its source in the same coordinate space and cannot receive clicks.
+ function paintMotion(node,row,hue){
+  let item=remote.get(node);
+  if(!item){
+   const copy=node.cloneNode(true);
+   copy.removeAttribute('id');copy.classList.add('peer-geometry');
+   copy.setAttribute('aria-hidden','true');
+   for(const el of [copy,...copy.querySelectorAll('*')]){
+    el.removeAttribute('tabindex');el.removeAttribute('id');
+    for(const attr of Object.keys(el.dataset))delete el.dataset[attr];
+   }
+   node.after(copy);node.classList.add('peer-moving');
+   item={copy,previous:null};remote.set(node,item);
+  }
+  const {copy}=item;
+  copy.style.setProperty('--peer-ink','hsl('+hue+' 82% 75%)');
+  if(row.length===14&&node.hasAttribute('data-overlay')){
+   const shape=state.overlays[Number(node.dataset.overlay)];
+   if(shape)copy.innerHTML=chartOverlayMarkup({...shape,...Object.fromEntries(geometryKeys.map((k,i)=>[k,row[i+7]]))},false);
+  }else if(row.length===8&&node.dataset.legendId){
+   const id=node.dataset.legendId,width=Math.max(48,Math.min(340,row[7]));
+   const pos={...state.legendPositions?.[id],width,x:row[5],y:row[6]};
+   const svg=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">'+chartLegendLayer({...state,legendPositions:{...state.legendPositions,[id]:pos}},true)+'</svg>','image/svg+xml');
+   const replacement=[...svg.querySelectorAll('[data-legend-id]')].find(n=>n.dataset.legendId===id);
+   if(replacement)copy.innerHTML=replacement.innerHTML;
+  }
+  copy.style.transform='matrix('+row.slice(1,7).join(',')+')';
+ }
+ async function watchMotion(){
+  if(watching)return;
+  clearTimeout(watchTimer);watchTimer=null;
+  const current=room,focus=slideDeck[activeSlide]?.roomId,revision=current?.revision;
+  if(!current?.previews||!focus||current.conflict||!Object.keys(current.peers).some(id=>id!==session&&current.peers[id].focus===focus)){
+   clearPreviews();return;
+  }
+  watching=true;
+  try{
+   const {moves}=await send({op:'watch',room:current.room,focus,revision});
+   if(room!==current||focus!==slideDeck[activeSlide]?.roomId||revision!==current.revision||drafting()){
+    clearPreviews();return;
+   }
+   const root=chartExplorer.querySelector(':scope>svg'),seen=new Set();
+   if(root&&moves?.length){
+    const list=nodes(root);
+    for(const {editor,frames} of moves){
+     if(current.peers[editor]?.focus!==focus)continue;
+     for(const row of frames){
+      const node=list[row[0]];
+      if(!node||seen.has(node))continue;
+      seen.add(node);paintMotion(node,row,current.hues.get(editor));
+     }
+    }
+   }
+   for(const node of remote.keys())if(!seen.has(node))forget(node);
+  }catch{clearPreviews()}
+  finally{
+   watching=false;
+   if(room===current)watchTimer=setTimeout(watchMotion,remote.size?56:155);
+  }
+ }
+ // Observe the native editor after snapping and bounds checks. This also
+ // covers marks and labels that move as a group in a category drag.
+ globalThis.chartformDragFrame=publishGeometry;
+ if(typeof chartExplorer!=='undefined'){
+  chartExplorer.addEventListener('pointermove',()=>{
+    if(!pressed||!room?.previews)return;
+    const o=overlayDrag,e=chartElementDrag,m=multipleObjectDrag;
+    if(o?.changes){
+     const shape={opacity:1,angle:0,fontSize:20,...o.item,...o.changes};
+     publishGeometry([o.group],null,o.resize?geometryKeys.map(k=>Number(shape[k])||0):[]);
+    }else if(e?.changes)publishGeometry([e.group],null,e.resize?[e.changes.width]:[]);
+    else if(m?.delta)publishGeometry(m.items.map(item=>item.node));
+    else if(chartCategoryDrag?.ghost)publishGeometry([...chartExplorer.querySelectorAll('.category-drag-source')],chartCategoryDrag.ghost);
+    else if(chartMarkDrag?.ghost)publishGeometry([chartMarkDrag.node],chartMarkDrag.ghost);
+  });
+  for(const name of ['pointerup','pointercancel','blur','pagehide'])window.addEventListener(name,()=>endDrag(name!=='pointerup'),true);
+  chartExplorer.addEventListener('pointerdown',clearPreviews,true);
+ }
  function badges(){
   const all=Object.entries(room?.peers||{});
   const initials=name=>{
@@ -12908,7 +13050,7 @@ function mergeShared(base,mine,theirs){
   paint($('stage'),slideDeck[activeSlide]?.roomId);
  }
  function presence(data){
-  room.peers=data.peers;
+  room.peers=data.peers;room.previews=data.previews;
   for(const id of Object.keys(room.peers)){
    if(room.peers[id].slot){room.hues.set(id,(80+137.508*room.peers[id].slot)%360);continue}
    if(room.hues.has(id))continue;
@@ -12917,6 +13059,7 @@ function mergeShared(base,mine,theirs){
    room.hues.set(id,hue);
   }
   badges();
+  if(!watching&&!watchTimer)watchMotion();
  }
  function status(message='',alert=false){
   button.toggleAttribute('data-alert',alert);button.toggleAttribute('data-live',!!room);
@@ -12925,6 +13068,7 @@ function mergeShared(base,mine,theirs){
  }
  function disconnect(){
   if(!room)return;
+  endDrag(true);clearPreviews();clearTimeout(watchTimer);watchTimer=null;
   const id=room.room;room=null;
   history.replaceState(history.state,'',url(null));
   badges();status();dialog.close();
