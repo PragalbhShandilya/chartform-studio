@@ -3,7 +3,7 @@
 <title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=fa6750192972">
-<link rel="stylesheet" href="./home.css?v=8927241566a2">
+<link rel="stylesheet" href="./home.css?v=0a784bd888f8">
 <link rel="stylesheet" href="./gallery.css?v=27379426d15b">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
@@ -140,13 +140,22 @@
 <div class="home-archive-charts" hidden><div id="homeTrendChart"></div><div id="homeMixChart"></div></div>
 <section class="home-section home-questions" aria-labelledby="questionsHeading">
 <h2 id="questionsHeading">Common <em>questions</em></h2>
-<details><summary>Which formats can I export?</summary><p>Download the full deck as PowerPoint or PDF, or save one slide as PNG or SVG with an optional transparent background</p></details>
-<details><summary>Where do my uploaded files go?</summary><p>Chartform reads files in your browser. When you reference uploads, the AI provider receives extracted report content and selected table data. Save a project file to keep your slides and data</p></details>
-<details><summary>Can I update a previous report?</summary><p>Upload a PPTX or DOCX alongside your new spreadsheet. Ask Chartform AI to follow the earlier report’s structure and compare periods. It reads text, tables and supported chart data. Images and custom page designs may need adjustment.</p></details>
-<details><summary>Can I bring data from a spreadsheet?</summary><p>Paste cells into the Data editor, or add CSV and Excel files from Datasets</p></details>
-<details><summary>Can I change a template after opening it?</summary><p>Every example opens in Studio with editable data and formatting</p></details>
+<div class="question-list">
+<details name="faq"><summary>How do I make my first chart?</summary><p>Describe what you want to compare in Chartform AI. Include your figures, attach a spreadsheet or ask for public data. Open the result in Studio to adjust the design.</p></details>
+<details name="faq"><summary>Can I edit a template?</summary><p>Open a template in Studio, replace its values in the Data editor and choose Apply to chart. You can also change the colours, labels and layout.</p></details>
+<details name="faq"><summary>Can we edit the same slide together?</summary><p>In the hosted Studio, choose Share and create a link for a workspace member. Initials show which slide each editor is viewing. Full names appear above the current slide.</p></details>
+<details name="faq"><summary>How do I update an earlier report?</summary><p>Add the previous PowerPoint or Word report and your latest spreadsheet. Ask Chartform AI to follow the earlier structure and compare the two periods. Check images and custom layouts before presenting.</p></details>
+<details name="faq"><summary>Who can see my data?</summary><p>Chartform reads uploads in your browser. When you ask AI to use a file, it sends selected data and extracted content to the AI provider. Sharing a project gives workspace members with the link access to its slides and embedded data.</p></details>
+<details name="faq"><summary>What can I export?</summary><p>Download the full deck as PowerPoint or PDF. For a single slide, choose PNG or SVG with an optional transparent background. Present in Chartform to keep live hover values.</p></details>
+</div>
 </section>
-<div class="home-outro"><section class="finish-hero"><h2>Start with a <em>question</em></h2><a href="#ai">Open Chartform AI ↗</a></section>
+<div class="home-outro"><section class="finish-hero"><h2>Start with a <em>question</em></h2><form id="finishForm">
+<label for="finishPrompt" class="visually-hidden">Ask Chartform AI</label>
+<div class="intro-composer">
+<svg class="form-spark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M10 3C11.2 10 12 11 19 12C12 13.2 11 14.2 10 21C9 14.2 8 13 1 12C8 11 9 10 10 3ZM19 0Q19.6 4.5 24 5Q19.5 5.5 19 10Q18.5 5.5 14 5Q18.5 4.5 19 0Z"/></svg>
+<textarea id="finishPrompt" required rows="1" placeholder="Ask Chartform AI a question"></textarea>
+<button class="primary" type="submit" aria-label="Send to Chartform AI"><svg width="21" height="21" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 17V3m-6 6 6-6 6 6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</div></form></section>
 <footer class="home-footer"><span>Chartform</span><nav><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><a href="#studio">Studio</a></nav><a href="#intro" id="backToHero">Back to top ↑</a></footer></div>
 </main>
 </div>
@@ -516,7 +525,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=8bc8a919001f" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=597ceddcee70" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
 <form id="inkForm">
 <header><h2 id="inkHeading">Colour rules &amp; labels</h2><button type="button" id="inkClose" aria-label="Close colour rules">×</button></header>
 <p>First match wins on this slide. Unmatched values keep their original colours.</p>

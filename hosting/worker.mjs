@@ -59,7 +59,7 @@ async function sharedProject(request,env,json){
  const {op,session,slides,revision,focus}=input||{};
  const key=op==='create'?crypto.randomUUID():input?.room;
  const valid=id=>typeof id==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
- if(!valid(key)||!valid(session)||!['create','join','sync','leave','stop'].includes(op))return json({error:'Invalid sharing link'},400);
+ if(!valid(key)||!valid(session)||!['create','join','sync','presence','leave','stop'].includes(op))return json({error:'Invalid sharing link'},400);
  if(op==='create'||slides!==undefined){
   if(!['create','sync'].includes(op)||!Array.isArray(slides)||!slides.length||slides.length>30||
     new Set(slides.map(s=>s?.id)).size!==slides.length||slides.some(s=>!valid(s?.id)||!Array.isArray(s.project?.rows)||!Array.isArray(s.project?.headers)||s.project.deck))

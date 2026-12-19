@@ -1820,6 +1820,7 @@ function applyState(next,preserveRedo=false){
  if(next.rows!==state.rows){stopPlayback();playIndex=0;showPlayhead=false;lastInspectedRow=null}
  state=next;
  render();
+ globalThis.chartformPublishEdit?.();
  try{workspaceStorage().setItem('chartform-project',JSON.stringify(state))}catch{}
  persistStudioRecovery();
 }
@@ -7492,25 +7493,48 @@ $('floatingPromptForm').onsubmit=event=>{
 };
 let introSubmission=false,assistantRequest=null;
 $('cancelRequest').onclick=()=>assistantRequest?.abort();
-$('introForm').onsubmit=event=>{
- event.preventDefault();
- const prompt=$('introPrompt').value.trim();
- if(!prompt)return;
- history.pushState(null,'','#ai');
- showRoute();
- $('aiPrompt').value=prompt;
- $('aiPrompt').focus({preventScroll:true});
- if(!$('aiSend').disabled){
-  $('introPrompt').value='';
-  $('aiForm').requestSubmit();
- }
-};
-$('introPrompt').onkeydown=event=>{
- if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){
+// Both homepage composers submit through the same AI form. Keep the
+// original prompt if a previous request is still running.
+for(const prefix of ['intro','finish']){
+ const form=$(prefix+'Form'),input=$(prefix+'Prompt');
+ input.oninput=()=>{input.style.height='auto';input.style.height=input.scrollHeight+'px'};
+ input.onkeydown=event=>{
+  if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){
+   event.preventDefault();form.requestSubmit();
+  }
+ };
+ form.onsubmit=event=>{
   event.preventDefault();
-  $('introForm').requestSubmit();
- }
-};
+  const prompt=input.value.trim();
+  if(!prompt||form.dataset.sending)return;
+  form.dataset.sending='true';
+  const openAI=()=>{
+   delete form.dataset.sending;
+   history.pushState(null,'','#ai');
+   showRoute(true);
+   $('aiPrompt').value=prompt;
+   $('aiPrompt').dispatchEvent(new Event('input',{bubbles:true}));
+   $('aiPrompt').focus({preventScroll:true});
+   if(!$('aiSend').disabled&&!assistantRequest&&!aiImageLoading){
+    $('aiForm').requestSubmit();
+    input.value='';input.style.height='';
+   }
+  };
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){openAI();return}
+  if(document.startViewTransition){
+   form.style.viewTransitionName='question-box';
+   const transition=document.startViewTransition(()=>{
+    form.style.viewTransitionName='';
+    openAI();
+    $('aiForm').style.viewTransitionName='question-box';
+   });
+   transition.finished.finally(()=>{$('aiForm').style.viewTransitionName='';form.style.viewTransitionName=''});
+  }else{
+   openAI();
+   $('aiView').animate?.([{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{duration:340,easing:'ease-out'});
+  }
+ };
+}
 window.addEventListener('hashchange',()=>showRoute(true));
 function setStudioChatProgress(label,sources,task){
  const progress=$('studioChatProgress');
@@ -12628,8 +12652,7 @@ function mountRevenueLandscape(){
  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;wake()}).observe(figure);
  document.addEventListener('visibilitychange',wake);motion.addEventListener('change',wake);
  $('backToHero').onclick=e=>{e.preventDefault();window.scrollTo({top:0,behavior:motion.matches?'instant':'smooth'})};
- const prompt=$('introPrompt');
- prompt.addEventListener('input',()=>{prompt.style.height='auto';prompt.style.height=prompt.scrollHeight+'px'});
+
 }
 mountRevenueLandscape();
 
@@ -12643,7 +12666,7 @@ function installPageMotion(){
  light.className='ambient-light';
  light.setAttribute('aria-hidden','true');
  home.prepend(light);
- const items=[...home.querySelectorAll('.home-section-heading,#homeExampleCards .template-card,.orbital-art,.orbit-copy h2,.orbit-copy a,.home-questions h2,.home-questions details,.finish-hero h2,.finish-hero a,.home-footer>span')];
+ const items=[...home.querySelectorAll('.home-section-heading,#homeExampleCards .template-card,.orbital-art,.orbit-copy h2,.orbit-copy a,.home-questions h2,.home-questions .question-list,.finish-hero h2,#finishForm,.home-footer>span')];
  let queued=false;
  const clamp=x=>Math.min(1,Math.max(0,x));
  const ease=x=>x*x*(3-2*x);
@@ -12825,8 +12848,17 @@ function mergeShared(base,mine,theirs){
  const snapshot=()=>JSON.parse(JSON.stringify(slideDeck.map((s,i)=>({
   id:s.roomId??=crypto.randomUUID(),project:i===activeSlide?currentSlideProject():s.project
  }))));
- const busy=()=>pressed||editingInfoChart||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||deckDialog.open||
-  document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&!dialog.open;
+ // The chart model already contains inspector input. Spreadsheet and
+ // formula drafts stay local until Apply, and drags publish on release.
+ const drafting=()=>pressed||editingInfoChart||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||deckDialog.open;
+ const busy=()=>drafting()||Boolean(document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&
+  !dialog.open&&!chartTextFields.includes(document.activeElement.id));
+ let editTimer,receiving=false;
+ globalThis.chartformPublishEdit=()=>{
+  if(!room||room.conflict||receiving)return;
+  clearTimeout(editTimer);
+  editTimer=setTimeout(()=>{if(room?.saving)room.pending=true;else sync()},160);
+ };
  document.addEventListener('pointerdown',()=>pressed=true,true);
  for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,()=>pressed=false,true);
  async function send(data){
@@ -12920,12 +12952,19 @@ function mergeShared(base,mine,theirs){
  }
  async function sync(){
   const target=room;
-  if(!target||target.saving||target.conflict)return;
+  if(!target||target.saving)return;
   target.saving=true;
   try{
+   // A conflict pauses writes, not presence. Keep both versions intact
+   // while the editor decides which copy to keep.
+   if(target.conflict){
+    const heartbeat=await send({op:'presence',room:target.room,focus:slideDeck[activeSlide]?.roomId});
+    if(room===target)presence(heartbeat);
+    return;
+   }
    const local=snapshot();
    const changed=JSON.stringify(local)!==JSON.stringify(target.base);
-   const data=await send({op:'sync',room:target.room,revision:target.revision,focus:local[activeSlide].id,slides:changed&&!busy()?local:undefined});
+   const data=await send({op:'sync',room:target.room,revision:target.revision,focus:local[activeSlide].id,slides:changed&&!drafting()?local:undefined});
    if(target!==room)return;
    presence(data);
    if(data.accepted){target.base=local;target.revision=data.revision}
@@ -12937,13 +12976,17 @@ function mergeShared(base,mine,theirs){
      target.conflict=true;status('Both versions changed the same content. Leave to keep your local version, or load the shared version and discard local changes.',true);
      if(dialog.open)openShare();return;
     }
-    receive(merged);
+    receiving=true;
+    try{receive(merged)}finally{receiving=false}
     target.base=merged===data.slides?snapshot():data.slides;
     target.revision=data.revision;
    }
    status(JSON.stringify(snapshot())===JSON.stringify(target.base)?'Changes saved':'Changes pending');
   }catch(e){if(room===target)status(e.message,true)}
-  finally{target.saving=false}
+  finally{
+   target.saving=false;
+   if(room===target&&target.pending){target.pending=false;globalThis.chartformPublishEdit()}
+  }
  }
  function openShare(join=false){
   const live=!!room;
@@ -12991,7 +13034,9 @@ function mergeShared(base,mine,theirs){
  });
  button.hidden=location.hostname.endsWith('github.io');
  if(pending&&!button.hidden&&location.hash==='#studio')openShare(true);
- setInterval(sync,1800);
+ // Poll for other editors independently of the local change queue.
+ setInterval(sync,800);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 })();
 
 // The inspector uses readable field names. Save the same template syntax

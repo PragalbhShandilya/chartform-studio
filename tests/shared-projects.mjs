@@ -39,6 +39,19 @@ assert.equal((await call(loser,'sync',{revision:2,slides:combined})).revision,3)
 assert.deepEqual((await call(2,'join')).slides,combined);
 assert.throws(()=>merge(slides,edits[0],[...slides].reverse()));
 assert.throws(()=>merge(3,10,11));
+// Presence stays visible through a long conflict without saving either draft.
+const clockBefore=Date.now;
+Date.now=()=>clockBefore()+12000;
+const pulse=await call(1,'presence',{focus:slides[1].id});
+assert.equal(pulse.slides,undefined);
+assert.equal(pulse.revision,3);
+await call(1,'presence',{slides},400);
+Date.now=()=>clockBefore()+19500;
+const later=await call(0,'join');
+assert.equal(later.peers[ids[1]].focus,slides[1].id);
+assert.deepEqual(later.slides,combined);
+Date.now=clockBefore;
+await call(2,'join');
 await call(1,'leave');assert.equal(Object.keys((await call(0,'join')).peers).length,2);
 const now=Date.now;Date.now=()=>now()+20000;
 assert.equal(Object.keys((await call(0,'join')).peers).length,1);Date.now=now;
