@@ -13411,8 +13411,10 @@ function studioEditSteps(before,patch){
   steps.push({label,frame});
  }
  const groups=[
-  ['Building the chart',/^(rows|headers|type|columnDepth|dataBases|categoryColorSlots|infographic|height|aspectRatio)$/],
-  ['Setting titles',/title|subtitle/i],
+  ['Building the chart',/^(rows|headers|type|columnDepth|barWidth|chartHeight|dataBases|categoryColorSlots|infographic|height|aspectRatio)$/],
+  // Appearance edits carry the title font in textStyles, independent of
+  // the title string. Show its new size before touching the axes or colour.
+  ['Setting titles',/title|textStyles|elementPositions/i],
   ['Adjusting axes',/axis|grid|scale|range|domain|tick/i],
   ['Applying colours',/color|colour|background|palette|theme/i],
   ['Formatting labels',/legend|label|font|decimal|readout|signMarks|fitMarks/i],
@@ -13435,7 +13437,8 @@ function studioEditSteps(before,patch){
     const ready=new Set();
     for(let i=0;i<dirty.length;i+=batch){
      dirty.slice(i,i+batch).forEach(b=>ready.add(b.id));
-     stage('Arranging panels',{...values,infographic:{...info,blocks:blocks.map(b=>ready.has(b.id)?b:old.get(b.id)).filter(Boolean)}});
+     const heading=dirty.length===1&&dirty[0].kind==='text';
+     stage(heading?'Formatting text':'Arranging panels',{...values,infographic:{...info,blocks:blocks.map(b=>ready.has(b.id)?b:old.get(b.id)).filter(Boolean)}});
     }
     continue;
    }

@@ -77,3 +77,10 @@ const blocks=Array.from({length:24},(_,i)=>({id:'panel-'+i}));
 const pages=plan(start,{infographic:{blocks}});
 assert.deepEqual(pages.map(s=>s.frame.infographic.blocks.length),[4,8,12,16,20,24]);
 console.log('Studio preview sequence and simultaneous assistant changes passed');
+
+// A live appearance request uses textStyles, not a new title string.
+const appearance=plan(start,{textStyles:{title:{fontSize:31}},axisLabelSize:18,background:'#122441'});
+assert.deepEqual(appearance.map(step=>step.label),['Setting titles','Adjusting axes','Applying colours']);
+assert.equal(appearance[0].frame.textStyles.title.fontSize,31);
+assert.equal(appearance[0].frame.background,undefined);
+assert.equal(appearance[1].frame.axisLabelSize,18);
