@@ -381,7 +381,7 @@
 #homeView .home-hero #signalArt{filter:none}
 @media(min-width:900px){
  #homeView .home-questions{display:grid;grid-template-columns:40% 1fr;column-gap:6%;align-items:start}
- #homeView .home-questions h2{grid-row:1/5;line-height:1.06;padding-top:12px}
+ #homeView .home-questions h2{grid-row:1;line-height:1.06;padding-top:12px}
 }
 
 /* Carry the opening type and spectral palette through the product tour. */
@@ -545,3 +545,27 @@
 #homeView .home-outro{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
 #homeView .home-outro .finish-hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;margin-block:0}
 #homeView .studio-orbit + .home-section{margin-bottom:clamp(72px,10vw,150px)}
+
+/* A single accordion column stays aligned regardless of question count. */
+#homeView .question-list{min-width:0;width:100%;align-self:start}
+#homeView .question-list details{padding:0;margin:0;border-bottom:1px solid #ffffff21}
+#homeView .question-list summary{display:flex;align-items:center;gap:18px;line-height:1.4;padding:20px 0;letter-spacing:-.02em;cursor:pointer;list-style:none}
+#homeView .question-list summary::-webkit-details-marker{display:none}
+#homeView .question-list summary::after{content:'';width:16px;height:16px;flex:0 0 16px;margin-left:auto;border:none;transform:none;background:linear-gradient(currentColor,currentColor) center/100% 1.5px no-repeat,linear-gradient(currentColor,currentColor) center/1.5px 100% no-repeat;transition:background-size .2s}
+#homeView .question-list details[open] summary::after{background-size:100% 1.5px,1.5px 0}
+#homeView .question-list details p{padding:0 24px 22px 0;margin:0;color:#bebdc9;font-size:clamp(15px,1.16vw,18px);line-height:1.6}
+#homeView .question-list summary:focus-visible{outline:2px solid #bcbaf5;outline-offset:4px}
+#homeView #finishForm{position:relative;width:min(100%,700px);margin:clamp(24px,3vw,42px) auto 0;text-align:left}
+#homeView #finishForm .intro-composer{display:flex;flex-direction:row;align-items:center;gap:14px;margin:0;padding:9px 10px 9px 20px;min-height:64px;border-radius:19px;border:1px solid #ffffff35;background:linear-gradient(110deg,#1b1b22,#15141c);box-shadow:0 12px 44px #0005;transition:border-color .25s,box-shadow .25s}
+#homeView #finishForm .intro-composer:focus-within{border-color:#bcbaf5;box-shadow:0 0 0 4px #8682df1a}
+#homeView #finishPrompt{flex:1;min-width:0;height:24px;min-height:24px;max-height:120px;padding:0;margin:0;resize:none;background:none;color:white;border:0;outline:none;box-shadow:none;font:inherit;font-size:16px;line-height:24px}
+#homeView #finishPrompt::placeholder{color:#b9b7c4}
+#homeView #finishForm button.primary{display:grid;place-items:center;flex:none;width:44px;height:44px;min-width:0;min-height:0;margin:0;padding:0;border-radius:12px;background:#fff;color:#101016}
+#homeView #finishForm button.primary:hover{background:#ded8ff}
+@media(max-width:540px){#homeView #finishForm .intro-composer{padding:7px 8px 7px 14px;gap:8px}#homeView #finishForm .form-spark{display:none}}
+@media(prefers-reduced-motion:no-preference){
+ #homeView .question-list details[open] p{animation:faq-open .24s ease-out}
+ ::view-transition-group(question-box){animation-duration:.46s;animation-timing-function:cubic-bezier(.22,.78,.22,1)}
+ ::view-transition-old(root),::view-transition-new(root){animation-duration:.34s}
+}
+@keyframes faq-open{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
