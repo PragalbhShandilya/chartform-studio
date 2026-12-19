@@ -57,3 +57,23 @@ const now=Date.now;Date.now=()=>now()+20000;
 assert.equal(Object.keys((await call(0,'join')).peers).length,1);Date.now=now;
 await call(1,'stop',{},403);await call(0,'stop');await call(2,'sync',{revision:3,slides},404);
 console.log('Shared project concurrency, presence, conflict and revocation checks passed');
+
+// The two Studio assistants can append separate annotations and edit different
+// parts without the second response replacing the first editor's changes.
+const a={id:'overlay-a'},b={id:'overlay-b'};
+assert.deepEqual(merge({},{overlays:[a],partEdits:{a:{x:4}}},{overlays:[b],partEdits:{b:{y:7}}}),
+ {overlays:[b,a],partEdits:{a:{x:4},b:{y:7}}});
+assert.throws(()=>merge({title:'Old'},{title:'A'},{title:'B'}));
+assert.throws(()=>merge({},{partEdits:{a:{x:1}}},{partEdits:{a:{x:2}}}));
+const plan=Function('sameTableEntries',source.slice(source.indexOf('function studioEditSteps('),source.indexOf('async function previewStudioEdits('))+';return studioEditSteps')((a,b)=>JSON.stringify(a)===JSON.stringify(b));
+const start={title:'Old',type:'bar',color:'#ffffff'};
+const patch={title:'New',type:'line',color:'#111111',grid:true,overlays:[a]};
+const steps=plan(start,patch);
+assert.deepEqual(steps.map(s=>s.label),['Building the chart','Setting titles','Adjusting axes','Applying colours','Placing annotations']);
+assert.equal(steps[0].frame.title,'Old');
+assert.deepEqual(steps.at(-1).frame,{...start,...patch});
+assert.equal(plan(start,start).length,0);
+const blocks=Array.from({length:24},(_,i)=>({id:'panel-'+i}));
+const pages=plan(start,{infographic:{blocks}});
+assert.deepEqual(pages.map(s=>s.frame.infographic.blocks.length),[4,8,12,16,20,24]);
+console.log('Studio preview sequence and simultaneous assistant changes passed');
