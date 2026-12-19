@@ -2161,7 +2161,8 @@ $('liveAdd').onclick=()=>{
   const moveLegend=layout.position==='top'&&layout.bounds&&layout.bounds.top<baseline+10;
   update({...(moveLegend?{legendPosition:'bottom'}:{}),overlays:identifyOverlays([...(state.overlays||[]),{type:'text',text:template,x:4,y:baseline/overlayUnitY(state),width:0,height:0,fontSize:18,color:liveInk(state)}])});
  }
- notice('Hover over a data point to update the text. Drag the box to reposition it.');
+ if(state.infographic)openLiveEditor([...selectedInfoBlocks][0],true);
+ else{selectChartOverlay(state.overlays.length-1);openLiveEditor(state.overlays.at(-1).id,false)}
 };
 function liveInk(p){
  const [r,g,b]=p.background.slice(1).match(/../g).map(v=>parseInt(v,16));
@@ -2380,7 +2381,7 @@ function chartOverlayMarkup(item,editable,project=state){
   overlayTextMetrics.font='650 '+fontSize+'px '+font;
   const width=overlayTextMetrics.measureText(text).width;
   const highlight=colorHex(item.highlight)?'<rect x="'+(x-3)+'" y="'+(y-fontSize-1)+'" width="'+(width+6)+'" height="'+(fontSize+7)+'" rx="3" fill="'+item.highlight+'"/>':'';
-  return '<g'+rotation+(linked?' data-hover-template="'+escape(template)+'"':'')+'>'+highlight+'<text x="'+x+'" y="'+y+'" fill="'+color+'" font-family="'+font+'" font-size="'+fontSize+'" font-weight="650">'+escape(text)+'</text></g>';
+  return '<g'+rotation+(linked?' data-hover-template="'+escape(template)+'"':'')+'>'+highlight+'<text x="'+x+'" y="'+y+'" fill="'+color+'" font-family="'+font+'" font-size="'+fontSize+'" font-weight="650">'+escape(text)+'</text>'+(linked?handle(Math.min(812,x+width+7),y+3):'')+'</g>';
  }
  if(centeredShape(type)){
   const width=Math.max(2,Math.abs(dx)),height=Math.max(2,Math.abs(dy));
@@ -6351,6 +6352,7 @@ function storeCurrentSlide(){
  slideDeck[activeSlide]={roomId:slideDeck[activeSlide].roomId,project:state,undo:[...undoStack],redo:[...redoStack],baseline};
 }
 function clearSlideEditor(){
+ if($('liveEditor'))$('liveEditor').hidden=true;
  persistedSheetDraft=null;
  editingInfoChart=null;
  formulaDrafts.clear();selectedInfoBlocks.clear();selectedChartObjects.clear();
@@ -10185,7 +10187,10 @@ function moveChartOverlay(event){
  if(!drag.changes&&Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<3)return;
  const {item}=drag;
  if(drag.resize){
-  if(drag.handle==='rotate'){
+  if(item.type==='text'){
+   const size=item.fontSize||20;
+   drag.changes={fontSize:Math.max(8,Math.min(72,Math.round(size*(1+dx/Math.max(24,drag.box?.width||160)))))};
+  }else if(drag.handle==='rotate'){
    const centerX=drag.bounds.left+item.x*drag.bounds.width/100;
    const centerY=drag.bounds.top+item.y*(overlayUnitY(state)*100)*drag.bounds.height/(100*chartHeight(state));
    const degrees=Math.atan2(event.clientY-centerY,event.clientX-centerX)*180/Math.PI+90;
@@ -11018,16 +11023,17 @@ function createHomeCinema(stage){
    edge.addColorStop(1-together*.5,rose);edge.addColorStop(1,rose);
    box(-282,-130,564,284,16,edge,team,true);
    const tag=(text,x,y,ink,alpha)=>{
-    box(x-102,y-34,204,49,12,ink,alpha);
-    label(text,x,y,26,'center','#121323',alpha);
+    const width=text.startsWith('Pragalbh')?280:182;
+    box(x-width/2,y-34,width,49,12,ink,alpha);
+    label(text,x,y,24,'center','#121323',alpha);
    };
-   tag('Maya Chen',-163,-156,cyan,team);
+   tag('Pragalbh Shandilya',-136,-156,cyan,team);
    if(!portrait){
     ctx.save();ctx.translate(475,-22);ctx.rotate(.105);
     box(-263,-132,526,264,15,rose,team*(1-together),true);
-    tag('Leo Shah',120,-155,rose,team*(1-together));ctx.restore();
+    tag('Nihar Ahire',120,-155,rose,team*(1-together));ctx.restore();
    }
-   tag('Leo Shah',163,-156,rose,team*(portrait?1:together));
+   tag('Nihar Ahire',163,-156,rose,team*(portrait?1:together));
    ctx.restore();
   }
   if(!portrait)label('01    /    03',0,216,22,'center','#c8baff',spread);
@@ -12795,7 +12801,12 @@ function mergeShared(base,mine,theirs){
  const button=$('shareProject'),dialog=$('shareDialog'),action=$('shareAction'),link=$('shareLink'),leave=$('leaveShare'),stop=$('endShare');
  const pending=new URL(location.href).searchParams.get('room');
  let room=null,pressed=false;
- const session=crypto.randomUUID();
+ // A reload is still the same editor. A new tab gets its own session.
+ let session=crypto.randomUUID();
+ try{
+  if(performance.getEntriesByType('navigation')[0]?.type==='reload')session=sessionStorage.getItem('cf-editor')||session;
+  sessionStorage.setItem('cf-editor',session);
+ }catch{}
  const snapshot=()=>JSON.parse(JSON.stringify(slideDeck.map((s,i)=>({
   id:s.roomId??=crypto.randomUUID(),project:i===activeSlide?currentSlideProject():s.project
  }))));
@@ -12966,4 +12977,74 @@ function mergeShared(base,mine,theirs){
  button.hidden=location.hostname.endsWith('github.io');
  if(pending&&!button.hidden&&location.hash==='#studio')openShare(true);
  setInterval(sync,1800);
+})();
+
+// The inspector uses readable field names. Save the same template syntax
+// consumed by the SVG renderer, deck player and exported charts.
+let liveSelection=null;
+function openLiveEditor(id,info){
+ const item=info?state.infographic?.blocks.find(b=>b.id===id):state.overlays.find(o=>o.id===id);
+ if(!item)return;
+ liveSelection={id,info};
+ const raw=(info?item.body:item.text)||'';
+ $('liveWords').value=raw.replace(/\{\{hover(Series|Value|Change|Year|Label)\}\}/g,(_,k)=>'['+(k==='Label'?'Category':k)+']');
+ $('livePreset').value=Object.keys(liveTemplates).find(key=>liveTemplates[key]===raw)||'custom';
+ $('liveFont').value=(info?item.fontFamily:item.font)||'system';
+ $('liveSize').value=item.fontSize||18;
+ $('liveColour').value=item.color;
+ $('liveEditor').hidden=false;
+}
+(function liveControls(){
+ const panel=$('liveEditor'),words=$('liveWords');
+ for(const key of Object.keys(chartFonts))$('liveFont').add(new Option(key[0].toUpperCase()+key.slice(1),key));
+ $('quickLive').onclick=()=>{$('insertActions').hidePopover();$('liveAdd').click()};
+ function write(changes){
+  if(!liveSelection||panel.hidden)return;
+  const {id,info}=liveSelection;
+  if(info)changeInfoBlock(id,changes);
+  else{
+   const index=state.overlays.findIndex(o=>o.id===id);
+   if(index<0)return;
+   updateChartOverlay(index,changes);selectChartOverlay(index);
+  }
+ }
+ function applyWords(){
+  const raw=words.value.replace(/\[(Category|Value|Series|Change|Year)\]/g,(_,key)=>'{{hover'+(key==='Category'?'Label':key)+'}}');
+  if(!raw.trim()||raw.length>100){notice('Use 1 to 100 characters including live fields');return false}
+  write({[liveSelection.info?'body':'text']:raw});return true;
+ }
+ $('liveInsert').onchange=event=>{
+  const picker=event.target;if(!picker.value)return;
+  words.setRangeText('['+picker.value+']',words.selectionStart,words.selectionEnd,'end');
+  picker.value='';$('livePreset').value='custom';words.focus();applyWords();
+ };
+ words.oninput=()=>{$('livePreset').value='custom'};
+ words.onchange=applyWords;
+ $('livePreset').onchange=event=>{
+  const content=liveTemplates[event.target.value];
+  if(!content){words.focus();return}
+  write({[liveSelection.info?'body':'text']:content});
+  openLiveEditor(liveSelection.id,liveSelection.info);
+ };
+ $('liveSize').onchange=e=>{const fontSize=Math.min(72,Math.max(8,Number(e.target.value)||18));e.target.value=fontSize;write({fontSize})};
+ $('liveColour').onchange=e=>write({color:e.target.value});
+ $('liveFont').onchange=e=>write({[liveSelection.info?'fontFamily':'font']:e.target.value});
+ $('liveDone').onclick=()=>{if(applyWords())panel.hidden=true};
+ $('liveRemove').onclick=()=>{
+  const {id,info}=liveSelection;panel.hidden=true;
+  if(info)removeInfoBlock(id);
+  else{selectChartOverlay(-1);update({overlays:state.overlays.filter(o=>o.id!==id)})}
+ };
+ // Inspect before the drag handler takes pointer capture. Never intercept
+ // the move itself or open editing tools inside a running presentation.
+ chartExplorer.addEventListener('pointerdown',e=>{
+  if(e.button||e.shiftKey||e.metaKey||e.ctrlKey||placementType||motionPresentation)return;
+  const overlay=e.target.closest('[data-overlay]'),block=e.target.closest('[data-info-id]');
+  const item=overlay?state.overlays[Number(overlay.dataset.overlay)]:state.infographic?.blocks.find(b=>b.id===block?.dataset.infoId);
+  if(!item||!(item.type==='text'||item.kind==='text')||!String(item.text||item.body).includes('{{hover')){
+   panel.hidden=true;return;
+  }
+  const id=item.id,info=!overlay;
+  window.addEventListener('pointerup',()=>queueMicrotask(()=>openLiveEditor(id,info)),{once:true,capture:true});
+ },true);
 })();
