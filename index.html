@@ -4,7 +4,7 @@
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=fa6750192972">
 <link rel="stylesheet" href="./home.css?v=0a784bd888f8">
-<link rel="stylesheet" href="./gallery.css?v=d479a717b1a7">
+<link rel="stylesheet" href="./gallery.css?v=8bee1b19b501">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <!-- Dataset dialogs are outside the routed views so the same table viewer can serve several entry points. -->
@@ -280,7 +280,18 @@
 </section>
 <div class="right-dock">
 <!-- Inspector panels retain their form fields when switching between chart, formatting, motion and reference controls. -->
-<aside class="card settings"><div class="panel-caption"><h2 id="inspectorHeading" class="workspace-target" tabindex="-1">Inspector</h2></div>
+<aside class="card settings"><div class="panel-caption"><h2 id="inspectorHeading" class="workspace-target" tabindex="-1">Inspector</h2><button type="button" id="partToggle" aria-expanded="false" aria-controls="partEditor">Elements</button></div>
+<section id="partEditor" hidden aria-label="Slide elements">
+<p>Click an element on the slide to move or format it</p>
+<input type="search" id="partFind" placeholder="Find an element" aria-label="Find an element">
+<select id="partList" aria-label="Slide element"></select>
+<div id="partFields">
+<label>Display text<input id="part-caption" maxlength="240"><small>Clear to use the original label</small></label>
+<div><label>Colour<input id="part-color" type="color"></label><label>Opacity %<input id="part-opacity" type="number" required min="0" max="100"></label></div>
+<div><label>Move X<input id="part-x" type="number" required min="-10000" max="10000"></label><label>Move Y<input id="part-y" type="number" required min="-10000" max="10000"></label></div>
+<label>Size %<input id="part-size" type="number" required min="10" max="500"></label>
+<div><button id="partHide" type="button">Hide</button><button id="partReset" type="button">Reset element</button></div>
+</div></section>
 <section id="liveEditor" hidden aria-label="Edit live text">
 <header><strong>Live text</strong><button type="button" id="liveDone">Done</button></header>
 <label>Show on hover<select id="livePreset"><option value="point">Category and value</option><option value="series">Category, series and value</option><option value="delta">Change from previous</option><option value="year">Year over year</option><option value="custom">Custom text</option></select></label>
@@ -525,7 +536,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=47553915c8f1" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=71b70fe5934a" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
 <form id="inkForm">
 <header><h2 id="inkHeading">Colour rules &amp; labels</h2><button type="button" id="inkClose" aria-label="Close colour rules">×</button></header>
 <p>First match wins on this slide. Unmatched values keep their original colours.</p>

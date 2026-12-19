@@ -174,3 +174,10 @@ Open **Share → Create link** in the hosted Studio. Copy the link to a trusted 
 - A drag broadcasts geometry in slide coordinates after snapping. The listening editor draws a temporary copy using its own local artwork. Only the drop enters the project and undo history.
 - The hosted Worker needs a D1 binding named DB for these previews. The migration in `drizzle/0000_drag_previews.sql` creates one slot per connected session. Out-of-order frames are ignored and previews expire after 2.1 seconds without an update. Normal slide saves continue if the preview service is unavailable.
 - Run `node tests/drag-previews.mjs` with Node 24 for the SQLite checks covering isolation, cancellation, expiry and access revocation.
+
+### Studio edit playback and individual elements
+
+- In **app.js**, start at the Studio prompt form. Its progress callback supplies a preview function. The assistant builds a proposed patch, a small object of changed fields. The standalone AI page can use the same command parser without opting into Studio playback.
+- **studioEditSteps** groups dependent fields together. For example, the new rows and column headings must arrive in the same frame. **previewStudioEdits** renders temporary SVG frames, measures where matching elements moved and animates between them. Skip ends the wait. Stop cancels before saving. Normal undo and project sharing receive the completed edit.
+- **slideParts** lists visible SVG primitives and excludes interaction handles. **paintParts** applies saved visual overrides when rendering the slide. A label override affects display only. Clear it to see the original data again. The key includes the containing block, mark, role and occurrence. Changing layout or replacing categories can change these identifiers. A photo is one item.
+- **index.html** contains the Elements fields. **gallery.css** controls selection, the inspector and Skip. **mergeShared** handles independently added overlays and the first two simultaneous element edits. Run `node tests/shared-projects.mjs` for playback and merge checks.

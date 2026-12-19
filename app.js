@@ -2432,7 +2432,7 @@ function chartOverlays(project,editable){
    ![item.x,item.y,item.width,item.height].every(Number.isFinite))return '';
   const markup=chartOverlayMarkup(item,editable,project);
   const opacity=Number.isFinite(item.opacity)?Math.max(0,Math.min(1,item.opacity)):1;
-  if(!editable)return '<g opacity="'+opacity+'">'+markup+'</g>';
+  if(!editable)return '<g data-part-overlay="'+index+'" opacity="'+opacity+'">'+markup+'</g>';
   const label=type==='text'?'Text: '+item.text:shapeName(type);
   return '<g opacity="'+opacity+'" data-overlay="'+index+'" tabindex="0" role="button" aria-label="'+escape(label)+'">'+markup+'</g>';
  }).join('');
@@ -3487,6 +3487,10 @@ function chartValueScale(values,range,excludeZero=false,tickSteps=[1,2,2.5,5,10]
 // Render the supplied snapshot. An export or thumbnail may represent a different slide from the active one.
 // For an infographic the callback draws a child chart. Its mini project must clear infographic to end the recursion.
 function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null){
+ const output=renderSlideSvg(focusIndex,stateSnapshot,animated,progress,editable,preparedBuildPlan);
+ return stateSnapshot.partEdits?paintParts(output,stateSnapshot):output;
+}
+function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null){
  if(stateSnapshot.colourRules?.length&&!stateSnapshot.activeRules)stateSnapshot=colourSnapshot(stateSnapshot);
  if(stateSnapshot.infographic){
   const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{editable,animated,progress,buildPlan:preparedBuildPlan||chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup,buildEasing:motionKey(stateSnapshot),categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
@@ -5486,8 +5490,8 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
   if(blankAI)return needsChart;
   requireAppliedChartDrafts();
   if(state.headers.length<3)return 'Add actuals and budget as the first two numeric columns, after the category column.';
-  composeInfographic('budget');
-  update({motion:'build',motionTrigger:'click'});
+  if(progress.preview)await composeWithPreview('budget',progress);
+  else composeInfographic('budget');
   return 'I built the budget variance review. The variance subtracts budget from actuals for matched categories with both values.';
  }
  const currentPipeline=/\b(?:current|this|my|existing) (?:spreadsheet|data(?:set)?|table|chart)\b/i.test(prompt)
@@ -5507,13 +5511,17 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
    if(matches.length!==1)return 'Choose a unique starting column from the spreadsheet: '+state.headers.slice(1).join(', ')+'.';
    baseColumn=matches[0];
   }
-  composeInfographic('conversion',false,baseColumn);
-  if(/\b(?:animate|animated|animation|click[- ]through|click[- ]to[- ]advance)\b/i.test(prompt))update({motion:'build',motionTrigger:'click'});
+  const animated=/\b(?:animate|animated|animation|click[- ]through|click[- ]to[- ]advance)\b/i.test(prompt);
+  if(progress.preview)await composeWithPreview('conversion',progress,baseColumn,animated);
+  else{
+   composeInfographic('conversion',false,baseColumn);
+   if(animated)update({motion:'build',motionTrigger:'click'});
+  }
   return 'I used '+state.headers[baseColumn]+' as the starting stage and plotted the stage counts by '+state.headers[0]+'. The rates divide pooled stage counts by pooled starting counts for cohorts with both values.';
  }
  const wants=/\b(?:infographic|one[- ]pager|earnings flow|data poster)\b/i.test(prompt)||(preferredAIFormat()==='infographic'&&!/\b(?:single|one) chart\b/i.test(prompt));
  const layout=/earnings|flow|income statement/i.test(prompt)?'flow':/comparison|compare/i.test(prompt)?'comparison':/mix|breakdown|share of/i.test(prompt)?'mix':/timeline|milestone/i.test(prompt)?'timeline':/poster/i.test(prompt)?'poster':'report';
- if(/^(?:make|turn|convert|change|compose|create) (?:this|it|the chart|the data)(?: (?:to|into|as))? (?:an? )?(?:interactive )?(?:infographic|one[- ]pager)(?:[.!])?$/i.test(prompt.trim())){if(blankAI)return needsChart;if(editingInfoChart)return 'Return to the infographic first to change the whole page. This view edits the selected chart panel.';requireAppliedChartDrafts();composeInfographic(layout);return 'I composed an editable infographic from the current data. The figures and charts are linked to the table; click a data mark to highlight it across the page.';}
+ if(/^(?:make|turn|convert|change|compose|create) (?:this|it|the chart|the data)(?: (?:to|into|as))? (?:an? )?(?:interactive )?(?:infographic|one[- ]pager)(?:[.!])?$/i.test(prompt.trim())){if(blankAI)return needsChart;if(editingInfoChart)return 'Return to the infographic first to change the whole page. This view edits the selected chart panel.';requireAppliedChartDrafts();if(progress.preview)await composeWithPreview(layout,progress);else composeInfographic(layout);return 'I composed an editable infographic from the current data. The figures and charts are linked to the table; click a data mark to highlight it across the page.';}
  return chartAssistant(prompt,signal,progress,wants&&!editingInfoChart?layout:null);
 }
 function presentLocalChart(reply,layout){
@@ -5572,7 +5580,9 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
    const anchored=edits.flatMap(edit=>edit.anchorOverlay?[edit.anchorOverlay]:[]);
    const overlayChanges=applyAIOverlayEdits(changes,state,anchored);
    const pointStyleEdits=edits.flatMap(edit=>edit.pointStyleEdit?[edit.pointStyleEdit]:[]);
-   update(applyPointStyleEdits(overlayChanges,state,pointStyleEdits));
+   const patch=applyPointStyleEdits(overlayChanges,state,pointStyleEdits);
+   if(progress.preview)await progress.preview(patch);
+   update(patch);
    return edits.map(edit=>edit.message).join(' ');
   }
   if(/^(?:dataset columns|list datasets|show dataset columns)[.!]?$/i.test(prompt)){
@@ -5614,7 +5624,13 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
  if(state!==before)throw Error('The chart changed while the request was running. Review your edits and try again.');
  progress('Building the chart');
  progress('Formatting the chart');
- update({xTitle:'',yTitle:'',...chart,infographic:null,...(decimals===undefined?{}:{decimals})});
+ const patch={xTitle:'',yTitle:'',...chart,infographic:null,...(decimals===undefined?{}:{decimals})};
+ if(layout&&progress.preview){
+  patch.infographic=InfographicStudio.resultLayout(layout,{...state,...patch});
+  if(state.readout?.enabled)patch.readout={...state.readout,enabled:false};
+ }
+ if(progress.preview)await progress.preview(patch);
+ update(patch);
  return presentLocalChart(explainCreatedChart(state,chart.source==='User-provided data'),layout);
 }
 function aiChartSourceChanges(result,payload,permutation){
@@ -6153,6 +6169,15 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   const reports=reportContext(prompt);
   if(reports.length)payload.reports=reports;
  }
+ async function commitAIEdit(patch,create,verification){
+  if(progress.preview&&!create){
+   const candidate={...state,...patch};
+   if(candidate.infographic)candidate.infographic=InfographicStudio.normalize(candidate.infographic);
+   verifyAIRequestOutput(candidate,verification,state);
+   await progress.preview(patch);
+  }
+  applyAIChartChanges(patch,create,verification);
+ }
  const result=await requestChartResult(payload,signal,progress);
  if(payload.chart===null&&result.chart){result.currentDataUse='none';result.referenceSlides=[];}
  pendingNewAISlide=newSlide&&state===before&&result.dataOrigin==='clarification'?before:null;
@@ -6164,7 +6189,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   let changes=applyAIAppearanceEdits(state,result.appearanceEdits);
   changes=applyPointStyleEdits(changes,state,result.pointStyleEdits);
   changes=applyAIOverlayEdits(changes,state,result.overlayEdits);
-  applyAIChartChanges(changes,false,result);
+  await commitAIEdit(changes,false,result);
   return result.message;
  }
  if(result.overlayEdits?.length&&!result.chart){
@@ -6172,7 +6197,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   if(newSlide||state!==before)throw Error('The overlay needs the original chart on the current slide.');
   progress('Formatting the chart');
   const changes=applyPointStyleEdits({},state,result.pointStyleEdits);
-  applyAIChartChanges(applyAIOverlayEdits(changes,state,result.overlayEdits),false,result);
+  await commitAIEdit(applyAIOverlayEdits(changes,state,result.overlayEdits),false,result);
   const reply=overlayEditReply(result.overlayEdits,state);
   const markCount=result.pointStyleEdits?.length??0;
   return markCount?reply+' I changed the colour of '+(markCount===1?'one mark':markCount+' marks')+'.':reply;
@@ -6186,7 +6211,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   if(state!==before)throw Error('The chart changed during this request. Review your edits and try again.');
   progress('Formatting the chart');
   if(markColorsOnly){
-   applyAIChartChanges(applyPointStyleEdits({},state,result.pointStyleEdits),false,result);
+   await commitAIEdit(applyPointStyleEdits({},state,result.pointStyleEdits),false,result);
   }else{
    const usesOtherSlide=(result.referenceSlides||[]).some(id=>payload.slides.some(slide=>slide.id===id&&!slide.usesActiveChartRows));
    const permutation=!newSlide&&!usesOtherSlide&&!['web','mixed'].includes(result.dataOrigin)&&result.currentDataUse==='derived'?
@@ -6205,7 +6230,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
    let finalChanges=applyPointStyleEdits(changes,base,result.pointStyleEdits);
    finalChanges=applyAIOverlayEdits(finalChanges,base,result.overlayEdits);
    if(finalChanges.type==='bar'&&/\b(?:3[ -]?d|three[- ]dimensional) +(?:bars?|columns?|chart)\b/i.test(prompt))finalChanges.columnDepth=true;
-   applyAIChartChanges(finalChanges,newSlide,result);
+   await commitAIEdit(finalChanges,newSlide,result);
   }
  }
  const prefix=result.chart&&newSlide?'Created slide '+(activeSlide+1)+'. ':'';
@@ -7584,6 +7609,7 @@ $('promptForm').onsubmit=async e=>{
  };
  setStudioChatProgress('Processing request');
  try{
+  progress.preview=patch=>previewStudioEdits(patch,request.signal,progress);
   chatMessage('assistant',await assistant(prompt,request.signal,progress),true,research,checks);
   if(fromIntro)setChatOpen(false);
  }catch(error){
@@ -7594,6 +7620,8 @@ $('promptForm').onsubmit=async e=>{
  }finally{
   setStudioChatProgress('');
   assistantRequest=null;
+  // Editors often leave the cursor in chat. Publish immediately after playback.
+  globalThis.chartformPublishEdit?.();
   if(chatOpen&&document.activeElement===stop)input.focus({preventScroll:true});
   stop.hidden=true;
   button.hidden=false;
@@ -9693,7 +9721,7 @@ function drawPlayhead(){
  const focus=showPlayhead&&playIndex<display.rows.length?playIndex:-1;
  clearChartReadout();
  chartExplorer.classList.toggle('line-explorer',lineTypes.includes(display.type));
- $('chart').innerHTML=svg(focus,display,false,null,true);prepareChartKeyboardMarks();
+ $('chart').innerHTML=svg(focus,display,false,null,true);prepareChartKeyboardMarks();globalThis.refreshSlideParts?.();
  bindInfographicView($('chart'),display);
  refreshInfoSelection();
  const gestureHints={histogram:'Drag a bin horizontally to change bin count',box:'Drag a distribution horizontally to reorder series',candlestick:'Drag a session vertically to shift all its prices',ohlc:'Drag a session vertically to shift all its prices',horizontal:'Drag bars vertically to rearrange · Alt-drag horizontally to adjust values',bubble:'Drag bubbles to adjust X and Y',pie:'Drag slices around the circle to reorder',donut:'Drag slices around the ring to reorder',radar:'Drag around the centre to reorder categories · Alt-drag along a spoke to adjust values',radarFilled:'Drag around the centre to reorder categories · Alt-drag along a spoke to adjust values'};
@@ -12088,11 +12116,24 @@ function syncInfographicControls(){
  $('infoBodyField').hidden=!b||(!['text','timeline','image'].includes(b.kind)&&b.shapeType!=='path');
  $('infoDuplicate').disabled=$('infoDelete').disabled=!b;
 }
+// Assistant and manual composition use the same patch. In particular,
+ // a single-chart readout must not cover a new infographic headline.
+function infographicPatch(name,baseColumn=1){
+ return {...(state.readout?.enabled?{readout:{...state.readout,enabled:false}}:{}),...(name==='budget'?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),infographic:name==='conversion'?InfographicStudio.layout(name,state.headers,baseColumn):InfographicStudio.resultLayout(name,state),projectName:state.projectName==='Untitled project'?'Untitled infographic':state.projectName};
+}
+async function composeWithPreview(name,progress,baseColumn=1,animate=false){
+ const patch=infographicPatch(name,baseColumn);
+ if(animate)Object.assign(patch,{motion:'build',motionTrigger:'click'});
+ await progress.preview(patch);
+ selectedInfoBlocks.clear();
+ update(patch);
+ selectStudioSection('infographicPanel');
+}
 function composeInfographic(name='report',useExample=false,baseColumn=1){
  if(hasFormulaDrafts()){notice('Apply or discard formula edits before changing the layout');return;}
  selectedInfoBlocks.clear();
  if(useExample)update(InfographicStudio.example(name,initial));
- else update({...(name==='budget'?{motion:'build',motionTrigger:'click',motionSequence:'elements'}:{}),infographic:name==='conversion'?InfographicStudio.layout(name,state.headers,baseColumn):InfographicStudio.resultLayout(name,state),projectName:state.projectName==='Untitled project'?'Untitled infographic':state.projectName});
+ else update(infographicPatch(name,baseColumn));
  selectStudioSection('infographicPanel');
 }
 function addInfoBlock(kind){
@@ -12828,6 +12869,22 @@ function mergeShared(base,mine,theirs){
  if(all.every(v=>v&&typeof v==='object'&&!Array.isArray(v))){
   const result={};
   for(const k of new Set(all.flatMap(Object.keys))){
+   // Two first-time element edits can start from a missing dictionary.
+   // Only initialise this specific field, so deletes elsewhere still conflict.
+   if(k==='partEdits'&&!base[k]&&mine[k]&&theirs[k]){
+    result[k]=mergeShared({},mine[k],theirs[k]);continue;
+   }
+   // Independently appended, uniquely identified annotations can coexist.
+   // Reordering or deleting an existing annotation still needs review.
+   if(k==='overlays'&&[base[k]??[],mine[k],theirs[k]].every(Array.isArray)){
+    const original=base[k]??[],n=original.length;
+    if([mine[k],theirs[k]].every(a=>a.length>n&&same(a.slice(0,n),original))){
+     const joined=[...theirs[k],...mine[k].slice(n)];
+     if(joined.length<=50&&joined.every(v=>v?.id)&&new Set(joined.map(v=>v.id)).size===joined.length){
+      result[k]=joined;continue;
+     }
+    }
+   }
    const value=mergeShared(base[k],mine[k],theirs[k]);
    if(value!==undefined)result[k]=value;
   }
@@ -12853,7 +12910,7 @@ function mergeShared(base,mine,theirs){
  // formula drafts stay local until Apply, and drags publish on release.
  const drafting=()=>pressed||editingInfoChart||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||deckDialog.open;
  const busy=()=>drafting()||Boolean(document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&
-  !dialog.open&&!chartTextFields.includes(document.activeElement.id));
+   !dialog.open&&![...chartTextFields,'prompt','floatingPrompt'].includes(document.activeElement.id));
  let editTimer,receiving=false;
  globalThis.chartformPublishEdit=()=>{
   if(!room||room.conflict||receiving)return;
@@ -12876,7 +12933,7 @@ function mergeShared(base,mine,theirs){
  // Preview packets use slide coordinates, never viewport pixels. Both
  // editors can have different zoom levels and inspector widths.
  const targets='[data-info-id],[data-info-word],[data-info-bubble],[data-overlay],[data-chart-element],[data-chart-row],[data-category-index],[data-histogram-bin],.markpoint[data-chart-series]';
- const nodes=root=>Array.from(root.querySelectorAll(targets)).filter(n=>!n.closest('.peer-geometry,.category-drag-ghost'));
+ const nodes=root=>Array.from(root.querySelectorAll(targets)).filter(n=>!n.closest('.peer-geometry,.category-drag-ghost')).concat(slideParts(root,state).map(p=>p.node));
  const geometryKeys=['x','y','width','height','angle','fontSize','opacity'];
  const remote=new Map();
  let localDrag=null,sequence=Date.now()*100,watching=false,watchTimer,flushTimer;
@@ -13251,4 +13308,255 @@ function openLiveEditor(id,info){
   const id=item.id,info=!overlay;
   window.addEventListener('pointerup',()=>requestAnimationFrame(()=>openLiveEditor(id,info)),{once:true,capture:true});
  },true);
+})();
+
+// Preview the actual proposed changes in dependency order. A transient frame
+// never enters undo, recovery or a collaborator's saved copy of the slide.
+function studioEditSteps(before,patch){
+ const changed=Object.keys(patch).filter(key=>!sameTableEntries(before[key],patch[key]));
+ const steps=[];
+ let frame=before;
+ function stage(label,values){
+  frame={...frame,...values};
+  steps.push({label,frame});
+ }
+ const groups=[
+  ['Building the chart',/^(rows|headers|type|columnDepth|dataBases|categoryColorSlots|infographic|height|aspectRatio)$/],
+  ['Setting titles',/title|subtitle/i],
+  ['Adjusting axes',/axis|grid|scale|range|domain|tick/i],
+  ['Applying colours',/color|colour|background|palette|theme/i],
+  ['Formatting labels',/legend|label|font|decimal|readout|signMarks|fitMarks/i],
+  ['Placing annotations',/^overlays$/]
+ ];
+ const pending=new Set(changed);
+ for(const [label,pattern] of groups){
+  const keys=changed.filter(k=>pending.has(k)&&pattern.test(k));
+  if(!keys.length)continue;
+  keys.forEach(k=>pending.delete(k));
+  const values=Object.fromEntries(keys.map(k=>[k,patch[k]]));
+  // For multi-panel layouts, reveal the panels in reading order. Keep
+  // dense reports bounded to six batches so playback stays manageable.
+  const info=values.infographic,blocks=info?.blocks;
+  if(blocks?.length>1){
+   const old=new Map((before.infographic?.blocks||[]).map(b=>[b.id,b]));
+   const dirty=blocks.filter(b=>!sameTableEntries(b,old.get(b.id)));
+   const batch=Math.ceil(dirty.length/6);
+   if(batch){
+    const ready=new Set();
+    for(let i=0;i<dirty.length;i+=batch){
+     dirty.slice(i,i+batch).forEach(b=>ready.add(b.id));
+     stage('Arranging panels',{...values,infographic:{...info,blocks:blocks.map(b=>ready.has(b.id)?b:old.get(b.id)).filter(Boolean)}});
+    }
+    continue;
+   }
+  }
+  stage(label,values);
+ }
+ if(steps.length)steps.at(-1).frame={...before,...patch};
+ else if(changed.length)stage('Updating slide',patch);
+ return steps;
+}
+
+async function previewStudioEdits(patch,signal,progress){
+ const before=state,slide=activeSlide,canvas=$('chart');
+ if($('studioView').hidden||!canvas.firstElementChild||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const steps=studioEditSteps(before,patch);
+ if(!steps.length)return;
+ signal.throwIfAborted();
+ const originals=[...canvas.childNodes],skip=document.createElement('button');
+ let finish,skipped=false,current=originals[0];
+ const advance=()=>{skipped=true;finish?.()};
+ skip.type='button';skip.className='studio-skip';skip.onclick=advance;
+ $('stage').append(skip);
+ signal.addEventListener('abort',advance);
+ canvas.inert=true;
+ try{
+  for(const [i,{label,frame}] of steps.entries()){
+   if(skipped||state!==before||activeSlide!==slide||$('studioView').hidden)break;
+   const template=document.createElement('template');
+   // An intermediate combination can be unsupported by an older template.
+   // Leave the actual validated patch to the normal commit path in that case.
+   try{template.innerHTML=svg(-1,frame)}catch{continue}
+   const next=template.content.querySelector('svg');
+   if(!next)continue;
+   const caption=(i+1)+' / '+steps.length+' · '+label;
+   progress(caption);skip.textContent=caption+' · Skip';
+   const positions=new Map();
+   const selector='text,[data-chart-row],[data-info-id],[data-overlay]';
+   const identify=(el,j)=>el.localName+':'+(el.dataset.infoId||el.dataset.overlay||j);
+   [...current.querySelectorAll(selector)].slice(0,160).forEach((el,j)=>positions.set(identify(el,j),el.getBoundingClientRect()));
+   const old=current.cloneNode(true);
+   Object.assign(old.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none'});
+   canvas.replaceChildren(next,old);current=next;
+   const options={duration:660,easing:'cubic-bezier(.22,.8,.25,1)',fill:'forwards'};
+   old.animate([{opacity:1},{opacity:0}],options);
+   next.animate([{opacity:0},{opacity:1}],options);
+   [...next.querySelectorAll(selector)].slice(0,160).forEach((el,j)=>{
+    if(el.parentElement.closest(selector))return;
+    const from=positions.get(identify(el,j)),to=el.getBoundingClientRect(),matrix=el.parentElement.getScreenCTM?.();
+    if(!from||!matrix||!to.width)return;
+    const delta=new DOMPoint(from.x-to.x,from.y-to.y,0,0).matrixTransform(matrix.inverse());
+    if(Number.isFinite(delta.x+delta.y)&&Math.hypot(delta.x,delta.y)>1)
+     el.animate([{translate:delta.x+'px '+delta.y+'px'},{translate:'0px 0px'}],options);
+   });
+   await new Promise(resolve=>{const timer=setTimeout(resolve,920);finish=()=>{clearTimeout(timer);resolve()}});
+   old.remove();
+  }
+ }finally{
+  signal.removeEventListener('abort',advance);skip.remove();canvas.inert=false;
+  if(current.parentNode===canvas)canvas.replaceChildren(...originals);
+ }
+ signal.throwIfAborted();
+ if(before!==state||activeSlide!==slide||$('studioView').hidden)throw Error('The slide changed during the preview. Please try again.');
+ requireAppliedChartDrafts();
+}
+
+// Index artwork only. Editor handles, hit areas, definitions and peer ghosts
+// must never take a slot, otherwise export and the live canvas disagree.
+function slideParts(root,project){
+ const counts=new Map(),parts=[];
+ for(const node of root.querySelectorAll('rect,circle,ellipse,path,polygon,polyline,line,text,image')){
+  if(node.closest('defs,clipPath,mask,pattern,marker,.peer-geometry,.category-drag-ghost,.info-handle,.info-frame,.grid-hit,.legend-hit,.legend-width-handle,.overlay-hit,.overlay-handle,.overlay-bounds,[data-handle],[data-info-resize]'))continue;
+  const fill=node.getAttribute('fill'),stroke=node.getAttribute('stroke');
+  if(fill==='transparent'||stroke==='transparent'||(fill==='none'&&(!stroke||stroke==='none')))continue;
+  const panel=node.closest('[data-info-id]')?.dataset,mark=node.closest('[data-chart-row]')?.dataset;
+  const overlay=node.closest('[data-overlay],[data-part-overlay]')?.dataset;
+  const index=overlay?.overlay??overlay?.partOverlay;
+  const scope=panel?.infoId??(index!=null?'overlay-'+(project.overlays?.[index]?.id||index):project.infographic?'page':project.type);
+  const row=mark?.chartRow,category=project.rows?.[row]?.[0];
+  const role=node.dataset.chartEdit||node.localName;
+  const base=JSON.stringify([scope,role,node.localName,category??row,mark?.chartSeries]);
+  const n=(counts.get(base)||0)+1;counts.set(base,n);
+  const group=panel?.infoKind|| (index!=null?'Overlay '+(+index+1):category!=null?'Data':'Canvas');
+  const label=node.localName==='text'?node.textContent.trim().slice(0,55):({rect:'Rectangle',path:'Path',circle:'Circle',grid:'Gridline'}[role]||role)+' '+n;
+  parts.push({key:base+':'+n,node,label:[group,category,label].filter(Boolean).join(' · ')});
+ }
+ return parts;
+}
+
+// Preserve the artist's original transform (including rotated parent groups).
+// Only bounded numbers, plain text and six-digit colours can reach the SVG.
+function partTransform(original,edit){
+ const number=(n,d=0)=>Number.isFinite(n)?Math.min(10000,Math.max(-10000,n)):d;
+ const x=number(edit.cx),y=number(edit.cy),scale=Math.min(5,Math.max(.1,number(edit.size,100)/100));
+ return 'translate('+number(edit.x)+' '+number(edit.y)+') translate('+x+' '+y+') scale('+scale+') translate('+(-x)+' '+(-y)+') '+original;
+}
+function paintParts(markup,project){
+ if(!project.partEdits||!Object.keys(project.partEdits).length)return markup;
+ const doc=new DOMParser().parseFromString(markup,'image/svg+xml');
+ if(doc.documentElement.localName!=='svg')return markup;
+ for(const {node,key} of slideParts(doc.documentElement,project)){
+  const edit=project.partEdits[key];
+  if(!edit)continue;
+  if(edit.x||edit.y||edit.size)node.setAttribute('transform',partTransform(node.getAttribute('transform')||'',edit));
+  if(edit.hidden)node.setAttribute('visibility','hidden');
+  if(Number.isFinite(edit.opacity))node.setAttribute('opacity',Math.max(0,Math.min(1,edit.opacity/100)));
+  if(/^#[a-f0-9]{6}$/i.test(edit.color)){
+   const channel=node.localName==='line'||node.getAttribute('fill')==='none'||(!node.hasAttribute('fill')&&node.hasAttribute('stroke'))?'stroke':'fill';
+   node.setAttribute(channel,edit.color);
+   node.querySelectorAll('tspan').forEach(t=>t.setAttribute('fill',edit.color));
+  }
+  if(node.localName==='text'&&typeof edit.caption==='string'&&edit.caption){
+   const first=node.querySelector('tspan');
+   if(first){first.textContent=edit.caption.slice(0,240);node.replaceChildren(first)}
+   else node.textContent=edit.caption.slice(0,240);
+  }
+ }
+ return new XMLSerializer().serializeToString(doc.documentElement);
+}
+
+// Opt into fine editing so normal gestures still reorder categories, move
+// whole infographic cards and adjust the data behind a linked label.
+(()=>{
+ const panel=$('partEditor'),canvas=$('chart'),menu=$('partList');
+ let parts=[],selected,drag;
+ function choose(item){
+  selected?.node.removeAttribute('data-selected-part');
+  selected=item;
+  $('partFields').hidden=!item;
+  if(!item)return;
+  item.node.setAttribute('data-selected-part','');
+  menu.value=item.key;
+  const edit=state.partEdits?.[item.key]||{};
+  for(const field of ['x','y','size','opacity'])$('part-'+field).value=edit[field]??(field==='x'||field==='y'?0:100);
+  const css=getComputedStyle(item.node),rgb=(css.fill==='none'?css.stroke:css.fill).match(/^rgb\((\d+), (\d+), (\d+)\)/);
+  $('part-color').value=edit.color||(rgb?'#'+rgb.slice(1).map(v=>Number(v).toString(16).padStart(2,'0')).join(''):'#888888');
+  $('part-color').parentElement.hidden=item.node.localName==='image';
+  $('part-caption').parentElement.hidden=item.node.localName!=='text';
+  $('part-caption').value=edit.caption||'';
+  $('part-caption').placeholder=item.node.textContent.slice(0,50);
+  $('partHide').textContent=edit.hidden?'Show':'Hide';
+ }
+ function filter(){
+  const term=$('partFind').value.trim().toLowerCase();
+  const matches=parts.filter(p=>p.label.toLowerCase().includes(term));
+  menu.replaceChildren(...matches.map((p,i)=>new Option((i+1)+' · '+p.label,p.key)));
+  choose(matches.find(p=>p.key===selected?.key)||matches[0]);
+ }
+ function refresh(){
+  if(panel.hidden)return;
+  drag=null;parts=slideParts(canvas,state);filter();
+ }
+ globalThis.refreshSlideParts=refresh;
+ $('partToggle').onclick=()=>{
+  panel.hidden=!panel.hidden;
+  canvas.classList.toggle('picking-parts',!panel.hidden);
+  $('partToggle').textContent=panel.hidden?'Elements':'Done';
+  $('partToggle').setAttribute('aria-expanded',String(!panel.hidden));
+  $('partFind').value='';
+  if(panel.hidden){choose(null);parts=[];drag=null}
+  else{stopPlayback();refresh()}
+ };
+ menu.onchange=()=>choose(parts.find(p=>p.key===menu.value));
+ $('partFind').oninput=filter;
+ function save(changes){
+  if(!selected||!selected.node.isConnected)return;
+  const edits={...state.partEdits},key=selected.key;
+  if(changes){
+   const box=selected.node.getBoundingClientRect(),m=selected.node.parentElement.getScreenCTM().inverse();
+   const center=new DOMPoint(box.x+box.width/2,box.y+box.height/2).matrixTransform(m);
+   edits[key]={cx:center.x,cy:center.y,...edits[key],...changes};
+  }else delete edits[key];
+  update({partEdits:edits});
+ }
+ for(const field of ['x','y','size','opacity','color','caption']){
+  const input=$('part-'+field);
+  input.onchange=()=>{if(input.reportValidity())save({[field]:input.type==='number'?input.valueAsNumber:input.value})};
+ }
+ $('partReset').onclick=()=>save(null);
+ $('partHide').onclick=()=>save({hidden:!state.partEdits?.[selected.key]?.hidden});
+ function intercept(event){
+  if(panel.hidden||canvas.inert)return;
+  if(event.type==='lostpointercapture'&&!drag)return;
+  if(event.type==='pointerdown'){
+   if(event.button!==0||!event.isPrimary)return;
+   const item=parts.find(p=>p.node===event.target||p.node.contains(event.target));
+   if(item){
+    if($('partFind').value){$('partFind').value='';filter()}
+    choose(item);
+    const matrix=item.node.parentElement.getScreenCTM().inverse();
+    drag={id:event.pointerId,matrix,origin:new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix),
+     transform:item.node.getAttribute('transform')||'',x:+$('part-x').value,y:+$('part-y').value};
+    canvas.setPointerCapture(event.pointerId);
+   }
+  }else if(drag&&drag.id===event.pointerId){
+   const node=selected.node;
+   if(event.type==='pointermove'){
+    const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(drag.matrix);
+    const x=Math.round(point.x-drag.origin.x),y=Math.round(point.y-drag.origin.y);
+    node.setAttribute('transform','translate('+x+' '+y+') '+drag.transform);
+    $('part-x').value=x+drag.x;$('part-y').value=y+drag.y;
+    globalThis.chartformDragFrame?.([node]);
+   }else{
+    const {transform,x,y}=drag;drag=null;
+    node.setAttribute('transform',transform);
+    const change={x:+$('part-x').value,y:+$('part-y').value};
+    if(event.type==='pointerup'&&(x!==change.x||y!==change.y))save(change);
+    else choose(selected);
+   }
+  }
+  event.stopImmediatePropagation();event.preventDefault();
+ }
+ for(const type of ['pointerdown','pointermove','pointerup','pointercancel','click','dblclick','contextmenu','lostpointercapture'])
+  canvas.addEventListener(type,intercept,true);
 })();

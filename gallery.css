@@ -271,3 +271,21 @@ dialog:not(#deckShow) footer button{min-height:36px;line-height:1.2;white-space:
 #chart .peer-geometry,#chart .peer-geometry *{pointer-events:none!important}
 #chart .peer-geometry{opacity:.95!important;filter:drop-shadow(0 0 2px var(--peer-ink));transform-origin:0 0;transform-box:view-box}
 @media(prefers-reduced-motion:no-preference){#chart .peer-geometry{transition:transform 100ms linear}}
+
+/* The slide stays fixed while the AI previews proposed edits in place. */
+#chart[inert]{position:relative}
+#stage .studio-skip{position:absolute;z-index:12;left:50%;transform:translateX(-50%);top:8px;background:#1b1b21ed;color:white;font-size:12px;padding:8px 12px;max-width:95%}
+.settings .panel-caption:has(#partToggle){display:flex;justify-content:space-between;align-items:center}
+#partToggle{padding:5px 10px;font-size:12px}
+#partEditor:not([hidden]),#partFields:not([hidden]){display:grid;gap:12px;align-content:start;min-width:0}
+#partEditor{padding:14px;overflow:auto;font-size:12px}
+#partEditor p{margin:0;line-height:1.5;color:#c4c4cf}
+#partEditor:not([hidden])~:is(.pad,#liveEditor){display:none}
+#partFields>div{display:flex;gap:10px}
+#partFields label:not([hidden]){display:grid;gap:6px;flex:1;min-width:0}
+#partEditor :is(input,select){width:100%;box-sizing:border-box;min-width:0;min-height:34px}
+#partEditor small{color:#aaa}
+#chart.picking-parts{touch-action:none}
+#chart.picking-parts svg :is(text,path,line,polygon,rect,circle,ellipse,polyline,image){cursor:move;pointer-events:visiblePainted}
+#chart.picking-parts svg :is(.info-handle,.info-handle *,.info-frame,.grid-hit,.legend-hit,.overlay-hit,.overlay-handle,.overlay-bounds,.legend-width-handle){pointer-events:none}
+#chart.picking-parts svg [data-selected-part]{outline:1.5px dashed #859afa;outline-offset:3px}
