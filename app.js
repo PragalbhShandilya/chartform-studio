@@ -10879,7 +10879,14 @@ function createHomeCinema(stage){
   ctx.restore();
   // Each chapter is centred at an integer. Overlap the end of one
   // movement with the beginning of the next so there are no cuts.
-  const time=p*6-.5;
+  // Hold the original composition for a hover demonstration and again
+  // for shared editing. Both tracks scrub backwards without their own timer.
+  const clock=p*8-.5;
+  const time=clock-Math.min(1,Math.max(0,clock-2.3))-Math.min(1,Math.max(0,clock-4));
+  function ramp(a,b){
+   const t=Math.max(0,Math.min(1,(clock-a)/(b-a)));
+   return t*t*(3-2*t);
+  }
   function cue(a,b){
    const x=Math.max(0,Math.min(1,(time-a)/(b-a)));
    return x*x*(3-2*x);
@@ -10975,6 +10982,21 @@ function createHomeCinema(stage){
    label(revenue,mix(36,x+barWidth+54,plot),y+2-11*plot,28-6*plot,'right','#fff',alpha);
    label(cost,mix(390,x+cost*3.56+53,plot),y+2+13*plot,28-8*plot,'right','#d3cfea',alpha);
   });
+  // Read the caption from the highlighted row, using its sorted position.
+  const hover=ramp(2.45,2.7)-ramp(3.27,3.55);
+  if(hover>0){
+   const pos=ramp(2.72,3.25)*3,rank=Math.round(pos);
+   const index=rows.findIndex(row=>row[3]===rank);
+   const [region,value,cost]=rows[index],accent=colors[index];
+   box(-433,-107+rank*78,863,68,12,accent,.15*hover);
+   box(-357,242,714,70,18,'#171627',hover);
+   box(-357,242,714,70,18,accent,hover,true);
+   label(region+'   ·   Revenue '+value+'   ·   Cost '+cost,0,288,31,'center',accent,hover);
+   ctx.save();ctx.translate(-35+Math.sin(pos)*60,-81+pos*78);
+   ctx.globalAlpha=hover;ctx.fillStyle='#fff';ctx.strokeStyle='#171627';ctx.lineWidth=3;
+   const cursor=new Path2D('M0 0 L1 42 L12 31 L22 50 L31 45 L21 27 L38 26 Z');
+   ctx.fill(cursor);ctx.stroke(cursor);ctx.restore();
+  }
   // Track the lifted bar instead of jumping straight to its destination.
   const pointer=cue(1.34,1.61)-cue(2.28,2.49);
   if(pointer>0){
@@ -10985,6 +11007,29 @@ function createHomeCinema(stage){
    ctx.stroke(arrow);ctx.fill(arrow);ctx.restore();
   }
   ctx.restore();
+  // Name tabs sit above the slide, just as they do in Studio.
+  const team=ramp(4.32,4.65)-ramp(5.22,5.54);
+  if(team>0){
+   const together=ramp(4.73,5.04);
+   ctx.save();ctx.lineWidth=4;
+   const cyan='#8cdbff',rose='#ffadd4';
+   const edge=ctx.createLinearGradient(-280,0,280,0);
+   edge.addColorStop(0,cyan);edge.addColorStop(1-together*.5,cyan);
+   edge.addColorStop(1-together*.5,rose);edge.addColorStop(1,rose);
+   box(-282,-130,564,284,16,edge,team,true);
+   const tag=(text,x,y,ink,alpha)=>{
+    box(x-102,y-34,204,49,12,ink,alpha);
+    label(text,x,y,26,'center','#121323',alpha);
+   };
+   tag('Maya Chen',-163,-156,cyan,team);
+   if(!portrait){
+    ctx.save();ctx.translate(475,-22);ctx.rotate(.105);
+    box(-263,-132,526,264,15,rose,team*(1-together),true);
+    tag('Leo Shah',120,-155,rose,team*(1-together));ctx.restore();
+   }
+   tag('Leo Shah',163,-156,rose,team*(portrait?1:together));
+   ctx.restore();
+  }
   if(!portrait)label('01    /    03',0,216,22,'center','#c8baff',spread);
   label('PowerPoint     /     PDF',0,212,32,'center','#fff',share);
   ctx.globalAlpha=1;
@@ -10997,8 +11042,8 @@ function initHomeScrollStory(){
 
  const cinema=createHomeCinema(stage);
  const description=$('homeScrollDescription');
- const titles=['Start with an idea','Collect web data','Drag the bars','Build a deck','Go transparent','Share the slides'];
- const descriptions=['Describe the comparison you want','Chartform AI gathers a table from online sources','Move West to the top with its values attached','Arrange multiple views in a single presentation','Keep the chart and drop the background in PNG or SVG','Download the entire deck as PowerPoint or PDF'];
+ const titles=['Start with an idea','Collect web data','Drag the bars','Hover for details','Build a deck','Edit together','Go transparent','Export the slides'];
+ const descriptions=['Describe the comparison you want','Chartform AI gathers a table from online sources','Move West to the top with its values attached','Move between bars to update a live text box','Arrange multiple views in a single presentation','See who’s on each slide as you edit together','Keep the chart and drop the background in PNG or SVG','Download the entire deck as PowerPoint or PDF'];
  const title=$('scrollStoryHeading');
  const rail=document.createElement('div');
  rail.className='story-rail';rail.setAttribute('role','group');rail.setAttribute('aria-label','Presentation walkthrough');
@@ -11054,7 +11099,7 @@ function initHomeScrollStory(){
    em.textContent=words.pop();
    title.replaceChildren(words.join(' ')+' ',em);
    description.textContent=descriptions[next];
-   counter.textContent='0'+(next+1)+' / 06    ·    Idea to slides';
+   counter.textContent='0'+(next+1)+' / '+String(titles.length).padStart(2,'0')+'    ·    Idea to slides';
    stops.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===next)));
    scenes.forEach((scene,i)=>{scene.toggleAttribute('data-active',i===next);});
    preview.inert=scenes[next]!==preview;
@@ -12770,24 +12815,36 @@ function mergeShared(base,mine,theirs){
   return u.href;
  }
  function badges(){
-  const people=Object.entries(room?.peers||{}).filter(([id])=>id!==session).sort();
+  const all=Object.entries(room?.peers||{});
+  const initials=name=>{
+   const words=name.trim().split(/\s+/);
+   return [words[0],words.length>1?words.at(-1):''].map(w=>Array.from(w)[0]||'').join('').toUpperCase();
+  };
+  const people=all.filter(([id])=>id!==session).sort();
   const paint=(el,focus)=>{
    const peers=people.filter(([,p])=>p.focus===focus);
-   const key=JSON.stringify(peers.map(([id,p])=>[id,p.name]));
+   const main=el===$('stage'),host=main?$('preview'):el;
+   // Distinguish identical names or initials without exposing account addresses.
+   const labels=peers.map(([id,p])=>{
+    const short=initials(p.name);
+    const duplicate=all.some(([other,q])=>other!==id&&(main?q.name===p.name:initials(q.name)===short));
+    return (main?p.name:short)+(duplicate?' · '+(p.slot||id.slice(0,2)):'');
+   });
+   const key=JSON.stringify([labels,peers.map(([id,p])=>[id,p.slot,p.name])]);
    if(el.dataset.people===key)return;
    el.dataset.people=key;
-   el.querySelector(':scope > .peer-names')?.remove();
+   host.querySelector(':scope > .peer-names')?.remove();
    el.classList.toggle('has-peers',peers.length>0);
    if(!peers.length)return;
    const names=document.createElement('div');names.className='peer-names';
    const bands=peers.map(([id,p],i)=>{
     const name=document.createElement('b');
     const color='hsl('+room.hues.get(id)+' 82% 75%)';
-    name.style.background=color;name.textContent=p.name;names.append(name);
+    name.style.background=color;name.textContent=labels[i];name.title=p.name;names.append(name);
     return color+' '+i*100/peers.length+'% '+(i+1)*100/peers.length+'%';
    });
    el.style.setProperty('--editors','linear-gradient(90deg,'+bands.join(',')+')');
-   el.insertBefore(names,el===$('stage')?null:el.lastElementChild);
+   host.insertBefore(names,main?el:el.lastElementChild);
   };
   [...$('slideList').children].forEach((el,i)=>paint(el,slideDeck[i]?.roomId));
   paint($('stage'),slideDeck[activeSlide]?.roomId);
@@ -12795,6 +12852,7 @@ function mergeShared(base,mine,theirs){
  function presence(data){
   room.peers=data.peers;
   for(const id of Object.keys(room.peers)){
+   if(room.peers[id].slot){room.hues.set(id,(80+137.508*room.peers[id].slot)%360);continue}
    if(room.hues.has(id))continue;
    let hue=parseInt(id.slice(0,6),16)%360;
    for(let n=0;n<60&&[...room.hues.values()].some(h=>Math.abs(h-hue)<35||Math.abs(h-hue)>325);n++)hue=(hue+137)%360;

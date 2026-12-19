@@ -4,7 +4,7 @@
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=fa6750192972">
 <link rel="stylesheet" href="./home.css?v=8927241566a2">
-<link rel="stylesheet" href="./gallery.css?v=a208637dabab">
+<link rel="stylesheet" href="./gallery.css?v=9533a3693fc4">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <!-- Dataset dialogs are outside the routed views so the same table viewer can serve several entry points. -->
@@ -103,6 +103,7 @@
 <div style="--bar-value:100%;--bar-shift:-2"><i data-value="150"></i><span>West</span><svg class="scroll-edit-pointer" viewBox="0 0 26 32"><path d="M2 2v23l6-6 5 10 4-2-5-10h10Z" fill="white" stroke="#111" stroke-width="2"/></svg></div>
 <div style="--bar-value:73%;--bar-shift:0"><i data-value="110"></i><span>East</span></div>
 </div></div>
+<div class="scroll-scene scroll-data-card" aria-hidden="true"><div class="scroll-demo-header">West · Revenue 150</div><strong>North · Revenue 120</strong></div>
 <div class="scroll-scene scroll-deck-card" aria-hidden="true">
 <div class="scroll-demo-header"><strong>Regional sales</strong><span>3 slides</span></div>
 <div class="scroll-deck-slides">
@@ -110,6 +111,7 @@
 <div style="--slide-offset:0"><div><svg viewBox="0 0 120 72"><path d="M15 59H105M15 36H105M15 13H105" class="scroll-chart-grid"/><path d="m17 54 22-19 22 8 22-17 21-11" class="scroll-chart-ink" stroke-width="4"/></svg></div><span>Trend</span></div>
 <div style="--slide-offset:1"><div><svg viewBox="0 0 120 72"><circle cx="60" cy="36" r="22" class="scroll-chart-grid" stroke-width="12"/><circle cx="60" cy="36" r="22" class="scroll-chart-ink" stroke-width="12" stroke-dasharray="70 140" transform="rotate(-90 60 36)"/></svg></div><span>Sales mix</span></div>
 </div></div>
+<div class="scroll-scene scroll-data-card" aria-hidden="true"><div class="scroll-demo-header">Maya Chen  ·  Leo Shah</div><strong>Editing Regional sales together</strong></div>
 <div class="scroll-scene scroll-clear-card" aria-hidden="true">
 <div class="scroll-demo-header"><strong>Transparent background</strong><span>PNG · SVG</span></div>
 <div class="scroll-clear-preview"><svg viewBox="0 0 360 150"><path d="M18 128H342M18 88H342M18 48H342" class="scroll-chart-grid"/><path d="M24 118 114 91 198 101 272 58 336 29" class="scroll-chart-ink" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
@@ -504,7 +506,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=b89643f6b1e1" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=7f1aabbd3f32" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=c09450018d2f" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
 <form id="inkForm">
 <header><h2 id="inkHeading">Colour rules &amp; labels</h2><button type="button" id="inkClose" aria-label="Close colour rules">×</button></header>
 <p>First match wins on this slide. Unmatched values keep their original colours.</p>
@@ -514,8 +516,8 @@
 <label id="fitSource">Label content<select id="labelColumn"></select></label><label class="inline"><input type="checkbox" id="signMarks">Direction arrows</label>
 <div class="inkButtons" id="arrowColours"><label>▲ Positive<input type="color" id="upInk"></label><label>▼ Negative<input type="color" id="downInk"></label></div>
 <footer class="inkButtons"><button type="button" id="inkClear">Clear rules</button><button class="primary" type="submit">Apply</button></footer>
-</form></dialog><dialog id="shareDialog" aria-labelledby="shareHeading">
-<header><h2 id="shareHeading">Share project</h2><button aria-label="Close" id="shareClose">×</button></header>
+</form></dialog><dialog data-compact-close="true" id="shareDialog" aria-labelledby="shareHeading">
+<header><h2 id="shareHeading">Share project</h2><button class="dialog-close" aria-label="Close sharing" id="shareClose">×</button></header>
 <p id="shareDetails"></p><input readonly id="shareLink" aria-label="Project link" hidden>
 <p role="status" id="shareStatus"></p>
 <footer><button id="endShare" hidden>Stop sharing</button><button id="leaveShare" hidden>Leave</button><button class="primary" id="shareAction">Create link</button></footer>

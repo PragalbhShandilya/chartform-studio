@@ -89,7 +89,12 @@ async function sharedProject(request,env,json){
   if(op==='leave'){delete doc.peers[session];dirty=!!old||dirty}
   else if(!old||old.focus!==focus||now-old.time>=6000){
    if(!old&&Object.keys(doc.peers).length>=40)return json({error:'This project has 40 active editors'},409);
-   doc.peers[session]={name,focus:valid(focus)?focus:doc.slides[0].id,time:now};dirty=true;
+   // Allocate a room-wide colour slot once. Every viewer sees the same
+   // editor colour, even when several tabs use the same display name.
+   const slots=new Set(Object.values(doc.peers).map(peer=>peer.slot));
+   let slot=old?.slot;
+   if(!slot){slot=1;while(slots.has(slot))slot++}
+   doc.peers[session]={name,slot,focus:valid(focus)?focus:doc.slides[0].id,time:now};dirty=true;
   }
   const accepted=op==='sync'&&slides!==undefined&&revision===doc.revision;
   if(accepted){doc.slides=slides;doc.revision++;dirty=true}
