@@ -26,7 +26,10 @@ assert.doesNotMatch(render({...shape,lineDash:'dashed',strokeWidth:0}),/stroke-d
 assert.doesNotMatch(render({...shape,lineDash:'solid'}),/stroke-dasharray/);
 assert.doesNotMatch(render({...shape,lineDash:'" onload="oops',lineDirection:'bogus'}),/onload|stroke-dasharray/);
 const rotated=render({...label,rotation:-90},{editable:true});
-assert.match(rotated,/<g transform="rotate\(-90 110 95\)"><rect [^>]+fill="#f0eebb"/);
+// Rotate the entire selection (including its hit area and grips) around the label.
+assert.match(rotated,/<g class="info-block" transform="rotate\(-90 110 95\)"[^>]*>/);
+assert.match(rotated,/<rect [^>]+fill="#f0eebb"/);
+assert.equal((rotated.match(/data-info-resize=/g)||[]).length,8);
 assert.match(rotated,/Speed to answers/);
 assert.match(rotated,/<rect class="info-frame" [^>]*x="50" y="75" width="120" height="40"/);
 assert.match(render({...label,rotation:220}),/rotate\(180 110 95\)/);

@@ -426,38 +426,39 @@ console.log('Word cloud checks passed: packing, weights, per-word styles, hidden
 const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 const filterCode=app.slice(app.indexOf('function templateKeywords('),app.indexOf('function updateTemplateSearch('));
 const cardCode=app.slice(app.indexOf('function infographicCard('),app.indexOf('function editInfoChart('));
-const section={},chartSection={};
+const section={};
 const controls={
- templateFilter:{value:'distribution'},
- templateFormat:{value:'infographic'},
- templateSearch:{value:'survey frequency'},
- templateCards:{children:[{dataset:{purpose:'distribution',search:'histogram frequency'}}],closest:()=>chartSection},
- infographicTemplateCards:{children:[],append(card){this.children.push(card)},closest:()=>section},
- templateCount:{classList:{toggle(name,active){this[name]=active}}},clearTemplateFilters:{}
+ templateFilter:{value:'distribution'},templateSearch:{value:'survey frequency'},
+ templateCards:{dataset:{},children:[{dataset:{purpose:'distribution',search:'histogram frequency'}}],closest:()=>section},
+ moreTemplates:{},templateCount:{classList:{toggle(name,active){this[name]=active}}},clearTemplateFilters:{}
 };
 const element=()=>({dataset:{},setAttribute(){},append(){},innerHTML:''});
-vm.runInNewContext(filterCode+cardCode+'renderInfographicTemplates();',{
- $:id=>controls[id],document:{createElement:element},InfographicStudio:I,initial,svg:()=>'<svg/>'
-});
-const shown=()=>controls.infographicTemplateCards.children.filter(card=>!card.hidden);
+const ctx=vm.createContext({$:id=>controls[id],document:{createElement:element},InfographicStudio:I,initial,svg:()=>'<svg/>'});
+vm.runInContext(filterCode+cardCode+'const catalog=new Map();renderInfographicTemplates(catalog);$("templateCards").children.push(...catalog.values());filterTemplateLibrary();',ctx);
+const shown=()=>controls.templateCards.children.filter(card=>!card.hidden);
 assert.equal(shown().length,1);
 assert.match(shown()[0].dataset.search,/word cloud.*product feedback/);
-assert.equal(controls.templateCount.textContent,'1 infographic');
+assert.equal(controls.templateCount.textContent,'1 template');
 assert.ok(controls.templateCards.children[0].hidden);
-assert.ok(chartSection.hidden);
-assert.equal(section.hidden,false);
-controls.templateSearch.value='product feedback';
-vm.runInNewContext(filterCode+'filterTemplateLibrary();',{$:id=>controls[id]});
-assert.equal(shown().length,1);
-vm.runInNewContext(filterCode+"selectTemplateFormat('chart');filterTemplateLibrary();",{$:id=>controls[id]});
-assert.equal(controls.templateFormat.value,'chart');
-assert.equal(shown().length,0);
+const filter=()=>vm.runInContext('filterTemplateLibrary()',ctx);
+controls.templateSearch.value='unmatched term';
+filter();
 assert.equal(section.hidden,true);
 assert.equal(controls.templateCount.classList['is-empty'],true);
-vm.runInNewContext(filterCode+"selectTemplateFormat('invalid');filterTemplateLibrary();",{$:id=>controls[id]});
-assert.equal(controls.templateFormat.value,'all');
+controls.templateFilter.value='all';
+controls.templateSearch.value='';
+filter();
+assert.equal(shown().length,12);
+assert.equal(controls.moreTemplates.hidden,false);
+controls.templateSearch.value='staff feedback';
+filter();
 assert.equal(shown().length,1);
-console.log('Gallery filtering passed: word cloud discovery, format exclusion and empty state.');
+controls.templateCards.dataset.limit='24';
+controls.templateSearch.value='';
+filter();
+assert.equal(shown().length,23);
+assert.equal(controls.moreTemplates.hidden,true);
+console.log('Gallery filtering passed for combined search, pagination and empty state.');
 // Use paired financial columns to distinguish ratios of totals from row averages.
 }
 {

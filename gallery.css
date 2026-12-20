@@ -349,3 +349,48 @@ dialog.path-editor{width:min(390px,94vw);padding:18px;max-height:92vh;overflow:a
 .readout-editor label{font-size:12px;color:#c7c9cf}
 .readout-editor input:not([type=checkbox]){display:block;width:100%;margin-top:5px;min-width:0}
 .readout-editor .pair{display:grid;grid-template-columns:1fr 1fr;gap:9px;align-items:center}
+
+/* One slide library with common preview bounds across portrait and landscape layouts. */
+#templatesView .library-controls {grid-template-columns:minmax(0,1fr) minmax(190px,24%);align-items:center}
+#templatesView .template-results {margin:22px 0 16px;min-height:32px}
+#templatesView #templateCount {font-size:14px;font-weight:540;letter-spacing:.005em;color:#c2c6d5;font-variant-numeric:tabular-nums}
+#templatesView .template-grid button.template-card[hidden] {display:none}
+#templatesView .template-grid button.template-card>.template-graphic {
+ display:grid;place-items:center;width:100%;height:auto;aspect-ratio:1.46;overflow:hidden;min-width:0;
+}
+#templatesView #templateCards .template-graphic>svg {position:absolute;inset:0;display:block;width:100%;height:100%;max-width:100%;max-height:100%;min-width:0;min-height:0}
+#templatesView #moreTemplates:not([hidden]) {
+ display:flex;align-items:center;justify-content:center;gap:14px;margin:32px auto 56px;
+ padding:13px 32px;background:#191a21;border:1px solid #ffffff30;border-radius:13px;color:#fafbff;font-size:15px;font-weight:560
+}
+#templatesView #moreTemplates::after {content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+#templatesView #moreTemplates:hover {background:#252938;border-color:#a8bfff80}
+@media(max-width:600px){
+ #templatesView .library-controls {grid-template-columns:1fr}
+ #templatesView .template-results {margin:14px 0 10px}
+ #templatesView #moreTemplates {width:100%}
+}
+
+/* Slide grips share the same geometry and directional cursors on both surfaces. */
+#chart .frame-grip {fill:#141721;stroke:#abccff;stroke-width:1.6;vector-effect:non-scaling-stroke}
+#chart [data-handle]:is([data-handle=n],[data-handle=s]){cursor:ns-resize}
+#chart [data-handle]:is([data-handle=e],[data-handle=w]){cursor:ew-resize}
+#chart [data-handle]:is([data-handle=nw],[data-handle=se]){cursor:nwse-resize}
+#chart [data-handle]:is([data-handle=sw],[data-handle=ne]){cursor:nesw-resize}
+#chart [data-whole-controls] .overlay-handle{r:8px}
+#chart [data-readout-box].overlay-selected .overlay-bounds{fill:none;stroke:#91bdff;stroke-opacity:1}
+#selectWhole[aria-pressed=true]{background:#cee3ff;color:#081625}
+#selectWhole[hidden]{display:none}
+/* The entry points share a control so their size and glyph cannot drift. */
+#homeView :is(#introForm,#finishForm) .intro-composer button.ai-submit-icon,
+#aiView #aiForm #aiSend:not([hidden]){
+ display:inline-grid;place-items:center;flex:0 0 40px;min-width:40px;width:40px;height:40px;min-height:40px;
+ padding:0;border:0;border-radius:50%;background:linear-gradient(120deg,#bbd8ff,#e2caff 55%,#ffceb1);color:#110f17;box-shadow:none
+}
+#homeView :is(#introForm,#finishForm) .intro-composer button.ai-submit-icon span,
+#aiView #aiForm #aiSend span{margin:0;font:500 24px/1 system-ui;transform:translateY(-1px)}
+#chart [data-readout-box].overlay-selected:hover>rect:first-child{stroke:none}
+#selectionTools:not([hidden]){display:flex;flex-wrap:wrap;gap:9px;padding:10px 0 14px;margin-bottom:12px;background:none}
+#selectionTools #selectionCount{flex-basis:100%}
+#selectionTools .selection-actions{display:flex;flex-wrap:wrap;gap:5px}
+#chart [data-whole-controls] .overlay-bounds{stroke:#b9d5ff;stroke-width:1.6;stroke-dasharray:none;stroke-opacity:1}
