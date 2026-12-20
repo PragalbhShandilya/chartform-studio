@@ -24,9 +24,9 @@ const objects=new Map(),env={DB,BUCKET:{
  async put(key,data,{onlyIf}){if(objects.get(key)?.etag!==onlyIf.etagMatches)return null;objects.set(key,{data,etag:crypto.randomUUID()});return true},
  async delete(key){objects.delete(key)}
 }};
-// Local integration fixture. All four ports use the production handler with
+// Local integration fixture. All six ports use the production handler with
 // deterministic test users, isolated origins, no live credentials or network.
-for(const [i,name] of ['Alex Test','Sam Demo','Riley Test','Observer QA'].entries()){
+for(const [i,name] of ['Alex Test','Sam Demo','Riley Test','Observer QA','Taylor QA','Morgan QA'].entries()){
  const port=49851+i,origin='http://127.0.0.1:'+port;
  http.createServer(async(req,res)=>{
   try{

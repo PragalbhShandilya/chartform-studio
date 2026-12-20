@@ -213,10 +213,12 @@ Open **Share → Create link** in the hosted Studio. Copy the link to a trusted 
 
 **Text layout** lives in infographics.js and is embedded in app.js by scripts/version_assets.py. Right-click a text overlay or infographic text block for Auto size and Auto rotate. New text boxes start with both enabled. A tall box can turn text by 90 degrees if doing so improves readability. A nonzero manual angle takes priority. The fitting algorithm measures words, wraps long strings and keeps the original size limit so a shorter replacement can grow again. Live values are measured after substitution.
 
-### Four-window collaboration lab
+### Six-window collaboration lab
 
-Run `node tests/collaboration-lab/serve.mjs` from the checkout with Node 24 and Python 3, then open http://127.0.0.1:49851/run. The local test uses the built Worker, four isolated origins, in-memory data and simulated identities. It does not connect to the hosted model. Stop it with Ctrl+C.
+Run `node tests/collaboration-lab/serve.mjs` from the checkout with Node 24 and Python 3, then open http://127.0.0.1:49851/run. The local test uses the built Worker, six isolated origins, in-memory data and simulated identities. It does not connect to the hosted model. Stop it with Ctrl+C.
 
-- **serve.mjs** starts the local servers. **run.html** lays out four Studio sessions. **bench.js** synchronises simulated gestures, assistant commands and observer measurements.
-- Start a new Chart or Infographic for each scenario. Wait for all four sessions to join. Try **Two conflicts**, then **Keep mix**. Compare the final text or geometry and colour across all four windows. The third editor’s axis title should survive.
+- **serve.mjs** starts the local servers. **run.html** lays out six Studio sessions. **bench.js** synchronises simulated gestures, assistant commands and observer measurements.
+- Start a new Chart or Infographic for each scenario. Wait for all six sessions to join. Try **Two conflicts**, then **Keep mix**. Compare the final text or geometry and colour across all six windows. The third editor’s axis title should survive.
 - **Transform** combines assistant geometry changes with manual colour changes. **Auto text** measures short, long and short labels inside a narrow box. **Move + resize** measures cursor movement and preview visibility during overlapping edits.
+
+Keep the lab tab at http://127.0.0.1:49851/run open during development. Refresh it after restarting the server for a new build. The lab creates a disposable chart room on load. The three observers are independent clients and can also edit. Use the arrow in a session header to enlarge it and the return arrow to restore the grid. The lab does not store any edits after the server stops.

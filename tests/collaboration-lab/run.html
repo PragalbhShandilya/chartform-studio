@@ -1,30 +1,104 @@
-<!doctype html><meta charset="utf-8"><title>Chartform · Collaboration lab</title>
+<!doctype html>
+<meta charset="utf-8">
+<title>Chartform · Collaboration lab</title>
 <style>
-*{box-sizing:border-box}body{margin:0;padding:10px;background:#08090d;color:white;font:13px system-ui}nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}strong{margin:0 12px}section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}section>div{position:relative;height:calc(50vh - 56px);min-width:0}header{height:28px;background:#17181e;display:flex;gap:12px;padding:6px 12px;align-items:center}span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#a4d7ff}iframe{position:absolute;top:28px;left:0;display:block;width:1300px;height:920px;border:none;transform-origin:0 0}button{border:0;background:#252733;color:white;border-radius:8px;padding:7px 8px;cursor:pointer}button:hover,button.active{background:#5752c8}button:disabled{opacity:.45}pre{white-space:pre-wrap;color:#adc0ce;font:12px system-ui}
+*{box-sizing:border-box}
+body{margin:0;padding:10px;background:#090a0e;color:#f6f7fa;font:13px system-ui}
+nav,header{display:flex;align-items:center;gap:6px}
+nav{flex-wrap:wrap}
+strong{font-weight:600;letter-spacing:-.3px;margin:0 10px 0 4px}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
+section>div{position:relative;min-width:0}
+header{height:30px;background:#1b1c23;padding:3px 8px;white-space:nowrap;border-radius:7px 7px 0 0}
+span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#a4d7ff}
+iframe{position:absolute;top:30px;left:0;display:block;width:1300px;border:none;transform-origin:0 0}
+button{border:0;background:#252733;color:white;border-radius:7px;padding:7px 9px;cursor:pointer}
+button:hover,button.active{background:#504cc1}
+button:disabled{opacity:.45;cursor:default}
+header button{margin-left:auto;padding:2px 6px;background:transparent;font-size:15px}
+section>div.focus{position:fixed;inset:8px;background:#08090e;z-index:3}
+pre{white-space:pre-wrap;color:#adc0ce;font:12px system-ui}
 </style>
-<nav><strong>Chartform · 4 sessions</strong></nav><section></section><pre>Choose a slide to begin</pre>
+<nav><strong>Chartform · 6 sessions</strong></nav>
+<section></section>
+<pre aria-live="polite"></pre>
 <script>
 if(location.origin!=='http://127.0.0.1:49851')throw Error('Launch the local collaboration server first');
-const base=i=>'http://127.0.0.1:'+(49851+i),section=document.querySelector('section'),out=document.querySelector('pre');
-let logs=[],views=[],mode;
-for(const task of ['Chart','Infographic','Same property','Different properties','Two conflicts','Keep mix','Transform','Auto text','Keep mine','Keep shared','Move + resize','Shapes','Undo A','Axes','Typing','AI']){
- const b=document.createElement('button');b.textContent=task;document.querySelector('nav').append(b);
- b.onclick=()=>{if(['Chart','Infographic'].includes(task)){document.querySelector('.active')?.classList.remove('active');b.className='active';start(task==='Chart'?'chart':'info')}else run(task)}
+const base=i=>'http://127.0.0.1:'+(49851+i);
+const section=document.querySelector('section'),out=document.querySelector('pre');
+const roles=['Alex · AI','Sam · Manual','Riley · Editor','Observer 1','Observer 2','Observer 3'];
+let logs=[],views=[],mode,ready=new Set();
+const buttons=[];
+for(const task of ['Chart','Infographic','Same property','Different properties','Two conflicts','Keep mix','Keep mine','Keep shared','Transform','Auto text','Move + resize','Shapes','Undo A','Axes','Typing','AI']){
+ const b=document.createElement('button');
+ b.textContent=task;
+ document.querySelector('nav').append(b);
+ buttons.push(b);
+ b.onclick=()=>{
+  if(['Chart','Infographic'].includes(task)){
+   document.querySelector('.active')?.classList.remove('active');
+   b.className='active';
+   start(task==='Chart'?'chart':'info');
+  }else run(task);
+ };
 }
-function fit(){for(const f of views){const k=Math.min(f.parentNode.clientWidth/1300,(f.parentNode.clientHeight-30)/720);f.style.height=Math.floor((f.parentNode.clientHeight-30)/k)+'px';f.style.transform='scale('+k+')'}}
+// Size the real frame before scaling. Clipping transformed frames with an
+// overflow mask can hide the entire top row in the in-app browser.
+function fit(){
+ section.style.height=Math.max(480,innerHeight-section.getBoundingClientRect().top-scrollY-12)+'px';
+ for(const f of views){
+  const height=f.parentNode.clientHeight-32;
+  const scale=Math.min(f.parentNode.clientWidth/1300,height/720);
+  f.style.height=Math.floor(height/scale)+'px';
+  f.style.transform='scale('+scale+')';
+ }
+}
 onresize=fit;
+function toggleFocus(tile){
+ tile.classList.toggle('focus');
+ tile.querySelector('button').textContent=tile.classList.contains('focus')?'↙':'↗';
+ fit();
+}
+onkeydown=e=>{if(e.key==='Escape')document.querySelector('.focus button')?.click()};
+function lock(busy){
+ for(const b of buttons.slice(2))b.disabled=busy||(mode==='info'&&b.textContent==='Axes');
+}
 function start(kind){
- mode=kind;logs=[];section.replaceChildren();out.textContent='Preparing';
- views=[0,1,2,3].map(i=>{const div=document.createElement('div'),f=document.createElement('iframe');div.innerHTML='<header>'+['Alex · AI','Sam · Manual','Riley · Editor','Observer'][i]+'<span>Joining…</span></header>';div.append(f);section.append(div);return f});fit();
+ mode=kind;logs=[];ready.clear();lock(true);
+ section.replaceChildren();out.textContent='Preparing six sessions';
+ views=roles.map((name,i)=>{
+  const div=document.createElement('div'),f=document.createElement('iframe');
+  f.title=name;
+  div.innerHTML='<header>'+name+'<span>Joining…</span><button aria-label="Toggle focus for '+name+'">↗</button></header>';
+  div.querySelector('button').onclick=()=>toggleFocus(div);
+  div.append(f);section.append(div);
+  return f;
+ });
+ fit();
  views[0].src=base(0)+'/?qa=isolated&case='+kind+'#studio';
 }
 onmessage=e=>{
  const i=views.findIndex(f=>f.contentWindow===e.source);
  if(i<0||e.origin!==base(i))return;
  const {room,msg}=e.data;
- if(room)for(let j=1;j<=3;j++)views[j].src=base(j)+'/?qa=isolated&case='+mode+'&room='+room+'#studio';
- if(msg){logs[i]=msg;views[i].parentNode.querySelector('span').textContent=msg.slice(2,82)}
+ if(room&&i===0)for(let j=1;j<views.length;j++)views[j].src=base(j)+'/?qa=isolated&case='+mode+'&room='+room+'#studio';
+ if(!msg)return;
+ logs[i]=msg;
+ const label=views[i].parentNode.querySelector('span');
+ label.textContent=msg.includes(' Ready ')?'Connected':msg.slice(2,82);
+ label.title=msg;
+ if(msg.includes(' Ready '))ready.add(i);
+ if(ready.size===views.length&&logs.filter(Boolean).length===views.length)lock(false);
  out.textContent=logs.join('\n');
 };
-function run(task){if(!views.length){out.textContent='Select Chart or Infographic first';return}if(mode==='info'&&task==='Axes'){out.textContent='Choose Chart to test axis titles';return}out.textContent='Running';logs=[];const start=Date.now()+350;views.forEach((v,i)=>v.contentWindow.postMessage({task:task==='Move + resize'?null:task,start},base(i)))}
+function run(task){
+ lock(true);
+ out.textContent='Running';logs=[];
+ const start=Date.now()+350;
+ views.forEach((v,i)=>{
+  v.parentNode.querySelector('span').textContent=task+'…';
+  v.contentWindow.postMessage({task:task==='Move + resize'?null:task,start},base(i));
+ });
+}
+buttons[0].click();
 </script>

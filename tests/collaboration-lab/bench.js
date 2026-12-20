@@ -19,7 +19,7 @@ addEventListener('load',()=>{
  const timer=setInterval(()=>{
   const id=new URL(location.href).searchParams.get('room');
   if(!i&&id&&!notified){notified=true;parent.postMessage({room:id},origin);$('shareClose').click()}
-  if($('shareProject').innerText.includes('4')){clearInterval(timer);log('Ready '+sig())}
+  if($('shareProject').innerText.includes('6')){clearInterval(timer);log('Ready '+sig())}
  },250);
  // This local fixture synthesises two synchronised pointer streams. Browser
  // pointer capture only accepts real hardware IDs, so route events directly.
