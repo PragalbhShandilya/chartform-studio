@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import worker from '../hosting/worker.mjs';
 const source=readFileSync('app.js','utf8');
-const merge=Function(source.slice(source.indexOf('function mergeShared('),source.indexOf('(function sharing()'))+';return mergeShared')();
+const merge=Function('InfographicStudio',source.slice(source.indexOf('function mergeShared('),source.indexOf('(function sharing()'))+';return mergeShared')({maxBlocks:80});
 const files=new Map(),env={BUCKET:{
  async get(key){const file=files.get(key);return file&&{etag:file.etag,json:async()=>JSON.parse(file.data)}},
  async put(key,data,{onlyIf}){if(files.get(key)?.etag!==onlyIf.etagMatches)return null;files.set(key,{data,etag:crypto.randomUUID()});return true},
@@ -98,3 +98,13 @@ const panel=(x,title)=>({infographic:{blocks:[{id:'headline',x,title}]}});
 assert.deepEqual(merge(panel(3,'A'),panel(3,'B'),panel(10,'A')),panel(10,'B'));
 assert.throws(()=>merge(panel(3,'A'),panel(3,'B'),panel(3,'C')));
 assert.throws(()=>merge(panel(3,'A'),panel(3,'B'),{infographic:{blocks:[]}},new Set()));
+
+// Rebase Undo and Redo on the peer's insertion even if the peer saved first.
+for(const key of ['overlays','blocks']){
+ const slide=(...items)=>({[key]:items});
+ assert.deepEqual(merge(slide(a),slide(),slide(b,a)),slide(b));
+ assert.deepEqual(merge(slide(a,b),slide(b),slide(a)),slide());
+ assert.deepEqual(merge(slide(),slide(a),slide(b)),slide(b,a));
+ assert.throws(()=>merge(slide(a,b),slide(b),slide({...a,x:5},b)));
+ assert.throws(()=>merge(slide(a,b),slide(b,a),slide(a,{...b,y:7})));
+}

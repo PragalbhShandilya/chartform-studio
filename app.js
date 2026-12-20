@@ -10378,6 +10378,7 @@ function moveOverlayPlacement(event){
   width:oval?Math.abs(dx):dx,height:oval?Math.abs(dy):dy};
  placement.item=item;
  group.innerHTML=chartOverlayMarkup(item,false);
+ globalThis.chartformPlacementFrame?.(group,item);
 }
 function finishOverlayPlacement(event){
  if(event.pointerId!==placement?.pointer)return;
@@ -12887,19 +12888,22 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
    if(k==='partEdits'&&!base[k]&&mine[k]&&theirs[k]){
     result[k]=mergeShared({},mine[k],theirs[k],sharedWins,k);continue;
    }
-   // Merge a new annotation or panel with an edit to an existing item.
-   // Only append when both writers retained all original IDs in order.
-   // Reordering or deleting while another editor edits still needs review.
+   // Undo can remove one local shape after a peer has added another.
+   // Match by permanent identity, never by the new position in the list.
+   // Reordering existing objects and deleting a peer's edit need review.
    if((k==='overlays'||k==='blocks')&&[base[k]??[],mine[k],theirs[k]].every(Array.isArray)){
-    const original=base[k]??[],n=original.length;
-    const retained=a=>a.length>=n&&original.every((v,i)=>v?.id&&v.id===a[i]?.id);
-    if((mine[k].length>n||theirs[k].length>n)&&[mine[k],theirs[k]].every(retained)){
-     const joined=[...theirs[k],...mine[k].slice(n)];
-     const limit=k==='overlays'?50:InfographicStudio.maxBlocks;
-     if(joined.length<=limit&&joined.every(v=>v?.id)&&new Set(joined.map(v=>v.id)).size===joined.length){
-      result[k]=joined.map((v,i)=>i<n?mergeShared(original[i],mine[k][i],v,sharedWins,k):v);
-      continue;
+    const lists=[base[k]??[],mine[k],theirs[k]];
+    const [original,left,right]=lists.map(list=>new Map(list.map(item=>[item?.id,item])));
+    const ordered=map=>same([...map.keys()].filter(id=>original.has(id)),[...original.keys()].filter(id=>map.has(id)));
+    if([original,left,right].every((map,i)=>map.size===lists[i].length&&[...map.keys()].every(Boolean)&&ordered(map))){
+     const ids=new Set([...right.keys(),...left.keys()]);
+     const joined=[];
+     for(const id of ids){
+      const item=mergeShared(original.get(id),left.get(id),right.get(id),sharedWins,k);
+      if(item!==undefined)joined.push(item);
      }
+     if(joined.length>(k==='overlays'?50:InfographicStudio.maxBlocks))throw Error('Too many items');
+     result[k]=joined;continue;
     }
    }
    const value=mergeShared(base[k],mine[k],theirs[k],sharedWins,k);
@@ -12930,7 +12934,8 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
  }))));
  // The chart model already contains inspector input. Spreadsheet and
  // formula drafts stay local until Apply, and drags publish on release.
- const drafting=()=>pressed||editingInfoChart||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||deckDialog.open;
+ const contentDraft=()=>editingInfoChart||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||deckDialog.open;
+ const drafting=()=>pressed||contentDraft();
  // A focused control is not necessarily a draft. Selects and live text
  // fields already update the project on input. Only defer incoming changes
  // for real unsaved input, composition, and the editor's transaction guards.
@@ -12950,11 +12955,23 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
  let editTimer,receiving=false;
  globalThis.chartformPublishEdit=()=>{
   if(!room||room.conflict||receiving)return;
-  clearTimeout(editTimer);
-  editTimer=setTimeout(()=>{if(room?.saving)room.pending=true;else sync()},160);
+  if(editTimer)return;
+  // Bound the delay during continuous typing instead of waiting for a pause.
+  editTimer=setTimeout(()=>{editTimer=null;if(room?.saving)room.pending=true;else sync()},120);
  };
- document.addEventListener('pointerdown',()=>pressed=true,true);
- for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,()=>pressed=false,true);
+ // Observe before the editor captures a gesture. A local press protects
+ // its own target, while independent remote objects keep moving.
+ let pressTarget;
+ window.addEventListener('pointerdown',event=>{
+  pressed=true;pressTarget=event.target;
+  if(!room?.previews)return;
+  clearPlayback();
+  for(const node of remote.keys())if(node.contains?.(pressTarget))forget(node);
+ },true);
+ function locallyHeld(node){
+  return pressed&&node.contains&&(node.contains(pressTarget)||localDrag?.items?.some(el=>el.contains(node)||node.contains(el)));
+ }
+ for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,()=>{pressed=false;pressTarget=null},event!=='blur');
  async function send(data){
   const response=await fetch('/api/share',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,session}),signal:AbortSignal.timeout(15000)});
   const result=await response.json().catch(()=>({error:'Open the hosted Chartform workspace to share'}));
@@ -12979,7 +12996,25 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
   for(let i=0;i<(list?.numberOfItems||0);i++)m=m.multiply(list.getItem(i).matrix);
   return [m.a,m.b,m.c,m.d,m.e,m.f];
  }
- function publishGeometry(items,transform=null,extra=[]){
+ // Reserved numeric target for artwork being drawn. Send only a shape
+ // catalogue index and bounds. No peer HTML or uncommitted text is shared.
+ const newShape=49999;
+ const catalog=typeof shapeGroups==='undefined'?[]:shapeGroups.flatMap(group=>group[1]);
+ globalThis.chartformPlacementFrame=(node,item)=>{
+  const kind=catalog.indexOf(canonicalOverlayType(item.type));
+  if(kind>=0)publishGeometry([node],null,[item.x,item.y,item.width,item.height,kind,0,1],true);
+ };
+ // A peer may finish first, changing the slide revision during our drag.
+ // Only durable keys can follow that change. Never reuse an old DOM index.
+ function motionKey(node){
+  const data=node.dataset;
+  const id=state.overlays?.[data.overlay]?.id;
+  if(id)return 'o:'+id;
+  if(data.infoId)return 'b:'+data.infoId;
+  if(data.axisTitle)return 'a:'+data.axisTitle;
+  return '';
+ }
+ function publishGeometry(items,transform=null,extra=[],placing=false){
   if(!room?.previews||room.conflict||!items.length||Object.keys(room.peers).length<2)return;
   const focus=slideDeck[activeSlide]?.roomId;
   const root=chartExplorer.querySelector(':scope>svg');
@@ -12990,7 +13025,13 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
   }
   const d=localDrag;
   if(d.room!==room||d.focus!==focus)return;
-  d.frames=items.filter(node=>d.indexes.has(node)).slice(0,128).map(node=>
+  if(placing)d.indexes.set(items[0],newShape);
+  d.items=items;
+  for(const node of remote.keys())if(locallyHeld(node))forget(node);
+  const selected=items.filter(node=>d.indexes.has(node)).slice(0,128);
+  const keys=placing?['new']:selected.map(motionKey);
+  d.keys=keys.every(k=>k&&k.length<=120)?keys:undefined;
+  d.frames=selected.map(node=>
    [d.indexes.get(node),...matrix(transform||node),...extra].map(v=>Math.round(v*10000)/10000));
   if(!d.frames.length)return;
   // New movement supersedes a scheduled keep-alive immediately.
@@ -13005,7 +13046,7 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
   if(!d||d.room!==room||!d.frames?.length||d.pending)return;
   d.pending=true;d.last=performance.now();
   const frames=d.frames;
-  send({op:'frame',room:room.room,focus:d.focus,revision:d.revision,seq:++sequence,frames})
+  send({op:'frame',room:room.room,focus:d.focus,revision:d.revision,seq:++sequence,frames,keys:d.keys})
    .catch(()=>{}).finally(()=>{
     d.pending=false;
     // Coalesce slow requests. Always send the newest frame, not a queue
@@ -13025,11 +13066,26 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
  }
  function forget(node){
   const entry=remote.get(node);if(!entry)return;
-  entry.copy.remove();node.classList.remove('peer-moving');remote.delete(node);
+  if(entry.raf)cancelAnimationFrame(entry.raf);
+  entry.copy.remove();node.classList?.remove('peer-moving');remote.delete(node);
  }
  function clearPreviews(){clearPlayback();for(const node of remote.keys())forget(node)}
  // Use local SVG artwork, not another editor's markup. The preview sits
  // beside its source in the same coordinate space and cannot receive clicks.
+ // Chart shapes resize through path markup rather than a transform.
+ // Interpolate the small numeric bounds, leaving the saved SVG untouched.
+ function previewShape(item,shape,values){
+  if(item.raf)cancelAnimationFrame(item.raf);
+  const start=performance.now(),from=item.display;
+  const animate=from&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function draw(now){
+   const t=animate?Math.min(1,Math.max(0,(now-start)/100)):1;
+   item.display=values.map((v,i)=>t===1?v:from[i]+(v-from[i])*t);
+   item.copy.innerHTML=chartOverlayMarkup({...shape,...Object.fromEntries(item.display.map((v,i)=>[geometryKeys[i],v]))},false);
+   item.raf=t<1?requestAnimationFrame(draw):0;
+  }
+  if(animate)item.raf=requestAnimationFrame(draw);else draw(start);
+ }
  function paintMotion(node,row,hue){
   let item=remote.get(node);
   if(!item){
@@ -13043,11 +13099,15 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
    node.after(copy);node.classList.add('peer-moving');
    item={copy,previous:null};remote.set(node,item);
   }
+  // Watch may return the same packet several times. Rebuilding its SVG
+  // would restart the transition and waste work on a stationary pointer.
+  if(item.hue===hue&&item.previous?.length===row.length&&row.every((v,i)=>v===item.previous[i]))return;
+  item.previous=row;item.hue=hue;
   const {copy}=item;
   copy.style.setProperty('--peer-ink','hsl('+hue+' 82% 75%)');
   if(row.length===14&&node.hasAttribute('data-overlay')){
    const shape=state.overlays[Number(node.dataset.overlay)];
-   if(shape)copy.innerHTML=chartOverlayMarkup({...shape,...Object.fromEntries(geometryKeys.map((k,i)=>[k,row[i+7]]))},false);
+   if(shape)previewShape(item,shape,row.slice(7));
   }else if(row.length===8&&node.dataset.legendId){
    const id=node.dataset.legendId,width=Math.max(48,Math.min(340,row[7]));
    const pos={...state.legendPositions?.[id],width,x:row[5],y:row[6]};
@@ -13095,28 +13155,41 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
    }
   };
  };
- let playing=null,expiry;
- function clearPlayback(){
-  clearTimeout(expiry);
-  playing?.layer.remove();playing=null;
+ // One layer per editor keeps simultaneous assistant edits distinguishable.
+ // Compact previews leave the canvas usable during local or remote gestures.
+ const broadcasts=new Map();
+ function dropPlayback(id){
+  const item=broadcasts.get(id);
+  clearTimeout(item?.expiry);item?.layer.remove();broadcasts.delete(id);
  }
- function showPlayback(frame,current,focus,revision){
-  if(!frame||!current.peers[frame.editor]||current.peers[frame.editor].focus!==focus){
-   clearPlayback();return;
+ function clearPlayback(){for(const id of broadcasts.keys())dropPlayback(id)}
+ function showPlayback(frames,current,focus,revision,compact){
+  const live=frames.filter(f=>current.peers[f.editor]?.focus===focus).sort((a,b)=>a.editor.localeCompare(b.editor));
+  for(const id of broadcasts.keys())if(!live.some(f=>f.editor===id))dropPlayback(id);
+  for(const [i,frame] of live.entries()){
+   const old=broadcasts.get(frame.editor);
+   if(!old||old.seq<frame.seq)installPlayback(frame,current,focus,revision,old);
+   const layer=broadcasts.get(frame.editor)?.layer;
+   if(!layer)continue;
+   layer.classList.toggle('compact',compact||live.length>1);
+   layer.style.setProperty('--slot',i);
+   if(layer.childNodes.length&&!layer.isConnected)chartExplorer.append(layer);
   }
-  if(playing?.editor===frame.editor&&playing.seq>=frame.seq)return;
+ }
+ function installPlayback(frame,current,focus,revision,old){
   if(!frame.picture)return;
-  const layer=playing?.layer||document.createElement('div');
+  const layer=old?.layer||document.createElement('div');
   const img=new Image(),label=document.createElement('span');
   img.alt='Live AI slide preview';
   label.textContent=current.peers[frame.editor].name+' · AI · '+frame.caption;
   label.setAttribute('role','status');
-  const item=playing={layer,seq:frame.seq,editor:frame.editor,focus,revision};
-  clearTimeout(expiry);expiry=setTimeout(clearPlayback,3200);
+  const item={layer,seq:frame.seq,editor:frame.editor,focus,revision};
+  broadcasts.set(frame.editor,item);
+  clearTimeout(old?.expiry);item.expiry=setTimeout(()=>dropPlayback(frame.editor),3200);
   img.onload=()=>{
-   if(playing!==item)return;
-   if(room!==current||room.revision!==revision||slideDeck[activeSlide]?.roomId!==focus||drafting()){clearPlayback();return}
-   layer.className='peer-playback';
+   if(broadcasts.get(frame.editor)!==item)return;
+   if(room!==current||room.revision!==revision||slideDeck[activeSlide]?.roomId!==focus){dropPlayback(frame.editor);return}
+   layer.classList.add('peer-playback');
    // Keep the preceding bitmap underneath as the new step fades in.
    // This avoids a dark flash between panels on light presentations.
    const previous=layer.querySelector('img:last-of-type');
@@ -13129,7 +13202,7 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
     fade.onfinish=()=>previous?.remove();
    }
   };
-  img.onerror=()=>{if(playing===item)clearPlayback()};
+  img.onerror=()=>{if(broadcasts.get(frame.editor)===item)dropPlayback(frame.editor)};
   img.src=frame.picture;
  }
  // Work in fractions of the visible artwork. The other editor may have a
@@ -13152,7 +13225,7 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
    await send({op:'cursor',room:room.room,revision:room.revision,focus:sent.focus,point:sent.point,seq:++pointerSeq});
   }catch{}finally{
    inFlight=false;
-   if(lastPoint!==sent)pointerTimer=setTimeout(flushPointer,35);
+   if(lastPoint!==sent&&lastPoint)flushPointer();
    else if(sent.point&&room===sent.host&&sent.focus===slideDeck[activeSlide]?.roomId&&!document.hidden){
     // Refresh a stationary pointer. A dead tab expires automatically.
     pointerTimer=setTimeout(()=>{pointerTimer=null;if(lastPoint===sent&&sent.focus===slideDeck[activeSlide]?.roomId)flushPointer()},3500);
@@ -13165,7 +13238,8 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
  }
  function paintPointers(items=[]){
   const seen=new Set(),placed=[];
-  for(const {editor,point} of items){
+  const width=items.length?chartExplorer.clientWidth:0,height=items.length?chartExplorer.clientHeight:0;
+  for(const {editor,point} of items.sort((a,b)=>a.editor.localeCompare(b.editor))){
    const peer=room?.peers[editor];
    if(!peer||peer.focus!==slideDeck[activeSlide]?.roomId||editor===session)continue;
    let el=pointers.get(editor);
@@ -13176,14 +13250,15 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
    if(!el.isConnected)chartExplorer.append(el);
    seen.add(editor);
    const [x,y]=point;
-   el.style.left=x*100+'%';el.style.top=y*100+'%';
+   el.style.transform='translate3d('+x*width+'px,'+y*height+'px,0)';
    el.style.color='hsl('+room.hues.get(editor)+' 82% 75%)';
    const duplicate=Object.values(room.peers).some(p=>p!==peer&&p.name===peer.name);
    const tag=el.firstChild;
-   tag.textContent=peer.name+(duplicate?' · '+peer.slot:'');
+   const caption=peer.name+(duplicate?' · '+peer.slot:'');
+   if(tag.textContent!==caption)tag.textContent=caption;
    tag.style.backgroundColor=el.style.color;
    // Keep pointer tips exact. Stack nearby labels and flip at edges.
-   const lane=placed.filter(([a,b])=>Math.abs(a-x)*chartExplorer.clientWidth<150&&Math.abs(b-y)*chartExplorer.clientHeight<28).length;
+   const lane=placed.filter(([a,b])=>Math.abs(a-x)*width<150&&Math.abs(b-y)*height<28).length;
    placed.push(point);
    tag.style.transform='translate('+(x>.66?'calc(-100% - 3px)':'13px')+','+(y>.75?-25-lane*24:15+lane*24)+'px)';
   }
@@ -13192,17 +13267,23 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
  if(typeof chartExplorer!=='undefined'){
   let lastSent=0,delayed;
   const leave=()=>{clearTimeout(delayed);queuePointer(null)};
-  chartExplorer.addEventListener('pointermove',event=>{
-   if(!room?.previews||Object.keys(room.peers).length<2)return;
+  // Infographic handles consume moves in capture. Sample at the window
+  // first so the cursor keeps following both captured and ordinary moves.
+  window.addEventListener('pointermove',event=>{
+   if(!room?.previews||Object.keys(room.peers).length<2||!chartExplorer.contains(event.target))return;
    const box=chartExplorer.getBoundingClientRect();
    const point=[(event.clientX-box.left)/box.width,(event.clientY-box.top)/box.height];
-   if(!point.every(n=>n>=0&&n<=1)){leave();return}
+   if(!point.every(n=>n>=0&&n<=1)){
+    if(!pressed||!box.width||!box.height){leave();return}
+    // Captured gestures often travel beyond the slide at the axis edge.
+    for(let i=0;i<2;i++)point[i]=Math.max(0,Math.min(1,point[i]));
+   }
    clearTimeout(delayed);
    const transmit=()=>{lastSent=performance.now();queuePointer(point.map(n=>Math.round(n*10000)/10000))};
-   const delay=70-(performance.now()-lastSent);
+   const delay=50-(performance.now()-lastSent);
    if(delay<=0)transmit();else delayed=setTimeout(transmit,delay);
   },true);
-  chartExplorer.addEventListener('pointerleave',leave);
+  chartExplorer.addEventListener('pointerleave',()=>{if(!pressed)leave()});
   chartExplorer.addEventListener('pointercancel',leave);
   window.addEventListener('blur',leave);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)leave()});
@@ -13216,21 +13297,42 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
   }
   watching=true;
   try{
-   if(playing&&!playing.layer.isConnected&&playing.layer.childNodes.length)clearPlayback();
-   const {moves,ai,pointers:points}=await send({op:'watch',cursors:true,room:current.room,focus,revision,playback:{editor:playing?.editor,seq:playing?.seq}});
-   if(room===current&&focus===slideDeck[activeSlide]?.roomId)paintPointers(points);
-   if(room!==current||focus!==slideDeck[activeSlide]?.roomId||revision!==current.revision||drafting()){
+   const [first,other]=Array.from(broadcasts.values(),({editor,seq})=>({editor,seq}));
+   const {moves,ai,steps,pointers:points,saved}=await send({op:'watch',keyed:true,cursors:true,room:current.room,focus,revision,playback:{pair:true,...first,other}});
+   if(room===current&&focus===slideDeck[activeSlide]?.roomId){
+    paintPointers(points);
+    if(saved>current.revision&&saved!==current.notified&&!busy()&&!current.saving){current.notified=saved;sync()}
+   }
+   if(room!==current||focus!==slideDeck[activeSlide]?.roomId||revision!==current.revision){
     clearPreviews();return;
    }
-   showPlayback(ai,current,focus,revision);
+   showPlayback(steps||(ai?[ai]:[]),current,focus,revision,!!(drafting()||moves?.length));
+   if(contentDraft()){for(const node of remote.keys())forget(node);return}
    const root=chartExplorer.querySelector(':scope>svg'),seen=new Set();
    if(root&&moves?.length){
     const list=nodes(root);
-    for(const {editor,frames} of moves){
+    const keyed=new Map(list.map(node=>[motionKey(node),node]));
+    for(const {editor,frames,keys} of moves){
      if(current.peers[editor]?.focus!==focus)continue;
-     for(const row of frames){
-      const node=list[row[0]];
-      if(!node||seen.has(node))continue;
+     for(const [index,row] of frames.entries()){
+      if(row[0]===newShape&&row.length===14){
+       const [x,y,width,height,kind]=row.slice(7),type=catalog[kind];
+       if(!type||![x,y,width,height].every(v=>Math.abs(v)<=100))continue;
+       let item=remote.get(editor);
+       if(!item){
+        const copy=document.createElementNS('http://www.w3.org/2000/svg','g');
+        copy.classList.add('peer-geometry');copy.setAttribute('aria-hidden','true');
+        item={copy};remote.set(editor,item);
+       }
+       if(item.copy.parentNode!==root)root.append(item.copy);
+       if(item.seq!==row.join()){
+        previewShape(item,{type,color:'#849cff'},[x,y,width,height]);
+        item.seq=row.join();
+       }
+       seen.add(editor);continue;
+      }
+      const node=keys?keyed.get(keys[index]):list[row[0]];
+      if(!node||seen.has(node)||locallyHeld(node))continue;
       seen.add(node);paintMotion(node,row,current.hues.get(editor));
      }
     }
@@ -13239,7 +13341,7 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
   }catch{for(const node of remote.keys())forget(node)}
   finally{
    watching=false;
-   if(room===current)watchTimer=setTimeout(watchMotion,remote.size||pointers.size?56:155);
+   if(room===current)watchTimer=setTimeout(watchMotion,remote.size||pointers.size?48:155);
   }
  }
  // Observe the native editor after snapping and bounds checks. This also
@@ -13258,7 +13360,7 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
     else if(chartMarkDrag?.ghost)publishGeometry([chartMarkDrag.node],chartMarkDrag.ghost);
   });
   for(const name of ['pointerup','pointercancel','blur','pagehide'])window.addEventListener(name,()=>endDrag(name!=='pointerup'),true);
-  chartExplorer.addEventListener('pointerdown',clearPreviews,true);
+
  }
  function badges(){
   const all=Object.entries(room?.peers||{});
@@ -13400,6 +13502,7 @@ function mergeShared(base,mine,theirs,sharedWins=null,field=''){
     try{receive(merged)}finally{receiving=false}
     target.base=merged===data.slides?snapshot():data.slides;
     target.revision=data.revision;
+    if(JSON.stringify(snapshot())!==JSON.stringify(target.base))target.pending=true;
    }
    status(JSON.stringify(snapshot())===JSON.stringify(target.base)?'Changes saved':'Changes pending');
   }catch(e){if(room===target)status(e.message,true)}
@@ -13611,7 +13714,7 @@ async function previewStudioEdits(patch,signal,progress){
  const steps=studioEditSteps(before,patch);
  if(!steps.length)return;
  signal.throwIfAborted();
- const originals=[...canvas.childNodes],skip=document.createElement('button');
+ const originals=[...canvas.childNodes].filter(n=>!n.matches?.('.peer-cursor,.peer-playback')),skip=document.createElement('button');
  const broadcast=globalThis.beginSharedPlayback?.();
  let finish,skipped=false,current=originals[0];
  const advance=()=>{skipped=true;finish?.()};
