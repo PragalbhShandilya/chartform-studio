@@ -84,3 +84,17 @@ assert.deepEqual(appearance.map(step=>step.label),['Setting titles','Adjusting a
 assert.equal(appearance[0].frame.textStyles.title.fontSize,31);
 assert.equal(appearance[0].frame.background,undefined);
 assert.equal(appearance[1].frame.axisLabelSize,18);
+
+// Manual edits to the same chart as an AI request. Independent properties
+// merge automatically. Choosing the shared title keeps the other changes.
+const changedFields=new Set();
+const oldChart={title:'Sales',overlays:[{id:'note',x:12}]};
+const manual={title:'Manual',overlays:[{id:'note',x:17}]};
+const proposed={title:'AI',overlays:[{id:'note',x:12},{id:'new'}]};
+assert.throws(()=>merge(oldChart,proposed,manual));
+assert.deepEqual(merge(oldChart,proposed,manual,changedFields),{title:'Manual',overlays:[{id:'note',x:17},{id:'new'}]});
+assert.deepEqual([...changedFields],['title']);
+const panel=(x,title)=>({infographic:{blocks:[{id:'headline',x,title}]}});
+assert.deepEqual(merge(panel(3,'A'),panel(3,'B'),panel(10,'A')),panel(10,'B'));
+assert.throws(()=>merge(panel(3,'A'),panel(3,'B'),panel(3,'C')));
+assert.throws(()=>merge(panel(3,'A'),panel(3,'B'),{infographic:{blocks:[]}},new Set()));

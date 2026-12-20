@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import worker from '../hosting/worker.mjs';
 const db=new DatabaseSync(':memory:');
 db.exec(readFileSync('drizzle/0000_drag_previews.sql','utf8'));
+db.exec(readFileSync('drizzle/0001_canvas_cursor.sql','utf8'));
 const DB={prepare(sql){
  const statement=db.prepare(sql);
  return {bind:(...args)=>({run:()=>({meta:statement.run(...args)}),all:()=>({results:statement.all(...args)})})}
@@ -69,10 +70,27 @@ assert.equal(await watch(),undefined);
 await frame(10,'1 / 1 · Applying colours');
 Date.now=()=>now()+3500;
 assert.equal(await watch(),undefined);Date.now=now;
+// A pointer can move independently of the AI and geometry sequences.
+const cursor=(seq,point,user=a)=>call(a,'cursor',{seq,point},200,user);
+const positions=async(extra={})=>(await call(b,'watch',{cursors:true,...extra})).pointers;
+assert.equal((await cursor(1,[.15,.8])).accepted,true);
+assert.deepEqual(await positions(),[{editor:a,point:[.15,.8]}]);
+assert.equal((await watch()).caption,'1 / 1 · Applying colours');
+assert.deepEqual(await positions({focus:crypto.randomUUID()}),[]);
+assert.equal((await cursor(2,[0,1],b)).accepted,false);
+assert.deepEqual((await call(b,'watch',{cursors:true},200,a)).pointers,[]);
+await call(a,'cursor',{seq:2,point:[-1,2]},400);
+assert.equal((await cursor(3,null)).accepted,true);
+assert.equal((await cursor(2,[0,0])).accepted,false);
+assert.deepEqual(await positions(),[]);
+await cursor(4,[1,0]);
+Date.now=()=>now()+9400;
+assert.deepEqual(await positions(),[]);Date.now=now;
 const saved=await call(b,'join');
 assert.deepEqual(saved.slides,slides);assert.equal(saved.revision,1);
 await call(a,'stop');
 assert.equal((await send(11,drag)).accepted,false);
+assert.equal((await cursor(5,[.5,.5])).accepted,false);
 assert.equal(db.prepare('SELECT COUNT(*) AS n FROM drag_previews').get().n,0);
 db.close();
 console.log('Motion packets, stale/cancelled frames, isolation and revocation passed');

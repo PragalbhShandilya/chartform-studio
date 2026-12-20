@@ -59,8 +59,8 @@ async function sharedProject(request,env,json){
  const {op,session,slides,revision,focus}=input||{};
  const key=op==='create'?crypto.randomUUID():input?.room;
  const valid=id=>typeof id==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
- if(!valid(key)||!valid(session)||!['create','join','sync','presence','leave','stop','frame','watch','aiFrame'].includes(op))return json({error:'Invalid sharing link'},400);
- if(op==='frame'||op==='watch'||op==='aiFrame'){
+ if(!valid(key)||!valid(session)||!['create','join','sync','presence','leave','stop','frame','watch','aiFrame','cursor'].includes(op))return json({error:'Invalid sharing link'},400);
+ if(op==='frame'||op==='watch'||op==='aiFrame'||op==='cursor'){
   if(!env.DB||!valid(focus)||!Number.isSafeInteger(revision)||body.byteLength>(op==='aiFrame'?350000:24576))return json({error:'Invalid preview'},400);
   return motionRequest(input,user,env.DB,json);
  }
@@ -125,19 +125,39 @@ async function sharedProject(request,env,json){
 
 // The transient channel carries drag geometry or one rasterised Studio
 // step per editor. Neither type of preview updates the saved document.
-async function motionRequest({op,room,session,focus,revision,seq,frames,caption,picture,playback},user,db,json){
+async function motionRequest({op,room,session,focus,revision,seq,frames,caption,picture,playback,point,cursors},user,db,json){
  const now=Date.now();
+ // Pointer updates have a separate sequence from AI playback and drags.
+ // A late move must not revive a cursor after the user leaves the canvas.
+ if(op==='cursor'){
+  if(!Number.isSafeInteger(seq)||seq<=0||!(point===null||Array.isArray(point)&&point.length===2&&
+     point.every(n=>Number.isFinite(n)&&n>=0&&n<=1)))return json({error:'Invalid cursor'},400);
+  const result=await db.prepare(`UPDATE drag_previews SET pointer=?
+   WHERE room=? AND editor=? AND member=? AND expires>? AND COALESCE(json_extract(pointer,'$.seq'),0)<?`)
+   .bind(JSON.stringify({seq,focus,point,now}),room,session,user,now,seq).run();
+  return json({accepted:result.meta.changes===1});
+ }
  if(op==='watch'){
-  const result=await db.prepare(`SELECT p.editor,
-   CASE WHEN p.editor=? AND p.seq=? THEN NULL ELSE p.geometry END AS geometry,p.seq,p.changed FROM drag_previews p
+  // Pointers are relative to a slide, not a particular saved revision.
+  // Keep rendering them while a manual save advances the project revision.
+  const result=await db.prepare(`SELECT p.editor,p.pointer,
+   CASE WHEN (p.editor=? AND p.seq=?) OR p.slide<>? OR p.revision<>? OR p.changed<=?
+    THEN NULL ELSE p.geometry END AS geometry,p.seq,p.changed,p.slide,p.revision FROM drag_previews p
    JOIN drag_previews me ON me.room=p.room AND me.editor=? AND me.member=? AND me.expires>?
-   WHERE p.room=? AND p.editor<>? AND p.slide=? AND p.revision=? AND p.changed>? AND p.expires>? AND p.geometry IS NOT NULL`)
+   WHERE p.room=? AND p.editor<>? AND p.expires>? AND
+   ((p.slide=? AND p.revision=? AND p.changed>? AND p.geometry IS NOT NULL) OR (?=1 AND p.pointer IS NOT NULL))`)
    .bind(typeof playback?.editor==='string'?playback.editor:'',Number.isSafeInteger(playback?.seq)?playback.seq:-1,
-    session,user,now,room,session,focus,revision,now-3200,now).all();
+    focus,revision,now-3200,session,user,now,room,session,now,focus,revision,now-3200,cursors===true?1:0).all();
+  const pointers=[];
   // Older clients only understand numeric geometry. Opt-in viewers receive
   // the latest step once, then just its sequence on subsequent polls.
   const moves=[];let ai;
   for(const p of result.results){
+   if(cursors===true&&p.pointer){
+    const cursor=JSON.parse(p.pointer);
+    if(cursor.focus===focus&&cursor.point&&cursor.now>now-9000)pointers.push({editor:p.editor,point:cursor.point});
+   }
+   if(p.slide!==focus||p.revision!==revision||p.changed<=now-3200||(!p.geometry&&p.seq!==playback?.seq))continue;
    if(p.geometry?.startsWith('[')){
     if(p.changed>now-2100)moves.push({editor:p.editor,seq:p.seq,frames:JSON.parse(p.geometry)});
    }else if(playback&&(!ai||p.changed>ai.changed)){
@@ -145,7 +165,7 @@ async function motionRequest({op,room,session,focus,revision,seq,frames,caption,
     ai={editor:p.editor,seq:p.seq,changed:p.changed,...(known?{}:JSON.parse(p.geometry))};
    }
   }
-  return json({moves,ai});
+  return json({moves,ai,pointers:cursors===true?pointers:undefined});
  }
  if(op==='aiFrame'){
   // Explicit raster allowlist: no URLs, SVG, user prompts or arbitrary HTML.

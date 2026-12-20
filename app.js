@@ -12086,7 +12086,7 @@ function syncInfographicControls(){
  $('infoSelectionHint').textContent=selectedInfoBlocks.size>1?selectedInfoBlocks.size+' blocks selected · style changes apply to all':'';
  $('infoBlockFields').hidden=!b;
  $('infoFontSize').max=b?.kind==='text'?180:88;
- for(const [field,id] of Object.entries({title:'infoTitle',body:'infoBody',fontSize:'infoFontSize',color:'infoColor',fill:'infoFill',x:'infoX',y:'infoY',width:'infoWidth',height:'infoHeight',series:'infoSeries',stat:'infoStat',operation:'infoOperation',secondarySeries:'infoSecondarySeries',chartType:'infoChartType'}))if(b&&document.activeElement!==$(id))$(id).value=b[field]??'';
+ for(const [field,id] of Object.entries({title:'infoTitle',body:'infoBody',fontSize:'infoFontSize',color:'infoColor',fill:'infoFill',x:'infoX',y:'infoY',width:'infoWidth',height:'infoHeight',series:'infoSeries',stat:'infoStat',operation:'infoOperation',secondarySeries:'infoSecondarySeries',chartType:'infoChartType'}))if(b&&(document.activeElement!==$(id)||$(id).tagName==='SELECT'||(['infoTitle','infoBody'].includes(id)&&$(id).value!==String(b[field]??''))))$(id).value=b[field]??'';
  const transparency=$('infoTransparentBackground');
  transparency.checked=b?.transparentBackground===true;
  transparency.indeterminate=doc?.blocks.some(block=>selectedInfoBlocks.has(block.id)&&block.transparentBackground!==b?.transparentBackground)??false;
@@ -12868,7 +12868,7 @@ mountLightKnot();
 
 // Three-way merge. A slide's identity follows it through reorders. Two writers
 // touching the same primitive, or incompatible list structures, need a choice.
-function mergeShared(base,mine,theirs){
+function mergeShared(base,mine,theirs,sharedWins=null,field=''){
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  if(same(base,mine)||same(mine,theirs))return theirs;
  if(same(base,theirs))return mine;
@@ -12877,7 +12877,7 @@ function mergeShared(base,mine,theirs){
  if(all.every(Array.isArray)&&base.every(r=>Array.isArray(r)&&typeof r[0]==='string')&&
     !all.every(a=>same(a.map(r=>r?.[0]),base.map(r=>r[0]))))throw Error('Rows changed');
  if(all.every(Array.isArray)&&all.every(a=>a.length===base.length&&a.every((v,i)=>v?.id===base[i]?.id))){
-  return base.map((v,i)=>mergeShared(v,mine[i],theirs[i]));
+  return base.map((v,i)=>mergeShared(v,mine[i],theirs[i],sharedWins,field));
  }
  if(all.every(v=>v&&typeof v==='object'&&!Array.isArray(v))){
   const result={};
@@ -12885,23 +12885,32 @@ function mergeShared(base,mine,theirs){
    // Two first-time element edits can start from a missing dictionary.
    // Only initialise this specific field, so deletes elsewhere still conflict.
    if(k==='partEdits'&&!base[k]&&mine[k]&&theirs[k]){
-    result[k]=mergeShared({},mine[k],theirs[k]);continue;
+    result[k]=mergeShared({},mine[k],theirs[k],sharedWins,k);continue;
    }
-   // Independently appended, uniquely identified annotations can coexist.
-   // Reordering or deleting an existing annotation still needs review.
-   if(k==='overlays'&&[base[k]??[],mine[k],theirs[k]].every(Array.isArray)){
+   // Merge a new annotation or panel with an edit to an existing item.
+   // Only append when both writers retained all original IDs in order.
+   // Reordering or deleting while another editor edits still needs review.
+   if((k==='overlays'||k==='blocks')&&[base[k]??[],mine[k],theirs[k]].every(Array.isArray)){
     const original=base[k]??[],n=original.length;
-    if([mine[k],theirs[k]].every(a=>a.length>n&&same(a.slice(0,n),original))){
+    const retained=a=>a.length>=n&&original.every((v,i)=>v?.id&&v.id===a[i]?.id);
+    if((mine[k].length>n||theirs[k].length>n)&&[mine[k],theirs[k]].every(retained)){
      const joined=[...theirs[k],...mine[k].slice(n)];
-     if(joined.length<=50&&joined.every(v=>v?.id)&&new Set(joined.map(v=>v.id)).size===joined.length){
-      result[k]=joined;continue;
+     const limit=k==='overlays'?50:InfographicStudio.maxBlocks;
+     if(joined.length<=limit&&joined.every(v=>v?.id)&&new Set(joined.map(v=>v.id)).size===joined.length){
+      result[k]=joined.map((v,i)=>i<n?mergeShared(original[i],mine[k][i],v,sharedWins,k):v);
+      continue;
      }
     }
    }
-   const value=mergeShared(base[k],mine[k],theirs[k]);
+   const value=mergeShared(base[k],mine[k],theirs[k],sharedWins,k);
    if(value!==undefined)result[k]=value;
   }
   return result;
+ }
+ // The optional set is supplied only for an explicit conflict choice.
+ // Never silently resolve incompatible datasets, deletions or layout changes.
+ if(sharedWins&&all.every(v=>v==null||typeof v!=='object')&&mine!==undefined&&theirs!==undefined){
+  sharedWins.add(field);return theirs;
  }
  throw Error('Conflicting edits');
 }
@@ -12922,8 +12931,22 @@ function mergeShared(base,mine,theirs){
  // The chart model already contains inspector input. Spreadsheet and
  // formula drafts stay local until Apply, and drags publish on release.
  const drafting=()=>pressed||editingInfoChart||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||deckDialog.open;
- const busy=()=>drafting()||Boolean(document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&
-   !dialog.open&&![...chartTextFields,'prompt','floatingPrompt'].includes(document.activeElement.id));
+ // A focused control is not necessarily a draft. Selects and live text
+ // fields already update the project on input. Only defer incoming changes
+ // for real unsaved input, composition, and the editor's transaction guards.
+ let pendingField=null,composing=false;
+ document.addEventListener('compositionstart',()=>composing=true,true);
+ document.addEventListener('compositionend',()=>composing=false,true);
+ document.addEventListener('input',({target})=>{
+  if(!target.matches('input,textarea,[contenteditable=true]'))return;
+  const immediate=[...chartTextFields,'prompt','floatingPrompt','infoTitle','infoBody','partFind'];
+  if(!immediate.includes(target.id))pendingField=target;
+ },true);
+ for(const type of ['change','focusout'])document.addEventListener(type,({target})=>{
+  if(pendingField===target)pendingField=null;
+  if(type==='focusout')composing=false;
+ },true);
+ const busy=()=>drafting()||composing||Boolean(pendingField&&pendingField===document.activeElement&&!dialog.open);
  let editTimer,receiving=false;
  globalThis.chartformPublishEdit=()=>{
   if(!room||room.conflict||receiving)return;
@@ -13096,7 +13119,7 @@ function mergeShared(base,mine,theirs){
    layer.className='peer-playback';
    // Keep the preceding bitmap underneath as the new step fades in.
    // This avoids a dark flash between panels on light presentations.
-   const previous=layer.querySelector('img');
+   const previous=layer.querySelector('img:last-of-type');
    layer.replaceChildren(img,label);
    chartExplorer.append(layer);
    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -13109,17 +13132,93 @@ function mergeShared(base,mine,theirs){
   img.onerror=()=>{if(playing===item)clearPlayback()};
   img.src=frame.picture;
  }
+ // Work in fractions of the visible artwork. The other editor may have a
+ // different zoom, inspector width or canvas height. Never send page pixels.
+ let pointerSeq=Date.now()*100,pointerTimer,lastPoint,inFlight=false;
+ const pointers=new Map();
+ function movePointer(point){
+  if(!room?.previews||!point&&!lastPoint)return;
+  const focus=slideDeck[activeSlide]?.roomId;
+  if(!focus)return;
+  lastPoint={point,focus,host:room};
+  if(!pointerTimer&&!inFlight)flushPointer();
+ }
+ async function flushPointer(){
+  pointerTimer=null;
+  const sent=lastPoint;
+  if(!sent||sent.host!==room||!room?.previews)return;
+  inFlight=true;
+  try{
+   await send({op:'cursor',room:room.room,revision:room.revision,focus:sent.focus,point:sent.point,seq:++pointerSeq});
+  }catch{}finally{
+   inFlight=false;
+   if(lastPoint!==sent)pointerTimer=setTimeout(flushPointer,35);
+   else if(sent.point&&room===sent.host&&sent.focus===slideDeck[activeSlide]?.roomId&&!document.hidden){
+    // Refresh a stationary pointer. A dead tab expires automatically.
+    pointerTimer=setTimeout(()=>{pointerTimer=null;if(lastPoint===sent&&sent.focus===slideDeck[activeSlide]?.roomId)flushPointer()},3500);
+   }else lastPoint=null;
+  }
+ }
+ function queuePointer(point){
+  if(pointerTimer){clearTimeout(pointerTimer);pointerTimer=null}
+  movePointer(point);
+ }
+ function paintPointers(items=[]){
+  const seen=new Set(),placed=[];
+  for(const {editor,point} of items){
+   const peer=room?.peers[editor];
+   if(!peer||peer.focus!==slideDeck[activeSlide]?.roomId||editor===session)continue;
+   let el=pointers.get(editor);
+   if(!el){
+    el=document.createElement('div');el.className='peer-cursor';el.setAttribute('aria-hidden','true');
+    el.append(document.createElement('span'));pointers.set(editor,el);
+   }
+   if(!el.isConnected)chartExplorer.append(el);
+   seen.add(editor);
+   const [x,y]=point;
+   el.style.left=x*100+'%';el.style.top=y*100+'%';
+   el.style.color='hsl('+room.hues.get(editor)+' 82% 75%)';
+   const duplicate=Object.values(room.peers).some(p=>p!==peer&&p.name===peer.name);
+   const tag=el.firstChild;
+   tag.textContent=peer.name+(duplicate?' · '+peer.slot:'');
+   tag.style.backgroundColor=el.style.color;
+   // Keep pointer tips exact. Stack nearby labels and flip at edges.
+   const lane=placed.filter(([a,b])=>Math.abs(a-x)*chartExplorer.clientWidth<150&&Math.abs(b-y)*chartExplorer.clientHeight<28).length;
+   placed.push(point);
+   tag.style.transform='translate('+(x>.66?'calc(-100% - 3px)':'13px')+','+(y>.75?-25-lane*24:15+lane*24)+'px)';
+  }
+  for(const [id,el] of pointers)if(!seen.has(id)){el.remove();pointers.delete(id)}
+ }
+ if(typeof chartExplorer!=='undefined'){
+  let lastSent=0,delayed;
+  const leave=()=>{clearTimeout(delayed);queuePointer(null)};
+  chartExplorer.addEventListener('pointermove',event=>{
+   if(!room?.previews||Object.keys(room.peers).length<2)return;
+   const box=chartExplorer.getBoundingClientRect();
+   const point=[(event.clientX-box.left)/box.width,(event.clientY-box.top)/box.height];
+   if(!point.every(n=>n>=0&&n<=1)){leave();return}
+   clearTimeout(delayed);
+   const transmit=()=>{lastSent=performance.now();queuePointer(point.map(n=>Math.round(n*10000)/10000))};
+   const delay=70-(performance.now()-lastSent);
+   if(delay<=0)transmit();else delayed=setTimeout(transmit,delay);
+  },true);
+  chartExplorer.addEventListener('pointerleave',leave);
+  chartExplorer.addEventListener('pointercancel',leave);
+  window.addEventListener('blur',leave);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)leave()});
+ }
  async function watchMotion(){
   if(watching)return;
   clearTimeout(watchTimer);watchTimer=null;
   const current=room,focus=slideDeck[activeSlide]?.roomId,revision=current?.revision;
   if(!current?.previews||!focus||current.conflict||!Object.keys(current.peers).some(id=>id!==session&&current.peers[id].focus===focus)){
-   clearPreviews();return;
+   paintPointers();clearPreviews();return;
   }
   watching=true;
   try{
    if(playing&&!playing.layer.isConnected&&playing.layer.childNodes.length)clearPlayback();
-   const {moves,ai}=await send({op:'watch',room:current.room,focus,revision,playback:{editor:playing?.editor,seq:playing?.seq}});
+   const {moves,ai,pointers:points}=await send({op:'watch',cursors:true,room:current.room,focus,revision,playback:{editor:playing?.editor,seq:playing?.seq}});
+   if(room===current&&focus===slideDeck[activeSlide]?.roomId)paintPointers(points);
    if(room!==current||focus!==slideDeck[activeSlide]?.roomId||revision!==current.revision||drafting()){
     clearPreviews();return;
    }
@@ -13140,7 +13239,7 @@ function mergeShared(base,mine,theirs){
   }catch{for(const node of remote.keys())forget(node)}
   finally{
    watching=false;
-   if(room===current)watchTimer=setTimeout(watchMotion,remote.size?56:155);
+   if(room===current)watchTimer=setTimeout(watchMotion,remote.size||pointers.size?56:155);
   }
  }
  // Observe the native editor after snapping and bounds checks. This also
@@ -13170,12 +13269,12 @@ function mergeShared(base,mine,theirs){
   const people=all.filter(([id])=>id!==session).sort();
   const paint=(el,focus)=>{
    const peers=people.filter(([,p])=>p.focus===focus);
-   const main=el===$('stage'),host=main?$('preview'):el;
+   const host=el;
    // Distinguish identical names or initials without exposing account addresses.
    const labels=peers.map(([id,p])=>{
     const short=initials(p.name);
-    const duplicate=all.some(([other,q])=>other!==id&&(main?q.name===p.name:initials(q.name)===short));
-    return (main?p.name:short)+(duplicate?' · '+(p.slot||id.slice(0,2)):'');
+    const duplicate=all.some(([other,q])=>other!==id&&initials(q.name)===short);
+    return short+(duplicate?' · '+(p.slot||id.slice(0,2)):'');
    });
    const key=JSON.stringify([labels,peers.map(([id,p])=>[id,p.slot,p.name])]);
    if(el.dataset.people===key)return;
@@ -13191,10 +13290,10 @@ function mergeShared(base,mine,theirs){
     return color+' '+i*100/peers.length+'% '+(i+1)*100/peers.length+'%';
    });
    el.style.setProperty('--editors','linear-gradient(90deg,'+bands.join(',')+')');
-   host.insertBefore(names,main?el:el.lastElementChild);
+   host.insertBefore(names,el.lastElementChild);
   };
   [...$('slideList').children].forEach((el,i)=>paint(el,slideDeck[i]?.roomId));
-  paint($('stage'),slideDeck[activeSlide]?.roomId);
+
  }
  function presence(data){
   room.peers=data.peers;room.previews=data.previews;
@@ -13215,6 +13314,7 @@ function mergeShared(base,mine,theirs){
  }
  function disconnect(){
   if(!room)return;
+  paintPointers();lastPoint=null;clearTimeout(pointerTimer);pointerTimer=null;
   endDrag(true);clearPreviews();clearTimeout(watchTimer);watchTimer=null;
   const id=room.room;room=null;
   history.replaceState(history.state,'',url(null));
@@ -13224,6 +13324,16 @@ function mergeShared(base,mine,theirs){
  window.chartformDisconnect=disconnect;
  // Keep this editor's selection and history for untouched slides. A remote
  // revision must never be undone by restoring an unrelated local snapshot.
+ // Keep local undo entries usable after an unrelated remote edit. Replay
+ // the incoming changes on each earlier snapshot, stopping at the first
+ // overlap so Undo cannot undo a collaborator's work.
+ function carryHistory(stack,before,after){
+  const kept=[];
+  for(let i=stack.length-1;i>=0;i--){
+   try{kept.unshift(mergeShared(before,stack[i],after))}catch{break}
+  }
+  return kept;
+ }
  function receive(slides,joining=false){
   const focus=joining?0:Math.max(0,slides.findIndex(s=>s.id===slideDeck[activeSlide].roomId));
   if(!slides.every(s=>recoverableProject(s.project)))throw Error('Unsupported shared slide');
@@ -13235,10 +13345,29 @@ function mergeShared(base,mine,theirs){
    return {roomId:s.id,project:normalizeProjectFileSlide(structuredClone(s.project))};
   });
   const changed=entries[focus]!==slideDeck[activeSlide];
+  const sameSlide=!joining&&before[activeSlide]?.id===slides[focus].id;
   slideDeck=entries;activeSlide=focus;removedSlide=null;
   if(changed){
-   clearSlideEditor();baseline=null;undoStack.length=redoStack.length=0;
-   applyState({...structuredClone(initial),...entries[focus].project});
+   const next={...structuredClone(initial),...entries[focus].project};
+   const keep=sameSlide&&!!state.infographic===!!next.infographic;
+   const undo=keep?carryHistory(undoStack,state,next):[];
+   const redo=keep?carryHistory(redoStack,state,next):[];
+   const blocks=keep&&state.infographic?[...selectedInfoBlocks]:[];
+   const objects=keep&&typeof selectedChartObjects!=='undefined'?[...selectedChartObjects]:[];
+   const live=keep&&typeof liveSelection!=='undefined'&&!$('liveEditor').hidden?liveSelection:null;
+   const switched=!!state.infographic!==!!next.infographic;
+   clearSlideEditor();baseline=null;
+   undoStack.splice(0,undoStack.length,...undo);redoStack.splice(0,redoStack.length,...redo);
+   for(const id of blocks)if(next.infographic.blocks.some(b=>b.id===id))selectedInfoBlocks.add(id);
+   for(const key of objects){
+    if(!key.startsWith('overlay:')){selectedChartObjects.add(key);continue}
+    const id=state.overlays?.[Number(key.slice(8))]?.id;
+    const index=id?next.overlays?.findIndex(o=>o.id===id):-1;
+    if(index>=0)selectedChartObjects.add('overlay:'+index);
+   }
+   applyState(next,true);
+   if(live)openLiveEditor(live.id,live.info);
+   if(switched&&typeof selectStudioSection==='function')selectStudioSection(next.infographic?'infographicPanel':'chartPanel');
   }else{renderSlideStrip();persistStudioRecovery()}
  }
  async function sync(){
@@ -13264,7 +13393,7 @@ function mergeShared(base,mine,theirs){
     let merged;
     try{merged=mergeShared(target.base,snapshot(),data.slides)}
     catch{
-     target.conflict=true;status('Both versions changed the same content. Leave to keep your local version, or load the shared version and discard local changes.',true);
+     target.conflict=true;target.review={slides:data.slides,revision:data.revision};status('Both versions changed the same content. Leave to keep your local version, or load the shared version and discard local changes.',true);
      if(dialog.open)openShare();return;
     }
     receiving=true;
@@ -13286,6 +13415,32 @@ function mergeShared(base,mine,theirs){
    'Anyone with access to this private workspace and the link can edit all slides and their data. Other editors see your name on the slide you are viewing.';
   link.hidden=leave.hidden=!live;stop.hidden=!room?.owner;
   if(live)link.value=url(room.room);
+  const combine=$('combineShared');
+  combine.hidden=true;
+  if(room?.conflict&&room.review){
+   const target=room,review=room.review,local=snapshot(),fields=new Set();
+   try{
+    const combined=mergeShared(target.base,local,review.slides,fields);
+    if(fields.size){
+     const labels=[...fields].map(k=>k.replace(/([A-Z])/g,' $1').toLowerCase()).join(', ');
+     $('shareStatus').textContent='Both editors changed '+labels+'. Keep the shared values for these fields and merge your other edits, or load the entire shared version.';
+     combine.hidden=false;
+     combine.onclick=()=>{
+      if(target!==room||target.review!==review||busy()||JSON.stringify(snapshot())!==JSON.stringify(local)){
+       $('shareStatus').textContent='Finish editing and reopen sharing to review the latest changes.';return;
+      }
+      // Resume from the reviewed revision. The normal conditional save
+      // checks for any newer changes before writing the merged slide.
+      receiving=true;
+      try{receive(combined)}catch(error){$('shareStatus').textContent=error.message;return}
+      finally{receiving=false}
+      target.base=review.slides;target.revision=review.revision;
+      target.conflict=false;target.review=null;
+      dialog.close();status('Changes pending');globalThis.chartformPublishEdit();
+     };
+    }
+   }catch{/* Incompatible structures keep the existing full-version choices. */}
+  }
   action.textContent=join?'Join project':room?.conflict?'Load shared version':live?'Copy link':'Create link';
   action.onclick=async()=>{
    action.disabled=true;
