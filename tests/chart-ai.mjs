@@ -1002,3 +1002,8 @@ for(const name of ['Clustered Columns','grouped_column_chart','invalid layout'])
  for(const edit of [appearance('motionDuration',-1),appearance('motionEase','custom CSS'),appearance('motionCues','0:draw')])
   assert.throws(()=>validateChartResponse(appearanceReply([edit]),chart));
 }
+{
+ const route='2:curve(-90 10;-45 -20;0 0),*:off';
+ assert.equal(validateChartResponse(appearanceReply([appearance('motionCues',route)]),chart).appearanceEdits[0].value,route);
+ assert.throws(()=>validateChartResponse(appearanceReply([appearance('motionCues','1:curve(<svg>)')]),chart));
+}

@@ -2312,6 +2312,68 @@ $('trySlide').onclick=()=>slideEntrance($('chart').querySelector('svg'),state);
 for(const key of ['slideSpeed','slideEffect'])$(key).onchange=()=>{
  update({[key]:$(key).value});$('trySlide').click();
 };
+// Every path uses the same slide-coordinate offsets as the renderer. Work on
+// a copy until Apply so Cancel, Undo and remote edits stay independent.
+function editMotionPath(track){
+ const saved=state.motionElements?.[track.key];
+ const points=track.route?saved.points.map(p=>p.slice()):[[-90,0],[-45,-36],[0,0]];
+ const dialog=document.createElement('dialog');
+ dialog.className='path-editor';
+ dialog.setAttribute('aria-label','Edit motion path');
+ dialog.innerHTML='<header><strong></strong><button aria-label="Close">×</button></header><p>Drag the points or click the grid to append one. The cross marks the original position.</p><svg viewBox="-150 -95 300 190" aria-label="Motion path"><path stroke="#ffffff30" d="M-150 0H150M0 -95V95"/><polyline fill="none" stroke="#94baff" stroke-width="2"/><g/></svg><div class="pair"><label>Point<select></select></label><label>Path<select><option>Curve</option><option>Straight</option></select></label></div><div class="pair"><label>X offset<input type="number" min="-1600" max="1600"></label><label>Y offset<input type="number" min="-1600" max="1600"></label></div><footer><button>Remove point</button><button>Return to origin</button><button class="primary">Apply</button></footer>';
+ const [close,remove,home,apply]=dialog.querySelectorAll('button'),[x,y]=dialog.querySelectorAll('input');
+ const [pick,mode]=dialog.querySelectorAll('select'),map=dialog.querySelector('svg'),handles=map.querySelector('g');
+ dialog.querySelector('strong').textContent=track.name;
+ mode.selectedIndex=saved?.straight?1:0;
+ let index=0,drag=null;
+ const scale=Math.max(1,...points.map(([x,y])=>Math.max(Math.abs(x)/130,Math.abs(y)/75)));
+ function paint(){
+  const route=motionRoute(points,mode.selectedIndex===1);
+  apply.disabled=!route;remove.disabled=points.length<=2;home.disabled=points.length>=20;
+  x.value=points[index][0];y.value=points[index][1];
+  if(drag===null){
+   const zoom=Math.max(1,...points.map(([x,y])=>Math.max(Math.abs(x)/130,Math.abs(y)/75)));
+   map.dataset.zoom=zoom;
+  }
+  const z=Number(map.dataset.zoom)||scale;
+  map.querySelector('polyline').setAttribute('points',(route||[]).map(([,x,y])=>x/z+','+y/z).join(' '));
+  handles.replaceChildren();pick.replaceChildren();
+  points.forEach(([x,y],i)=>{
+   const dot=document.createElementNS(map.namespaceURI,'circle');
+   dot.setAttribute('cx',x/z);dot.setAttribute('cy',y/z);dot.setAttribute('r',i===index?6:4);
+   dot.setAttribute('fill',i===index?'#fff':i===0?'#6bdfb9':'#759aff');
+   dot.dataset.point=i;handles.append(dot);
+   pick.add(new Option(i===0?'1 · Start':i===points.length-1?points.length+' · End':String(i+1),i));
+  });
+  pick.selectedIndex=index;
+ }
+ function move(e){
+  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
+  points[index]=[p.x,p.y].map(v=>boundSlideValue(Math.round(v*Number(map.dataset.zoom)),-1600,1600));
+  paint();
+ }
+ map.onpointerdown=e=>{
+  if(e.button!==0)return;
+  if(e.target.dataset.point!=null)index=Number(e.target.dataset.point);
+  else if(points.length<20)index=points.push([0,0])-1;else return;
+  map.setPointerCapture(e.pointerId);drag=e.pointerId;
+  if(e.target.dataset.point==null)move(e);else paint();
+ };
+ map.onpointermove=e=>{if(drag===e.pointerId)move(e)};
+ map.onlostpointercapture=()=>{drag=null;paint()};
+ pick.onchange=()=>{index=pick.selectedIndex;paint()};mode.onchange=paint;
+ x.onchange=y.onchange=()=>{points[index]=[x,y].map(el=>boundSlideValue(Number(el.value),-1600,1600));paint()};
+ remove.onclick=()=>{points.splice(index,1);index=Math.min(index,points.length-1);paint()};
+ home.onclick=()=>{index=points.push([0,0])-1;paint()};
+ close.onclick=()=>dialog.close();
+ dialog.onclose=()=>{dialog.remove();syncElementMotion()};
+ apply.onclick=()=>{
+  if(!chartBuildPlan(state,true).tracks.some(t=>t.key===track.key)){notice('This element was removed.');dialog.close();return}
+  update({motion:'build',motionElements:{...state.motionElements,[track.key]:{enabled:true,effect:'path',points,straight:mode.selectedIndex===1}}});
+  dialog.close();
+ };
+ document.body.append(dialog);paint();dialog.showModal();
+}
 function syncElementMotion(){
  $('slideEffect').value=state.slideEffect||'none';
  $('slideSpeed').value=state.slideSpeed||'400';
@@ -2320,7 +2382,7 @@ function syncElementMotion(){
  $('liveSpeed').value=state.liveSpeed||'230';
  $('liveHold').value=state.liveHold||'brief';
  liveSample();
- const building=state.motion==='build',plan=chartBuildPlan(state);
+ const building=state.motion==='build',plan=chartBuildPlan(state,true);
  $('elementMotionControls').hidden=!building;
  $('previewElementBuild').disabled=$('presentElementBuild').disabled=!plan.steps;
  $('motionDurationLabel').textContent=building?'Seconds per element':'Duration (seconds)';
@@ -2334,12 +2396,18 @@ function syncElementMotion(){
   include.onchange=()=>update({motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],enabled:include.checked}}});
   const effect=document.createElement('select');effect.setAttribute('aria-label','Effect for '+track.name);
   for(const [value,text] of track.kind==='block'?[['fade','Fade in'],['rise','Rise from base'],['draw','Reveal left to right']]:track.kind==='bar'?[['rise','Rise from baseline'],['fade','Fade in']]:['slice','heatmap','box','funnel'].includes(track.kind)?[['fade','Fade in']]:[['draw','Draw from first point'],['fade','Fade in']]){const option=document.createElement('option');option.value=value;option.textContent=text;effect.append(option)}
-  effect.value=track.effect;effect.onchange=()=>update({motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],effect:effect.value}}});
+  effect.add(new Option('Custom path','path'));
+  effect.value=track.effect;effect.onchange=()=>effect.value==='path'?editMotionPath(track):update({motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],effect:effect.value}}});
   const up=document.createElement('button'),down=document.createElement('button');up.type=down.type='button';up.textContent='↑';down.textContent='↓';
   up.setAttribute('aria-label','Move '+track.name+' earlier');down.setAttribute('aria-label','Move '+track.name+' later');up.disabled=index===0;down.disabled=index===plan.tracks.length-1;
   const move=offset=>{const order=plan.tracks.map(item=>item.key);[order[index],order[index+offset]]=[order[index+offset],order[index]];update({motionElementOrder:order})};
   up.onclick=()=>move(-1);down.onclick=()=>move(1);
-  const actions=document.createElement('div');actions.append(effect,up,down);item.append(label,actions);list.append(item);
+  const actions=document.createElement('div');actions.append(effect,up,down);item.append(label,actions);
+  if(track.route){
+   const edit=document.createElement('button');edit.type='button';edit.textContent='Edit path';
+   edit.onclick=()=>editMotionPath(track);item.append(edit);
+  }
+  list.append(item);
  }
 }
 // Keep the curve preset and precise keyframe controls in sync.
@@ -2584,7 +2652,7 @@ function chartShapeHandles(x,y,width,height,editable){
 
 // Layer ranks change paint order without renumbering overlays. Numeric
 // references, undo history and simultaneous peer edits stay attached.
-function chartOverlays(project,editable,stack=null,behind=false){
+function chartOverlays(project,editable,stack=null,behind=false,animate=null){
  const list=Array.isArray(project.overlays)?project.overlays:[];
  return list.slice(0,50).map((item,index)=>({item,index,rank:Number.isFinite(item?.layer)?item.layer:1000+index}))
   .sort((a,b)=>a.rank-b.rank).map(({item,index,rank})=>{
@@ -2596,7 +2664,8 @@ function chartOverlays(project,editable,stack=null,behind=false){
   const opacity=Number.isFinite(item.opacity)?Math.max(0,Math.min(1,item.opacity)):1;
   const output=!editable?'<g data-part-overlay="'+index+'" opacity="'+opacity+'">'+markup+'</g>':null;
   const label=type==='text'?'Text: '+item.text:shapeName(type);
-  const content=output||'<g opacity="'+opacity+'" data-overlay="'+index+'" tabindex="0" role="button" aria-label="'+escape(label)+'">'+markup+'</g>';
+  let content=output||'<g opacity="'+opacity+'" data-overlay="'+index+'" tabindex="0" role="button" aria-label="'+escape(label)+'">'+markup+'</g>';
+  if(animate&&item.id)content=animate(content,'overlay:'+item.id);
   if(stack){stack.push({rank,content});return ''}
   return content;
  }).join('');
@@ -3662,10 +3731,14 @@ function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,edit
 }
 function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null){
  if(stateSnapshot.colourRules?.length&&!stateSnapshot.activeRules)stateSnapshot=colourSnapshot(stateSnapshot);
+ const animating=stateSnapshot.motion==='build'&&(animated||progress!==null);
+ const extrasPlan=animating?(preparedBuildPlan||stateSnapshot._globalBuildPlan||chartBuildPlan(stateSnapshot)):null;
+ const extraMotion=(content,id)=>animating&&!stateSnapshot._motionKeyPrefix?
+  chartBuildMarkup(content,extrasPlan,id,{width:820,height:1100,base:360},progress,animated,motionKey(stateSnapshot),Math.max(.1,Math.min(12,Number(stateSnapshot.motionDuration)||1.5))):content;
  if(stateSnapshot.infographic){
   const overlayStack=stateSnapshot.overlays?.length?[]:null;
-  if(overlayStack)chartOverlays(stateSnapshot,editable,overlayStack);
-  const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{overlayStack,editable,animated,progress,buildPlan:preparedBuildPlan||chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup,buildEasing:motionKey(stateSnapshot),categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
+  if(overlayStack)chartOverlays(stateSnapshot,editable,overlayStack,false,extraMotion);
+  const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{overlayStack,editable,animated,progress,buildPlan:extrasPlan||preparedBuildPlan||chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup,buildEasing:motionKey(stateSnapshot),categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
   const end=markup.lastIndexOf('</svg>');
   return markup.slice(0,end)+readoutLayer(stateSnapshot,chartHeight(stateSnapshot))+markup.slice(end);
  }
@@ -3737,11 +3810,11 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
  };
  const dark=parseInt(state.background.slice(1,3),16)*.299+parseInt(state.background.slice(3,5),16)*.587+parseInt(state.background.slice(5,7),16)*.114<128;
  const ink=dark?'#fff':'#24283b', muted=dark?'#dedcf0':'#606781',rule=colorHex(state.gridColor)?state.gridColor:dark?'#55576a':'#e7e8ef';
- let body=(state.transparentBackground?'':'<rect width="820" height="'+height+'" fill="'+state.background+'"/>')+chartOverlays(state,editable,null,true)+
-  chartHeading(state,'title','font-size="27" font-weight="750"',editable)+
-  chartHeading(state,'subtitle','fill="'+muted+'" font-size="14"',editable);
+ let body=(state.transparentBackground?'':'<rect width="820" height="'+height+'" fill="'+state.background+'"/>')+chartOverlays(state,editable,null,true,extraMotion)+
+  extraMotion(chartHeading(state,'title','font-size="27" font-weight="750"',editable),'heading:title')+
+  extraMotion(chartHeading(state,'subtitle','fill="'+muted+'" font-size="14"',editable),'heading:subtitle');
 
- const buildPlan=state._globalBuildPlan||preparedBuildPlan||chartBuildPlan(state);
+ const buildPlan=extrasPlan||state._globalBuildPlan||preparedBuildPlan||chartBuildPlan(state);
  const motion=(animated||progress!==null)&&['build','reveal','fade','stagger'].includes(state.motion)&&!(state.motion==='build'&&!buildPlan.steps)?state.motion:'';
  const duration=Math.max(.1,Math.min(12,Number(state.motionDuration)||1.5));
  const key=motionKey(state);
@@ -3808,7 +3881,7 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
   if(secondaryTitle)axisTitles+=verticalAxisTitle(secondaryTitle,right+76+Math.max(0,tickSize-11)*4,'secondaryTitle');
  }
  const credit=state.sourceNote&&state.sourceLinks?.length?label(34,canvasHeight-7,short(state.sourceNote,state.aiComposition?98:112),'font-size="'+(state.aiComposition?12:9)+'" fill="'+muted+'"'):'';
- const wrap=content=>'<svg data-domain="'+domain.join(',')+'"'+(secondary?' data-secondary-domain="'+secondary.domain.join(',')+'"':'')+' data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+editableGridMarkup(content,rule,editable)+chartLegendLayer(state,editable,legend)+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null,legend.boxes,plot)+axisTitles+credit+categoryBaseLayer(state,{left,top,right,bottom})+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable)+'</g>'+readoutLayer(state,height)+'</svg>';
+ const wrap=content=>'<svg data-domain="'+domain.join(',')+'"'+(secondary?' data-secondary-domain="'+secondary.domain.join(',')+'"':'')+' data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+editableGridMarkup(content,rule,editable)+chartLegendLayer(state,editable,legend)+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null,legend.boxes,plot)+axisTitles+credit+categoryBaseLayer(state,{left,top,right,bottom})+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable,null,false,extraMotion)+'</g>'+readoutLayer(state,height)+'</svg>';
  const plotLeft=left;
  const clipStart=range||xRange||secondaryRange?'<svg x="'+plotLeft+'" y="'+top+'" width="'+(right-plotLeft)+'" height="'+(bottom-top)+'" viewBox="'+plotLeft+' '+top+' '+(right-plotLeft)+' '+(bottom-top)+'" style="overflow:hidden">':'';
  const clipEnd=clipStart?'</svg>':'';
@@ -5524,9 +5597,9 @@ function aiRequestPayload(prompt,newSlide,datasets=[]){
  const context={conversation,...(conversationSummary.length?{conversationSummary}:{})};
  if(isBlankAIConversation())return {prompt,outputMode,destination:'new',chart:null,...context,slides:[],...(datasets.length?{datasets}:{})};
  const chart=aiContextChart(state);
- if(!newSlide&&/animat|motion|fade|draw|speed|slow|fast|cascade|stagger|reveal|entrance|eas(e|ing)|playback|one by one|rise|on click/i.test(prompt)){
+ if(!newSlide&&typeof chartBuildPlan==='function'&&/path|move along|glide|fly|bounce|\barc\b|zigzag|orbit|float|travel|animat|motion|fade|draw|speed|slow|fast|cascade|stagger|reveal|entrance|eas(e|ing)|playback|one by one|rise|on click/i.test(prompt)){
   chart.motionEase=curveName(state);
-  chart.motionTracks=chartBuildPlan(state).tracks.slice(0,80).map((t,i)=>[i+1,t.kind,t.name.slice(0,48),t.enabled?t.effect:'off'].join(':')).join(' | ').slice(0,1980);
+  chart.motionTracks=chartBuildPlan(state,true).tracks.slice(0,80).map((t,i)=>[i+1,t.kind,t.name.slice(0,48),t.enabled?t.effect:'off'].join(':')).join(' | ').slice(0,1980);
  }
  const projects=slideDeck.map((slide,index)=>index===activeSlide?aiContextChart(currentSlideProject()):aiContextChart(slide.project));
  const slides=projects.map(({rows,infographic,headers,title,subtitle,source,type,color,background},index)=>{
@@ -5673,7 +5746,7 @@ function verifyAIRequestOutput(project,result,previous){
   let valid=true;
   if(field==='motionCues'&&check==='equals'){
    const wanted=chartBuildPlan({...previous,...planMotionCues(previous,expected)});
-   const signature=plan=>JSON.stringify(plan.tracks.map(t=>[t.key,t.enabled,t.effect]));
+   const signature=plan=>JSON.stringify(plan.tracks.map(t=>[t.key,t.enabled,t.effect,t.route]));
    valid=signature(wanted)===signature(chartBuildPlan(project));
   }else if(['equals','increase','decrease'].includes(check)){
    const actual=aiPlannedAppearance(project,blockId,field);
@@ -5721,6 +5794,7 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
  // command can consume just the chart-type portion of a motion request.
  if(!blankAI&&!newSlide&&!location.hostname.endsWith('github.io')&&/\b(animate|animation|animations|stagger|cascade|playback|fade in|ease out|ease in)\b/i.test(prompt)&&
   /\b(seconds?|ms|faster|slower|first|then|together|one by one|speed|click|overlap|stagger|cascade|ease|reverse|last)\b/i.test(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
+ if(!blankAI&&!newSlide&&!location.hostname.endsWith('github.io')&&/\b(motion path|animate|zigzag|bounce|glide|fly in|follow a path|orbit|move along|move in an? (?:arc|loop|circle))\b/i.test(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
  const overlay=anchoredOverlayCommand(prompt);
  if(blankAI&&overlay)return needsChart;
  if(overlay?.slide!==undefined){
@@ -8861,7 +8935,7 @@ function renderBuildCue(output,plan,completed,together,showNext){
 function exportBuildControls(project){
  const plan=chartBuildPlan(project),key=motionKey(project),duration=Math.max(.1,Math.min(12,Number(project.motionDuration)||1.5));
  const safe=value=>JSON.stringify(value).replaceAll('<',String.fromCharCode(92)+'u003c');
- const script=[chartBuildFraction,applyChartBuildPlan,renderBuildCue].map(fn=>fn.toString()).join('\n')+`
+ const script=[motionOffset,chartBuildFraction,applyChartBuildPlan,renderBuildCue].map(fn=>fn.toString()).join('\n')+`
  const plan=${safe(plan)},easing=${safe(key)},root=document.querySelector('svg');
  const next=document.getElementById('next'),previous=document.getElementById('previous');
  const restart=document.getElementById('restart'),full=document.getElementById('full');

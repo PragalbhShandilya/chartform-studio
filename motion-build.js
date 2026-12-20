@@ -7,13 +7,46 @@ function funnelStageFractions(rows){
 }
 // Assign reveal steps to chart elements before playback begins.
 // Separate the order of appearance from the playback clock. The same plan can be sampled during preview or export.
-function chartBuildPlan(project){
+// Each waypoint is a displacement in SVG slide units from the object's
+// authored position. Never treat supplied strings as SVG or CSS commands.
+function motionRoute(points,straight=false){
+ if(!Array.isArray(points)||points.length<2||points.length>20||
+    !points.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<=1600)))return null;
+ // Sample a Catmull–Rom curve, then index by cumulative distance. This
+ // avoids sudden speed changes between widely and closely spaced points.
+ const samples=[[0,...points[0]]];
+ let distance=0;
+ const last=points.length-1,loop=last>2&&points[0].every((v,k)=>v===points[last][k]);
+ for(let i=0;i<last;i++){
+  const a=points[i-1]||points[loop?last-1:0],b=points[i],c=points[i+1],d=points[i+2]||points[loop?1:last];
+  const steps=straight?1:20;
+  for(let j=1;j<=steps;j++){
+   const t=j/steps;
+   const [x,y]=b.map((v,k)=>straight?c[k]:v+.5*t*((c[k]-a[k])+t*((2*a[k]-5*v+4*c[k]-d[k])+t*(3*(v-c[k])+d[k]-a[k]))));
+   const prev=samples.at(-1);
+   distance+=Math.hypot(x-prev[1],y-prev[2]);
+   if(distance>prev[0])samples.push([distance,x,y]);
+  }
+ }
+ if(!distance)return null;
+ return samples.map(([s,x,y])=>[s/distance,x,y]);
+}
+// Also embedded in click-through HTML exports. Keep this function standalone.
+function motionOffset(samples,t){
+ let lo=0,hi=samples.length-1;
+ while(hi-lo>1){const m=(lo+hi)>>1;if(samples[m][0]<t)lo=m;else hi=m}
+ const a=samples[lo],b=samples[hi],f=Math.min(1,Math.max(0,(t-a[0])/(b[0]-a[0])));
+ return [1,2].map(k=>Math.round((a[k]+(b[k]-a[k])*f)*1000)/1000);
+}
+function chartBuildPlan(project,includeExtras=false){
  const tracks=[],wordLayouts=new Map();
- if(!project.infographic&&!chartBuildTypes.includes(project.type))return {tracks,steps:0};
- const add=(key,name,kind)=>{
+
+ const add=(key,name,kind,extra=false)=>{
   const saved=project.motionElements?.[key]||{};
   const allowed=kind==='block'?['fade','rise','draw']:kind==='bar'?['rise','fade']:['slice','heatmap','box','funnel'].includes(kind)?['fade']:['draw','fade'];
-  tracks.push({key,name,kind,enabled:saved.enabled!==false,effect:allowed.includes(saved.effect)?saved.effect:allowed[0]});
+  const route=saved.effect==='path'?motionRoute(saved.points,saved.straight):null;
+  tracks.push({key,name,kind,enabled:extra?saved.enabled===true:saved.enabled!==false,
+   ...(route?{effect:'path',route}:{effect:allowed.includes(saved.effect)?saved.effect:allowed[0]})});
  };
  if(project.infographic){for(const block of project.infographic.blocks||[]){
   if(block.kind==='text'&&!String(block.body||'').replaceAll('{{title}}',project.title||'').replaceAll('{{subtitle}}',project.subtitle||'').trim())continue;
@@ -94,6 +127,15 @@ function chartBuildPlan(project){
  if(!project.infographic&&['line','step','area','combo'].includes(project.type))project.headers.slice(1).forEach((name,j)=>{
   if((project.type!=='combo'||j>0)&&project.rows.some(row=>Number.isFinite(row[j+1])))add('line:'+j,name,'line');
  });
+ // Titles and overlays stay static until selected. Do not add their
+ // steps to the default animation or shift existing cue numbers.
+ const extra=(key,name)=>{if(includeExtras||project.motionElements?.[key])add(key,name,'block',true)};
+ if(!project.infographic){
+  if(project.title)extra('heading:title','Chart title');
+  if(project.subtitle)extra('heading:subtitle','Chart subtitle');
+ }
+ for(const o of project.overlays||[])if(/^overlay-[a-z0-9-]{1,72}$/i.test(o.id))
+  extra('overlay:'+o.id,'Overlay · '+(o.text||o.type));
  const order=Array.isArray(project.motionElementOrder)?project.motionElementOrder:[];
  const rank=new Map(order.map((key,index)=>[key,index]));
  tracks.sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity));
@@ -128,14 +170,25 @@ function chartBuildMarkup(content,plan,key,geometry,progress,animated,easing,dur
  if(!track?.enabled)return content;
  const fraction=progress===null?1:chartBuildFraction(track,progress,plan.steps,easing);
  const label=geometry.labelAt!==undefined;
- const effect=label?'label':track.effect;
+ const effect=track.route?'path':label?'label':track.effect;
  const base=geometry.base||0,axis=geometry.axis||'y';
  const x=geometry.x||0,y=geometry.y||0,width=geometry.width||0,height=geometry.height||0;
  const id='cfBuild-'+key.replaceAll(':','-');
  let attributes=' data-build-key="'+key+'" data-build-effect="'+effect+'"';
  let style='';
  const timing='animation-duration:'+duration+'s;animation-delay:'+((track.start??track.step)*duration)+'s;animation-fill-mode:both;animation-timing-function:'+(geometry.ease||'linear(0 0%,'+easing[1]+' '+(easing[0]*100)+'%,1 100%)')+';';
- if(effect==='rise'){
+ if(effect==='path'){
+  const offset=motionOffset(track.route,fraction);
+  attributes+=' transform="translate('+offset.join(' ')+')"';
+  if(animated){
+   // Export sampled translations with the same easing and start delay as
+   // the live playhead. IDs contain only the track number, never model text.
+   const name='cf-route-'+plan.tracks.indexOf(track);
+   const frames=Array.from({length:61},(_,i)=>(i*100/60)+'%{transform:translate('+motionOffset(track.route,chartBuildFraction({enabled:true,step:0},i/60,1,easing)).join('px,')+'px)}').join('');
+   content='<style>@keyframes '+name+'{'+frames+'}</style>'+content;
+   style=timing.split('animation-timing-function:')[0]+'animation-timing-function:linear;animation-name:'+name+';';
+  }
+ }else if(effect==='rise'){
   attributes+=' data-build-base="'+base+'" data-build-axis="'+axis+'"';
   attributes+=' transform="'+(axis==='x'?'translate('+base+' 0) scale('+fraction+' 1) translate('+(-base)+' 0)':'translate(0 '+base+') scale(1 '+fraction+') translate(0 '+(-base)+')')+'" opacity="'+(fraction>0?1:0)+'"';
   if(animated)style=timing+'transform-box:view-box;transform-origin:'+(axis==='x'?base+'px 0px':'0px '+base+'px')+';animation-name:'+(axis==='x'?'cf-build-x':'cf-build-y')+';';
@@ -159,7 +212,9 @@ function applyChartBuildPlan(root,plan,progress,easing){
   const track=tracks.get(node.dataset.buildKey);if(!track)continue;
   const fraction=chartBuildFraction(track,progress,plan.steps,easing);
   const effect=node.dataset.buildEffect;
-  if(effect==='rise'){
+  if(effect==='path'&&track.route){
+   node.setAttribute('transform','translate('+motionOffset(track.route,fraction).join(' ')+')');
+  }else if(effect==='rise'){
    const base=Number(node.dataset.buildBase);
    node.setAttribute('transform',node.dataset.buildAxis==='x'?'translate('+base+' 0) scale('+fraction+' 1) translate('+(-base)+' 0)':'translate(0 '+base+') scale(1 '+fraction+') translate(0 '+(-base)+')');
    node.setAttribute('opacity',fraction>0?'1':'0');
@@ -173,16 +228,23 @@ if(typeof module!=='undefined')module.exports={chartBuildPlan,chartBuildFraction
 // Treat model output as data. Resolve one-based track numbers against the
 // displayed order once, then store stable keys as if the user moved each row.
 function planMotionCues(project,script){
- const {tracks}=chartBuildPlan(project);
+ const {tracks}=chartBuildPlan(project,true);
  if(!tracks.length||typeof script!=='string'||script.length>2000)throw Error('This visual has no available animation tracks.');
  const order=[],elements={...project.motionElements},seen=new Set();
  for(const token of script.split(',')){
-  const match=/^(\*|[1-9]\d{0,3}):(fade|rise|draw|off|default)$/.exec(token.trim());
+  const match=/^(\*|[1-9]\d{0,3}):(fade|rise|draw|off|default|(?:curve|line)\([0-9. ;+-]+\))$/.exec(token.trim());
   if(!match)throw Error('Invalid animation cue. No changes were applied.');
   const selected=match[1]==='*'?tracks.filter(t=>!seen.has(t.key)):[tracks[Number(match[1])-1]];
   for(const track of selected){
    if(!track||seen.has(track.key))throw Error('The animation refers to an unavailable or repeated element.');
    const effect=match[2];
+   if(effect.includes('(')){
+    const straight=effect.startsWith('line(');
+    const points=effect.slice(effect.indexOf('(')+1,-1).split(';').map(p=>p.trim().split(/\s+/).map(Number));
+    if(!motionRoute(points,straight))throw Error('Use 2–20 distinct waypoints within 1,600 slide units.');
+    elements[track.key]={enabled:true,effect:'path',points,straight};
+    seen.add(track.key);order.push(track.key);continue;
+   }
    if(effect==='rise'&&!['bar','block'].includes(track.kind)||effect==='draw'&&!['line','block'].includes(track.kind))
     throw Error('The requested animation does not fit '+track.name+'.');
    seen.add(track.key);order.push(track.key);
@@ -193,3 +255,5 @@ function planMotionCues(project,script){
  return {motion:'build',motionElements:elements,motionElementOrder:order.concat(tracks.filter(t=>!seen.has(t.key)).map(t=>t.key))};
 }
 if(typeof module!=='undefined')module.exports.planMotionCues=planMotionCues;
+
+if(typeof module!=='undefined')Object.assign(module.exports,{motionRoute,motionOffset});
