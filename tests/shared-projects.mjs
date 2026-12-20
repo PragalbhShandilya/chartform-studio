@@ -108,3 +108,25 @@ for(const key of ['overlays','blocks']){
  assert.throws(()=>merge(slide(a,b),slide(b),slide({...a,x:5},b)));
  assert.throws(()=>merge(slide(a,b),slide(b,a),slide(a,{...b,y:7})));
 }
+
+// A single dialog may contain two colours. A choice for the first object
+// must never apply to the second object just because the field name matches.
+for(const key of ['overlays','blocks']){
+ const frame=(c,d,x=2)=>[{id:'slide',project:{[key]:[{id:'A',color:c,x},{id:'B',color:d}]}}];
+ const review=new Set();
+ review.choose=({path})=>path.at(-2)==='A'?'mine':'theirs';
+ const chosen=merge(frame('a','b'),frame('c','d'),frame('e','f',8),review);
+ assert.deepEqual(chosen,frame('c','f',8));
+}
+const {default:layout}=await import('../infographics.js');
+const narrow={kind:'text',width:46,height:260,autoSize:true,autoRotate:true,fontSize:24};
+const short=layout.sizeTextBlock({...narrow,body:'Q1'});
+const long=layout.sizeTextBlock({...short,body:'Annual revenue'});
+assert.ok(long.height>short.height);
+assert.equal(layout.fitTextBox(short,short.body).vertical,false);
+assert.equal(layout.fitTextBox(long,long.body).vertical,true);
+assert.equal(layout.fitTextBox({...long,rotation:12},long.body).vertical,false);
+assert.equal(layout.fitTextBox({...long,autoRotate:false},long.body).vertical,false);
+assert.equal(layout.sizeTextBlock({...long,body:'Q2'}).height,short.height);
+assert.equal(layout.fitTextBox(narrow,'LongUnbrokenWord').rows.join(''),'LongUnbrokenWord');
+console.log('Independent field choices and automatic text layout passed');

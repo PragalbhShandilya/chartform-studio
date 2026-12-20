@@ -303,3 +303,14 @@ dialog:not(#deckShow) footer button{min-height:36px;line-height:1.2;white-space:
 /* Keep both editors' assistant previews visible without blocking the slide. */
 #chart .peer-playback.compact{inset:auto auto 10px calc(2% + var(--slot)*31%);width:29%;height:28%;border-radius:8px;box-shadow:0 3px 16px #0006}
 #chart .peer-playback.compact span{top:-24px;font-size:11px;max-width:100%}
+
+/* Compare both versions of a field without replacing the whole slide. */
+#sharedChoices{max-height:44vh;overflow:auto}
+#sharedChoices fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:0;padding:6px 0 12px;margin:0;min-width:0}
+#sharedChoices legend{font-weight:600;text-transform:capitalize;overflow-wrap:anywhere}
+#sharedChoices button{display:grid;text-align:left;justify-content:stretch;gap:6px;white-space:normal;height:auto;padding:12px;min-width:0;border:1px solid #ffffff2a;background:#ffffff08;color:white}
+#sharedChoices button[aria-pressed=true]{background:#759cff19;border-color:#8aaeff}
+#sharedChoices small{color:#c1c7da}
+#sharedChoices span{overflow-wrap:anywhere;max-height:6em;overflow:auto;white-space:pre-wrap}
+#sharedChoices span[style]::before{content:"";display:inline-block;vertical-align:middle;width:14px;height:14px;border-radius:4px;background:var(--swatch);margin-right:6px;border:1px solid #ffffff40}
+#combineShared{width:100%}

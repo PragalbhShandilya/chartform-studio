@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>Chartform · Collaboration lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:10px;background:#08090d;color:white;font:13px system-ui}nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}strong{margin:0 12px}section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}section>div{position:relative;height:calc(50vh - 56px);min-width:0}header{height:28px;background:#17181e;display:flex;gap:12px;padding:6px 12px;align-items:center}span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#a4d7ff}iframe{position:absolute;top:28px;left:0;display:block;width:1300px;height:920px;border:none;transform-origin:0 0}button{border:0;background:#252733;color:white;border-radius:8px;padding:7px 8px;cursor:pointer}button:hover,button.active{background:#5752c8}button:disabled{opacity:.45}pre{white-space:pre-wrap;color:#adc0ce;font:12px system-ui}
+</style>
+<nav><strong>Chartform · 4 sessions</strong></nav><section></section><pre>Choose a slide to begin</pre>
+<script>
+if(location.origin!=='http://127.0.0.1:49851')throw Error('Launch the local collaboration server first');
+const base=i=>'http://127.0.0.1:'+(49851+i),section=document.querySelector('section'),out=document.querySelector('pre');
+let logs=[],views=[],mode;
+for(const task of ['Chart','Infographic','Same property','Different properties','Two conflicts','Keep mix','Transform','Auto text','Keep mine','Keep shared','Move + resize','Shapes','Undo A','Axes','Typing','AI']){
+ const b=document.createElement('button');b.textContent=task;document.querySelector('nav').append(b);
+ b.onclick=()=>{if(['Chart','Infographic'].includes(task)){document.querySelector('.active')?.classList.remove('active');b.className='active';start(task==='Chart'?'chart':'info')}else run(task)}
+}
+function fit(){for(const f of views){const k=Math.min(f.parentNode.clientWidth/1300,(f.parentNode.clientHeight-30)/720);f.style.height=Math.floor((f.parentNode.clientHeight-30)/k)+'px';f.style.transform='scale('+k+')'}}
+onresize=fit;
+function start(kind){
+ mode=kind;logs=[];section.replaceChildren();out.textContent='Preparing';
+ views=[0,1,2,3].map(i=>{const div=document.createElement('div'),f=document.createElement('iframe');div.innerHTML='<header>'+['Alex · AI','Sam · Manual','Riley · Editor','Observer'][i]+'<span>Joining…</span></header>';div.append(f);section.append(div);return f});fit();
+ views[0].src=base(0)+'/?qa=isolated&case='+kind+'#studio';
+}
+onmessage=e=>{
+ const i=views.findIndex(f=>f.contentWindow===e.source);
+ if(i<0||e.origin!==base(i))return;
+ const {room,msg}=e.data;
+ if(room)for(let j=1;j<=3;j++)views[j].src=base(j)+'/?qa=isolated&case='+mode+'&room='+room+'#studio';
+ if(msg){logs[i]=msg;views[i].parentNode.querySelector('span').textContent=msg.slice(2,82)}
+ out.textContent=logs.join('\n');
+};
+function run(task){if(!views.length){out.textContent='Select Chart or Infographic first';return}if(mode==='info'&&task==='Axes'){out.textContent='Choose Chart to test axis titles';return}out.textContent='Running';logs=[];const start=Date.now()+350;views.forEach((v,i)=>v.contentWindow.postMessage({task:task==='Move + resize'?null:task,start},base(i)))}
+</script>

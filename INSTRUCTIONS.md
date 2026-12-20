@@ -204,3 +204,19 @@ Open **Share → Create link** in the hosted Studio. Copy the link to a trusted 
 4. **Merge** — `mergeShared` matches shapes and panels by ID. When you Undo your own insertion, the peer’s additions remain. A deletion that overlaps an edit to that very object requires review. Independent text changes are batched during typing. Two people replacing the same text may need to resolve the conflict.
 5. **Assistant** — `showPlayback` shows up to two concurrent preview images. Each viewer acknowledges the sequence numbers already displayed. A single preview becomes compact alongside another preview or a drag. Local changes are merged after assistant playback completes.
 6. **Check** — With two editors and an observer, drag one object while resizing a different one. Release one first. Check the remaining preview, then compare the final positions in all three windows. Repeat with two new shapes and undo separately. Ask one assistant to “Set title to Sales; add an arrow” and the other to “Set subtitle to Forecast; add a rectangle”. Check for both steps from each editor and confirm that all four edits are saved.
+
+### Reviewing competing edits
+
+**Resolve edits** compares each property separately. The shared version is initially selected. Choose **My version** for any individual value you want to retain, then **Apply and merge**. A full property path identifies the field so two text boxes can use different colour decisions. The final save checks the reviewed version again. Deletions, reordered data and other incompatible changes still require a full-version decision.
+
+**Selected elements** support direct Studio assistant commands. Try “Move selected overlay right 82” or “Set selected block text to Annual revenue”. You can combine commands with semicolons. For example, “Resize selected block to 600 x 66; set selected block font size to 26”. Chart geometry uses percentages internally. The assistant converts the requested distances from slide units.
+
+**Text layout** lives in infographics.js and is embedded in app.js by scripts/version_assets.py. Right-click a text overlay or infographic text block for Auto size and Auto rotate. New text boxes start with both enabled. A tall box can turn text by 90 degrees if doing so improves readability. A nonzero manual angle takes priority. The fitting algorithm measures words, wraps long strings and keeps the original size limit so a shorter replacement can grow again. Live values are measured after substitution.
+
+### Four-window collaboration lab
+
+Run `node tests/collaboration-lab/serve.mjs` from the checkout with Node 24 and Python 3, then open http://127.0.0.1:49851/run. The local test uses the built Worker, four isolated origins, in-memory data and simulated identities. It does not connect to the hosted model. Stop it with Ctrl+C.
+
+- **serve.mjs** starts the local servers. **run.html** lays out four Studio sessions. **bench.js** synchronises simulated gestures, assistant commands and observer measurements.
+- Start a new Chart or Infographic for each scenario. Wait for all four sessions to join. Try **Two conflicts**, then **Keep mix**. Compare the final text or geometry and colour across all four windows. The third editor’s axis title should survive.
+- **Transform** combines assistant geometry changes with manual colour changes. **Auto text** measures short, long and short labels inside a narrow box. **Move + resize** measures cursor movement and preview visibility during overlapping edits.

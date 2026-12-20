@@ -103,7 +103,9 @@ const InfographicStudio=(()=>{
    const bubbles=b.kind==='bubbles'?normalizeBubbleOptions(b):{};
    const width=clamp(b.width,minimumBlockWidth(b.kind,shapeType,b.body),780,350),h=clamp(b.height,minimumBlockHeight(b.kind,shapeType,b.body),height-40,180);
    const rotation=Number.isFinite(b.rotation)?{rotation:clamp(b.rotation,-180,180,0)}:{};
-   return {id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
+   const fit=b.kind==='text'&&(b.autoSize||b.autoRotate)?{autoSize:b.autoSize===true,autoRotate:b.autoRotate===true,
+    textMaxWidth:clamp(b.textMaxWidth,24,780,width),textMaxHeight:clamp(b.textMaxHeight,10,height-40,h)}:{};
+   return {...fit,id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
   });
   return {format,blocks};
  }
@@ -277,7 +279,83 @@ const InfographicStudio=(()=>{
    return (delta>0?'↑ ':delta<0?'↓ ':'')+format(Math.abs(delta))+'%';
   });
  }
+ // Use the same layout for Studio, hover values, presentation and SVG.
+ // Measure at a fixed size, then scale advances during the fit search.
+ let ruler;
+ function fitTextBox(b,value){
+  const font=b.family||textFonts[b.fontFamily]?.[1]||'system-ui,sans-serif';
+  if(!ruler&&typeof document!=='undefined')ruler=document.createElement('canvas').getContext?.('2d');
+  if(ruler)ruler.font=(b.italic?'italic ':'')+(b.fontWeight||400)+' 100px '+font;
+  const widths=new Map();
+  const measure=s=>{
+   if(!widths.has(s))widths.set(s,ruler?ruler.measureText(s).width/100:Array.from(s).length*.57);
+   return widths.get(s);
+  };
+  const paragraphs=String(value).split(/\r?\n/);
+  const w=Math.max(1,b.width-8),h=Math.max(1,b.height-6);
+  function plan(vertical){
+   const across=vertical?h:w,down=vertical?w:h;
+   const wrap=size=>{
+    const rows=[];
+    for(const p of paragraphs){
+     let row='';
+     for(const word of p.trim().split(/\s+/)){
+      const next=row?row+' '+word:word;
+      if(measure(next)*size<=across){row=next;continue}
+      if(row)rows.push(row);
+      row=word;
+      if(measure(word)*size>across){
+       row='';
+       for(const char of word){
+        if(row&&measure(row+char)*size>across){rows.push(row);row=''}
+        row+=char;
+       }
+      }
+     }
+     rows.push(row);
+    }
+    return rows;
+   };
+   let lo=0,hi=b.fontSize;
+   for(let j=0;j<12;j++){
+    const test=j?(hi+lo)/2:hi,rows=wrap(test);
+    if(rows.length*test*1.23<=down&&rows.every(s=>measure(s)*test<=across)){
+     lo=test;if(!j)break;
+    }else hi=test;
+   }
+   const size=Math.max(.01,Math.floor(lo*100)/100),rows=wrap(size);
+   const width=Math.max(...rows.map(s=>measure(s)*size)),height=rows.length*size*1.23;
+   return {vertical,size,rows,width,height};
+  }
+  let best=plan(false);
+  // Prefer horizontal reading. A meaningful gain is required to turn.
+  if(b.autoRotate&&!b.rotation&&h>w*1.35){
+   const turned=plan(true);
+   if(turned.size>best.size*1.14||turned.size>=best.size&&turned.rows.length<best.rows.length)best=turned;
+  }
+  return best;
+ }
+ function fittedLettering(b,value){
+  const {size,rows,vertical}=fitTextBox(b,value);
+  const cx=b.x+b.width/2,cy=b.y+b.height/2;
+  const width=vertical?b.height-6:b.width-8;
+  const x=b.textAlign==='center'?cx:cx+(b.textAlign==='right'?1:-1)*width/2;
+  const first=cy-(rows.length-1)*size*.615+size*.34;
+  const angle=vertical?' transform="rotate(-90 '+cx+' '+cy+')"':'';
+  return '<g data-auto-text=""'+angle+'>'+rows.map((line,i)=>textLine(line,x,first+i*size*1.23,size,b.color,b.fontWeight)).join('')+'</g>';
+ }
+ // Grow or shrink ordinary text to the content while retaining the
+ // original maximum footprint. Dynamic tokens fit inside their own frame.
+ function sizeTextBlock(b){
+  if(b.kind!=='text'||!b.autoSize||!b.body||b.body.includes('{{'))return b;
+  const width=b.textMaxWidth||b.width,height=b.textMaxHeight||b.height;
+  const fit=fitTextBox({...b,width,height},b.body);
+  return {...b,textMaxWidth:width,textMaxHeight:height,
+   width:Math.min(width,Math.max(24,Math.ceil((fit.vertical?fit.height:fit.width)+8))),
+   height:Math.min(height,Math.max(10,Math.ceil((fit.vertical?fit.width:fit.height)+6)))};
+ }
  function hoverLettering(b,content){
+  if(b.autoSize||b.autoRotate)return fittedLettering(b,content);
   const x=b.textAlign==='center'?b.x+b.width/2:b.textAlign==='right'?b.x+b.width-8:b.x+8;
   const size=Math.min(b.fontSize,b.height*.7);
   return b.fontFamily==='condensed'?condensedText(content,b,x):text(content,x,b.y+size,b.width-16,size,b.color,b.fontWeight,b.height);
@@ -773,7 +851,7 @@ const InfographicStudio=(()=>{
     const size=Math.min(b.fontSize,b.height*.7);
     const lettering=/\{\{hover(Value|Label|Series|Change|Year)\}\}/.test(content)
      ?'<g data-hover-template="'+esc(content)+'">'+hoverLettering(b,hoverText(content,project))+'</g>'
-     :b.fontFamily==='condensed'?condensedText(content,b,tx):text(content,tx,b.y+(b.rotation&&b.height>size*1.3?(b.height-size*1.3)/2:0)+size,b.width-16,size,color,b.fontWeight,b.height);
+     :b.autoSize||b.autoRotate?fittedLettering(b,content):b.fontFamily==='condensed'?condensedText(content,b,tx):text(content,tx,b.y+(b.rotation&&b.height>size*1.3?(b.height-size*1.3)/2:0)+size,b.width-16,size,color,b.fontWeight,b.height);
     body=(b.highlight?'<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" fill="'+b.highlight+'" fill-opacity=".35"/>':'')+'<g'+(b.fontFamily?' font-family="'+textFonts[b.fontFamily][1]+'"':'')+' text-anchor="'+(b.textAlign==='center'?'middle':b.textAlign==='right'?'end':'start')+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'">'+lettering+'</g>';
 
    }
@@ -1491,6 +1569,6 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+','+updateFilter.toString()+');</script>';
  }
 
- return {hoverText,hoverLettering,normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
+ return {fitTextBox,fittedLettering,sizeTextBlock,hoverText,hoverLettering,normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
