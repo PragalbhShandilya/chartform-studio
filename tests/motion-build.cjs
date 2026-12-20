@@ -27,3 +27,24 @@ assert.deepEqual(plan(bridge).tracks.map(track=>track.key),bridgeKeys);
 assert.deepEqual(plan({...bridge,waterfallOpening:''}).tracks.map(track=>track.key),bridgeKeys.slice(1));
 const bridgePanel={id:'budget',kind:'chart',title:'Budget',chartType:'waterfall',animateChart:true,chartOptions:{waterfallOpening:'200'}};
 assert.deepEqual(plan({...bridge,waterfallOpening:'',infographic:{blocks:[bridgePanel]}}).tracks.map(track=>track.key),bridgeKeys.map(key=>'panel:budget:'+key));
+
+// The cascade has three starts at 0, .14 and .28 seconds. Rendering,
+// scrubbing and animated SVG must agree on the final instant.
+{
+ const {planMotionCues}=require('../motion-build.js');
+ const project={...p,motionSequence:'cascade',motionDuration:'0.4'};
+ const q=plan(project);
+ assert.equal(duration(project),.68);
+ assert.equal(frame(q.tracks[1],.1,q.steps),0);
+ assert.ok(Math.abs(frame(q.tracks[1],.5,q.steps)-.5)<1e-8);
+ assert.equal(frame(q.tracks[2],1,q.steps),1);
+ assert.match(markup('x',q,q.tracks[1].key,{},null,true,[.5,.5],.4),/animation-delay:0.1399|animation-delay:0.14/);
+ const edited=plan({...project,...planMotionCues(project,'3:fade,1:rise,*:off')});
+ assert.equal(edited.steps,2);
+ assert.equal(edited.tracks[0].key,q.tracks[2].key);
+ assert.equal(edited.tracks[0].effect,'fade');
+ assert.throws(()=>planMotionCues(project,'4:fade'));
+ assert.throws(()=>planMotionCues(project,'2:draw'));
+ assert.throws(()=>planMotionCues(project,'1:fade,1:rise'));
+ assert.equal(duration({...project,motionTrigger:'click'}),1.2);
+}

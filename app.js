@@ -1173,7 +1173,7 @@ const InfographicStudio=(()=>{
    }else if(b.kind==='flow'){
     const width=b.width-16,height=b.height-50;
     const wrapLink=project.motion==='build'&&buildPlan&&buildMarkup
-     ?(mark,edge,geometry)=>buildMarkup(mark,buildPlan,flowKey(b.id,edge),geometry,progress,animated,buildEasing,Math.max(.5,Math.min(5,Number(project.motionDuration)||1.5)))
+     ?(mark,edge,geometry)=>buildMarkup(mark,buildPlan,flowKey(b.id,edge),geometry,progress,animated,buildEasing,Math.max(.1,Math.min(12,Number(project.motionDuration)||1.5)))
      :undefined;
     const hub=b.flowMode==='hub',heading=hub&&!b.title?0:42;
     const frame=hub?{x:b.x,y:b.y+heading,width:b.width,height:b.height-heading}:
@@ -1188,7 +1188,7 @@ const InfographicStudio=(()=>{
     body=text(b.title,b.x+18,b.y+26,b.width-36,17,color,650,30);
     const words=buildPlan?.wordLayouts?.get(b.id)??cloud(project,b);
     if(!words.length)body+=text('Add words and positive weights in the data editor',b.x+18,b.y+70,b.width-36,16,color,400,b.height-70);
-    for(const word of words){let mark='<text class="markpoint info-word" data-info-word="'+word.index+'" tabindex="0" role="button" aria-label="'+esc(word.word+': '+formatNumber(word.weight))+'" data-chart-row="'+word.index+'" data-chart-series="'+(Math.max(1,b.series)-1)+'" x="'+word.x+'" y="'+word.y+'" text-anchor="middle" font-size="'+word.size+'" font-weight="'+b.fontWeight+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'" fill="'+(ruleInk(Math.max(1,b.series),word.weight)||word.color)+'" transform="rotate('+word.rotation+' '+word.x+' '+word.y+')" style="cursor:grab"><title>'+esc(word.word+': '+formatNumber(word.weight))+'</title>'+esc(word.word)+'</text>';if(project.motion==='build'&&buildPlan&&buildMarkup)mark=buildMarkup(mark,buildPlan,'word:'+b.id+':'+word.index,{x:word.x-word.size*word.word.length*.3,y:word.y-word.size,width:word.size*word.word.length*.6,height:word.size*1.3,base:word.y},progress,animated,[.5,.5],Math.max(.5,Number(project.motionDuration)||1.5));body+=mark;}
+    for(const word of words){let mark='<text class="markpoint info-word" data-info-word="'+word.index+'" tabindex="0" role="button" aria-label="'+esc(word.word+': '+formatNumber(word.weight))+'" data-chart-row="'+word.index+'" data-chart-series="'+(Math.max(1,b.series)-1)+'" x="'+word.x+'" y="'+word.y+'" text-anchor="middle" font-size="'+word.size+'" font-weight="'+b.fontWeight+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'" fill="'+(ruleInk(Math.max(1,b.series),word.weight)||word.color)+'" transform="rotate('+word.rotation+' '+word.x+' '+word.y+')" style="cursor:grab"><title>'+esc(word.word+': '+formatNumber(word.weight))+'</title>'+esc(word.word)+'</text>';if(project.motion==='build'&&buildPlan&&buildMarkup)mark=buildMarkup(mark,buildPlan,'word:'+b.id+':'+word.index,{x:word.x-word.size*word.word.length*.3,y:word.y-word.size,width:word.size*word.word.length*.6,height:word.size*1.3,base:word.y},progress,animated,buildEasing,Math.max(.1,Math.min(12,Number(project.motionDuration)||1.5)));body+=mark;}
    }
    else if(b.kind==='timeline'){
     const rows=project.rows.slice(0,12),gap=(b.height-48)/Math.max(1,rows.length);body=text(b.title,b.x+18,b.y+24,b.width-36,17,color,650,28)+'<path d="M'+(b.x+25)+' '+(b.y+48)+'V'+(b.y+b.height-12)+'" stroke="'+color+'" opacity=".25"/>';
@@ -1211,7 +1211,7 @@ const InfographicStudio=(()=>{
     content+='<g class="info-handle info-edit-chart" data-info-edit-chart="'+b.id+'" tabindex="0" role="button" aria-label="Edit chart and bars" style="cursor:pointer"><rect x="'+(b.x+b.width-114)+'" y="'+(b.y+6)+'" width="106" height="24" rx="5" fill="#2a3245" stroke="#8da9dd"/><text x="'+(b.x+b.width-61)+'" y="'+(b.y+22)+'" text-anchor="middle" font-size="12" fill="#fff">Edit chart</text></g>';
    }
    content+='</g>';
-   if(b.kind!=='wordcloud'&&b.kind!=='flow'&&project.motion==='build'&&buildPlan&&buildMarkup)content=buildMarkup(content,buildPlan,'block:'+b.id,{x:b.x,y:b.y,width:b.width,height:b.height,base:b.y+b.height},progress,animated,[.5,.5],Math.max(.5,Number(project.motionDuration)||1.5));
+   if(b.kind!=='wordcloud'&&b.kind!=='flow'&&project.motion==='build'&&buildPlan&&buildMarkup)content=buildMarkup(content,buildPlan,'block:'+b.id,{x:b.x,y:b.y,width:b.width,height:b.height,base:b.y+b.height},progress,animated,buildEasing,Math.max(.1,Math.min(12,Number(project.motionDuration)||1.5)));
    else if((project.motion==='fade'||project.motion==='stagger'||project.motion==='reveal')&&progress!==null)content='<g opacity="'+Math.max(0,Math.min(1,progress))+'">'+content+'</g>';
    // Preserve the document order for data bindings. Only sort artwork.
    if(overlayStack)overlayStack.push({rank:b.layer??doc.blocks.indexOf(b),content});
@@ -2323,7 +2323,7 @@ function syncElementMotion(){
  const building=state.motion==='build',plan=chartBuildPlan(state);
  $('elementMotionControls').hidden=!building;
  $('previewElementBuild').disabled=$('presentElementBuild').disabled=!plan.steps;
- $('motionDurationLabel').textContent=building?'Time per element':'Duration';
+ $('motionDurationLabel').textContent=building?'Seconds per element':'Duration (seconds)';
  $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Set a separate effect and sequence position for each chart element':state.infographic?'Animate each infographic block with its own effect and order':'Choose a column, bar, stacked, line, step, area, combo, waterfall, pie, donut, heatmap, histogram, funnel or box plot for element builds';
  $('elementMotionEstimate').textContent=plan.steps+' '+(state.motionSequence==='together'?'build':'steps')+' · '+chartBuildDuration(state)+' '+(chartBuildDuration(state)===1?'second':'seconds')+' total';
  const list=$('elementMotionList');list.replaceChildren();
@@ -2342,7 +2342,25 @@ function syncElementMotion(){
   const actions=document.createElement('div');actions.append(effect,up,down);item.append(label,actions);list.append(item);
  }
 }
+// Keep the curve preset and precise keyframe controls in sync.
+function curvePatch(name){
+ if(!['in','out','linear'].includes(name))throw Error('Unknown speed curve');
+ return {motionKeyTime:'50',motionKeyValue:name==='in'?'22':name==='out'?'78':'50'};
+}
+function curveName(project){
+ const [t,v]=motionKey(project);
+ return t===v?'linear':t!==.5?'custom':v===.22?'in':v===.78?'out':'custom';
+}
+$('motionEase').onchange=e=>update(curvePatch(e.target.value));
+$('motionDuration').onchange=e=>{
+ const field=e.target;
+ if(field.value&&field.validity.valid)update({motionDuration:String(field.valueAsNumber)});
+ else {field.value=state.motionDuration;notice('Enter 0.10 to 12 seconds, in hundredths of a second.')}
+};
 function syncMotionTiming(){
+ $('motionEase').value=curveName(state);
+ const cascade=$('motionSequence').querySelector('[value="cascade"]');
+ cascade.disabled=state.motionTrigger==='click';
  drawMotionCurve(motionKey(state));
  $('motionTiming').disabled=state.motion==='none';
  syncElementMotion();
@@ -2368,7 +2386,7 @@ $('applyMotionTiming').onclick=()=>{
  stopPlayback();
  pauseMotion();
  update(values);
- const steps=state.motion==='build'?Math.max(1,chartBuildPlan(state).steps):1;
+ const steps=state.motion==='build'?chartBuildDuration(state)/Number(state.motionDuration):1;
  showMotionPosition(Number(values.motionKeyTime)/steps);
  $('motionTimingStatus').textContent=state.motion==='build'?'Previewing the first element: '+values.motionKeyValue+'% effect at '+values.motionKeyTime+'% of its duration.':'Previewing '+values.motionKeyValue+'% effect at '+values.motionKeyTime+'% of the animation.';
 };
@@ -3721,7 +3739,7 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
 
  const buildPlan=state._globalBuildPlan||preparedBuildPlan||chartBuildPlan(state);
  const motion=(animated||progress!==null)&&['build','reveal','fade','stagger'].includes(state.motion)&&!(state.motion==='build'&&!buildPlan.steps)?state.motion:'';
- const duration=Math.max(.5,Math.min(5,Number(state.motionDuration)||1.5));
+ const duration=Math.max(.1,Math.min(12,Number(state.motionDuration)||1.5));
  const key=motionKey(state);
  const motionCss=motion==='build'&&animated?chartBuildCss:motion&&progress===null?
   '.motion-reveal{animation:cf-reveal '+duration+'s linear both;animation-timing-function:'+motionEase(key)+'}'+
@@ -5502,6 +5520,10 @@ function aiRequestPayload(prompt,newSlide,datasets=[]){
  const context={conversation,...(conversationSummary.length?{conversationSummary}:{})};
  if(isBlankAIConversation())return {prompt,outputMode,destination:'new',chart:null,...context,slides:[],...(datasets.length?{datasets}:{})};
  const chart=aiContextChart(state);
+ if(!newSlide&&/animat|motion|fade|draw|speed|slow|fast|cascade|stagger|reveal|entrance|eas(e|ing)|playback|one by one|rise|on click/i.test(prompt)){
+  chart.motionEase=curveName(state);
+  chart.motionTracks=chartBuildPlan(state).tracks.slice(0,80).map((t,i)=>[i+1,t.kind,t.name.slice(0,48),t.enabled?t.effect:'off'].join(':')).join(' | ').slice(0,1980);
+ }
  const projects=slideDeck.map((slide,index)=>index===activeSlide?aiContextChart(currentSlideProject()):aiContextChart(slide.project));
  const slides=projects.map(({rows,infographic,headers,title,subtitle,source,type,color,background},index)=>{
   const active=index===activeSlide;
@@ -5555,7 +5577,7 @@ function aiRequestPayload(prompt,newSlide,datasets=[]){
 }
 function applyAIAppearanceEdits(base,edits){
  if(!Array.isArray(edits)||!edits.length||edits.length>80)throw Error('The requested formatting changes could not be applied.');
- const fields=new Set('barWidth axisLabelSize chartHeight title subtitle xTitle yTitle comboSecondaryAxis secondaryTitle secondaryMin secondaryMax body color background gridColor fill grid gridHorizontal gridVertical points legend showXAxis showYAxis dataLabels transparentBackground italic underline animateChart type chartFont legendPosition dataLabelPosition dataLabelContent dataLabelSize dataLabelDensity dataLabelRotation roundStartAngle donutHoleRatio donutCenterLabel textAlign motion motionTrigger motionSequence motionDuration valueMin valueMax xMin xMax decimals fontSize titleFontSize subtitleFontSize x y width height fontWeight fontFamily'.split(' '));
+ const fields=new Set('motionCues motionEase barWidth axisLabelSize chartHeight title subtitle xTitle yTitle comboSecondaryAxis secondaryTitle secondaryMin secondaryMax body color background gridColor fill grid gridHorizontal gridVertical points legend showXAxis showYAxis dataLabels transparentBackground italic underline animateChart type chartFont legendPosition dataLabelPosition dataLabelContent dataLabelSize dataLabelDensity dataLabelRotation roundStartAngle donutHoleRatio donutCenterLabel textAlign motion motionTrigger motionSequence motionDuration valueMin valueMax xMin xMax decimals fontSize titleFontSize subtitleFontSize x y width height fontWeight fontFamily'.split(' '));
  const directBlock=new Set('title body fontSize fontWeight italic underline textAlign fill x y width height transparentBackground animateChart'.split(' '));
  const chartOnly=new Set('barWidth axisLabelSize chartHeight type grid gridHorizontal gridVertical gridColor points legend showXAxis showYAxis xTitle yTitle comboSecondaryAxis secondaryTitle secondaryMin secondaryMax valueMin valueMax xMin xMax dataLabels dataLabelPosition dataLabelContent dataLabelSize dataLabelDensity dataLabelRotation roundStartAngle donutHoleRatio donutCenterLabel chartFont legendPosition motion motionDuration motionTrigger motionSequence decimals background'.split(' '));
  const changes={},blocks=base.infographic?.blocks?.map(block=>({...block,chartOptions:{...block.chartOptions}}));
@@ -5567,6 +5589,8 @@ function applyAIAppearanceEdits(base,edits){
   seen.add(key);
   if(!blockId){
    if(['body','fill','fontSize','fontFamily','fontWeight','italic','underline','textAlign','x','y','width','height','animateChart'].includes(field))throw Error('Choose the infographic element to format.');
+   if(field==='motionCues'){Object.assign(changes,planMotionCues(base,value));continue}
+   if(field==='motionEase'){Object.assign(changes,curvePatch(value));continue}
    if(field==='titleFontSize'||field==='subtitleFontSize'){
     const target=field==='titleFontSize'?'title':'subtitle';
     changes.textStyles={...(changes.textStyles||base.textStyles),[target]:{...(changes.textStyles||base.textStyles)?.[target],fontSize:value}};
@@ -5596,6 +5620,11 @@ function applyAIAppearanceEdits(base,edits){
  const validRange=project=>{
   for(const [min,max] of [['valueMin','valueMax'],['xMin','xMax'],['secondaryMin','secondaryMax']])if(project[min]!==''&&project[min]!==undefined&&project[max]!==''&&project[max]!==undefined&&Number(project[min])>=Number(project[max]))throw Error('The axis maximum must be greater than its minimum.');
  };
+ if((changes.motionSequence??base.motionSequence)==='cascade'&&(changes.motionTrigger??base.motionTrigger)==='click'){
+  if(changes.motionSequence==='cascade'&&changes.motionTrigger==='click')throw Error('Cascade needs automatic playback. Choose sequential steps for click playback.');
+  if(changes.motionSequence==='cascade')changes.motionTrigger='automatic';
+  else changes.motionSequence='elements';
+ }
  validRange({...base,...changes});
  if(blocks){
   const pageHeight={portrait:1060,square:820,landscape:480}[base.infographic.format]||1060;
@@ -5622,6 +5651,7 @@ function aiPlannedAppearance(project,blockId,field){
   const mini={...project,...block.chartOptions,...(typeof chartPanelData==='function'?chartPanelData(project,block,InfographicStudio.panelColumns(project,block)):{}),type:block.chartType,infographic:null,_panelWidth:block.width};
   return aiPlannedAppearance(mini,'',field);
  }
+ if(field==='motionEase')return curveName(project);
  if(field==='type')return project.type;
  if(field==='titleFontSize'||field==='subtitleFontSize'){
   const key=field==='titleFontSize'?'title':'subtitle';
@@ -5637,7 +5667,11 @@ function verifyAIRequestOutput(project,result,previous){
  for(const step of result?.requestPlan||[]){
   const {check,blockId='',field,expected}=step;
   let valid=true;
-  if(['equals','increase','decrease'].includes(check)){
+  if(field==='motionCues'&&check==='equals'){
+   const wanted=chartBuildPlan({...previous,...planMotionCues(previous,expected)});
+   const signature=plan=>JSON.stringify(plan.tracks.map(t=>[t.key,t.enabled,t.effect]));
+   valid=signature(wanted)===signature(chartBuildPlan(project));
+  }else if(['equals','increase','decrease'].includes(check)){
    const actual=aiPlannedAppearance(project,blockId,field);
    if(check==='equals'){
     // Hex digits are case insensitive. Keep authored text case sensitive.
@@ -5679,6 +5713,10 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
  }
  const blankAI=isBlankAIConversation();
  const needsChart='Create or open a chart first, then send the edit again.';
+ // Let the model interpret timing and order together before any local
+ // command can consume just the chart-type portion of a motion request.
+ if(!blankAI&&!newSlide&&!location.hostname.endsWith('github.io')&&/\b(animate|animation|animations|stagger|cascade|playback|fade in|ease out|ease in)\b/i.test(prompt)&&
+  /\b(seconds?|ms|faster|slower|first|then|together|one by one|speed|click|overlap|stagger|cascade|ease|reverse|last)\b/i.test(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
  const overlay=anchoredOverlayCommand(prompt);
  if(blankAI&&overlay)return needsChart;
  if(overlay?.slide!==undefined){
@@ -7955,7 +7993,7 @@ for(const [key,range] of Object.entries(proportionFields))$(key).addEventListene
  }
  update({[key]:value??''});
 });
-for(const k of [...chartTextFields,...styleKeys.filter(key=>!['color','seriesColors','motionKeyTime','motionKeyValue'].includes(key)&&!Object.hasOwn(proportionFields,key))])$(k).addEventListener('input',e=>update(k==='motion'&&e.target.value==='build'?{motion:'build',motionKeyTime:'50',motionKeyValue:'50'}:{[k]:e.target.type==='checkbox'?e.target.checked:e.target.value}));
+for(const k of [...chartTextFields,...styleKeys.filter(key=>!['color','seriesColors','motionDuration','motionKeyTime','motionKeyValue'].includes(key)&&!Object.hasOwn(proportionFields,key))])$(k).addEventListener('input',e=>update(k==='motionTrigger'&&e.target.value==='click'&&state.motionSequence==='cascade'?{motionTrigger:'click',motionSequence:'elements'}:{[k]:e.target.type==='checkbox'?e.target.checked:e.target.value}));
 let colorRows,colorHeaders,colorType;
 function selectedColorTarget(){
  return [Number($('colorSeries').value),$('colorPoint').value];
@@ -8317,13 +8355,14 @@ $('projectFile').onchange=async event=>{
 };
 function normalizeStyle(value){
  if(!value||typeof value!=='object')return {};
- const enums={chartFont:Object.keys(chartFonts),type:chartTypes,motion:['none','build','reveal','fade','stagger'],motionTrigger:['automatic','click'],motionSequence:['elements','together'],motionDuration:['0.5','1','1.5','2','3','5'],dataLabelPosition:['auto','above','below','left','right','center','insideEnd','outsideEnd'],dataLabelContent:['value','category','categoryValue','seriesValue','share','categoryShare','runningTotal'],dataLabelSize:['auto','9','11','13','16','20'],dataLabelDensity:['auto','all'],dataLabelRotation:['none','vertical','auto'],legendPosition:['top','bottom','left','right'],donutCenterLabel:['total','none']};
+ const enums={chartFont:Object.keys(chartFonts),type:chartTypes,motion:['none','build','reveal','fade','stagger'],motionTrigger:['automatic','click'],motionSequence:['elements','together','cascade'],dataLabelPosition:['auto','above','below','left','right','center','insideEnd','outsideEnd'],dataLabelContent:['value','category','categoryValue','seriesValue','share','categoryShare','runningTotal'],dataLabelSize:['auto','9','11','13','16','20'],dataLabelDensity:['auto','all'],dataLabelRotation:['none','vertical','auto'],legendPosition:['top','bottom','left','right'],donutCenterLabel:['total','none']};
  return Object.fromEntries(styleKeys.flatMap(key=>{
   const item=value[key];
   if(Object.hasOwn(proportionFields,key)){
    const option=proportionSetting(item,...proportionFields[key]);
    return option===undefined?(item===''?[[key,'']]:[]):[[key,option]];
   }
+  if(key==='motionDuration')return Number(item)>=.1&&Number(item)<=12?[[key,String(Number(item))]]:[];
   if(key==='motionKeyTime'||key==='motionKeyValue'){
    const number=Number(item);
    const min=key==='motionKeyTime'?1:0,max=key==='motionKeyTime'?99:100;
@@ -8816,7 +8855,7 @@ function renderBuildCue(output,plan,completed,together,showNext){
  }
 }
 function exportBuildControls(project){
- const plan=chartBuildPlan(project),key=motionKey(project),duration=Math.max(.5,Math.min(5,Number(project.motionDuration)||1.5));
+ const plan=chartBuildPlan(project),key=motionKey(project),duration=Math.max(.1,Math.min(12,Number(project.motionDuration)||1.5));
  const safe=value=>JSON.stringify(value).replaceAll('<',String.fromCharCode(92)+'u003c');
  const script=[chartBuildFraction,applyChartBuildPlan,renderBuildCue].map(fn=>fn.toString()).join('\n')+`
  const plan=${safe(plan)},easing=${safe(key)},root=document.querySelector('svg');
@@ -8913,7 +8952,7 @@ function nextPresentationBuild(){
  const target=presentationBuildStep+1;
  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){settlePresentationBuild(target);return}
  const from=presentationBuildStep/presentationBuildPlan.steps,to=target/presentationBuildPlan.steps;
- const duration=Math.max(.5,Math.min(5,Number(presentationBuildProject.motionDuration)||1.5))*1000;
+ const duration=Math.max(.1,Math.min(12,Number(presentationBuildProject.motionDuration)||1.5))*1000;
  let start;
  previousPresentationButton.disabled=true;
  $('presentationBuildNext').disabled=true;
@@ -13912,6 +13951,7 @@ function mergeShared(base,mine,theirs,sharedWins=null,field='',path=[]){
     try{merged=mergeShared(target.base,snapshot(),data.slides)}
     catch{
      target.conflict=true;target.review={slides:data.slides,revision:data.revision};status('Both versions changed the same content. Leave to keep your local version, or load the shared version and discard local changes.',true);
+     if(typeof chatOpen!=='undefined'&&chatOpen)chatMessage('assistant','Another editor changed the same property. Open Resolve edits to choose which value to keep.',false);
      if(dialog.open)openShare();return;
     }
     receiving=true;
@@ -13993,6 +14033,13 @@ function mergeShared(base,mine,theirs,sharedWins=null,field='',path=[]){
       finally{receiving=false}
       target.base=review.slides;target.revision=review.revision;
       target.conflict=false;target.review=null;
+      if(typeof chatOpen!=='undefined'&&chatOpen){
+       const summary=conflicts.map(({path,field,mine,theirs})=>{
+        const chosen=choices.get(JSON.stringify(path))==='mine'?mine:theirs;
+        return field.replace(/([A-Z])/g,' $1').toLowerCase()+' = '+String(chosen).slice(0,90);
+       });
+       chatMessage('assistant','Conflict resolution selected '+summary.slice(0,6).join(', ')+'.');
+      }
       dialog.close();status('Changes pending');globalThis.chartformPublishEdit();
      };
     }

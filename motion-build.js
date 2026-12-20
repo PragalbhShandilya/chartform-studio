@@ -99,19 +99,28 @@ function chartBuildPlan(project){
  tracks.sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity));
  let step=0;
  for(const track of tracks){track.step=track.enabled?(project.motionSequence==='together'?0:step++):-1}
+ // Automatic cascade starts the next entrance 35% into the previous
+ // one. A click build must retain a separate stop for each active item.
+ if(project.motionSequence==='cascade'&&project.motionTrigger!=='click'&&step>1){
+  const units=1+(step-1)*.35;
+  for(const track of tracks)if(track.enabled){track.start=track.step*.35;track.units=units}
+ }
  return {tracks,wordLayouts,steps:project.motionSequence==='together'?(tracks.some(t=>t.enabled)?1:0):step};
 }
 // Resolve how far one step has progressed at the current playhead position.
 // Translate overall progress into progress for one item. Test before its start, midway through and after completion.
 function chartBuildFraction(track,progress,steps,key=[.5,.5]){
  if(!track.enabled)return 1;
- const local=Math.max(0,Math.min(1,progress*steps-track.step));
+ const local=Math.max(0,Math.min(1,progress*(track.units??steps)-(track.start??track.step)));
  const [time,value]=key;
  return local<=time?local*value/time:value+(local-time)*(1-value)/(1-time);
 }
 function chartBuildDuration(project){
- const duration=Math.max(.5,Math.min(5,Number(project.motionDuration)||1.5));
- return duration*Math.max(1,project.motion==='build'?chartBuildPlan(project).steps:1);
+ const duration=Math.max(.1,Math.min(12,Number(project.motionDuration)||1.5));
+ if(project.motion!=='build')return duration;
+ const plan=chartBuildPlan(project);
+ const units=plan.tracks.find(t=>t.enabled)?.units??Math.max(1,plan.steps);
+ return Math.round(duration*units*100000)/100000;
 }
 // Generate the SVG used for partial reveals during playback.
 function chartBuildMarkup(content,plan,key,geometry,progress,animated,easing,duration){
@@ -125,7 +134,7 @@ function chartBuildMarkup(content,plan,key,geometry,progress,animated,easing,dur
  const id='cfBuild-'+key.replaceAll(':','-');
  let attributes=' data-build-key="'+key+'" data-build-effect="'+effect+'"';
  let style='';
- const timing='animation-duration:'+duration+'s;animation-delay:'+(track.step*duration)+'s;animation-fill-mode:both;animation-timing-function:'+(geometry.ease||'linear(0 0%,'+easing[1]+' '+(easing[0]*100)+'%,1 100%)')+';';
+ const timing='animation-duration:'+duration+'s;animation-delay:'+((track.start??track.step)*duration)+'s;animation-fill-mode:both;animation-timing-function:'+(geometry.ease||'linear(0 0%,'+easing[1]+' '+(easing[0]*100)+'%,1 100%)')+';';
  if(effect==='rise'){
   attributes+=' data-build-base="'+base+'" data-build-axis="'+axis+'"';
   attributes+=' transform="'+(axis==='x'?'translate('+base+' 0) scale('+fraction+' 1) translate('+(-base)+' 0)':'translate(0 '+base+') scale(1 '+fraction+') translate(0 '+(-base)+')')+'" opacity="'+(fraction>0?1:0)+'"';
@@ -160,3 +169,27 @@ function applyChartBuildPlan(root,plan,progress,easing){
 }
 const chartBuildCss='@keyframes cf-build-y{0%{transform:scaleY(0);opacity:0}.001%{opacity:1}100%{transform:scaleY(1);opacity:1}}@keyframes cf-build-x{0%{transform:scaleX(0);opacity:0}.001%{opacity:1}100%{transform:scaleX(1);opacity:1}}@keyframes cf-build-draw{from{width:0}to{width:var(--build-width)}}@keyframes cf-build-fade{from{opacity:0}to{opacity:1}}@media(prefers-reduced-motion:reduce){[data-build-key],.build-wipe{animation:none!important}}';
 if(typeof module!=='undefined')module.exports={chartBuildPlan,chartBuildFraction,chartBuildDuration,chartBuildMarkup};
+
+// Treat model output as data. Resolve one-based track numbers against the
+// displayed order once, then store stable keys as if the user moved each row.
+function planMotionCues(project,script){
+ const {tracks}=chartBuildPlan(project);
+ if(!tracks.length||typeof script!=='string'||script.length>2000)throw Error('This visual has no available animation tracks.');
+ const order=[],elements={...project.motionElements},seen=new Set();
+ for(const token of script.split(',')){
+  const match=/^(\*|[1-9]\d{0,3}):(fade|rise|draw|off|default)$/.exec(token.trim());
+  if(!match)throw Error('Invalid animation cue. No changes were applied.');
+  const selected=match[1]==='*'?tracks.filter(t=>!seen.has(t.key)):[tracks[Number(match[1])-1]];
+  for(const track of selected){
+   if(!track||seen.has(track.key))throw Error('The animation refers to an unavailable or repeated element.');
+   const effect=match[2];
+   if(effect==='rise'&&!['bar','block'].includes(track.kind)||effect==='draw'&&!['line','block'].includes(track.kind))
+    throw Error('The requested animation does not fit '+track.name+'.');
+   seen.add(track.key);order.push(track.key);
+   elements[track.key]=effect==='off'?{...elements[track.key],enabled:false}:
+    {enabled:true,effect:effect==='default'?(track.kind==='bar'?'rise':track.kind==='line'?'draw':'fade'):effect};
+  }
+ }
+ return {motion:'build',motionElements:elements,motionElementOrder:order.concat(tracks.filter(t=>!seen.has(t.key)).map(t=>t.key))};
+}
+if(typeof module!=='undefined')module.exports.planMotionCues=planMotionCues;

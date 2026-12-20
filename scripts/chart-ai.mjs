@@ -25,7 +25,7 @@ schema.properties.chart.anyOf[1].required.push('categoryLabel');
 schema.properties.chart.anyOf[1].properties.headers={type:'array',minItems:1,maxItems:8,items:{type:'string'}};
 schema.properties.chart.anyOf[1].properties.seriesPalette={type:'array',maxItems:8,items:{anyOf:[{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},{type:'null'}]}};
 schema.properties.chart.anyOf[1].required.push('seriesPalette');
-const motionOptions={motionTrigger:['automatic','click'],motionSequence:['elements','together'],motionDuration:['0.5','1','1.5','2','3','5']};
+const motionOptions={motionTrigger:['automatic','click'],motionSequence:['elements','together','cascade'],motionDuration:['0.1','0.2','0.25','0.3','0.4','0.5','0.6','0.75','0.8','1','1.25','1.5','2','2.5','3','4','5','6','8','10','12']};
 for(const [key,values] of Object.entries(motionOptions)){schema.properties.chart.anyOf[1].properties[key]={type:'string',enum:values};schema.properties.chart.anyOf[1].required.push(key);}
 const sourceSchema={type:'object',additionalProperties:false,properties:{title:{type:'string'},url:{type:'string'}},required:['title','url']};
 schema.properties.dataOrigin={type:'string',enum:['provided','web','mixed','clarification','conversation']};
@@ -95,8 +95,8 @@ const appearanceNumbers={...chartSizeOptions,donutHoleRatio:[.3,.85],roundStartA
 const blockOnlyAppearance=['body','fontSize','fontFamily','fontWeight','italic','underline','textAlign','fill','x','y','width','height','animateChart'];
 const blockAppearance=['title','color','fill','background','transparentBackground','x','y','width','height'];
 const blockTextAppearance=['fontSize','fontWeight','italic','underline','textAlign'];
-const infographicAppearance=['title','subtitle','color','background','transparentBackground','decimals','motion',...Object.keys(motionOptions)];
-const appearanceFields=[
+const infographicAppearance=['motionEase','motionCues','title','subtitle','color','background','transparentBackground','decimals','motion',...Object.keys(motionOptions)];
+const appearanceFields=['motionEase','motionCues',
  ...Object.keys(appearanceTextLengths),...appearanceColors,...appearanceBooleans,
  ...Object.keys(appearanceEnums),...appearanceRanges,...Object.keys(appearanceNumbers),'fontWeight',
 ];
@@ -692,6 +692,17 @@ function canonicalChartType(value){
  return new Map([['doughnut','donut'],['ring','donut'],['combination','combo'],['line and column','combo'],['line with markers','line'],['lines','line'],['scatter plot','scatter'],['xy scatter','scatter'],['box and whisker','box'],['box plot','box'],['filled radar','radarFilled'],['spider','radar'],['stepped line','step']]).get(name);
 }
 function normalizeAppearanceValue(field,value){
+ // Motion edits only carry declarative track references, never executable CSS.
+ if(field==='motionDuration'){
+  const seconds=Number(value);
+  if(['number','string'].includes(typeof value)&&seconds>=.1&&seconds<=12&&Math.abs(seconds*100-Math.round(seconds*100))<1e-7)return String(seconds);
+  return;
+ }
+ if(field==='motionEase')return ['in','out','linear'].includes(value)?value:undefined;
+ if(field==='motionCues'&&typeof value==='string'&&value.length<=2000){
+  const tokens=value.split(',').map(t=>t.trim().toLowerCase());
+  if(tokens.every(t=>/^(\*|[1-9]\d{0,3}):(fade|rise|draw|off|default)$/.test(t)))return tokens.join(',');
+ }
  if(field==='type')return canonicalChartType(value);
  if(Object.hasOwn(appearanceTextLengths,field)&&typeof value==='string'&&value.length<=appearanceTextLengths[field])return value;
  if(appearanceColors.includes(field)&&typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value))return value.toLowerCase();
@@ -737,6 +748,7 @@ function normalizeChartAxes(raw,type){
 }
 function appearanceFieldFits(field,block,infographic){
  if(!block)return !blockOnlyAppearance.includes(field)&&(!infographic||infographicAppearance.includes(field));
+ if(['motionCues','motionEase'].includes(field))return false;
  if(blockAppearance.includes(field))return true;
  if(block.kind==='chart')return field==='animateChart'||!['subtitle','decimals','titleFontSize','subtitleFontSize'].includes(field)&&!blockOnlyAppearance.includes(field);
  if(field==='body'||field==='fontFamily')return block.kind==='text';
@@ -1081,7 +1093,7 @@ function requestedDecimalPlaces(prompt){
  if(/\b(?:zero|no) decimals?\b/i.test(prompt))return 0;
 }
 
-const chartContextKeys=[...appearanceFields.filter(field=>!blockOnlyAppearance.includes(field)),'source','histogramMin','histogramMax','histogramBinCount'];
+const chartContextKeys=['motionTracks',...appearanceFields.filter(field=>!blockOnlyAppearance.includes(field)),'source','histogramMin','histogramMax','histogramBinCount'];
 const blockContextKeys=[...Object.keys(infoBlockSchema.properties),'chartSeries','italic','underline'];
 const contextFields=(value,keys)=>Object.fromEntries(keys.flatMap(key=>{
  const field=value?.[key];
@@ -1230,6 +1242,7 @@ const slideInstructions=[
 const conversationInstructions=[
  'You are the Chartform assistant. Decide what to do from the latest user message and relevant conversation.',
  'Read short follow-ups in context. Resolve it, that one, same as before, make it brighter, the tallest, second from the left, and similar references from the latest relevant user turn and the active visual. A supplied selection identifies selected text, marks or panels; an explicit named target takes precedence over the selection. Use selected objects when the request refers to that, this or it. Explicit corrections supersede older choices. For relative appearance, start from the current target setting and make a visible, restrained adjustment. For relative marks, distinguish plotted order from value rank, use the relevant panel and series, and use supplied values for comparisons. Proceed when there is one natural interpretation. When a genuinely ambiguous target would change the result, ask one question naming the likely targets.',
+ 'For motion on an existing visual, send chart:null and appearanceEdits with blockId empty. Use motion build for element animations. motionTracks lists the current one-based index:kind:name:effect. motionCues is one string of comma-separated index:effect pairs in playback order. Example 3:fade,1:rise,*:off fades track 3, grows bar 1 and leaves others visible. * means remaining tracks. Use fade for any track, rise only for bar or block, draw only for line or block, off for static, default for natural entrance. No duplicate indices. Do not invent tracks. Preserve unspecified tracks. motionSequence elements is sequential, together simultaneous, cascade overlaps with a new start every 35% of a duration. motionTrigger automatic or click (click uses elements). motionEase in accelerates, out decelerates, linear is steady. motionDuration is seconds PER track, 0.10 to 12 in hundredths. Convert milliseconds or divide total seconds by number of enabled steps (cascade divisor 1+0.35*(n-1), together divisor 1). For a faster follow-up decrease existing duration. Explain the actual chosen timing. For unsupported effects disclose any approximation.',
  'For a formatting-only edit to an existing visual, return chart:null, dataOrigin:provided, currentDataUse:unchanged, and appearanceEdits with only requested properties. Do not regenerate rows or layouts or use web search. Entries contain blockId, field, value. Use an empty blockId for a standalone chart, the selected chart panel when chart is already that panel, or infographic-wide settings like title and background. Otherwise target the exact infographic block ID, not its title. The field allowlist is '+appearanceFields.join(', ')+'. Use native controls: type for a chart-type change, color for the main series, background for the canvas or chart panel, gridHorizontal and gridVertical for individual gridline directions, dataLabels to show values, showXAxis and showYAxis for axis visibility, xTitle and yTitle for axis titles, decimals for display precision, legendPosition to move the legend, and titleFontSize or subtitleFontSize for standalone heading sizes. For a column and line chart use comboSecondaryAxis to put all line series on a right axis with its own title (secondaryTitle) and range (secondaryMin and secondaryMax). For explicit axis limits, use both bounds when needed, or empty strings on both bounds to restore automatic scaling. Only use xMin and xMax on scatter or bubble plots with numeric X values. For a chart panel use its chartOptions as the current reference and shared chart settings when a property is inherited; for infographic text use the matching block body, fontSize, fontFamily (use inherit to restore the chart font), fontWeight (400 or 700), italic, underline or textAlign. Use animateChart to toggle an infographic chart panel animation. Use appearanceEdits:[] outside this path. Never mix appearanceEdits with replacement charts or data changes. When the user also requests mark colours or annotations, pointStyleEdits and overlayEdits may accompany appearanceEdits against the same current visual; omit unchanged settings and confirm only returned edits.',
  'Treat formatting instructions as concrete requirements. For formatting edits, preserve existing data, units and settings unless the request changes them. Use a concise chart title and place units, period or scope in the subtitle. Keep series and category names readable while preserving their meaning and exact source headers for data bindings. Use the built-in legend for color keys and avoid duplicate text legends. For multi-series or many-category charts, give the panel room for its legend, axes and plotted marks, and keep nearby blocks outside the panel.',
  'Classify how the returned visual uses the active editing target in chart. Set currentDataUse to unchanged for changes to appearance, labels, chart type, annotations, layout, units displayed without changing stored values, or display precision when the existing table should stay intact. Use derived when sorting existing categories or series, filtering, aggregating, converting units, renaming fields in the table, or otherwise editing the existing rows. Sorting must return the requested row or series order using the original exact labels and values. Use none when replacing the table with new data, using only other slides, or returning no visual. A dataset supplied for a replacement is none even if it coincidentally contains the same values. An active slide is a reference only when its data was used.',
@@ -1362,7 +1375,7 @@ function validateRequestPlan(plan,chart,datasets=[]){
     if(value===undefined)throw Error('The AI could not interpret the requested '+field+' setting. Your chart has not changed.');
     return {description,check,blockId,field,expected:value};
    }
-   if(!Number.isFinite(requestAppearance(chart,blockId,field)))throw Error('The AI could not measure the existing appearance. Your chart has not changed.');
+   if(!Number.isFinite(field==='motionDuration'?Number(requestAppearance(chart,blockId,field)):requestAppearance(chart,blockId,field)))throw Error('The AI could not measure the existing appearance. Your chart has not changed.');
    return {description,check,blockId,field};
   }
   if(check==='visual'){
@@ -1455,7 +1468,8 @@ function verifyRequestPlan(plan,result,currentChart,onProgress,datasets=[]){
   const actual=patch?.value??requestAppearance(finalChart,blockId,field);
   if(check==='equals')return normalizeAppearanceValue(field,actual)!==expected;
   const previous=Number(requestAppearance(currentChart,blockId,field));
-  return !Number.isFinite(actual)||(check==='increase'?actual<=previous:actual>=previous);
+  const measured=field==='motionDuration'?Number(actual):actual;
+  return !Number.isFinite(measured)||(check==='increase'?measured<=previous:measured>=previous);
  };
  const unmet=[];
  for(const step of checks){
