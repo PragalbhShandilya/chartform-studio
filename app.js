@@ -5614,7 +5614,9 @@ function aiPlannedAppearance(project,blockId,field){
  if(block){
   if(field==='type')return block.chartType;
   if(field==='background')return block.kind==='chart'?block.chartOptions?.background??block.fill:block.fill;
-  if(field==='color'&&block.kind==='chart')return block.chartOptions?.color??project.color;
+  // Mirror applyAIAppearanceEdits. Only a chart panel inherits series ink.
+  // Text, metrics and shapes own their color independently of the chart.
+  if(field==='color')return block.kind==='chart'?(block.chartOptions?.color??project.color):block.color;
   if(field==='fontFamily')return block.fontFamily??'inherit';
   if(['title','body','fontSize','fontWeight','italic','underline','textAlign','fill','x','y','width','height','transparentBackground','animateChart'].includes(field))return block[field];
   const mini={...project,...block.chartOptions,...(typeof chartPanelData==='function'?chartPanelData(project,block,InfographicStudio.panelColumns(project,block)):{}),type:block.chartType,infographic:null,_panelWidth:block.width};
@@ -5637,7 +5639,12 @@ function verifyAIRequestOutput(project,result,previous){
   let valid=true;
   if(['equals','increase','decrease'].includes(check)){
    const actual=aiPlannedAppearance(project,blockId,field);
-   if(check==='equals')valid=actual===expected||typeof actual!=='boolean'&&typeof expected!=='boolean'&&actual!==undefined&&String(actual)===String(expected);
+   if(check==='equals'){
+    // Hex digits are case insensitive. Keep authored text case sensitive.
+    const hex=['color','background','fill','gridColor'].includes(field)&&/^#[a-f0-9]{6}$/i.test(expected);
+    valid=hex?String(actual).toLowerCase()===expected.toLowerCase():
+     actual===expected||typeof actual!=='boolean'&&typeof expected!=='boolean'&&actual!==undefined&&String(actual)===String(expected);
+   }
    else{
     const before=Number(aiPlannedAppearance(previous,blockId,field)),after=Number(actual);
     valid=Number.isFinite(before)&&Number.isFinite(after)&&(check==='increase'?after>before:after<before);
@@ -5645,7 +5652,7 @@ function verifyAIRequestOutput(project,result,previous){
   }else if(check==='preserveData')valid=sameTableEntries(project.rows,previous.rows)&&sameTableEntries(project.headers,previous.headers);
   else if(check==='visual')valid=Boolean(project.infographic)===(expected==='infographic');
   else if(check==='blockKind')valid=project.infographic?.blocks.some(block=>block.kind===expected);
-  if(!valid)throw Error('The final chart did not pass this check: '+step.description+'. No changes were applied.');
+  if(!valid)throw Error('The final chart did not pass this check: '+step.description.trim().replace(/[.]+$/,'')+'. No changes were applied.');
  }
 }
 // Validate a proposed change before updating the active chart or inserting a new slide.
