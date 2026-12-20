@@ -1043,7 +1043,7 @@ const InfographicStudio=(()=>{
    }else if(b.kind==='flow'){
     const width=b.width-16,height=b.height-50;
     const wrapLink=project.motion==='build'&&buildPlan&&buildMarkup
-     ?(mark,edge,geometry)=>buildMarkup(mark,buildPlan,flowKey(b.id,edge),geometry,progress,animated,buildEasing,Math.max(.5,Math.min(5,Number(project.motionDuration)||1.5)))
+     ?(mark,edge,geometry)=>buildMarkup(mark,buildPlan,flowKey(b.id,edge),geometry,progress,animated,buildEasing,Math.max(.1,Math.min(12,Number(project.motionDuration)||1.5)))
      :undefined;
     const hub=b.flowMode==='hub',heading=hub&&!b.title?0:42;
     const frame=hub?{x:b.x,y:b.y+heading,width:b.width,height:b.height-heading}:
@@ -1058,7 +1058,7 @@ const InfographicStudio=(()=>{
     body=text(b.title,b.x+18,b.y+26,b.width-36,17,color,650,30);
     const words=buildPlan?.wordLayouts?.get(b.id)??cloud(project,b);
     if(!words.length)body+=text('Add words and positive weights in the data editor',b.x+18,b.y+70,b.width-36,16,color,400,b.height-70);
-    for(const word of words){let mark='<text class="markpoint info-word" data-info-word="'+word.index+'" tabindex="0" role="button" aria-label="'+esc(word.word+': '+formatNumber(word.weight))+'" data-chart-row="'+word.index+'" data-chart-series="'+(Math.max(1,b.series)-1)+'" x="'+word.x+'" y="'+word.y+'" text-anchor="middle" font-size="'+word.size+'" font-weight="'+b.fontWeight+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'" fill="'+(ruleInk(Math.max(1,b.series),word.weight)||word.color)+'" transform="rotate('+word.rotation+' '+word.x+' '+word.y+')" style="cursor:grab"><title>'+esc(word.word+': '+formatNumber(word.weight))+'</title>'+esc(word.word)+'</text>';if(project.motion==='build'&&buildPlan&&buildMarkup)mark=buildMarkup(mark,buildPlan,'word:'+b.id+':'+word.index,{x:word.x-word.size*word.word.length*.3,y:word.y-word.size,width:word.size*word.word.length*.6,height:word.size*1.3,base:word.y},progress,animated,[.5,.5],Math.max(.5,Number(project.motionDuration)||1.5));body+=mark;}
+    for(const word of words){let mark='<text class="markpoint info-word" data-info-word="'+word.index+'" tabindex="0" role="button" aria-label="'+esc(word.word+': '+formatNumber(word.weight))+'" data-chart-row="'+word.index+'" data-chart-series="'+(Math.max(1,b.series)-1)+'" x="'+word.x+'" y="'+word.y+'" text-anchor="middle" font-size="'+word.size+'" font-weight="'+b.fontWeight+'" font-style="'+(b.italic?'italic':'normal')+'" text-decoration="'+(b.underline?'underline':'none')+'" fill="'+(ruleInk(Math.max(1,b.series),word.weight)||word.color)+'" transform="rotate('+word.rotation+' '+word.x+' '+word.y+')" style="cursor:grab"><title>'+esc(word.word+': '+formatNumber(word.weight))+'</title>'+esc(word.word)+'</text>';if(project.motion==='build'&&buildPlan&&buildMarkup)mark=buildMarkup(mark,buildPlan,'word:'+b.id+':'+word.index,{x:word.x-word.size*word.word.length*.3,y:word.y-word.size,width:word.size*word.word.length*.6,height:word.size*1.3,base:word.y},progress,animated,buildEasing,Math.max(.1,Math.min(12,Number(project.motionDuration)||1.5)));body+=mark;}
    }
    else if(b.kind==='timeline'){
     const rows=project.rows.slice(0,12),gap=(b.height-48)/Math.max(1,rows.length);body=text(b.title,b.x+18,b.y+24,b.width-36,17,color,650,28)+'<path d="M'+(b.x+25)+' '+(b.y+48)+'V'+(b.y+b.height-12)+'" stroke="'+color+'" opacity=".25"/>';
@@ -1081,7 +1081,7 @@ const InfographicStudio=(()=>{
     content+='<g class="info-handle info-edit-chart" data-info-edit-chart="'+b.id+'" tabindex="0" role="button" aria-label="Edit chart and bars" style="cursor:pointer"><rect x="'+(b.x+b.width-114)+'" y="'+(b.y+6)+'" width="106" height="24" rx="5" fill="#2a3245" stroke="#8da9dd"/><text x="'+(b.x+b.width-61)+'" y="'+(b.y+22)+'" text-anchor="middle" font-size="12" fill="#fff">Edit chart</text></g>';
    }
    content+='</g>';
-   if(b.kind!=='wordcloud'&&b.kind!=='flow'&&project.motion==='build'&&buildPlan&&buildMarkup)content=buildMarkup(content,buildPlan,'block:'+b.id,{x:b.x,y:b.y,width:b.width,height:b.height,base:b.y+b.height},progress,animated,[.5,.5],Math.max(.5,Number(project.motionDuration)||1.5));
+   if(b.kind!=='wordcloud'&&b.kind!=='flow'&&project.motion==='build'&&buildPlan&&buildMarkup)content=buildMarkup(content,buildPlan,'block:'+b.id,{x:b.x,y:b.y,width:b.width,height:b.height,base:b.y+b.height},progress,animated,buildEasing,Math.max(.1,Math.min(12,Number(project.motionDuration)||1.5)));
    else if((project.motion==='fade'||project.motion==='stagger'||project.motion==='reveal')&&progress!==null)content='<g opacity="'+Math.max(0,Math.min(1,progress))+'">'+content+'</g>';
    // Preserve the document order for data bindings. Only sort artwork.
    if(overlayStack)overlayStack.push({rank:b.layer??doc.blocks.indexOf(b),content});

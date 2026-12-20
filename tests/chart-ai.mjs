@@ -995,3 +995,10 @@ for(const name of ['Clustered Columns','grouped_column_chart','invalid layout'])
  assert.equal(creativeBrief({prompt:'change this budget',chart:{},destination:'current'}),'');
  assert.equal(creativeBrief({prompt:'match budget',reports:[{}]}),'');
 }
+
+{
+ const edits=[appearance('motion','build'),appearance('motionSequence','cascade'),appearance('motionCues','2:fade,1:rise,*:off'),appearance('motionEase','out'),appearance('motionDuration',.37)];
+ assert.equal(validateChartResponse(appearanceReply(edits),chart).appearanceEdits.at(-1).value,'0.37');
+ for(const edit of [appearance('motionDuration',-1),appearance('motionEase','custom CSS'),appearance('motionCues','0:draw')])
+  assert.throws(()=>validateChartResponse(appearanceReply([edit]),chart));
+}

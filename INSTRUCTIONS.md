@@ -231,3 +231,9 @@ Run `node tests/collaboration-lab/serve.mjs` and open http://127.0.0.1:49851/run
 - **Layer test** selects a covered item by its stable ID, sends it behind the other items, brings it forward and turns it 90°. Layer ranks control paint order without changing data indices. Drag the rotation handle for a custom angle or hold Shift for 15° steps.
 - **Auto text** changes the content of a narrow box. The renderer measures at the author’s font size and wraps or rotates the lines. A manual resize sets the available space. Font size remains a separate control.
 - **Panel test** opens an embedded chart by double-clicking, edits the subtitle and axis title and checks the saved subtitle on the infographic. Use a fresh Chart or Infographic before independent tests to reset earlier edits.
+
+### Directing motion with a prompt
+
+On an existing visual try “Fade the headline first, then reveal the other blocks in a cascade, 400 ms each, with a gentle finish”. The hosted assistant sees a numbered list of available tracks. The list is limited to 80 entries and 1,980 characters to keep prompts short. In scripts/chart-ai.mjs the model returns structured appearance edits. In motion-build.js, planMotionCues checks the requested effects and converts track numbers to stable keys. A disabled track stays visible. The model cannot supply executable animation code.
+
+Studio’s Motion inspector accepts 0.10–12 seconds per entrance. Choose **Cascade** to start each entrance 35% of a duration after the previous one starts. With three tracks at 0.4 seconds, the start times are 0, 0.14 and 0.28 seconds. The last track finishes at 0.68 seconds. Click builds keep separate steps. Speed curve presets use the same keyframe as Advanced timing, so changing a preset remains editable.
