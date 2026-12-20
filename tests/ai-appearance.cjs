@@ -53,3 +53,15 @@ assert.equal(context.aiPlannedAppearance(fresh,'','subtitleFontSize'),14);
 const long={...fresh,aiComposition:true,title:'X'.repeat(100)};
 assert.equal(context.aiAppearanceContext(long).textStyles.title.fontSize,22);
 assert.equal(context.aiPlannedAppearance(long,'','titleFontSize'),22);
+
+// A hosted edit on a shared infographic used to compare a text block's
+// new ink with the slide's default series color, rejecting valid changes.
+for(const kind of ['text','metric','shape','chart']){
+ const original={...infographic,color:'#ffcc55',infographic:{...infographic.infographic,blocks:infographic.infographic.blocks.map(b=>b.id==='copy'?{...b,kind,color:'#112233',chartOptions:{color:'#335577'}}:b)}};
+ const check={requestPlan:[{description:'Recolor the selected block.',blockId:'copy',field:'color',check:'equals',expected:'#FFCC55'}]};
+ assert.throws(()=>context.verifyAIRequestOutput(original,check,original),/selected block\. No changes/);
+ const painted={...original,...context.applyAIAppearanceEdits(original,[edit('color','#ffcc55','copy')])};
+ context.verifyAIRequestOutput(painted,check,original);
+ assert.equal(context.aiPlannedAppearance(painted,'trend','color'),'#123456');
+ assert.equal(context.aiPlannedAppearance(original,'copy','color'),kind==='chart'?'#335577':'#112233');
+}
