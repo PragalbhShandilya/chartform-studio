@@ -130,6 +130,7 @@ function chartBuildPlan(project,includeExtras=false){
  // Titles and overlays stay static until selected. Do not add their
  // steps to the default animation or shift existing cue numbers.
  const extra=(key,name)=>{if(includeExtras||project.motionElements?.[key])add(key,name,'block',true)};
+ if(project.readout?.enabled)for(const key of ['value','caption','change'])extra('readout:'+key,'Comparison '+key);
  if(!project.infographic){
   if(project.title)extra('heading:title','Chart title');
   if(project.subtitle)extra('heading:subtitle','Chart subtitle');
@@ -227,7 +228,7 @@ if(typeof module!=='undefined')module.exports={chartBuildPlan,chartBuildFraction
 
 // Treat model output as data. Resolve one-based track numbers against the
 // displayed order once, then store stable keys as if the user moved each row.
-function planMotionCues(project,script){
+function planMotionCues(project,script,prompt=''){
  const {tracks}=chartBuildPlan(project,true);
  if(!tracks.length||typeof script!=='string'||script.length>2000)throw Error('This visual has no available animation tracks.');
  const order=[],elements={...project.motionElements},seen=new Set();
@@ -241,6 +242,19 @@ function planMotionCues(project,script){
    if(effect.includes('(')){
     const straight=effect.startsWith('line(');
     const points=effect.slice(effect.indexOf('(')+1,-1).split(';').map(p=>p.trim().split(/\s+/).map(Number));
+    // A closed route starts at the current pose. Models sometimes emit
+    // only destinations. Leave explicit entrances and open paths alone.
+    const home=p=>p.length===2&&p[0]===0&&p[1]===0;
+    if(points.length>=3&&/\b(square|loop|return|back to (the )?(start|origin|original))\b/i.test(prompt)&&!/\b(entrance|enter|from (the )?(left|right|top|bottom|outside))\b/i.test(prompt)){
+     if(!home(points[0])&&home(points.at(-1)))points.unshift([0,0]);
+     else if(home(points[0])&&!home(points.at(-1)))points.push([0,0]);
+    }
+    // Three collinear points cannot describe an arc. Bend the midpoint
+    // perpendicular to the chord and retrace it on the return leg.
+    if(!straight&&/\barc\b/i.test(prompt)&&points.length===3&&home(points[0])&&home(points[2])&&points[1].length===2){
+     const [x,y]=points[1],mid=[x*.5+y*.2,y*.5-x*.2];
+     points.splice(1,1,mid,[x,y],[...mid]);
+    }
     if(!motionRoute(points,straight))throw Error('Use 2–20 distinct waypoints within 1,600 slide units.');
     elements[track.key]={enabled:true,effect:'path',points,straight};
     seen.add(track.key);order.push(track.key);continue;

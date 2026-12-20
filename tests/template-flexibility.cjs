@@ -164,6 +164,9 @@ for (const project of [...chartProjects,...infographicProjects]) {
  for(const editable of [true,false]){
   const output=context.svg(-1,{...project,readout},false,null,editable);
   assert.equal((output.match(/data-value-readout/g)||[]).length,1,project.title);
+  assert.equal((output.match(/aria-label="Edit comparison /g)||[]).length,editable?3:0);
+  const edited=context.svg(-1,{...project,readout:{...readout,boxes:{change:{x:15,y:45,text:'Custom & live',color:'#aabbcc'}}}},false,null,editable);
+  assert.match(edited,/data-readout-box="change"[^]*?fill="#aabbcc"[^>]*>Custom &amp; live/);
   assert.match(output,/42%<\/text>/);
   assert.match(output,/\+5 pts<\/text>/);
  }
