@@ -2366,7 +2366,11 @@ function syncMotionTiming(){
  syncElementMotion();
 }
 $('resetElementBuild').onclick=()=>update({motionElements:{},motionElementOrder:[]});
-$('previewElementBuild').onclick=()=>{pauseMotion();motionPresentation=false;showMotionPosition(100);$('playMotion').click()};
+// Preview runs the complete sequence without changing click presentation mode.
+$('previewElementBuild').onclick=()=>{
+ motionPresentation=false;
+ playMotionRange(0,100);
+};
 function motionTimingInputs(){
  const time=$('motionKeyTime'),value=$('motionKeyValue');
  if(!time.value||!value.value||!time.validity.valid||!value.validity.valid)return null;
@@ -10067,12 +10071,14 @@ function setMotionPosition(value){
  $('motionScrub').value=value;
  $('motionPosition').value=Math.round(value)+'%';
  const clickBuild=state.motion==='build'&&state.motionTrigger==='click';
- const plan=chartBuildPlan(state);
+ const plan=motionRequest!==null&&motionSurface?.build||chartBuildPlan(state);
  $('previousBuildElement').hidden=!motionPresentation;
  $('previousBuildElement').disabled=value<=0;
  $('nextBuildElement').hidden=!motionPresentation;
  $('nextBuildElement').disabled=motionRequest!==null||value>=100;
- const completed=Math.min(plan.steps,Math.floor(value*plan.steps/100+1e-7));
+ const units=plan.tracks.find(t=>t.enabled)?.units;
+ const completed=units?plan.tracks.filter(t=>t.enabled&&t.start+1<=value*units/100+1e-7).length:
+  Math.min(plan.steps,Math.floor(value*plan.steps/100+1e-7));
  if(state.motion==='build')renderBuildCue($('buildStepStatus'),plan,completed,state.motionSequence==='together',motionPresentation);
  else if($('buildStepStatus').textContent)$('buildStepStatus').replaceChildren();
  $('finishMotion').disabled=value===100&&motionRequest===null&&!motionPresentation;
@@ -10150,7 +10156,7 @@ function playMotionRange(from,to){
   const value=Math.min(to,from+(timestamp-startedAt)/Math.max(1,duration)*(to-from));
   if(value>=to){motionRequest=null;showMotionPosition(to);return}
   motionRequest=requestAnimationFrame(animate);
-  if(timestamp-lastFrameTime>=1000/24){showMotionPosition(value);lastFrameTime=timestamp}
+  if(timestamp-lastFrameTime>=1000/60-1){showMotionPosition(value);lastFrameTime=timestamp}
  }
  motionRequest=requestAnimationFrame(animate);showMotionPosition(from);
 }

@@ -110,7 +110,7 @@ function chartBuildPlan(project){
 // Resolve how far one step has progressed at the current playhead position.
 // Translate overall progress into progress for one item. Test before its start, midway through and after completion.
 function chartBuildFraction(track,progress,steps,key=[.5,.5]){
- if(!track.enabled)return 1;
+ if(!track.enabled||progress>=1)return 1;
  const local=Math.max(0,Math.min(1,progress*(track.units??steps)-(track.start??track.step)));
  const [time,value]=key;
  return local<=time?local*value/time:value+(local-time)*(1-value)/(1-time);
