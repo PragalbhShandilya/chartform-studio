@@ -83,7 +83,10 @@ await call(a,'cursor',{seq:2,point:[-1,2]},400);
 assert.equal((await cursor(3,null)).accepted,true);
 assert.equal((await cursor(2,[0,0])).accepted,false);
 assert.deepEqual(await positions(),[]);
-await cursor(4,[1,0]);
+await call(a,'cursor',{seq:4,point:[1,0],writing:'Draft'});
+assert.equal((await positions())[0].writing,'Draft');
+Date.now=()=>now()+2500;
+assert.deepEqual(await positions(),[{editor:a,point:[1,0]}]);
 Date.now=()=>now()+9400;
 assert.deepEqual(await positions(),[]);Date.now=now;
 const saved=await call(b,'join');
@@ -99,6 +102,13 @@ const ack={editor:a,seq:11,other:{editor:b,seq:12}};
 assert.equal((await pair(ack)).filter(x=>x.picture).length,0);
 await frame(13,'2 / 2 · Formatting labels');
 assert.deepEqual((await pair(ack)).filter(x=>x.picture).map(x=>x.editor),[a]);
+// Older clients keep the pair limit. The lab can watch all three.
+const d=crypto.randomUUID();
+await call(d,'join');
+await call(d,'aiFrame',{seq:1,caption:'1 / 2 · Editing text',picture});
+assert.equal((await pair()).length,2);
+assert.equal((await pair({triple:true})).filter(x=>x.picture).length,3);
+assert.equal((await pair({triple:true,editor:a,seq:13,other:ack.other,third:{editor:d,seq:1}})).filter(x=>x.picture).length,0);
 // A release advances the revision during the other person's gesture.
 await call(b,'frame',{seq:14,frames:resize,keys:['b:headline']});
 await call(b,'frame',{seq:15,frames:resize,keys:[]},400);

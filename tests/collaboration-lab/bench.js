@@ -26,6 +26,96 @@ addEventListener('load',()=>{
  onmessage=e=>{
   if(e.source!==parent||e.origin!==origin||!e.data.start)return;
   const {start,reverse,task}=e.data;
+  // Use the public controls so failures in menu wiring also fail the test.
+  if(task==='Layer test'||task==='Panel test'){
+   const panel=task==='Panel test';
+   const id=panel?state.infographic.blocks.find(b=>b.kind==='chart')?.id:slideLayers().find(r=>!info||r.item.kind==='text')?.item.id;
+   if(!i)setTimeout(()=>{
+    if(panel){
+     all('.info-block').find(el=>el.dataset.infoId===id).dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}));
+     if(!editingInfoChart)throw Error('No panel');
+     update({subtitle:'Inside panel',xTitle:'Reporting period'});
+     finishInfoChartEdit();
+    }else{
+     $('layersButton').click();paintLayerList();
+     document.querySelectorAll('#layerMenu .layer-list button')[slideLayers().reverse().findIndex(r=>r.item.id===id)].click();
+     document.querySelector('#layerMenu [data-order=back]').click();
+     if(slideLayers()[0].item.id!==id)throw Error('Back order');
+     document.querySelector('#layerMenu [data-order=front]').click();
+     $('layerMenu').hidePopover();
+     c.querySelector('.turn-grip').click();
+    }
+   },start-Date.now());
+   setTimeout(()=>{
+    const item=slideLayers().find(r=>r.item.id===id)?.item;
+    const pass=panel?item?.chartOptions?.subtitle==='Inside panel'&&c.textContent.includes('Inside panel'):slideLayers().at(-1).item.id===id&&Math.abs(item?.rotation||item?.angle)===90;
+    log('Done '+(pass?'PASS':'CHECK')+' '+task+' '+id+' '+(item?.rotation||item?.angle||item?.chartOptions?.subtitle));
+   },start-Date.now()+2600);
+   return;
+  }
+  if(task==='3 AI + 3 manual'){
+   // All six writers start from the same revision. Manual writers edit
+   // other properties of the same objects before assistant playback ends.
+   const seen=new Set();let peak=0;
+   const interval=setInterval(()=>{
+    const labels=all('.peer-playback span');
+    peak=Math.max(peak,labels.length);
+    for(const el of labels)seen.add(el.textContent.split(' · ')[0]);
+   },45);
+   const later=(ms,fn)=>setTimeout(fn,Math.max(0,start-Date.now()+ms));
+   if(i<3)later(0,()=>{
+    if(info&&i<2)selectInfoBlock(state.infographic.blocks[i].id);
+    const prompts=info?['Make selected block blue','Make selected block orange']:['Make the rectangle blue','Make the circle orange'];
+    $('prompt').value=prompts[i]||'Set title to Six editors';
+    $('promptForm').requestSubmit();
+   });
+   else later(360,()=>{
+    if(i===5){
+     $('subtitle').value='Manual subtitle';
+     $('subtitle').dispatchEvent(new Event('input',{bubbles:true}));
+    }else if(info){
+     selectInfoBlock(state.infographic.blocks[i-3].id);
+     $('infoFontSize').value=i===3?32:21;
+     $('infoFontSize').dispatchEvent(new Event('input',{bubbles:true}));
+    }else updateChartOverlay(i-3,i===3?{x:34}:{width:26});
+   });
+   later(5800,()=>{
+    clearInterval(interval);
+    const [a,b]=info?state.infographic.blocks:state.overlays;
+    const values=[state.title,state.subtitle,a.color,b.color,info?a.fontSize:a.x,info?b.fontSize:b.width];
+    const pass=values.join('|')===['Six editors','Manual subtitle','#0000ff','#ffa500',info?32:34,info?21:26].join('|')&&$('shareProject').innerText.includes('6');
+    log('Done '+(pass?'PASS':'CHECK')+' · peak '+peak+' · '+seen.size+' streams · '+values.join(' / '));
+   });
+   return;
+  }
+  if(task==='Text resize'){
+   // Narrow the frame while sampling actual SVG letter sizes and line breaks.
+   const phrase='Monthly sales across regions';
+   if(!i)setTimeout(()=>{
+    if(info)changeInfoBlock(state.infographic.blocks[0].id,{body:phrase,fontSize:24,autoSize:true,autoRotate:false,width:520,height:100,rotation:0});
+    else update({overlays:[...state.overlays,{type:'text',x:10,y:32,width:63,height:20,color:'#ffbf70',fontSize:24,autoRotate:false,autoSize:true,text:phrase}]});
+   },start-Date.now());
+   const sizes=new Set(),lines=new Set();
+   const group=()=>info?items()[0]:items().at(-1);
+   if(!i)setTimeout(()=>{
+    if(info)selectInfoBlock(state.infographic.blocks[0].id);else selectChartOverlay(state.overlays.length-1);
+    const g=group(),handle=g.querySelector(info?'[data-info-resize]':'.overlay-handle'),target=info?c:g;
+    target.setPointerCapture=()=>{};target.hasPointerCapture=()=>true;target.releasePointerCapture=()=>{};
+    const r=handle.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+    const send=(el,type,f)=>el.dispatchEvent(new PointerEvent(type,{clientX:x-210*f,clientY:y+95*f,button:0,buttons:type==='pointerup'?0:1,pointerId:49,isPrimary:true,bubbles:true,cancelable:true,pointerType:'mouse'}));
+    send(handle,'pointerdown',0);
+    const t=performance.now();
+    function step(){const f=Math.min(1,(performance.now()-t)/1500);send(target,'pointermove',f);if(f<1)requestAnimationFrame(step);else send(target,'pointerup',1)}
+    requestAnimationFrame(step);
+   },start-Date.now()+1350);
+   const sample=setInterval(()=>{
+    const ink=c.querySelector('.peer-geometry [data-auto-text]')||group()?.querySelector('[data-auto-text]');
+    const text=ink?.querySelectorAll('text');
+    if(text?.length&&ink.textContent.startsWith('Monthly')){sizes.add(getComputedStyle(text[0]).fontSize);lines.add(text.length)}
+   },60);
+   setTimeout(()=>{clearInterval(sample);log('Done '+(sizes.size===1&&sizes.has('24px')&&lines.size>1?'PASS':'CHECK')+' '+[...sizes]+' lines '+[...lines])},start-Date.now()+4300);
+   return;
+  }
   if(task==='Auto text'){
    // Change the same value three times in a fixed, narrow column.
    // Measure the actual rendered ink on each client after synchronisation.
@@ -88,9 +178,9 @@ addEventListener('load',()=>{
    return;
   }
   const axes=task==='Axes',shape=task==='Shapes';
-  const inspect=()=>JSON.stringify([state.title,state.subtitle,state.elementPositions,state.overlays.map(o=>o.type),state.infographic?.blocks.slice(0,2).map(b=>b.title),state.infographic?.blocks.length,$('shareProject').innerText]);
+  const inspect=()=>JSON.stringify([state.title,state.subtitle,state.elementPositions,state.overlays.map(o=>o.type),state.infographic?.blocks.slice(0,2).map(b=>b.body),state.infographic?.blocks.length,$('shareProject').innerText]);
   if(task&&!axes&&!shape){
-   const seen=new Set(),sampling=setInterval(()=>{seen.add(inspect());for(const el of all('.peer-playback span,.studio-skip'))seen.add('step '+el.textContent)},75);
+   let typed=false;const seen=new Set(),sampling=setInterval(()=>{typed||=all('.peer-cursor.is-typing output').some(el=>el.textContent);seen.add(inspect());for(const el of all('.peer-playback span,.studio-skip'))seen.add('step '+el.textContent)},75);
    setTimeout(()=>{
     if(i>=2)return;
     if(task==='AI'||task==='AI manual'&&!i){$('prompt').value=i?'Set subtitle to Forecast; add a rectangle':'Set title to Sales; add an arrow';$('promptForm').requestSubmit();return}
@@ -102,12 +192,12 @@ addEventListener('load',()=>{
     if(info)selectInfoBlock(state.infographic.blocks[k].id);
     let j=0;
     const timer=setInterval(()=>{
-     const field=$(info?'infoTitle':k?'subtitle':'title');
+     const field=$(info?'infoBody':k?'subtitle':'title');
      field.value=word.slice(0,++j);field.dispatchEvent(new Event('input',{bubbles:true}));
      if(j===word.length){clearInterval(timer);field.dispatchEvent(new Event('change',{bubbles:true}))}
     },105);
    },start-Date.now());
-   setTimeout(()=>{clearInterval(sampling);log('Done '+seen.size+' frames '+inspect()+' '+[...seen].filter(s=>s.startsWith('step')).join(' ')+(task.startsWith('AI')?$('chatLog').innerText.slice(-140):''))},start-Date.now()+(task.startsWith('AI')?6300:3900));
+   setTimeout(()=>{clearInterval(sampling);log('Done '+seen.size+' frames '+(task==='Typing'?'typing='+typed+' ':'')+inspect()+' '+[...seen].filter(s=>s.startsWith('step')).join(' ')+(task.startsWith('AI')?$('chatLog').innerText.slice(-140):''))},start-Date.now()+(task.startsWith('AI')?6300:3900));
    return;
   }
   const resize=reverse?i===0:i===1, duration=i===0?2650:3300;

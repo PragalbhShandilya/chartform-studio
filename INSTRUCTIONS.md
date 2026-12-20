@@ -202,7 +202,7 @@ Open **Share → Create link** in the hosted Studio. Copy the link to a trusted 
 2. **Preview** — `publishGeometry` sends the newest gesture sample. `locallyHeld` protects the object under your own pointer. Other objects can move at the same time. `previewShape` interpolates dimensions between samples without putting temporary values in Undo. Target 49999 represents a new shape, whose artwork is built from the local shape catalogue.
 3. **Save** — In `hosting/worker.mjs`, a successful save replaces the editor’s preview with a revision notice. The watch loop then fetches the saved changes. A different editor’s ongoing gesture can survive that save when `motionKey` identifies the same overlay, panel or axis. Index-only previews expire on revision changes to avoid moving the wrong object.
 4. **Merge** — `mergeShared` matches shapes and panels by ID. When you Undo your own insertion, the peer’s additions remain. A deletion that overlaps an edit to that very object requires review. Independent text changes are batched during typing. Two people replacing the same text may need to resolve the conflict.
-5. **Assistant** — `showPlayback` shows up to two concurrent preview images. Each viewer acknowledges the sequence numbers already displayed. A single preview becomes compact alongside another preview or a drag. Local changes are merged after assistant playback completes.
+5. **Assistant** — `showPlayback` shows up to three concurrent preview images. Each viewer acknowledges the sequence numbers already displayed. A single preview becomes compact alongside another preview or a drag. Local changes are merged after assistant playback completes.
 6. **Check** — With two editors and an observer, drag one object while resizing a different one. Release one first. Check the remaining preview, then compare the final positions in all three windows. Repeat with two new shapes and undo separately. Ask one assistant to “Set title to Sales; add an arrow” and the other to “Set subtitle to Forecast; add a rectangle”. Check for both steps from each editor and confirm that all four edits are saved.
 
 ### Reviewing competing edits
@@ -222,3 +222,12 @@ Run `node tests/collaboration-lab/serve.mjs` from the checkout with Node 24 and 
 - **Transform** combines assistant geometry changes with manual colour changes. **Auto text** measures short, long and short labels inside a narrow box. **Move + resize** measures cursor movement and preview visibility during overlapping edits.
 
 Keep the lab tab at http://127.0.0.1:49851/run open during development. Refresh it after restarting the server for a new build. The lab creates a disposable chart room on load. The three observers are independent clients and can also edit. Use the arrow in a session header to enlarge it and the return arrow to restore the grid. The lab does not store any edits after the server stops.
+
+### Editing with six sessions
+
+Run `node tests/collaboration-lab/serve.mjs` and open http://127.0.0.1:49851/run. The six local sessions have separate test identities. **3 AI + 3 manual** submits three built-in Studio commands and edits the same slide from the other windows during playback. PASS checks the saved properties on each client. The peak counts simultaneous remote previews, excluding the viewer’s own request. This test does not call a hosted model.
+
+- **Typing** samples short-lived slide text previews. The cursor message carries the last 160 characters of an allowed slide field. Private prompts are excluded. The worker stops returning the text after 2.2 seconds.
+- **Layer test** selects a covered item by its stable ID, sends it behind the other items, brings it forward and turns it 90°. Layer ranks control paint order without changing data indices. Drag the rotation handle for a custom angle or hold Shift for 15° steps.
+- **Auto text** changes the content of a narrow box. The renderer measures at the author’s font size and wraps or rotates the lines. A manual resize sets the available space. Font size remains a separate control.
+- **Panel test** opens an embedded chart by double-clicking, edits the subtitle and axis title and checks the saved subtitle on the infographic. Use a fresh Chart or Infographic before independent tests to reset earlier edits.

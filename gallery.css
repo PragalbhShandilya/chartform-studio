@@ -314,3 +314,24 @@ dialog:not(#deckShow) footer button{min-height:36px;line-height:1.2;white-space:
 #sharedChoices span{overflow-wrap:anywhere;max-height:6em;overflow:auto;white-space:pre-wrap}
 #sharedChoices span[style]::before{content:"";display:inline-block;vertical-align:middle;width:14px;height:14px;border-radius:4px;background:var(--swatch);margin-right:6px;border:1px solid #ffffff40}
 #combineShared{width:100%}
+
+/* The layer picker floats over Studio and lists the closest artwork first. */
+#layerMenu{position:fixed;inset:auto;margin:0;width:min(294px,94vw);padding:12px;background:#1a1b21;color:white;border:1px solid #ffffff25;border-radius:14px;box-shadow:0 12px 36px #0007}
+#layerMenu strong{display:block;font-size:13px;padding:4px}
+.layer-list{overflow:auto;max-height:45vh;margin:6px 0}
+#layerMenu .layer-list button{display:block;text-align:left;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:8px 10px;border:0}
+#layerMenu .layer-list button[aria-pressed=true]{background:#43486a;color:white}
+.layer-actions{display:flex;gap:6px;grid-column:1/-1;margin:8px 0 2px}
+#layerMenu .layer-actions button,#chartContextForm .layer-actions button{flex:1;margin:0;padding:7px 4px;line-height:16px;height:auto;font-size:12px}
+#chart .turn-grip{position:absolute;z-index:5;transform:translate(-50%,-50%);border:1px solid #9fb5ff;border-radius:50%;padding:4px;width:28px;min-width:28px;height:28px;background:#202838;color:white;cursor:grab;touch-action:none;box-shadow:0 2px 6px #0006}
+#chart .turn-grip:active{cursor:grabbing}
+#chart .turn-grip svg{display:block;width:18px;height:18px;pointer-events:none;background:none}
+#chart .peer-cursor span{transform:translate(13px,15px)}
+#chart .peer-cursor.is-typing::before{clip-path:polygon(20% 0,80% 0,80% 10%,56% 10%,56% 90%,80% 90%,80% 100%,20% 100%,20% 90%,44% 90%,44% 10%,20% 10%)}
+#chart .peer-cursor output{position:absolute;left:13px;top:39px;display:block;white-space:pre-wrap;overflow-wrap:anywhere;width:max-content;max-width:210px;padding:6px 9px;background:#13151df2;color:white;border-radius:6px;box-shadow:0 3px 12px #0004;font:13px/18px system-ui}
+
+/* Native field sizing tracks each keystroke without scaling the glyphs. */
+@supports (field-sizing:content){
+ .canvas-overlay-text,.infographic-inline-text{field-sizing:content;width:auto;min-width:4ch;min-height:1.5em}
+ .canvas-overlay-text{max-width:35%}
+}

@@ -26,10 +26,10 @@ pre{white-space:pre-wrap;color:#adc0ce;font:12px system-ui}
 if(location.origin!=='http://127.0.0.1:49851')throw Error('Launch the local collaboration server first');
 const base=i=>'http://127.0.0.1:'+(49851+i);
 const section=document.querySelector('section'),out=document.querySelector('pre');
-const roles=['Alex · AI','Sam · Manual','Riley · Editor','Observer 1','Observer 2','Observer 3'];
+const roles=['Alex','Sam','Riley','Casey','Taylor','Morgan'];
 let logs=[],views=[],mode,ready=new Set();
 const buttons=[];
-for(const task of ['Chart','Infographic','Same property','Different properties','Two conflicts','Keep mix','Keep mine','Keep shared','Transform','Auto text','Move + resize','Shapes','Undo A','Axes','Typing','AI']){
+for(const task of ['Chart','Infographic','3 AI + 3 manual','Layer test','Panel test','Text resize','Same property','Different properties','Two conflicts','Keep mix','Keep mine','Keep shared','Transform','Auto text','Move + resize','Shapes','Undo A','Axes','Typing','AI']){
  const b=document.createElement('button');
  b.textContent=task;
  document.querySelector('nav').append(b);
@@ -61,7 +61,7 @@ function toggleFocus(tile){
 }
 onkeydown=e=>{if(e.key==='Escape')document.querySelector('.focus button')?.click()};
 function lock(busy){
- for(const b of buttons.slice(2))b.disabled=busy||(mode==='info'&&b.textContent==='Axes');
+ for(const b of buttons.slice(2))b.disabled=busy||(mode!=='info'&&b.textContent==='Panel test')||(mode==='info'&&b.textContent==='Axes');
 }
 function start(kind){
  mode=kind;logs=[];ready.clear();lock(true);
@@ -96,7 +96,7 @@ function run(task){
  out.textContent='Running';logs=[];
  const start=Date.now()+350;
  views.forEach((v,i)=>{
-  v.parentNode.querySelector('span').textContent=task+'…';
+  v.parentNode.querySelector('span').textContent=(task==='3 AI + 3 manual'?(i<3?'AI':'Manual'):task)+'…';
   v.contentWindow.postMessage({task:task==='Move + resize'?null:task,start},base(i));
  });
 }
