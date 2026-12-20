@@ -188,3 +188,10 @@ Open **Share → Create link** in the hosted Studio. Copy the link to a trusted 
 - In `hosting/worker.mjs`, `motionRequest` uses the existing drag preview table. A session can replace its own last frame. Watchers must be in the room and request the matching slide and revision. Sequence numbers reject late uploads, including those arriving after Stop.
 - `showPlayback` crossfades the pictures over the viewer’s chart. The image never enters the exported SVG or undo stack. An interrupted preview expires after 3.2 seconds. A slow connection can skip a step. The ordinary save still sends the editable result.
 - Run `node tests/drag-previews.mjs` for identity checks, slide isolation, cancellation, expiry and unchanged saved data. For a visual check, share a sample chart, ask for several changes separated by semicolons, then ask “Make this an infographic” and watch the second editor’s slide.
+
+### Manual edits during Studio AI playback
+
+- Each editor publishes their own final slide changes. While an AI request runs, its editor holds incoming revisions until the assistant finishes. The regular three-way merge compares both versions against their shared starting slide. A new annotation and a position change to an existing annotation can coexist.
+- If both edits change the same field, **Resolve edits** lets you keep the shared field values and merge the remaining work. Structural conflicts such as deleting a panel while another editor edits it still require choosing a version. **carryHistory** keeps compatible Undo entries while preserving remote edits.
+- The left strip shows slide borders and initials. **queuePointer** sends relative canvas coordinates only. **paintPointers** shows other editors on this slide by name and matches each thumbnail colour. The markers live outside the SVG. The storage migration in **drizzle/0001_canvas_cursor.sql** adds a single cursor to each editor lease, with a sequence independent of AI steps and drag previews.
+- Run **node tests/shared-projects.mjs** and **node tests/drag-previews.mjs** to check conflict handling, permission boundaries, pointer expiry, cancellation and independent motion updates.
