@@ -88,6 +88,25 @@ Date.now=()=>now()+9400;
 assert.deepEqual(await positions(),[]);Date.now=now;
 const saved=await call(b,'join');
 assert.deepEqual(saved.slides,slides);assert.equal(saved.revision,1);
+// Two assistants on one slide. Acknowledge pictures independently.
+const c=crypto.randomUUID();
+await call(c,'join');
+await frame(11,'1 / 2 · Setting titles');
+await call(b,'aiFrame',{seq:12,caption:'1 / 2 · Applying colours',picture});
+const pair=async playback=>(await call(c,'watch',{playback:{pair:true,...playback}})).steps;
+assert.equal((await pair()).filter(x=>x.picture).length,2);
+const ack={editor:a,seq:11,other:{editor:b,seq:12}};
+assert.equal((await pair(ack)).filter(x=>x.picture).length,0);
+await frame(13,'2 / 2 · Formatting labels');
+assert.deepEqual((await pair(ack)).filter(x=>x.picture).map(x=>x.editor),[a]);
+// A release advances the revision during the other person's gesture.
+await call(b,'frame',{seq:14,frames:resize,keys:['b:headline']});
+await call(b,'frame',{seq:15,frames:resize,keys:[]},400);
+assert.equal((await call(a,'sync',{slides})).accepted,true);
+assert.equal((await call(c,'watch',{cursors:true})).saved,2);
+assert.deepEqual((await call(c,'watch',{revision:2})).moves,[]);
+assert.deepEqual(((await call(c,'watch',{revision:2,keyed:true})).moves)[0].keys,['b:headline']);
+assert.deepEqual((await call(c,'watch',{revision:2,keyed:true,focus:crypto.randomUUID()})).moves,[]);
 await call(a,'stop');
 assert.equal((await send(11,drag)).accepted,false);
 assert.equal((await cursor(5,[.5,.5])).accepted,false);
