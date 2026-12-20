@@ -109,7 +109,7 @@ assert.match(dense,/viewBox="0 0 820 480"/);
 assert.equal(Number(dense.match(/class="markpoint"[^>]*width="([^"]+)"/)[1]),53);
 assert.equal(context.chartCanvasHeight({...edited,elementPositions:{subtitle:{y:448}}}),470);
 assert.equal(context.chartCanvasHeight({...edited,chartHeight:'invalid'}),360);
-assert.deepEqual(InfographicStudio.chartOptions(edited),{
+assert.deepEqual(InfographicStudio.chartOptions(edited),{subtitle:'Radius in kilometres',
  barWidth:.28,axisLabelSize:20,chartHeight:320,legend:false,grid:true,gridVertical:false,dataLabels:true,
  xTitle:'Planet',yTitle:'Equatorial radius (km)',color:'#1597a5',background:'#000000'
 });

@@ -128,7 +128,7 @@ async function sharedProject(request,env,json){
 
 // The transient channel carries drag geometry or one rasterised Studio
 // step per editor. Neither type of preview updates the saved document.
-async function motionRequest({op,room,session,focus,revision,seq,frames,caption,picture,playback,point,cursors,keys,keyed},user,db,json){
+async function motionRequest({op,room,session,focus,revision,seq,frames,caption,picture,playback,point,cursors,keys,keyed,writing},user,db,json){
  const now=Date.now();
  // Pointer updates have a separate sequence from AI playback and drags.
  // A late move must not revive a cursor after the user leaves the canvas.
@@ -137,7 +137,7 @@ async function motionRequest({op,room,session,focus,revision,seq,frames,caption,
      point.every(n=>Number.isFinite(n)&&n>=0&&n<=1)))return json({error:'Invalid cursor'},400);
   const result=await db.prepare(`UPDATE drag_previews SET pointer=?
    WHERE room=? AND editor=? AND member=? AND expires>? AND COALESCE(json_extract(pointer,'$.seq'),0)<?`)
-   .bind(JSON.stringify({seq,focus,point,now}),room,session,user,now,seq).run();
+   .bind(JSON.stringify({seq,focus,point,now,writing:typeof writing==='string'?writing.slice(-160):undefined}),room,session,user,now,seq).run();
   return json({accepted:result.meta.changes===1});
  }
  if(op==='watch'){
@@ -158,7 +158,7 @@ async function motionRequest({op,room,session,focus,revision,seq,frames,caption,
   for(const p of result.results){
    if(cursors===true&&p.pointer){
     const cursor=JSON.parse(p.pointer);
-    if(cursor.focus===focus&&cursor.point&&cursor.now>now-9000)pointers.push({editor:p.editor,point:cursor.point});
+    if(cursor.focus===focus&&cursor.point&&cursor.now>now-9000)pointers.push({editor:p.editor,point:cursor.point,...(typeof cursor.writing==='string'&&cursor.now>now-2200?{writing:cursor.writing}:{})});
    }
    // Only bounded, identity-addressed motion survives another editor's save.
    // Legacy indices and raster previews still require the exact revision.
@@ -176,11 +176,11 @@ async function motionRequest({op,room,session,focus,revision,seq,frames,caption,
    }
   }
   const saved=result.results.reduce((max,p)=>Math.max(max,p.revision||0),revision);
-  // Bound the simultaneous raster payload. The client acknowledges both
+  // Bound the simultaneous raster payload. The client acknowledges up to three
   // sequences so only newly rendered steps cross the network.
   const pair=playback?.pair===true;
-  const framesOut=steps.sort((a,b)=>b.changed-a.changed).slice(0,pair?2:1).map(({editor,seq,changed,geometry})=>{
-   const known=playback.other?.editor===editor&&playback.other.seq===seq;
+  const framesOut=steps.sort((a,b)=>b.changed-a.changed).slice(0,pair?(playback.triple===true?3:2):1).map(({editor,seq,changed,geometry})=>{
+   const known=[playback.other,playback.third].some(step=>step?.editor===editor&&step.seq===seq);
    return {editor,seq,changed,...(geometry&&!known?JSON.parse(geometry):{})};
   });
   return json({moves,ai:pair?undefined:framesOut[0],steps:pair?framesOut:undefined,saved,pointers:cursors===true?pointers:undefined});
