@@ -342,3 +342,10 @@ dialog.path-editor{width:min(390px,94vw);padding:18px;max-height:92vh;overflow:a
 .path-editor .pair,.path-editor footer{margin-top:12px}
 .path-editor p{font-size:13px;line-height:1.45;color:#c0c5d0}
 .path-editor footer button{font-size:12px;padding:8px}
+#chart [data-readout-box][tabindex]{cursor:move;touch-action:none}
+#chart [data-readout-box][tabindex]:is(:hover,:focus-visible)>rect{stroke:#96bcff;stroke-width:1.25;stroke-dasharray:4 3}
+.readout-editor{position:fixed;inset:auto;margin:0;padding:14px;width:min(292px,95vw);background:#16171b;color:#fff;border:1px solid #ffffff29;border-radius:14px;box-shadow:0 14px 48px #0007;max-height:94vh;overflow:auto}
+.readout-editor:popover-open{display:grid;gap:10px}
+.readout-editor label{font-size:12px;color:#c7c9cf}
+.readout-editor input:not([type=checkbox]){display:block;width:100%;margin-top:5px;min-width:0}
+.readout-editor .pair{display:grid;grid-template-columns:1fr 1fr;gap:9px;align-items:center}

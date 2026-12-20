@@ -73,3 +73,14 @@ assert.deepEqual(plan({...bridge,waterfallOpening:'',infographic:{blocks:[bridge
  for(const bad of ['1:curve(0 0)','1:line(0 0;0 0)','1:line(0 0;2000 -1)','1:curve(x 0;0 0)'])
   assert.throws(()=>planMotionCues(p,bad));
 }
+
+// Regression cases from live AI generation on the two canvas types.
+{
+ const {planMotionCues,motionOffset}=require('../motion-build.js');
+ const path=(script,prompt)=>plan({...p,...planMotionCues(p,'1:'+script+',*:off',prompt)}).tracks[0].route;
+ const square=path('line(30 0;30 30;0 30;0 0)','square');
+ for(const [i,pt] of [[0,0],[30,0],[30,30],[0,30],[0,0]].entries())assert.deepEqual(motionOffset(square,i/4),pt);
+ const arc=path('curve(0 0;40 -30;0 0)','arc and return');
+ assert.notDeepEqual(motionOffset(arc,.25),[20,-15]);
+ assert.deepEqual(motionOffset(arc,.5),[40,-30]);
+}
