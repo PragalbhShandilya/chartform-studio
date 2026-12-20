@@ -4,7 +4,7 @@
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=fa6750192972">
 <link rel="stylesheet" href="./home.css?v=0a784bd888f8">
-<link rel="stylesheet" href="./gallery.css?v=ccf29856b0a1">
+<link rel="stylesheet" href="./gallery.css?v=ffd6dee4ff58">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <!-- Dataset dialogs are outside the routed views so the same table viewer can serve several entry points. -->
@@ -537,7 +537,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=1bbb998f51c1" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=7feae74eabeb" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=a819d40bdad9" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=905c5cbb66d0" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
 <form id="inkForm">
 <header><h2 id="inkHeading">Colour rules &amp; labels</h2><button type="button" id="inkClose" aria-label="Close colour rules">×</button></header>
 <p>First match wins on this slide. Unmatched values keep their original colours.</p>

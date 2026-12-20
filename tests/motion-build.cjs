@@ -48,3 +48,28 @@ assert.deepEqual(plan({...bridge,waterfallOpening:'',infographic:{blocks:[bridge
  assert.throws(()=>planMotionCues(project,'1:fade,1:rise'));
  assert.equal(duration({...project,motionTrigger:'click'}),1.2);
 }
+
+// Custom routes keep all geometry outside the artwork. The label must
+// follow the same path as its mark, including while scrubbing backwards.
+{
+ const {motionRoute,motionOffset,planMotionCues}=require('../motion-build.js');
+ const bar={...p,title:'Revenue',overlays:[{id:'overlay-abc',type:'arrow'}]};
+ const slide={...p,infographic:{blocks:[{id:'headline',kind:'text',body:'Headline'},{id:'chart',kind:'chart',chartType:'bar'}]}};
+ for(const [base,number,key] of [[bar,1,'bar:0:0'],[bar,4,'heading:title'],[bar,5,'overlay:overlay-abc'],[slide,1,'block:headline'],[slide,2,'block:chart']]){
+  const patch=planMotionCues(base,number+':curve(-80 0;-40 -40;0 0),*:off');
+  const build=plan({...base,...patch});
+  assert.equal(build.steps,1);
+  assert.equal(build.tracks[0].key,key);
+  const draw=(t,geometry={})=>markup('content',build,key,geometry,t,false,[.5,.5],1);
+  assert.match(draw(0),/translate\(-80 0\)/);
+  assert.match(draw(.5),/translate\(-40 -40\)/);
+  assert.match(draw(.5,{labelAt:.8}),/translate\(-40 -40\)/);
+  assert.match(draw(1),/translate\(0 0\)/);
+  assert.match(markup('content',build,key,{},null,true,[.5,.5],1),/@keyframes cf-route-0/);
+  assert.deepEqual(plan(JSON.parse(JSON.stringify({...base,...patch}))).tracks[0].route,build.tracks[0].route);
+ }
+ const straight=motionRoute([[0,0],[30,0],[30,90]],true);
+ assert.deepEqual(motionOffset(straight,.5),[30,30]);
+ for(const bad of ['1:curve(0 0)','1:line(0 0;0 0)','1:line(0 0;2000 -1)','1:curve(x 0;0 0)'])
+  assert.throws(()=>planMotionCues(p,bad));
+}
