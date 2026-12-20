@@ -56,6 +56,18 @@ await call(1,'leave');assert.equal(Object.keys((await call(0,'join')).peers).len
 const now=Date.now;Date.now=()=>now()+20000;
 assert.equal(Object.keys((await call(0,'join')).peers).length,1);Date.now=now;
 await call(1,'stop',{},403);await call(0,'stop');await call(2,'sync',{revision:3,slides},404);
+// Six simultaneous joins start from one stored revision. A five-try
+// compare-and-set loop used to strand the last editor on the join dialog.
+room=(await call(0,'create',{slides})).room;
+const newcomers=Array.from({length:6},()=>crypto.randomUUID());
+await Promise.all(newcomers.map((session,i)=>call(i+1,'join',{session})));
+const afterBurst=await call(0,'sync',{revision:1,focus:slides[0].id});
+assert.equal(afterBurst.revision,1);
+assert.equal(new Set(Object.values(afterBurst.peers).map(p=>p.slot)).size,7);
+const savedTag=[...files.values()][0].etag;
+await Promise.all(newcomers.map((session,i)=>call(i+1,'join',{session})));
+assert.equal([...files.values()][0].etag,savedTag,'Immediate rejoin should not rewrite unchanged presence');
+await call(0,'stop');
 console.log('Shared project concurrency, presence, conflict and revocation checks passed');
 
 // The two Studio assistants can append separate annotations and edit different

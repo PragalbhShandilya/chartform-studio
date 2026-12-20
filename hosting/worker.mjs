@@ -78,7 +78,11 @@ async function sharedProject(request,env,json){
  name=(name||request.headers.get('oai-authenticated-user-email')?.split('@')[0]||'Editor').slice(0,45);
  const path='projects/'+key+'.json';
  // An ETag protects the read/modify/write cycle including revocation and presence.
- for(let attempt=0;attempt<5;attempt++){
+ // A burst of joins can leave only one winner per round. Stagger retries
+ // after conditional-write collisions, always rereading the latest revision.
+ const attempts=op==='join'?9:5;
+ for(let attempt=0;attempt<attempts;attempt++){
+  if(attempt)await new Promise(resolve=>setTimeout(resolve,Math.floor(12+Math.random()*Math.min(320,24*2**attempt))));
   const file=op==='create'?null:await env.BUCKET.get(path);
   if(!file&&op!=='create')return json({error:'This shared project is no longer available'},404);
   const doc=file?await file.json():{owner:user,slides,revision:1,peers:{}};
@@ -89,18 +93,21 @@ async function sharedProject(request,env,json){
    if(env.DB)await env.DB.prepare('DELETE FROM drag_previews WHERE room=?').bind(key).run();
    return json({stopped:true});
   }
-  const now=Date.now(),old=doc.peers[session];
+  const now=Date.now();
   let dirty=false;
   for(const [id,p] of Object.entries(doc.peers))if(now-p.time>18000){delete doc.peers[id];dirty=true}
+  // Joining without a focus is common on reload. Preserve an existing
+  // session's slide and avoid writing the entire deck for a no-op join.
+  const old=doc.peers[session],nextFocus=valid(focus)?focus:old?.focus||doc.slides[0].id;
   if(op==='leave'){delete doc.peers[session];dirty=!!old||dirty}
-  else if(!old||old.focus!==focus||now-old.time>=6000){
+  else if(!old||old.focus!==nextFocus||now-old.time>=6000){
    if(!old&&Object.keys(doc.peers).length>=40)return json({error:'This project has 40 active editors'},409);
    // Allocate a room-wide colour slot once. Every viewer sees the same
    // editor colour, even when several tabs use the same display name.
    const slots=new Set(Object.values(doc.peers).map(peer=>peer.slot));
    let slot=old?.slot;
    if(!slot){slot=1;while(slots.has(slot))slot++}
-   doc.peers[session]={name,slot,focus:valid(focus)?focus:doc.slides[0].id,time:now};dirty=true;
+   doc.peers[session]={name,slot,focus:nextFocus,time:now};dirty=true;
   }
   const accepted=op==='sync'&&slides!==undefined&&revision===doc.revision;
   if(accepted){doc.slides=slides;doc.revision++;dirty=true}
@@ -123,7 +130,7 @@ async function sharedProject(request,env,json){
   return json({room:key,owner,previews,revision:doc.revision,accepted,peers:doc.peers,
    slides:op==='join'||(op==='sync'&&!accepted&&revision!==doc.revision)?doc.slides:undefined});
  }
- return json({error:'Busy saving changes, retrying'},503);
+ return json({error:op==='join'?'This project is busy. Please join again.':'Busy saving changes, retrying'},503);
 }
 
 // The transient channel carries drag geometry or one rasterised Studio
