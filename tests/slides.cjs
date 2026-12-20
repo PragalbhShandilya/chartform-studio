@@ -71,14 +71,14 @@ assert.equal(run('slideDeck[2].project.rows[0][1]'), 24);
 
 mode.value = 'infographic';
 submit();
-assert.deepEqual(slides(), ['Revenue', 'Edited revenue', 'Infographic 3', 'Revenue · Donut']);
+assert.deepEqual(slides(), ['Revenue', 'Edited revenue', 'Slide 3', 'Revenue · Donut']);
 assert.equal(context.window.ChartformDeck.getSlides()[2].height, 1060);
 for (const through of [
   'JSON.parse(JSON.stringify(serializeDeckProject()))',
   'JSON.parse(JSON.stringify({id:"Deck",project:serializeDeckProject()})).project',
 ]) {
   run(`openDeckProject(${through})`);
-  assert.deepEqual(slides(), ['Revenue', 'Edited revenue', 'Infographic 3', 'Revenue · Donut']);
+  assert.deepEqual(slides(), ['Revenue', 'Edited revenue', 'Slide 3', 'Revenue · Donut']);
   assert.equal(run('activeSlide'), 2);
   assert.equal(run('slideDeck[1].project.rows[0][1]'), 99);
 }

@@ -246,7 +246,15 @@ Try “Animate just the third bar along a smooth arc, 40 units right and 30 up, 
 
 ### Comparison boxes, live cursors and custom paths
 
-- In Studio, open **Value & comparison** and turn on **Show on canvas**. Drag the value, caption or change independently. Click one to edit it. Clearing its text restores the calculated result. Reset removes the selected box’s custom position and style too.
+- In Studio, open **Value & comparison** and turn on **Show on canvas**. Drag the value, caption or change independently. Double-click or right-click to edit. Shift-click adds objects to a selection. Clearing its text restores the calculated result. Reset removes the selected box’s custom position and style too.
 - In app.js, valueReadout calculates the three strings and readoutLayer places them. comparisonEditing saves just the changed properties under readout.boxes, keeping automatic values live during formatting. Both slide types use this renderer. Only editable slides receive pointer targets.
 - The Edit together scene in createHomeCinema draws two labelled cursors from scroll progress. These are illustrative. Studio receives real pointer positions through collaboration events.
 - In motion-build.js, planMotionCues interprets coordinates as offsets from the element’s resting position. A square needs five positions including the start and finish. The motion tests cover a missing starting point and an arc that would otherwise look like a straight line.
+
+### Slide editing
+
+- Click a plotted mark or the grid, then drag the frame or resize with its grips. The measured bounds in plotBox include tick labels. The title, subtitle, legend, axis titles and annotations live outside the transformed group. Double-click the frame to reset it.
+- Right-click an element to change its stacking order. Native blocks and overlays keep numeric layer ranks. The plot and its supporting labels use slideOrder for front and back moves.
+- resizeFrame in infographics.js uses the grip direction and rotation to keep the opposite edge fixed. The circular rotation control snaps within four degrees of a quarter turn. Shift snaps to 15-degree steps and Alt disables snapping.
+- Templates shows a mixed selection of 12 slides and searches the entire library. The stored project still uses its original rendering format for compatibility.
+- For analysis, ask for takeaways from the existing slides. slideEvidence in scripts/chart-ai.mjs calculates comparisons from complete columns. analysisOnly guards against accidentally modifying the deck when a reply is enough.
