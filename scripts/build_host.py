@@ -11,6 +11,9 @@ from version_assets import ROOT, versioned_assets
 CLIENT_ASSETS = (
     "index.html",
     "app.js",
+    "studio-library.js",
+    "studio-arrange.js",
+    "deck-review.js",
     "deck-export.js",
     "vendor/pptxgen.bundle.js",
     "vendor/jspdf.umd.min.js",

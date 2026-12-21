@@ -1,0 +1,22 @@
+// Exercise actual command implementations with a minimal slide model.
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const rows=[{key:'a',item:{id:'a',groupId:'g'}},{key:'b',item:{id:'b',groupId:'g'}},{key:'c',item:{id:'c'}}];
+const ctx={window:{addEventListener(){}},groupPath:r=>r.item.groupId?[r.item.groupId]:[],groupBranch:(all,id)=>all.filter(r=>r.item.groupId===id)};
+vm.runInNewContext(fs.readFileSync(require.resolve('../studio-arrange.js'),'utf8'),ctx);
+const {blocked,units,positions}=ctx.StudioArrange;
+assert.equal(units(rows,rows).length,2);
+assert.equal(units(rows,[rows[0],rows[2]]).length,2);
+const groups=[{left:0,right:100,top:80,bottom:130,members:rows.slice(0,2)},{left:300,right:400,top:0,bottom:50,members:rows.slice(2)}];
+const spaced=positions(groups,'horizontal',480);
+assert.equal(spaced.get('a').x,212);
+assert.equal(spaced.get('b').x,212);
+assert.equal(spaced.get('c').x+300,508);
+assert.equal(positions(groups,'vertical',100),null);
+for(const [mode,axis,delta] of [['left','x',16],['center','x',360],['right','x',704],['top','y',-56],['middle','y',135],['bottom','y',326]])assert.equal(positions(groups,mode,480).get('a')[axis],delta);
+const obj={id:'a',locked:true,x:45},project={overlays:[obj],infographic:{blocks:[obj]},readout:{enabled:true,boxes:{value:obj}}};
+assert.ok(blocked(project,{overlays:[{...obj,x:43}]}));
+assert.ok(blocked(project,{infographic:null}));
+assert.ok(blocked(project,{readout:null}));
+assert.ok(!blocked(project,{overlays:[{id:'b'},{...obj}]}));
+assert.ok(!blocked(project,{rows:[['Q1',4]]}));
+console.log('Studio arrange checks passed');

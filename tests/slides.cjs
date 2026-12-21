@@ -43,7 +43,7 @@ vm.runInContext(`
   ${section('function openSlideActions(', 'function renderSlideStrip()')}
   ${section('function storeCurrentSlide()', 'function clearSlideEditor()')}
   ${section('function openDeckProject(', 'function slideStartFields()')}
-  ${section("$('addSlidesForm').onsubmit=", "$('renameSlide').onclick=")}
+  ${section("$('addSlidesForm').onsubmit=", "function reorderedSlides(")}
 `, context);
 const run = code => vm.runInContext(code, context);
 
@@ -194,3 +194,19 @@ assert.match(InfographicStudio.render(run('state'),()=>'<svg/>'),/>Heading<\/tex
 assert.equal(run('normalizeProjectFileSlide({...oldReference,source:"Custom data"}).infographic.blocks[0].body'),
  String.raw`Heading\nSecond Line\r\nThird line`);
 console.log('Data-free poster recovery and project export preserve exact editable content and crops.');
+
+// A drag is a move of existing entries, including collaboration IDs and
+// histories. Exhaustively exercise each insertion gap with five slides.
+run(section('function reorderedSlides(', 'function reorderThumbnails('));
+for(let mask=1;mask<32;mask++)for(let gap=0;gap<=5;gap++){
+ const deck=Array.from({length:5},(_,i)=>({roomId:i,undo:[i]}));
+ const selected=deck.filter((_,i)=>mask&(1<<i));
+ const rest=deck.filter(v=>!selected.includes(v));
+ const moved=context.reorderedSlides(deck,selected.map(s=>s.roomId),gap);
+ const pivot=rest.filter(v=>v.roomId<gap).length;
+ rest.splice(pivot,0,...selected);
+ assert.equal(moved.deck.length,5);
+ rest.forEach((v,i)=>assert.equal(moved.deck[i],v));
+ selected.forEach((v,i)=>assert.equal(moved.deck[moved.indices[i]],v));
+}
+console.log('Slide reorder checks passed for all 186 selection and insertion combinations.');
