@@ -256,7 +256,7 @@ const InfographicStudio=(()=>{
    const rotation=Number.isFinite(b.rotation)?{rotation:clamp(b.rotation,-180,180,0)}:{};
    const fit=b.kind==='text'&&(b.autoSize||b.autoRotate)?{autoSize:b.autoSize===true,autoRotate:b.autoRotate===true,
     textMaxWidth:clamp(b.textMaxWidth,24,780,width),textMaxHeight:clamp(b.textMaxHeight,10,height-40,h)}:{};
-   return {...fit,...(/^group-[a-f0-9-]{36}$/.test(b.groupId)?{groupId:b.groupId}:{}),...frameOptions(b),...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
+   return {...fit,...(/^group-[a-f0-9-]{36}$/.test(b.groupId)?{groupId:b.groupId,subgroups:Array.isArray(b.subgroups)?b.subgroups.filter(id=>/^group-[a-f0-9-]{36}$/.test(id)).slice(0,15):[]}:{}),...frameOptions(b),...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
   });
   return {format,blocks};
  }
@@ -12990,7 +12990,8 @@ function syncInfographicControls(){
  for(const el of $('infographicPanel').children)el.hidden=!doc&&!el.contains($('infoLayout'))&&el.id!=='infoApplyLayout';
  $('infoFormat').value=doc?.format||'portrait';
  const list=$('infoBlockSelect'),active=[...selectedInfoBlocks].find(id=>doc?.blocks.some(b=>b.id===id))||doc?.blocks[0]?.id;
- if(active&&!selectedInfoBlocks.size&&overlayIndex<0&&!selectedChartObjects.size)selectedInfoBlocks.add(active);
+ // An inspector fallback is not an explicit click into a saved group.
+ if(active&&!selectedInfoBlocks.size&&overlayIndex<0&&!selectedChartObjects.size&&!doc.blocks.find(b=>b.id===active)?.groupId)selectedInfoBlocks.add(active);
  list.replaceChildren();
  for(const block of doc?.blocks||[]){const option=document.createElement('option');option.value=block.id;option.textContent=block.title||block.kind;list.append(option);}list.value=active||'';
  const b=doc?.blocks.find(block=>block.id===active);
@@ -15020,19 +15021,59 @@ function groupPatch(rows,change){
  }
  return patch;
 }
+// Membership runs from outermost to innermost. Older slides have only
+// groupId. Keep that first level compatible and store child ids separately.
+function groupPath(row){
+ const b=row?.item;
+ return b?.groupId?[b.groupId,...(Array.isArray(b.subgroups)?b.subgroups:[])]:[];
+}
+function membership(path){
+ return {groupId:path[0]||null,subgroups:path.slice(1)};
+}
+function groupBranch(rows,id){
+ return id?rows.filter(r=>groupPath(r).includes(id)):[];
+}
+// A selection is a group only when it contains every member of that level.
+// This distinguishes a child from its parent even after undo or a reload.
+function exactGroup(rows,chosen){
+ if(chosen.length<2)return null;
+ const keys=new Set(chosen.map(r=>r.key));
+ return groupPath(chosen[0]).find(id=>{
+  const branch=groupBranch(rows,id);
+  return branch.length===keys.size&&branch.every(r=>keys.has(r.key));
+ })||null;
+}
+function selectMember(row){
+ if(row.live){selectTogether([row]);activeLayer=row.key;refreshTurn()}
+ else chooseLayer(row);
+ notice('Editing one object · Esc selects its group');
+}
+function selectParentGroup(){
+ const rows=groupRows(),chosen=groupSelection(),id=exactGroup(rows,chosen);
+ const path=groupPath(chosen[0]);
+ const parent=id?path[path.indexOf(id)-1]:chosen.length===1?path.at(-1):null;
+ if(!parent)return false;
+ selectTogether(groupBranch(rows,parent));notice('Group selected · Click again to edit inside');return true;
+}
 function setSlideGroup(split){
- let rows=groupSelection();
- const ids=new Set(rows.map(r=>r.item.groupId).filter(Boolean));
- if(split&&!ids.size)return notice('Select a group first');
- rows=groupRows().filter(r=>ids.has(r.item.groupId)||!split&&rows.some(s=>s.key===r.key));
+ const all=groupRows(),rows=groupSelection(),id=exactGroup(all,rows);
+ if(split){
+  if(!id)return notice('Select a group first');
+  // Remove one level only. No coordinates change, including after rotation.
+  update(groupPatch(rows,r=>membership(groupPath(r).filter(x=>x!==id))));
+  selectTogether([]);
+  notice('Ungrouped one level · Inner groups are preserved');return;
+ }
+ if(id)return notice('This group is already selected · Shift-click another object to combine them');
  if(rows.length<2)return notice('Shift-click at least two panels, shapes or text boxes');
- const groupId=split?null:'group-'+crypto.randomUUID();
+ const chosen=new Set(rows.map(r=>r.key));
+ const roots=new Set(rows.map(r=>r.item.groupId).filter(Boolean));
+ if(all.some(r=>roots.has(r.item.groupId)&&!chosen.has(r.key)))return notice('Select the complete outer groups before combining them');
+ if(rows.some(r=>groupPath(r).length>=16))return notice('This group already has 16 levels');
+ const outer='group-'+crypto.randomUUID();
  selectTogether(rows);
- update(groupPatch(rows,()=>({groupId})));
- // Release the temporary multi-selection too, or the first drag after
- // Ungroup would still carry all the previous members.
- if(split)selectTogether([]);
- notice(split?'Ungrouped · Click an object to edit it':'Grouped · Drag to move, pull a corner to resize or use the round handle to rotate');
+ update(groupPatch(rows,r=>membership([outer,...groupPath(r)])));
+ notice('Grouped · Click again to enter, Alt-click for one object, Esc to step out');
 }
 // Convert the three coordinate systems (panel pixels, percentage overlays,
 // live labels) to slide units once, before any pointer movement.
@@ -15085,8 +15126,8 @@ function paintSlideGroup(){
  if(!svg)return;
  svg.querySelector('[data-group-controls]')?.remove();
  if(selectedChartObjects.size<2)return;
- const rows=groupSelection(),id=rows[0]?.item.groupId;
- if(!id||rows.some(r=>r.item.groupId!==id)||rows.length!==selectedChartObjects.size)return;
+ const rows=groupSelection(),id=exactGroup(groupRows(),rows);
+ if(!id||rows.length!==selectedChartObjects.size)return;
  const g=measureGroup(rows);if(!g)return;
  svg.querySelectorAll('.multi-selection-frame').forEach(n=>n.remove());
  const controls=document.createElementNS(svg.namespaceURI,'g');
@@ -15108,14 +15149,26 @@ function paintSlideGroup(){
   const object=e.target.closest('[data-overlay],[data-readout-box],[data-info-id]');
   const extend=e.shiftKey||e.metaKey||e.ctrlKey;
   if(!object&&!action){
-   if(!extend&&chartExplorer.querySelector('[data-group-controls]'))selectTogether([]);
+   if(!extend&&e.target.closest('svg')&&!e.target.closest('.turn-grip')&&groupSelection().some(r=>r.item.groupId))selectTogether([]);
    return;
   }
   const rows=groupRows(),row=object&&rows.find(r=>r.key===chartObjectKey(object));
-  const peers=action?groupSelection():row?.item.groupId?rows.filter(r=>r.item.groupId===row.item.groupId):[];
+  if(!action&&!row?.item.groupId&&!extend)return;
+  const selected=groupSelection(),path=groupPath(row);
+  const current=exactGroup(rows,selected);
+  const inside=current&&path.includes(current);
+  const single=row&&selected.length===1&&selected[0].key===row.key&&(!row.info||activeLayer===row.item.id);
+  // Once inside, hand control back to the normal chart, text or shape
+  // editor. Dragging the selected member must never drag its parent.
+  if(!action&&!extend&&single)return;
+  if(!action&&!extend&&row&&e.altKey){stop(e);selectMember(row);return}
+  const peers=action?selected:groupBranch(rows,inside&&!extend?current:path[0]);
   if(!action&&extend&&row){
    if(!peers.length&&row.info&&!selectedChartObjects.size&&overlayIndex<0&&!groupSelection().some(r=>r.item.groupId))return;
-   const chosen=groupSelection(),add=peers.length?peers:[row];
+   // Shift extends by complete branches, including when focus was
+   // previously inside a child. Never split an existing sibling group.
+   const roots=new Set(selected.map(r=>r.item.groupId).filter(Boolean));
+   const chosen=rows.filter(r=>roots.has(r.item.groupId)||selected.some(s=>s.key===r.key)),add=peers.length?peers:[row];
    const remove=chosen.some(r=>r.key===row.key);
    const keys=new Set(chosen.map(r=>r.key));
    for(const r of add)remove?keys.delete(r.key):keys.add(r.key);
@@ -15134,7 +15187,7 @@ function paintSlideGroup(){
   const g=measureGroup(peers),svg=chartExplorer.querySelector(':scope>svg');
   if(!g||!svg)return;
   const inverse=svg.getScreenCTM().inverse(),start=point(e,inverse);
-  drag={g,action,inverse,start,id:e.pointerId,project:state,controls:svg.querySelector('[data-group-controls]')};
+  drag={g,action,inverse,start,enter:inside&&!action?row:null,child:path[path.indexOf(current)+1],id:e.pointerId,project:state,controls:svg.querySelector('[data-group-controls]')};
   chartExplorer.setPointerCapture(e.pointerId);
  },true);
  function move(e){
@@ -15142,6 +15195,8 @@ function paintSlideGroup(){
   stop(e);
   const {g,action,inverse,start,controls}=drag,p=point(e,inverse);
   let {cx,cy}=g,dx=p.x-start.x,dy=p.y-start.y,angle=0,scale=1;
+  if(!drag.moved&&Math.hypot(dx,dy)<3)return;
+  drag.moved=true;
   if(action==='rotate'){
    angle=(Math.atan2(p.y-cy,p.x-cx)-Math.atan2(start.y-cy,start.x-cx))*180/Math.PI;
    const step=e.shiftKey?15:90,snap=Math.round(angle/step)*step;
@@ -15193,17 +15248,24 @@ function paintSlideGroup(){
  function finish(e){
   if(!drag||e.pointerId!==drag.id)return;
   stop(e);
-  const {g,t,project,controls,blocked}=drag;drag=null;
+  const {g,t,project,controls,blocked,enter,child,moved}=drag;drag=null;
   if(blocked&&e.type==='pointerup')notice('The group needs more room. Resize it smaller to fit the slide');
   if(chartExplorer.hasPointerCapture(e.pointerId))chartExplorer.releasePointerCapture(e.pointerId);
   for(const m of g.members)m.old?m.node.setAttribute('transform',m.old):m.node.removeAttribute('transform');
   controls?.removeAttribute('transform');
+  if(enter&&!moved&&e.type==='pointerup'&&state===project){
+   const branch=groupBranch(groupRows(),child);
+   if(branch.length>1){selectTogether(branch);notice('Inner group selected · Click a member to edit it or Esc to go up')}
+   else selectMember(enter);
+   return;
+  }
   if(!t||e.type!=='pointerup'||state!==project||(!t.angle&&!t.dx&&!t.dy&&t.scale===1))return;
   update(groupPatch(g.members,m=>groupTransform(m,t,g.unit)));
  }
  document.addEventListener('pointermove',move,true);
  for(const type of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(type,finish,true);
  document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!drag&&!$('studioView').hidden&&!motionPresentation&&!document.querySelector('dialog[open],:popover-open')&&!e.target.closest('input,textarea,select,[contenteditable=true]')&&selectParentGroup()){stop(e);return}
   if(!(e.metaKey||e.ctrlKey)||e.key.toLowerCase()!=='g'||$('studioView').hidden||e.target.closest('input,textarea,select,[contenteditable=true]')||!groupSelection().length)return;
   stop(e);setSlideGroup(e.shiftKey);
  },true);
@@ -15288,7 +15350,7 @@ function paintSlideGroup(){
   const ink=item?.borderColor||item?.color||'#aac7ff';
   const values={frameFill:item?.frameFill||item?.fill||item?.highlight||'#242938',borderColor:ink,borderWidth:outlineWeight(item),borderStyle:item?.borderStyle||item?.lineStyle||'solid',fontSize:item?.fontSize||20,color:item?.color||'#ffffff'};
   for(const field of tools.querySelectorAll('[data-frame]')){
-   const value=values[field.dataset.frame];
+   const value=field.dataset.frame==='fontSize'?Math.round(values.fontSize*100)/100:values[field.dataset.frame];
    if(['fontSize','color'].includes(field.dataset.frame))field.parentElement.hidden=!(item?.type==='text'||item?.kind==='text');
    field.value=value==='transparent'?'#242938':value;
    field.disabled=!item;
@@ -15389,7 +15451,7 @@ function paintSlideGroup(){
     }
    };
    button('Bring to front',()=>arrange('front'));button('Send to back',()=>arrange('back'));divider();
-   button('Group',()=>setSlideGroup(false),'Group · ⌘/Ctrl G');button('Ungroup',()=>setSlideGroup(true),'Ungroup · ⌘/Ctrl Shift G');divider();
+   button('Group',()=>setSlideGroup(false),'Group · ⌘/Ctrl G');button('Ungroup',()=>setSlideGroup(true),'Ungroup · ⌘/Ctrl Shift G');button('Parent group',()=>selectParentGroup()||notice('Select an object inside a group first'),'Select parent group · Esc');divider();
    button('Match size',matchPanels);
    const actions=document.createElement('select');actions.setAttribute('aria-label','Align or distribute');
    actions.add(new Option('Align & distribute',''));

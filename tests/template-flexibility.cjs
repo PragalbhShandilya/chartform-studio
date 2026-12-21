@@ -230,3 +230,25 @@ console.log('Value comparisons passed on all 71 templates, including export, reo
  assert.equal(doc.blocks[0].groupId,id);
  assert.equal(doc.blocks[1].groupId,undefined);
 }
+
+// Two existing groups form a parent. Removing the parent must restore
+// exactly the previous branches, even with ordinary legacy groupIds.
+{
+ const helpers=vm.runInNewContext(section('function groupPath(', 'function selectMember(')+';({groupPath,membership,exactGroup,groupBranch})');
+ const {groupPath,membership,exactGroup,groupBranch}=helpers;
+ const id=n=>'group-12345678-1234-1234-1234-123456789ab'+n;
+ const rows=Array.from({length:6},(_,key)=>({key,item:{groupId:id(key<3?1:2)}}));
+ const left=rows.slice(0,3),right=rows.slice(3);
+ assert.equal(exactGroup(rows,rows),null);
+ for(const r of rows)r.item=membership([id(0),...groupPath(r)]);
+ assert.equal(exactGroup(rows,rows),id(0));
+ assert.equal(exactGroup(rows,left),id(1));
+ assert.equal(exactGroup(rows,right),id(2));
+ assert.equal(exactGroup(rows,[left[0],right[0]]),null);
+ const panel=InfographicStudio.normalize({format:'landscape',blocks:[{kind:'chart',...left[0].item}]}).blocks[0];
+ assert.deepEqual([...groupPath({item:panel})],[id(0),id(1)]);
+ for(const r of rows)r.item=membership(groupPath(r).slice(1));
+ assert.equal(exactGroup(rows,rows),null);
+ assert.equal(groupBranch(rows,id(2)).length,3);
+ assert.equal(exactGroup(rows,left),id(1));
+}
