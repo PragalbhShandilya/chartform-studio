@@ -279,3 +279,16 @@ console.log('Value comparisons passed on all 71 templates, including export, reo
  assert.equal(snap(svg(),box,[target],79,0,{},false,{x:1}).x,80);
  assert.equal(snap(svg(),box,[{x:0,y:0,width:820,height:480}],337,205).x,340);
 }
+
+// A 90-degree east handle now points down. The edge should reach y=220
+// and the opposite (west) edge must stay anchored at y=100.
+{
+ const svg=()=>({setAttribute(){},append(){},querySelector(){return null},getScreenCTM:()=>({a:1,b:0,c:0,d:1})});
+ const snap=vm.runInNewContext(section('function snapAlignment(', 'function resizeFrame(')+';snapRotatedGrip',{document:{createElementNS:svg}});
+ const box={x:100,y:125,width:100,height:50,rotation:90};
+ const edge=snap(svg(),box,'e',[{x:250,y:220,width:100,height:35}],3,17,false);
+ const result=InfographicStudio.resizeFrame(box,'e',edge.x,edge.y,1,1,800,480);
+ assert.equal(result.width,120);
+ assert.equal(result.y+result.height/2-result.width/2,100);
+ assert.equal(result.y+result.height/2+result.width/2,220);
+}
