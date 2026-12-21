@@ -6921,7 +6921,7 @@ function renderSlideStrip(){
    number.textContent=index+1;number.setAttribute('aria-hidden','true');
    button.append(thumbnail,number,label);
    button.setAttribute('aria-haspopup','dialog');
-   button.setAttribute('aria-keyshortcuts','Shift+F10');
+   button.setAttribute('aria-keyshortcuts','Shift+F10 Control+C Meta+C Control+V Meta+V Control+D Meta+D');
    button.oncontextmenu=event=>openSlideActions(index,button,event);
    button.onkeydown=event=>{
     if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))openSlideActions(index,button,event);
@@ -6956,6 +6956,7 @@ function renderSlideStrip(){
  $('addSlides').disabled=full;
  $('addSlides').title=full?'A project can contain up to '+maxProjectSlides+' slides':'';
  $('duplicateSlide').disabled=full;
+ $('pasteSlide').disabled=full;
  $('moveSlideLeft').disabled=activeSlide===0;
  $('moveSlideRight').disabled=activeSlide===slideDeck.length-1;
  $('removeSlide').disabled=slideDeck.length===1;
@@ -15297,7 +15298,24 @@ function pasteSlideObjects(clip,duplicate=false){
  selectTogether(groupRows().filter(r=>keys.includes(r.key)));
  notice((duplicate?'Duplicated ':'Pasted ')+keys.length+' objects · Drag to position');
 }
+// Keep IDs inside a slide stable. Animation tracks reference panel IDs and
+// overlay indices. addProjectSlides creates a new deck entry with its own
+// history and collaboration identity, so those references stay slide-local.
+function slideSnapshot(project){
+ const {deck,roomId,projectName,...slide}=project;
+ return {kind:'slide',slide:structuredClone(slide)};
+}
+$('copySlide').onclick=()=>slideClipboardAction('copySlide');
+$('pasteSlide').onclick=()=>slideClipboardAction('pasteSlide');
 async function slideClipboardAction(action){
+ if($('slideActions').matches(':popover-open'))$('slideActions').hidePopover();
+ if(action==='copySlide'){
+  if(!prepareSlideChange())return;
+  const shared=await objectClipboard.save(slideSnapshot(state));
+  notice(shared?'Slide copied · Paste in any project or tab on this site':'Browser storage unavailable · Paste this slide in this tab');
+  return;
+ }
+ if(action==='duplicateSlide')return $('duplicateSlide').click();
  if(action==='copy'){
   const clip=copySlideObjects();
   if(clip){
@@ -15311,6 +15329,15 @@ async function slideClipboardAction(action){
   const clip=await objectClipboard.load();
   // Never land a slow paste on a different slide or in a newly opened file.
   if(destination!==state||index!==activeSlide||$('studioView').hidden)return notice('Slide changed · Paste again');
+  if(clip?.kind==='slide'){
+   if(slideDeck.length>=maxProjectSlides)return notice('A project can contain up to '+maxProjectSlides+' slides');
+   if(!prepareSlideChange())return;
+   // Clone even in fallback mode so repeated pastes never share mutable data.
+   addProjectSlides([{...structuredClone(clip.slide),projectName:state.projectName}]);
+   notice('Pasted slide '+(activeSlide+1)+' of '+slideDeck.length);
+   return;
+  }
+  if(action==='pasteSlide')return notice('Copy a slide from its thumbnail first');
   pasteSlideObjects(clip);
  }
 }
@@ -15321,9 +15348,13 @@ function objectClipboardFocus(e){
  return !$('studioView').hidden&&!motionPresentation&&!editingInfoChart&&!document.querySelector('dialog[open]')&&
   !e.target.closest?.('input,textarea,select,[contenteditable=true],#sheet,[role=grid]')&&window.getSelection().isCollapsed;
 }
+// Thumbnail focus takes priority over a lingering selection on the canvas.
+function slideClipboardTarget(e){
+ return !!e.target.closest?.('#slideList [data-slide],#slideActions');
+}
 document.addEventListener('copy',e=>{
- if(!objectClipboardFocus(e)||!groupSelection().length)return;
- e.preventDefault();slideClipboardAction('copy');
+ if(!objectClipboardFocus(e)||(!slideClipboardTarget(e)&&!groupSelection().length))return;
+ e.preventDefault();slideClipboardAction(slideClipboardTarget(e)?'copySlide':'copy');
  // No spreadsheet or project data is exposed to external applications.
  e.clipboardData?.setData('text/plain','Chartform selection');
 });
@@ -15334,8 +15365,10 @@ document.addEventListener('paste',e=>{
 document.addEventListener('keydown',e=>{
  if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey||!objectClipboardFocus(e))return;
  const action={c:'copy',v:'paste',d:'duplicate'}[e.key.toLowerCase()];
- if(!action||(action!=='paste'&&!groupSelection().length))return;
- e.preventDefault();e.stopImmediatePropagation();slideClipboardAction(action);
+ const thumbnail=slideClipboardTarget(e);
+ if(!action||(!thumbnail&&action!=='paste'&&!groupSelection().length))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ slideClipboardAction(thumbnail&&action!=='paste'?action+'Slide':action);
 },true);
 
 function setSlideGroup(split){

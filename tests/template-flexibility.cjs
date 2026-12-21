@@ -308,3 +308,35 @@ console.log('Value comparisons passed on all 71 templates, including export, reo
  assert.equal(table([{info:false,item:{type:'text'}}],regional).rows.length,0);
  assert.equal(regional.rows[0][1],65);
 }
+
+// Exercise the same asynchronous action as keyboard and thumbnail-menu paste.
+// A slide owns its track IDs. Project identity and sibling slides stay behind.
+(async()=>{
+ const source={projectName:'Quarterly',roomId:'source',deck:{slides:[null,{}]},
+  rows:[['Q1',18,24]],motion:'build',motionElementOrder:['block:b','block:a'],
+  motionElements:{'block:b':{duration:2,path:[[1,2],[3,4]]}},
+  infographic:{blocks:[{id:'a',groupId:'g',subgroups:['inner','child'],localTable:{rows:[['Q1',18]]}},{id:'b'}]}};
+ let clip,ready=true;
+ const slides=[],context={state:source,structuredClone,activeSlide:0,slideDeck:slides,maxProjectSlides:2,
+  $:()=>({matches:()=>false}),notice:()=>{},prepareSlideChange:()=>ready,
+  addProjectSlides:items=>slides.push(...items),objectClipboard:{save:value=>{clip=value;return true},load:()=>clip}};
+ const run=vm.runInNewContext(section('function slideSnapshot(project)', '// Browser Edit menus,')+';slideClipboardAction',context);
+ await run('copySlide');
+ source.rows[0][1]=99;
+ context.state={projectName:'Regional'};
+ ready=false;await run('paste');assert.equal(slides.length,0);
+ ready=true;await run('pasteSlide');
+ const copy=slides[0];
+ assert.equal(copy.projectName,'Regional');
+ assert.ok(!('deck' in copy)&&!('roomId' in copy));
+ assert.equal(copy.rows[0][1],18);
+ assert.deepEqual(copy.motionElementOrder,source.motionElementOrder);
+ assert.deepEqual(copy.infographic,source.infographic);
+ copy.motionElements['block:b'].path[0][0]=9;
+ copy.infographic.blocks[0].localTable.rows[0][1]=77;
+ await run('paste');await run('paste');
+ assert.equal(slides.length,2);
+ assert.deepEqual(slides[1].motionElements,source.motionElements);
+ assert.equal(slides[1].infographic.blocks[0].localTable.rows[0][1],18);
+ console.log('Whole-slide clipboard passed for nested groups, tracks, independent data, drafts and deck limits.');
+})().catch(error=>{console.error(error);process.exitCode=1});

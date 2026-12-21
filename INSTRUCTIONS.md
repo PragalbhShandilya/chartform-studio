@@ -289,6 +289,10 @@ In app.js, groupPath reads membership from the outermost level inward. exactGrou
 
 ### Clipboard, snapping and ribbon
 
+To copy an entire slide, right-click its thumbnail and choose Copy slide. In the destination project, right-click a thumbnail and choose Paste slide after. Selecting a thumbnail also enables Ctrl or Command with C, V and D for copy, paste and duplicate. The clipboard holds the latest slide or object selection. A copied slide keeps its title and gets a separate history within the destination project.
+
+In app.js, slideSnapshot takes a deep copy of one slide. It preserves nested group IDs, chart tables, overlays, motion order and element paths. It excludes the source deck, project name and collaboration identity. slideClipboardAction checks the destination again after storage responds and inserts through addProjectSlides. This prevents a delayed read from landing in another slide.
+
 Home → Copy stores the selected objects for one hour. Open another slide, project or tab on the same site in the same browser profile and choose Home → Paste. Ctrl or Command with C, V or D works too. Duplicate creates a copy on the current slide and leaves the clipboard alone. Cell and text editing use the normal system clipboard.
 
 In app.js, objectClipboard keeps one snapshot in IndexedDB. Paste reads the latest copy, even after a reload. Expired snapshots are discarded on timer or on the next read. Isolated tests use a separate database. If storage fails, copying still works within the current tab. This operation keeps the snapshot local to the browser.

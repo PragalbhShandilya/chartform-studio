@@ -248,6 +248,8 @@
 <!-- Slide actions operate on the selected thumbnail. The slide list is populated from the current deck. -->
 <div id="slideActions" class="action-popover" popover role="dialog" aria-label="Slide actions">
 <button id="renameSlide" type="button">Edit slide title</button>
+<button id="copySlide" type="button">Copy slide</button>
+<button id="pasteSlide" type="button">Paste slide after</button>
 <button id="duplicateSlide" type="button">Duplicate slide</button>
 <button id="moveSlideLeft" type="button">Move slide up</button>
 <button id="moveSlideRight" type="button">Move slide down</button>
@@ -532,7 +534,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=9edf35f48947" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=ed6ab2d36d3f" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=9edf35f48947" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=b3741d30cc07" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=28ee224690dc" defer></script><dialog data-compact-close="true" id="inkDialog" aria-labelledby="inkHeading">
 <form id="inkForm">
 <header><h2 id="inkHeading">Colour rules &amp; labels</h2><button type="button" id="inkClose" aria-label="Close colour rules">×</button></header>
 <p>First match wins on this slide. Unmatched values keep their original colours.</p>
