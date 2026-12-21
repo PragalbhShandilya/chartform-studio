@@ -430,3 +430,35 @@ dialog.path-editor{width:min(390px,94vw);padding:18px;max-height:92vh;overflow:a
 /* Keep a single selection frame while moving grouped artwork. */
 #chart svg:has([data-group-controls]) .multi-selected :is(.info-handle,.info-frame,.overlay-handle,.overlay-bounds){opacity:0!important;pointer-events:none!important}
 #chart [data-group-action]{pointer-events:all;touch-action:none}
+
+/* Studio ribbon. The tab row stays fixed while commands scroll on narrow screens. */
+#studioView #slideRibbon{display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding:0 12px 6px;background:#101016}
+#studioView #slideRibbon [role=tablist]{gap:5px;padding:0 0 3px;border:0;overflow:auto;scrollbar-width:none}
+#studioView #slideRibbon [role=tab]{padding:4px 13px;min-height:30px;border-radius:0;border-bottom:2px solid transparent}
+#studioView #slideRibbon [role=tab][aria-selected=true]{font-weight:650;background:none;border-color:#baafff}
+#studioView #slideCommands{padding:5px 4px;background:#191920;border:1px solid #ffffff0c;border-radius:10px;min-height:81px;overflow-x:auto;gap:0}
+#slideCommands .tool-cluster{position:relative;display:flex;align-items:center;justify-content:center;flex:none;gap:1px;padding:0 9px 17px;min-height:68px}
+#slideCommands .tool-cluster+.tool-cluster{border-left:1px solid #ffffff20}
+#slideCommands .tool-cluster:after{content:attr(aria-label);position:absolute;bottom:0;left:0;right:0;text-align:center;color:#a5a5b6;font-size:10.5px;letter-spacing:.015em}
+#studioView #slideRibbon #slideCommands button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:50px;min-width:49px;padding:4px 9px;border-radius:6px;color:#efeff6;font-size:12px}
+#studioView #slideCommands button svg{color:#c7beff;flex:none}
+#studioView #slideCommands button:disabled{opacity:.42}
+#studioView #slideCommands button:hover:enabled{background:#323241}
+#studioView #slideCommands label[hidden]{display:none}
+#studioView .right-dock .panel-caption button[aria-label="Close tools"]{min-height:28px;width:28px;background:transparent;border:0;padding:0;font-size:20px}
+#studioView.inspector-collapsed .layout>.right-dock{display:none!important}
+@media(min-width:981px){#studioView.inspector-collapsed:not(.full-data):not(.viewer-focused) .layout{grid-template-columns:clamp(150px,14vw,200px) minmax(0,1fr)!important;grid-template-areas:"slides canvas"!important}}
+@media(max-width:1250px){#studioView #slideRibbon #slideCommands button{padding-inline:6px;font-size:11.5px}.tool-cluster{padding-inline:5px}}
+@media(max-width:980px){#studioView:not(.inspector-collapsed) .layout>.right-dock{display:block;position:fixed;right:0;top:24%;bottom:0;width:min(340px,92vw);z-index:45;overflow:auto;box-shadow:-10px 0 38px #0007}}
+
+/* The ribbon opens one task at a time. The optional View panel keeps the full picker. */
+#studioView .right-dock[data-panel]:not([data-panel=""]) :is(.dock-picker,#openRules,#partToggle,#selectionTools){display:none!important}
+#studioView .right-dock[data-panel]:not([data-panel=""]):not([data-panel=calculation]) #valuePanel,
+#studioView .right-dock[data-panel=calculation] #formatPanel,
+#studioView .right-dock:is([data-panel=live],[data-panel=elements]) .settings>.pad,
+#studioView .right-dock[data-panel]:not([data-panel=""]):not([data-panel=live]) #liveEditor{display:none!important}
+#studioView #slideRibbon [role=tab]{border-radius:0!important}
+#studioView #slideRibbon [role=tab][aria-selected=true]{color:white;background:transparent!important}
+#studioView #chart,#studioView #slideList>*{scroll-margin-top:238px}
+/* Invisible geometry still needs a measurable rectangle for smart guides. */
+#chart [data-overlay]:not(.overlay-selected) .overlay-bounds{display:inline;visibility:hidden;pointer-events:none}

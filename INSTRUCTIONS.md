@@ -286,3 +286,13 @@ In app.js, setSlideGroup gives the selected elements a shared groupId. Each leve
 Click a group to select it. Click again on the target to step into a child group or select that member. Alt-click (Option-click on Mac) goes straight to one member. Use its normal controls to edit it. Press Escape or use Arrange → Parent group to step up one level. Shift-click two whole groups and choose Group to nest them. Ungroup removes just the selected level.
 
 In app.js, groupPath reads membership from the outermost level inward. exactGroup compares the selected keys with the complete set at each level. A drag transforms the selected level. Releasing without dragging goes one level deeper. Membership stays on each object, so opening the chart editor or changing a caption does not detach it. tests/template-flexibility.cjs checks the hierarchy and the panel normalization used during recovery.
+
+### Clipboard, snapping and ribbon
+
+Home → Copy keeps the current selection in this Studio tab. Switch slides, then use Paste. Duplicate makes another copy on the current slide. Ctrl or Command with C, V or D uses the same actions. Reloading clears the object clipboard. Normal cell and text editing retains its own clipboard.
+
+In app.js, copySlideObjects snapshots complete branches. cloneBranch uses one old-to-new ID map per paste so siblings stay together without joining the original group. A blank destination adopts the source worksheet. On a populated slide, copied charts keep a localTable edited through Chart type → Save and return to slide. infographics.js reads that table when rendering. One update records a paste for Undo.
+
+alignmentTargets gathers stationary objects, other groups, margins and slide centres at pointer-down. snapAlignment searches within six screen pixels and draws guides. Hold Shift to bypass movement snapping. Group corner resizing chooses a single scale so text and charts keep their proportions.
+
+The slideRibbon module builds the tabs, packRibbon puts the existing controls into labelled command groups, and gallery.css controls spacing. Chart → Calculations and Motion → Effects open temporary tools. Close them with the cross to restore the wider canvas.
