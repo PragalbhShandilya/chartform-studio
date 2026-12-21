@@ -462,3 +462,113 @@ dialog.path-editor{width:min(390px,94vw);padding:18px;max-height:92vh;overflow:a
 #studioView #chart,#studioView #slideList>*{scroll-margin-top:238px}
 /* Invisible geometry still needs a measurable rectangle for smart guides. */
 #chart [data-overlay]:not(.overlay-selected) .overlay-bounds{display:inline;visibility:hidden;pointer-events:none}
+
+/* Keep the full selected range visible while distinguishing the displayed slide. */
+#studioView .slide-rail-toolbar{display:flex;gap:4px;flex-wrap:wrap}
+#studioView #slidePick{font-size:11px;color:#d3c8ff;background:transparent;flex:1;white-space:nowrap}
+#studioView .slide-list button{user-select:none;-webkit-user-select:none}
+#studioView .slide-list button[aria-current=true]{box-shadow:inset 3px 0 #d2baff}
+#studioView .slide-list button[data-skipped=true] img{opacity:.48}
+#studioView .slide-list button[data-skipped=true] small{text-decoration:line-through}
+#speakerDialog{width:min(460px,94vw);padding:20px;background:#181820;color:white;border:1px solid #ffffff25;border-radius:16px}
+#speakerDialog :is(header,footer){display:flex;align-items:center;justify-content:space-between}
+#speakerDialog textarea{width:100%;resize:vertical;padding:12px;margin-bottom:14px;line-height:1.5}
+#speakerDialog p{font-size:13px;color:#c6c4cf}
+#studioView .slide-list button{cursor:grab;touch-action:pan-y}
+#studioView .slide-list button.moving{opacity:.55;cursor:grabbing}
+#studioView .slide-list button.drop-above{box-shadow:0 -4px #bcaaff}
+#studioView .slide-list button.drop-below{box-shadow:0 4px #bcaaff}
+#studioView #slideRibbon [role=tab]{white-space:nowrap}
+:is(#homeView,#templatesView,#aiView,#studioView) :is(button,a,summary):focus-visible{outline:2px solid #c7bbff;outline-offset:2px}
+@media (max-width:680px){
+ #studioView #slideRibbon [role=tab]{padding-inline:10px}
+ #studioView #slideCommands{scroll-snap-type:x proximity}
+ #studioView .tool-cluster{scroll-snap-align:start}
+}
+
+/* Keep tools reachable without letting the command row widen the document. */
+#studioView #slideRibbon{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+#studioView #slideCommands{grid-column:1/-1;scroll-padding-inline:34px;scrollbar-width:none}
+#studioView #slideCommands[hidden],#slideCommands .tool-cluster[hidden],#slideRibbon .scroll-tools[hidden]{display:none!important}
+#slideRibbon .ribbon-utility{display:flex;gap:4px;padding:0 0 3px 8px}
+#studioView #slideRibbon .ribbon-utility button{font-size:12px;min-height:28px;min-width:30px;padding:0 9px;border:0;background:#ffffff08}
+#studioView #slideRibbon .scroll-tools{position:absolute;bottom:7px;right:12px;width:30px;min-width:0;height:79px;z-index:2;border:0;border-radius:8px;background:#262632;font-size:20px;padding:0}
+#studioView #slideRibbon .scroll-tools:nth-last-child(2){left:12px;right:auto}
+#studioView #slideCommands .tool-cluster:last-child button:not(:has(svg)){height:34px;min-height:34px;background:#ffffff0c}
+#studioView .slide-rail-toolbar>button{width:100%;flex:1 0 100%;height:32px;min-height:32px}
+#studioView .slide-rail-toolbar #slidePick{border:0;min-height:24px;height:24px;font-size:11px}
+#studioView .slide-list button{border-radius:9px}
+#studioView .slide-list button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#studioView .slide-list button>img{pointer-events:none}
+#findTool{width:min(450px,94vw);padding:12px;background:#191920;color:white;border-radius:16px;border:1px solid #ffffff22}
+#findTool header,#speakerDialog header{display:flex;gap:10px;align-items:center}
+#findTool header input{flex:1;min-width:0}
+#findTool>div{margin-top:10px;max-height:min(50vh,360px);overflow:auto}
+#findTool>div button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 12px;border:none;background:none}
+#findTool>div button:is(:hover,:focus-visible){background:#ffffff0f}
+#findTool small{color:#c6c0d2}
+#studioView .right-dock .settings :is(select,input:not([type=checkbox],[type=radio],[type=color],[type=range])),dialog :is(select,input[type=text],input[type=search],input[type=number]){min-height:36px;border-radius:9px;line-height:1.35;min-width:0;max-width:100%;box-sizing:border-box}
+#studioView .right-dock select,dialog select,#slideRibbon select{padding-inline:11px 32px!important;background-position:right 10px center!important}
+#studioView .right-dock :is(.pad,fieldset,details){min-width:0}
+#studioView .right-dock summary{line-height:1.4;min-height:36px}
+#studioView .right-dock .panel-caption{min-height:44px;padding-inline:16px}
+#studioView .right-dock :is(label,button){overflow-wrap:anywhere}
+#studioView .right-dock .settings label:not(.inline){line-height:1.45}
+dialog:is(#newProjectDialog,#addSlidesDialog,#exports,#speakerDialog,#aiUploadDialog){max-width:calc(100vw - 24px);max-height:calc(100dvh - 32px);overflow:auto;padding:clamp(16px,2vw,24px);border-radius:18px;background:#17171d;color:#f7f7fa}
+dialog :is(.dialog-header,header){align-items:center}
+dialog :is(.dialog-close,button[aria-label^="Close"]):not([hidden]){display:inline-grid;place-items:center;flex:0 0 32px;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;line-height:1;border-radius:9px}
+#newProjectDialog #newProjectForm .data-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+#newProjectDialog #projectPick{order:-1;margin-right:auto;background:none;border-color:transparent}
+#newProjectDialog #createProject{order:2;background:#d6ceff;color:#14131e}
+#newProjectDialog #newProjectForm .data-actions button{min-height:36px;padding:7px 12px;border-radius:9px}
+#newProjectDialog .project-upload-field{margin:14px 0}
+#newProjectDialog .file-drop,#aiUploadDialog .file-drop{padding:14px;background:#ffffff04;border-color:#ffffff35}
+#slideActions:popover-open{width:min(222px,calc(100vw - 24px));padding:6px}
+#slideActions button:not([hidden]){width:100%;min-height:34px;justify-content:flex-start;text-align:left}
+#slideActions #removeSlide{color:#ff9d9d}
+#slideActions :is(#removeSlide,#moveSlideLeft,#speakerNotes):not([hidden]){border-top:1px solid #ffffff12;margin-top:3px}
+#aiView #aiForm #aiPrompt{max-height:min(144px,25dvh);overflow-y:auto;line-height:1.45;resize:none}
+:is(#homeView,#aiView) :is(.intro-composer,#aiForm) textarea{scrollbar-width:thin;caret-color:#ded7ff}
+#templatesView .template-grid button.template-card>strong{display:block;min-height:2.6em;text-wrap:balance}
+#templatesView .library-controls :is(input,select,button){min-height:40px;box-sizing:border-box}
+@media(max-width:860px){
+ #studioView #slideRibbon #slideCommands button{padding-inline:5px;font-size:11px;min-width:43px}
+ #studioView #slideCommands .tool-cluster{padding-inline:5px}
+ #studioView #slideRibbon .ribbon-utility button{padding-inline:6px}
+}
+@media(max-width:610px){
+ #studioView>main>.fcp-project-toolbar{display:grid!important;grid-template-columns:auto minmax(0,1fr)!important;padding:7px 10px;gap:6px}
+ #studioView .fcp-project-toolbar .toolbar-left{grid-column:1!important;grid-row:1!important}
+ #studioView .fcp-project-toolbar #projectName{grid-column:2!important;grid-row:1!important;min-width:0;width:100%}
+ #studioView .fcp-project-toolbar .toolbar-right{grid-row:2!important;grid-column:1/-1!important;justify-content:center}
+ #studioView #slideRibbon [role=tablist]{scroll-snap-type:x proximity}
+ #studioView #slideRibbon [role=tab]{scroll-snap-align:start}
+ #newProjectDialog #projectPick{flex-basis:100%}
+ #newProjectDialog .data-actions :is(#createProject,#cancelNewProject){flex:1}
+ #studioView .slide-rail-toolbar{padding:6px}
+ #studioView .slide-rail-toolbar #slidePick{white-space:normal;height:auto}
+}
+@media(prefers-reduced-motion:reduce){
+ :is(#homeView,#templatesView,#aiView,#studioView,dialog) :is(button,a,select,textarea,input){transition:none!important;scroll-behavior:auto!important}
+}
+/* History is global. Navigation stays directly above the artwork. */
+#studioView #slideNav{display:flex;align-items:center;justify-content:center;gap:6px;padding:3px 10px;flex:none;background:#101016;border-bottom:1px solid #ffffff0c}
+#studioView #slideNav button,#studioView .toolbar-right :is(#undo,#redo){display:grid;place-items:center;flex:0 0 32px;min-width:32px;width:32px;height:32px;min-height:32px;padding:0;font:18px/1 system-ui;border-radius:8px;background:transparent;border:1px solid transparent}
+#studioView #slideNav button:enabled:hover,#studioView .toolbar-right :is(#undo,#redo):enabled:hover{background:#ffffff12}
+#slideCounter{min-width:56px;text-align:center;font-size:12px;line-height:1;font-variant-numeric:tabular-nums;color:#d5d3df}
+#studioView .toolbar-right :is(#undo,#redo):disabled{opacity:.34}
+#studioView .slide-list button>small{cursor:grab;touch-action:none}
+#studioView #slideRibbon #slideCommands{padding-inline:6px}
+#studioView #slideRibbon:has(.scroll-tools:last-child:not([hidden])) #slideCommands{padding-right:36px}
+#studioView #slideRibbon:has(.scroll-tools:nth-last-child(2):not([hidden])) #slideCommands{padding-left:36px}
+@media(max-width:720px){
+ #studioView .mobile-workspace{display:none}
+ #studioView .fcp-project-toolbar{position:relative;top:auto}
+ #studioView #slideRibbon{padding-inline:6px}
+ #studioView #slideRibbon .scroll-tools{right:6px}
+ #studioView #slideRibbon .scroll-tools:nth-last-child(2){left:6px}
+}
+/* Keep short confirmations on the navigation line, outside the artwork. */
+#studioView .monitor{position:relative}
+#studioView .monitor #status:not(:empty){position:absolute;top:4px;left:8px;z-index:4;max-width:calc(50% - 84px);border-radius:8px;background:#21212b;color:#e3e2ee;font-size:12px;line-height:18px;padding:6px 10px;overflow-wrap:anywhere;pointer-events:none}
+@media(max-width:720px){#studioView .monitor #status:not(:empty){position:fixed;top:auto;bottom:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;z-index:55}}

@@ -317,7 +317,7 @@ console.log('Value comparisons passed on all 71 templates, including export, reo
   motionElements:{'block:b':{duration:2,path:[[1,2],[3,4]]}},
   infographic:{blocks:[{id:'a',groupId:'g',subgroups:['inner','child'],localTable:{rows:[['Q1',18]]}},{id:'b'}]}};
  let clip,ready=true;
- const slides=[],context={state:source,structuredClone,activeSlide:0,slideDeck:slides,maxProjectSlides:2,
+ const slides=[],context={state:source,structuredClone,activeSlide:0,chosenSlides:()=>[0],slideDeck:slides,maxProjectSlides:2,
   $:()=>({matches:()=>false}),notice:()=>{},prepareSlideChange:()=>ready,
   addProjectSlides:items=>slides.push(...items),objectClipboard:{save:value=>{clip=value;return true},load:()=>clip}};
  const run=vm.runInNewContext(section('function slideSnapshot(project)', '// Browser Edit menus,')+';slideClipboardAction',context);
@@ -339,4 +339,28 @@ console.log('Value comparisons passed on all 71 templates, including export, reo
  assert.deepEqual(slides[1].motionElements,source.motionElements);
  assert.equal(slides[1].infographic.blocks[0].localTable.rows[0][1],18);
  console.log('Whole-slide clipboard passed for nested groups, tracks, independent data, drafts and deck limits.');
+})().catch(error=>{console.error(error);process.exitCode=1});
+
+// Check multi-slide copy, stale reads and all-or-nothing capacity limits.
+(async()=>{
+ const make=n=>({title:'Slide '+n,rows:[['Q1',n]],motionElementOrder:['block:'+n],
+  infographic:{blocks:[{id:n,subgroups:['branch','leaf']}]},projectName:'Source'});
+ let pick=[0,2,3],clip,inserted=null;
+ const c={structuredClone,state:make(3),slideDeck:[0,1,2,3].map(n=>({project:make(n)})),activeSlide:3,maxProjectSlides:4,
+  chosenSlides:()=>pick,prepareSlideChange:()=>true,notice:()=>{},$:()=>({matches:()=>false}),
+  addProjectSlides:(slides,next)=>{inserted={slides,next}},objectClipboard:{save:v=>{clip=v},load:()=>clip}};
+ const run=vm.runInNewContext(section('function slideSnapshot(project)','// Browser Edit menus,')+';slideClipboardAction',c);
+ await run('copySlide');
+ c.state=make(9);c.state.projectName='Destination';c.activeSlide=0;c.slideDeck=[{project:c.state},{}];pick=[0];
+ await run('paste');assert.equal(inserted,null);
+ c.slideDeck.pop();
+ const pending=run('paste');pick=[1];await pending;assert.equal(inserted,null);
+ pick=[0];await run('pasteSlide');assert.equal(inserted.next,1);
+ assert.deepEqual(Array.from(inserted.slides,s=>s.rows[0][1]),[0,2,3]);
+ for(const s of inserted.slides){
+  assert.equal(s.projectName,'Destination');
+  assert.deepEqual(s.infographic.blocks[0].subgroups,['branch','leaf']);
+  assert.equal(s.motionElementOrder[0],'block:'+s.rows[0][1]);
+ }
+ console.log('Multi-slide order, capacity, data, animation IDs and navigation guard passed.');
 })().catch(error=>{console.error(error);process.exitCode=1});

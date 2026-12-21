@@ -9,6 +9,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONED_ASSETS = (
     "studio-recovery.js",
+    "studio-library.js",
+    "studio-arrange.js",
+    "deck-review.js",
     "deck-export.js",
     "styles.css",
     "home.css",
