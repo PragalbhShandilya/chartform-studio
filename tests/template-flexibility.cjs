@@ -179,3 +179,17 @@ latest.rows.find(r=>r[0]==='Q4 ’24')[1]=0;
 assert.equal(context.valueReadout(latest)[2],'');
 assert.equal(context.valueReadout({...latest,rows:[]}),null);
 console.log('Value comparisons passed on all 71 templates, including export, reorder and zero baseline.');
+
+// The selection frame must exclude independent headings. An automatic
+// comparison uses measured text width until an editor sets a manual width.
+{
+ const chart={...dimensional,chartFrame:{x:30,y:22,scale:.75}};
+ const output=context.svg(-1,chart,false,null,true);
+ const sectionStart=output.indexOf('data-plot-frame="" transform="translate(30 22) scale(0.75)"');
+ assert.ok(sectionStart>0);
+ assert.ok(output.indexOf('data-chart-element="title"')>sectionStart);
+ const change=output.match(/data-readout-box="change"[^]*?data-room="([\d.]+)"/);
+ assert.ok(change&&Number(change[1])<150);
+ const mixed=context.svg(-1,{...chart,readout:{...chart.readout,boxes:{change:{width:190,rotation:90,borderWidth:2,borderStyle:'dashed'}}}},false,null,true);
+ assert.match(mixed,/data-readout-box="change" transform="rotate\(90 [^]*?stroke-dasharray="6 4"[^]*?data-room="190"/);
+}
