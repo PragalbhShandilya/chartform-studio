@@ -3422,3 +3422,22 @@ body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-
 #inkForm .inkButtons>*{flex:1;margin:0}
 #inkForm label.inline{display:flex;align-items:center;gap:10px;margin:16px 0}
 #inkForm footer{margin-top:16px}
+
+/* A range reads as one rectangle, including when the input has focus.
+   Copied cells keep their own dashed perimeter until paste or Escape. */
+#studioView #data #sheet td:is(.selected-cell,.cut-cell){position:relative;--edge:#61dda3}
+#studioView #data #sheet td.selected-cell input:not(.editing-cell){background:#173e35;color:#f3fff9;outline:0;box-shadow:none}
+#studioView #data #sheet td.range-focus input:not(.editing-cell){background:#0c1d1b}
+#studioView #data #sheet td.cut-cell input:not(.editing-cell){outline:none}
+#sheet td[data-selection-edges]::before,#sheet td[data-copy-edges]::after{
+ content:"";position:absolute;pointer-events:none;inset:0 -1px -1px 0;z-index:2;
+ border:0 solid var(--edge);box-sizing:border-box
+}
+#sheet td[data-copy-edges]::after{border-style:dashed;border-color:#b2f8d6;z-index:3}
+#sheet td[data-selection-edges*=t]::before,#sheet td[data-copy-edges*=t]::after{border-top-width:2px}
+#sheet td[data-selection-edges*=r]::before,#sheet td[data-copy-edges*=r]::after{border-right-width:2px}
+#sheet td[data-selection-edges*=b]::before,#sheet td[data-copy-edges*=b]::after{border-bottom-width:2px}
+#sheet td[data-selection-edges*=l]::before,#sheet td[data-copy-edges*=l]::after{border-left-width:2px}
+#sheet td[data-copy-edges]:is(.selected-cell)::before{border-color:transparent}
+#sheet tr:has(td.selected-cell)>th:first-child{background:#1e4b3e;color:#b2f8d6}
+@media(forced-colors:active){#sheet td.selected-cell::before,#sheet td.cut-cell::after{border-color:Highlight}}

@@ -258,3 +258,9 @@ Try “Animate just the third bar along a smooth arc, 40 units right and 30 up, 
 - resizeFrame in infographics.js uses the grip direction and rotation to keep the opposite edge fixed. The circular rotation control snaps within four degrees of a quarter turn. Shift snaps to 15-degree steps and Alt disables snapping.
 - Templates shows a mixed selection of 12 slides and searches the entire library. The stored project still uses its original rendering format for compatibility.
 - For analysis, ask for takeaways from the existing slides. slideEvidence in scripts/chart-ai.mjs calculates comparisons from complete columns. analysisOnly guards against accidentally modifying the deck when a reply is enough.
+
+### Ribbon and table selections
+
+- slideRibbon at the end of app.js defines the five tabs. Its actions call existing commands. Select a shape, live caption or panel before opening Format. Fill and outline are independent. Zero weight removes the outline.
+- frameOptions in infographics.js validates frame settings. frameMarkup uses SVG strokes and an inset copy for double lines. Text, overlay shapes and slide panels use the same options when rendered for export.
+- paintCellSelection in app.js marks edges of the selected rectangle and the copied rectangle separately. The four letters t, r, b and l identify top, right, bottom and left. The rules at the bottom of styles.css draw only those edges. Escape clears the copy highlight.
