@@ -1381,6 +1381,22 @@ const InfographicStudio=(()=>{
  // Render only this block so resizing never rebuilds neighbouring charts.
  // Each grip has a direction in local coordinates. Project the pointer onto
  // rotated axes, then move the centre half as far to pin the opposite edge.
+ // Snap a rotated grip in slide space before resizeFrame projects it into
+ // the object's own axes. Edge grips have one degree of freedom, so use
+ // only the dominant screen axis and solve the other component from it.
+ function snapRotatedGrip(root,b,grip,targets,dx,dy,disabled){
+  const a=b.rotation*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  const u=grip.includes('e')?1:grip.includes('w')?-1:0;
+  const v=grip.includes('s')?1:grip.includes('n')?-1:0;
+  const p={x:b.x+b.width/2+(u*b.width*c-v*b.height*s)/2,
+   y:b.y+b.height/2+(u*b.width*s+v*b.height*c)/2,width:0,height:0};
+  if(u&&v)return snapAlignment(root,p,targets,dx,dy,{},disabled);
+  const x=u?c:-s,y=u?s:c,along=dx*x+dy*y;
+  const axis=Math.abs(x)>Math.abs(y)?'x':'y';
+  const snapped=snapAlignment(root,p,targets,along*x,along*y,{},disabled,{[axis]:0});
+  const distance=snapped[axis]/(axis==='x'?x:y);
+  return {x:distance*x,y:distance*y};
+ }
  function resizeFrame(b,grip,dx,dy,minW,minH,maxW,maxH){
   const angle=(b.rotation||0)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
   const u=grip.includes('e')?1:grip.includes('w')?-1:0,v=grip.includes('s')?1:grip.includes('n')?-1:0;
@@ -1449,7 +1465,7 @@ const InfographicStudio=(()=>{
    if(drag.resize&&(drag.grip!=='se'||b.rotation)){
     const height=formats[api.project().infographic.format];
     const grip=drag.grip,anchors={...(/[we]/.test(grip)?{x:grip.includes('w')?0:1}:{}),...(/[ns]/.test(grip)?{y:grip.includes('n')?0:1}:{})};
-    const edge=b.rotation?{x:dx,y:dy}:snapAlignment(drag.root,b,drag.targets,dx,dy,{},event.shiftKey,anchors);
+    const edge=b.rotation?snapRotatedGrip(drag.root,b,grip,drag.targets,dx,dy,event.shiftKey):snapAlignment(drag.root,b,drag.targets,dx,dy,{},event.shiftKey,anchors);
     drag.changes=resizeFrame(b,drag.grip,edge.x,edge.y,minimumBlockWidth(b.kind,b.shapeType,b.body),minimumBlockHeight(b.kind,b.shapeType,b.body),780,height-40);
     const next=drag.changes;
     next.x=Math.max(16,Math.min(804-next.width,next.x));
@@ -1809,7 +1825,7 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+','+updateFilter.toString()+');</script>';
  }
 
- return {frameMarkup,frameOptions,resizeFrame,reflowPreview,fitTextBox,fittedLettering,sizeTextBlock,hoverText,hoverLettering,normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
+ return {frameMarkup,frameOptions,resizeFrame,snapRotatedGrip,reflowPreview,fitTextBox,fittedLettering,sizeTextBlock,hoverText,hoverLettering,normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
 
@@ -9799,7 +9815,8 @@ chartExplorer.addEventListener('pointerdown',e=>{
   const dx=p.x-start.x,dy=p.y-start.y;
   if(!drag.delta&&Math.hypot(dx,dy)<3)return;
   if(grip){
-   const edge=state.readout.boxes?.[key]?.rotation?{x:dx,y:dy}:InfographicStudio.snapAlignment(node.ownerSVGElement,r,drag.targets,dx,dy,{},e.shiftKey,snapGrip(grip));
+   const rotation=state.readout.boxes?.[key]?.rotation;
+   const edge=rotation?InfographicStudio.snapRotatedGrip(node.ownerSVGElement,{x:r.x,y:r.y,width:r.width,height:r.height,rotation},grip,drag.targets,dx,dy,e.shiftKey):InfographicStudio.snapAlignment(node.ownerSVGElement,r,drag.targets,dx,dy,{},e.shiftKey,snapGrip(grip));
    const f=InfographicStudio.resizeFrame({x:r.x,y:r.y,width:r.width,height:r.height,rotation:state.readout.boxes?.[key]?.rotation},grip,edge.x,edge.y,48,16,812,height);
    drag.delta={x:(f.x+4)/8.2,y:(f.y+f.height/2)*100/height,width:f.width-8,height:f.height};
    const changes={};mergeBox(changes,state,'readout:'+key,drag.delta);
@@ -11068,7 +11085,7 @@ function moveChartOverlay(event){
    const h=drag.frame?.height||drag.box?.height||32;
    const unit=overlayUnitY(state);
    const grip=drag.handle==='end'?'se':drag.handle;
-   const edge=item.angle?{x:dx,y:dy}:InfographicStudio.snapAlignment(drag.group.ownerSVGElement,drag.frame||drag.box,drag.targets,dx,dy,{},event.shiftKey,snapGrip(grip));
+   const edge=item.angle?InfographicStudio.snapRotatedGrip(drag.group.ownerSVGElement,{x:drag.frame?.x??drag.box.x,y:drag.frame?.y??drag.box.y,width:w,height:h,rotation:item.angle},grip,drag.targets,dx,dy,event.shiftKey):InfographicStudio.snapAlignment(drag.group.ownerSVGElement,drag.frame||drag.box,drag.targets,dx,dy,{},event.shiftKey,snapGrip(grip));
    const frame=InfographicStudio.resizeFrame({x:0,y:0,width:w,height:h,rotation:item.angle},grip,edge.x,edge.y,24,16,812,unit*100-8);
    drag.changes={x:overlayLimit(item.x+frame.x/8.2),y:overlayLimit(item.y+frame.y/unit),width:frame.width/8.2,height:frame.height/unit,autoSize:true,manualFrame:true,centerTurn:true};
   }else if(drag.handle==='rotate'){
@@ -11092,6 +11109,11 @@ function moveChartOverlay(event){
     const snapped=InfographicStudio.snapAlignment(drag.group.ownerSVGElement,box,drag.targets,h*(width-originalWidth)*8.2,v*(height-originalHeight)*unitY,{x:xLimits,y:yLimits},event.shiftKey,edge);
     width=overlayLimit(originalWidth+h*snapped.x/8.2,1);
     height=overlayLimit(originalHeight+v*snapped.y/unitY,1);
+   }else{
+    const box={x:(item.x-originalWidth/2)*8.2,y:(item.y-originalHeight/2)*unitY,width:originalWidth*8.2,height:originalHeight*unitY,rotation:item.angle};
+    const edge=InfographicStudio.snapRotatedGrip(drag.group.ownerSVGElement,box,drag.handle,drag.targets,dx,dy,event.shiftKey);
+    width=overlayLimit(originalWidth+h*(edge.x*Math.cos(rotation)+edge.y*Math.sin(rotation))/8.2,1);
+    height=overlayLimit(originalHeight+v*(edge.y*Math.cos(rotation)-edge.x*Math.sin(rotation))/unitY,1);
    }
    const shiftX=h*(width-originalWidth)*8.2/2,shiftY=v*(height-originalHeight)*unitY/2;
    drag.changes={width,height,
