@@ -11145,6 +11145,7 @@ function finishOverlayPlacement(event){
  const overlays=state.overlays??[];
  overlayIndex=overlays.length;
  update({overlays:[...overlays,item]});
+ selectedInfoBlocks.clear();selectedChartObjects.clear();selectChartOverlay(overlayIndex);refreshInfoSelection();refreshMultipleSelection();
  if(item.type==='text')editChartOverlayText(overlayIndex);
  else chartExplorer.querySelector('[data-overlay="'+overlayIndex+'"]')?.focus({preventScroll:true});
 }
@@ -12959,6 +12960,7 @@ function changeInfoBlock(id,changes){
 function removeInfoBlock(id){if(!state.infographic)return;formulaDrafts.delete(id);const ids=selectedInfoBlocks.has(id)?selectedInfoBlocks:new Set([id]);update({infographic:{...state.infographic,blocks:state.infographic.blocks.filter(b=>!ids.has(b.id))}});selectedInfoBlocks.clear();syncInfographicControls();}
 // Sync the inspector with the selected infographic element.
 function selectInfoBlock(id,multiple=false){
+ if(overlayIndex>=0)selectChartOverlay(-1);
  if(!multiple&&selectedChartObjects.size){selectedChartObjects.clear();refreshMultipleSelection()}
  activeLayer=id;
  if(!multiple)selectedInfoBlocks.clear();
@@ -12987,7 +12989,7 @@ function syncInfographicControls(){
  for(const el of $('infographicPanel').children)el.hidden=!doc&&!el.contains($('infoLayout'))&&el.id!=='infoApplyLayout';
  $('infoFormat').value=doc?.format||'portrait';
  const list=$('infoBlockSelect'),active=[...selectedInfoBlocks].find(id=>doc?.blocks.some(b=>b.id===id))||doc?.blocks[0]?.id;
- if(active&&!selectedInfoBlocks.size)selectedInfoBlocks.add(active);
+ if(active&&!selectedInfoBlocks.size&&overlayIndex<0&&!selectedChartObjects.size)selectedInfoBlocks.add(active);
  list.replaceChildren();
  for(const block of doc?.blocks||[]){const option=document.createElement('option');option.value=block.id;option.textContent=block.title||block.kind;list.append(option);}list.value=active||'';
  const b=doc?.blocks.find(block=>block.id===active);
@@ -13057,12 +13059,57 @@ function composeInfographic(name='report',useExample=false,baseColumn=1){
  else update(infographicPatch(name,baseColumn));
  selectStudioSection('infographicPanel');
 }
+// Search slide coordinates, never screen pixels. Prefer two equal chart
+// columns and a free title band. Try smaller frames before covering work.
+function nextSlideFrame(kind,height,occupied){
+ const chart=kind==='chart',metric=kind==='metric';
+ const sizes=chart?[[372,244],[372,186],[244,166]]:metric?[[244,88],[180,76]]:kind==='text'?[[320,52],[200,44]]:kind==='flow'?[[740,268],[372,228]]:[[320,200],[220,142]];
+ let best=null,least=Infinity;
+ for(const [width,h] of sizes){
+  const positions=(initial,limit,axis,size)=>{
+   const set=new Set([initial,32,limit]);
+   for(const b of occupied){set.add(b[axis]+b[size]+12);set.add(b[axis]-12-(axis==='x'?width:h));set.add(b[axis])}
+   return [...set].filter(n=>n>=20&&n<=limit);
+  };
+  const xs=positions(32,788-width,'x','width'),ys=positions(chart?112:metric?height-h-24:32,height-h-24,'y','height');
+  for(const y of ys)for(const x of xs){
+   const cost=occupied.reduce((sum,b)=>sum+
+    Math.max(0,Math.min(x+width,b.x+b.width+8)-Math.max(x,b.x-8))*
+    Math.max(0,Math.min(y+h,b.y+b.height+8)-Math.max(y,b.y-8)),0)/(width*h);
+   const frame={x,y,width,height:h};
+   if(cost===0)return frame;
+   if(cost<least){best=frame;least=cost}
+  }
+ }
+ return best;
+}
 function addInfoBlock(kind){
- if(!state.infographic)composeInfographic();
- const id='block-'+crypto.randomUUID().slice(0,8),count=state.infographic.blocks.length;
+ if(editingInfoChart)return notice('Save and return to the slide before adding another panel');
+ const id='block-'+crypto.randomUUID().slice(0,8);
+ // Convert the existing plot into an editable panel when adding another
+ // chart to a single-plot slide. Keep the data and floating objects intact.
+ if(!state.infographic&&!InfographicStudio.charts.includes(state.type))return notice('This chart cannot be embedded yet. Add a blank slide to insert another chart.');
+ const doc=state.infographic||{format:'landscape',blocks:[
+  {id:'original-'+id,kind:'chart',x:32,y:112,width:372,height:244,series:0,title:state.title||state.headers[1],chartType:state.type,fill:state.background,transparentBackground:true,chartOptions:InfographicStudio.chartOptions({...state,overlays:[],readout:null})}
+ ]};
+ const count=doc.blocks.length;
  if(count>=InfographicStudio.maxBlocks){notice('A slide can contain up to '+InfographicStudio.maxBlocks+' blocks.');return;}
  const block={id,kind,...(kind==='text'?{autoSize:true,autoRotate:true}:{}),title:kind==='chart'?'Chart':kind==='metric'?'Key figure':kind==='flow'?'Flow of funds':kind==='image'?'Image':kind==='wordcloud'?'Word cloud':'Text',body:kind==='text'?'Double-click to edit this text':'',x:48+(count%3)*16,y:220+(count%5)*64,width:kind==='flow'?700:350,height:kind==='metric'?120:kind==='text'?120:260,series:1,stat:'last',chartType:'bar',fontSize:kind==='wordcloud'?54:kind==='metric'?42:24,color:'#f5f5f5',fill:'#17191f'};
- selectedInfoBlocks=new Set([id]);update({infographic:InfographicStudio.normalize({...state.infographic,blocks:[...state.infographic.blocks,InfographicStudio.sizeTextBlock(block)]})});selectStudioSection('infographicPanel');
+ const occupied=doc.blocks.map(b=>({x:b.x,y:b.y,width:b.width,height:b.height}));
+ for(const [i] of (state.overlays||[]).entries()){
+  const bounds=chartObjectBounds('overlay:'+i);if(bounds)occupied.push(bounds);
+ }
+ Object.assign(block,nextSlideFrame(kind,InfographicStudio.formats[doc.format],occupied));
+ if(kind==='chart'){
+  const n=doc.blocks.filter(b=>b.kind==='chart').length;
+  block.chartType=n%2?'line':'bar';block.series=1+n%Math.max(1,state.headers.length-1);
+  block.title=(state.headers[block.series]||'Chart')+(n%2?' trend':'');
+  block.fill='#14161f';block.chartOptions={grid:true,showXAxis:true,showYAxis:true,axisLabelSize:16};
+ }
+ selectedChartObjects.clear();selectedInfoBlocks=new Set([id]);activeLayer=id;selectChartOverlay(-1);
+ update({chartFrame:null,infographic:InfographicStudio.normalize({...doc,blocks:[...doc.blocks,InfographicStudio.sizeTextBlock(block)]})});
+ selectStudioSection('infographicPanel');refreshInfoSelection();
+
 }
 function alignInfoBlocks(position){
  if(!state.infographic||!position)return;
@@ -13104,7 +13151,7 @@ function renderInfographicTemplates(catalog){
 }
 function infoChartPanel(project,block,columns){
  const order=chartCategoryOrder({rows:project.rows,categoryOrder:block.chartOptions?.categoryOrder});
- return {...project,readout:null,partEdits:{},...block.chartOptions,...chartPanelData(project,block,columns),infographic:null,title:block.title,subtitle:block.chartOptions?.subtitle||'',background:block.fill,
+ return {...project,chartFrame:null,legend:false,readout:null,partEdits:{},...block.chartOptions,...chartPanelData(project,block,columns),infographic:null,title:block.title,subtitle:block.chartOptions?.subtitle||'',background:block.fill,
   transparentBackground:block.transparentBackground===true,type:block.chartType,_panelRowOrder:order,_panelColumns:columns,
   sourceRows:project.sourceRows?.length?order.map(i=>project.sourceRows[i]||[]):[],
   motion:block.chartOptions?.motion||'none',motionElements:block.chartOptions?.motionElements||{},
@@ -13196,7 +13243,11 @@ function finishInfoChartEdit(discard=false){
     else delete chartOptions[key];
    }
    if(!sameTableEntries(order,start._panelRowOrder))chartOptions.categoryOrder=order;
-   if(!block.chartOptions?.divergingProfile&&(JSON.stringify(startOptions)!==JSON.stringify(editedOptions)||state.title!==start.title||state.type!==start.type)){
+   // A type or title edit alone should not shrink the plot, introduce a
+   // legend or replace the shared panel heading with a nested chart title.
+   const layoutKeys=['legend','legendPosition','legendPositions','legendNames','legendStyles','hiddenLegends','subtitle','overlays','markers','elementPositions','textStyles','readout','showBases','dataBases','partEdits'];
+   const customLayout=layoutKeys.some(key=>JSON.stringify(startOptions[key])!==JSON.stringify(editedOptions[key]));
+   if(!block.chartOptions?.divergingProfile&&customLayout){
     chartOptions.fullFrame=true;
     chartOptions.legend=state.legend;
    }
@@ -13353,11 +13404,13 @@ function setupInfographicStudio(){
  inspector.closest('.pad').append(panel);$('infoTitle').closest('label').after($('infoSeries').closest('label'),$('infoMetricFields'));
  const toolbar=document.createElement('div');toolbar.id='documentToolbar';toolbar.className='document-toolbar';toolbar.hidden=true;
  toolbar.innerHTML='<span class="document-toolbar-title">Slide</span><select id="infoAddKind" aria-label="Block type"></select><button id="infoAddBlock" type="button">Add block</button><button id="infoDuplicate" type="button">Duplicate</button><button id="infoDelete" type="button">Remove</button><select id="infoAlign" aria-label="Position selected blocks"><option value="">Position…</option></select><button id="infoBringFront" type="button">Bring forward</button><button id="infoSendBack" type="button">Send backward</button>';
- $('studioView').querySelector('.fcp-project-toolbar').after(toolbar);
+ const advanced=document.createElement('details');
+ advanced.className='block-tools';advanced.innerHTML='<summary>More block tools</summary>';
+ advanced.append(toolbar);panel.prepend(advanced);
  const editing=document.createElement('div');
  editing.id='infographicEditingBar';editing.className='document-toolbar';editing.hidden=true;
- editing.innerHTML='<span class="document-toolbar-title">Editing chart</span><button id="infoReturn" type="button" class="primary">Save and return to infographic</button><button id="infoDiscardChart" type="button">Discard panel changes</button><span id="infoSaveChartStatus" role="status"></span>';
- toolbar.after(editing);
+ editing.innerHTML='<span class="document-toolbar-title">Editing chart</span><button id="infoReturn" type="button" class="primary">Save and return to slide</button><button id="infoDiscardChart" type="button">Discard panel changes</button><span id="infoSaveChartStatus" role="status"></span>';
+ $('studioView').querySelector('.fcp-project-toolbar').after(editing);
  function returnToInfographic(discard){
   if(!finishInfoChartEdit(discard))return;
   if(location.hash==='#data')location.hash='studio';
@@ -14977,9 +15030,11 @@ function paintParts(markup,project){
   }
   return chosen;
  }
- function apply(patch){
+ function apply(change){
   const changes={};
-  for(const {key,index,item,info} of selection()){
+  for(const row of selection()){
+   const {key,index,item,info}=row;
+   const patch=typeof change==='function'?change(row):change;
    if(info){
     changes.infographic??={...state.infographic,blocks:[...state.infographic.blocks]};
     changes.infographic.blocks[index]={...item,...patch};
@@ -14998,21 +15053,80 @@ function paintParts(markup,project){
   el.setAttribute('aria-label',title);el.dataset.frame=key;el.onchange=()=>onchange(el.value);
   label.append(el);tools.append(label);return el;
  }
+ // Floating shapes use a three-pixel stroke unless explicitly overridden.
+ // Display and copy that effective value even before any manual formatting.
+ function outlineWeight(item){
+  return item?.borderWidth??item?.strokeWidth??(item?.type&&item.type!=='text'?3:0);
+ }
  function sync(){
+  if($('pasteStyle'))$('pasteStyle').disabled=!copiedStyle;
   if(current!=='Format'||tools.contains(document.activeElement)&&document.activeElement.type==='number')return;
   const item=selection()[0]?.item;
   const ink=item?.borderColor||item?.color||'#aac7ff';
-  const values={frameFill:item?.frameFill||item?.fill||item?.highlight||'#242938',borderColor:ink,borderWidth:item?.borderWidth??0,borderStyle:item?.borderStyle||'solid'};
+  const values={frameFill:item?.frameFill||item?.fill||item?.highlight||'#242938',borderColor:ink,borderWidth:outlineWeight(item),borderStyle:item?.borderStyle||item?.lineStyle||'solid',fontSize:item?.fontSize||20,color:item?.color||'#ffffff'};
   for(const field of tools.querySelectorAll('[data-frame]')){
    const value=values[field.dataset.frame];
+   if(['fontSize','color'].includes(field.dataset.frame))field.parentElement.hidden=!(item?.type==='text'||item?.kind==='text');
    field.value=value==='transparent'?'#242938':value;
    field.disabled=!item;
   }
   for(const b of tools.querySelectorAll('button[data-needs-object]'))b.disabled=!item;
   tools.querySelector('small').hidden=!!item;
  }
+ // Copy appearance only. Never transfer source data, identifiers, content
+ // or placement when a style is pasted onto another object.
+ let copiedStyle=null;
+ function copyStyle(){
+  const source=selection()[0]?.item;
+  if(!source)return notice('Select the source object first');
+  copiedStyle={
+   frameFill:source.frameFill??(source.transparentBackground?'transparent':source.fill||source.highlight||(source.type&&source.type!=='text'&&!source.outline?undefined:'transparent')),
+   borderColor:source.borderColor||source.stroke||source.color||'#aac7ff',
+   borderWidth:outlineWeight(source),
+   borderStyle:source.borderStyle||source.lineStyle||'solid'
+  };
+  if(source.color)copiedStyle.color=source.color;
+  if(source.fontSize||source.size)copiedStyle.typeSize=source.fontSize||source.size;
+  notice('Style copied · Select the destination and choose Paste style');
+  sync();
+ }
+ function pasteStyle(){
+  if(!copiedStyle)return;
+  if(!selection().length)return notice('Select the destination first');
+  const {typeSize,...frame}=copiedStyle;
+  apply(({key,item})=>{
+   const patch={...frame};
+   if(typeSize&&(key?.startsWith('readout:')||item.kind==='text'||item.type==='text'))patch[key?.startsWith('readout:')?'size':'fontSize']=typeSize;
+   return patch;
+  });
+  notice('Style applied');
+ }
+ // Use the first selected panel as the reference. Never silently move a
+ // matching panel beyond the page or resize text by changing font size.
+ function matchPanels(){
+  const rows=selection(),first=state.infographic?.blocks.find(b=>b.id===[...selectedInfoBlocks][0])||rows[0]?.item;
+  if(rows.length<2||rows.some(r=>!r.info))return notice('Shift-click two slide panels to match their sizes');
+  const {width,height}=first;
+  apply(({item})=>({width,height,x:Math.min(item.x,804-width),y:Math.min(item.y,InfographicStudio.formats[state.infographic.format]-24-height)}));
+ }
+ function distribute(axis){
+  if(selectedChartObjects.size>=3)return distributeChartSelection(axis);
+  const rows=selection();
+  if(rows.length<3||rows.some(r=>!r.info))return notice('Select at least three objects to distribute');
+  const horizontal=axis==='horizontal',key=horizontal?'x':'y',size=horizontal?'width':'height';
+  rows.sort((a,b)=>a.item[key]-b.item[key]);
+  const last=rows.at(-1).item,positions=new Map();
+  let at=rows[0].item[key];
+  const gap=(last[key]+last[size]-at-rows.reduce((s,r)=>s+r.item[size],0))/(rows.length-1);
+  for(const {item} of rows){positions.set(item.id,at);at+=item[size]+gap}
+  apply(({item})=>({[key]:positions.get(item.id)}));
+ }
  function format(){
   const hint=document.createElement('small');hint.textContent='Select a shape or text box';tools.append(hint);
+  const textOnly=patch=>apply(({item})=>item.type==='text'||item.kind==='text'?patch:{});
+  input('Text','color','color',color=>textOnly({color}));
+  const font=input('Size','number','fontSize',n=>textOnly({fontSize:Math.min(72,Math.max(8,+n))}));
+  font.min=8;font.max=72;
   input('Fill','color','frameFill',frameFill=>apply({frameFill}));
   button('No fill',()=>apply({frameFill:'transparent'})).dataset.needsObject='';
   divider();
@@ -15029,13 +15143,15 @@ function paintParts(markup,project){
  const commands={
   Home(){
    button('Undo',click('undo'));button('Redo',click('redo'));divider();
-   button('New slide',click('addSlides'));button('Duplicate',click('duplicateSlide'));divider();
+   button('New slide',click('addSlides'));button('Duplicate slide',click('duplicateSlide'));divider();
    button('Layout',()=>section('infographicPanel'));button('Data',()=>$('sheet').scrollIntoView({block:'center',behavior:'smooth'}));button('Elements',click('partToggle'));
+   divider();button('Copy style',copyStyle);button('Paste style',pasteStyle).id='pasteStyle';sync();
   },
   Insert(){
    button('Text box',()=>{setOverlayPlacement('text');chartExplorer.focus({preventScroll:true})});
    button('Live text',click('liveAdd'));button('Shapes',openShapeGallery);button('Note',click('annotateChart'));divider();
-   button('Chart',()=>state.infographic?addInfoBlock('chart'):$('browseCharts').click());
+   button('Chart',()=>addInfoBlock('chart'),'Add an editable chart');
+   button('Chart type',()=>{const b=selection()[0]?.item;if(!state.infographic)return $('browseCharts').click();if(b?.kind!=='chart')return notice('Select a chart first');editInfoChart(b.id)});
    if(state.infographic){button('Key figure',()=>addInfoBlock('metric'));button('Image',()=>addInfoBlock('image'))}
    button('Reference',click('importReference'));
   },
@@ -15050,7 +15166,12 @@ function paintParts(markup,project){
     }
    };
    button('Bring to front',()=>arrange('front'));button('Send to back',()=>arrange('back'));divider();
-   for(const mode of ['Left','Center','Right','Top','Middle','Bottom'])button(mode,()=>{
+   button('Match size',matchPanels);
+   const actions=document.createElement('select');actions.setAttribute('aria-label','Align or distribute');
+   actions.add(new Option('Align & distribute',''));
+   tools.append(actions);
+   const alignments={};
+   for(const mode of ['Left','Center','Right','Top','Middle','Bottom']){actions.add(new Option('Align '+mode.toLowerCase(),mode));alignments[mode]=()=>{
     if(selectedChartObjects.size>1)alignChartSelection(mode.toLowerCase());
     else if(state.infographic&&selectedInfoBlocks.size>1){
      const blocks=state.infographic.blocks.filter(b=>selectedInfoBlocks.has(b.id));
@@ -15059,7 +15180,11 @@ function paintParts(markup,project){
      const factor=['Left','Top'].includes(mode)?0:['Right','Bottom'].includes(mode)?1:.5;
      update({infographic:{...state.infographic,blocks:state.infographic.blocks.map(b=>selectedInfoBlocks.has(b.id)?{...b,[axis]:min+factor*(max-min-b[span])}:b)}});
     }else notice('Shift-click two or more objects to align them');
-   },'Align '+mode.toLowerCase());
+   }}
+   for(const axis of ['horizontal','vertical']){
+    actions.add(new Option('Distribute '+axis+'ly',axis));alignments[axis]=()=>distribute(axis);
+   }
+   actions.onchange=()=>{alignments[actions.value]?.();actions.value=''};
   },
   Motion(){
    button('Play',click('playMotion'));divider();

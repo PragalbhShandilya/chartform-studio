@@ -35,10 +35,10 @@ vm.runInContext(`
   function showSlide(index){activeSlide=index;state=slideDeck[index].project}
   function notice(){}
   function update(change){state={...state,...change}}
-  function selectStudioSection(){}
+  function selectStudioSection(){} function refreshInfoSelection(){} function selectChartOverlay(){} const selectedChartObjects=new Set(); let activeLayer;
   ${section('function recoverableProject(', 'if(recoverableProject(recoveredProject))')}
   ${section('function projectFileData(', "$('projectFile').onchange=")}
-  ${section('function addInfoBlock(', 'function alignInfoBlocks(')}
+  ${section('function nextSlideFrame(', 'function alignInfoBlocks(')}
   ${section('const maxProjectSlides=', 'const chartAliases=')}
   ${section('function openSlideActions(', 'function renderSlideStrip()')}
   ${section('function storeCurrentSlide()', 'function clearSlideEditor()')}
