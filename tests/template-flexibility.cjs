@@ -207,3 +207,26 @@ console.log('Value comparisons passed on all 71 templates, including export, reo
  assert.equal(weight({type:'rectangle',borderWidth:0}),0);
  assert.equal(weight({type:'text'}),0);
 }
+
+// The same pivot must work across panel pixels, overlay percentages and
+// live comparison boxes. A quarter-turn carries the member centre with it.
+{
+ const transform = vm.runInNewContext(section('function groupTransform(', 'function paintSlideGroup(')+';groupTransform');
+ const member={item:{width:10,height:10},x:300,y:200,w:82,h:48,angle:0,font:20};
+ const turn={cx:200,cy:200,dx:0,dy:0,angle:90,scale:1};
+ const panel=transform({...member,info:true},turn,4.8);
+ assert.equal(panel.x+panel.width/2,200);
+ assert.equal(panel.y+panel.height/2,300);
+ assert.equal(panel.rotation,90);
+ const shape=transform(member,turn,4.8);
+ assert.ok(Math.abs(shape.x*8.2-200)<1e-6);
+ assert.equal(shape.y*4.8,300);
+ assert.equal(shape.angle,90);
+ const label=transform({...member,live:true},{...turn,scale:.75},4.8);
+ assert.equal(label.size,15);
+ assert.equal(label.y*4.8,275);
+ const id='group-12345678-1234-1234-1234-123456789abc';
+ const doc=InfographicStudio.normalize({format:'landscape',blocks:[{kind:'chart',groupId:id},{kind:'text',groupId:null}]});
+ assert.equal(doc.blocks[0].groupId,id);
+ assert.equal(doc.blocks[1].groupId,undefined);
+}

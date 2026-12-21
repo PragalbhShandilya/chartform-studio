@@ -426,3 +426,7 @@ dialog.path-editor{width:min(390px,94vw);padding:18px;max-height:92vh;overflow:a
 #studioView .block-tools #documentToolbar :is(select,button){min-width:0;max-width:100%;width:100%;padding-inline:6px;font-size:12px}
 #studioView .block-tools .document-toolbar-title{display:none}
 #studioView #slideRibbon select[aria-label="Align or distribute"]{padding:0 32px 0 10px!important;min-width:180px;border-radius:7px!important}
+
+/* Keep a single selection frame while moving grouped artwork. */
+#chart svg:has([data-group-controls]) .multi-selected :is(.info-handle,.info-frame,.overlay-handle,.overlay-bounds){opacity:0!important;pointer-events:none!important}
+#chart [data-group-action]{pointer-events:all;touch-action:none}

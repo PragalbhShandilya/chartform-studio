@@ -256,7 +256,7 @@ const InfographicStudio=(()=>{
    const rotation=Number.isFinite(b.rotation)?{rotation:clamp(b.rotation,-180,180,0)}:{};
    const fit=b.kind==='text'&&(b.autoSize||b.autoRotate)?{autoSize:b.autoSize===true,autoRotate:b.autoRotate===true,
     textMaxWidth:clamp(b.textMaxWidth,24,780,width),textMaxHeight:clamp(b.textMaxHeight,10,height-40,h)}:{};
-   return {...fit,...frameOptions(b),...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
+   return {...fit,...(/^group-[a-f0-9-]{36}$/.test(b.groupId)?{groupId:b.groupId}:{}),...frameOptions(b),...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
   });
   return {format,blocks};
  }
@@ -3363,6 +3363,7 @@ function refreshMultipleSelection(){
  }
  for(const n of chartExplorer.querySelectorAll('[data-readout-box]'))n.classList.toggle('overlay-selected',selectedChartObjects.size===1&&selectedChartObjects.has(chartObjectKey(n)));
  if(typeof activeLayer!=='undefined'&&activeLayer?.startsWith('readout:'))refreshTurn();
+ paintSlideGroup();
  const count=selectedChartObjects.size;
  $('selectionTools').hidden=count===0;
  $('selectionCount').textContent=count===1&&selectedChartObjects.has('grid')?'Gridlines selected':count+' selected';
@@ -14986,6 +14987,228 @@ function paintParts(markup,project){
 })();
 // The ribbon routes to the same actions as keyboard commands and context
 // menus. All writes go through update() for history and shared projects.
+// Groups store membership on the objects themselves. Their coordinates stay
+// native, so export, presentation, recovery and ungroup use the same artwork.
+function groupRows(){
+ const rows=slideLayers().map(({item,index,info})=>({item,index,info,key:info?'panel:'+item.id:'overlay:'+index}));
+ if(state.readout?.enabled)for(const node of chartExplorer.querySelectorAll('[data-readout-box][tabindex]')){
+  const id=node.dataset.readoutBox;
+  rows.push({key:'readout:'+id,item:state.readout.boxes?.[id]||{},live:true});
+ }
+ return rows;
+}
+function groupSelection(){
+ const keys=new Set(selectedChartObjects);
+ for(const id of selectedInfoBlocks)keys.add('panel:'+id);
+ if(!keys.size&&overlayIndex>=0)keys.add('overlay:'+overlayIndex);
+ return groupRows().filter(row=>keys.has(row.key));
+}
+function selectTogether(rows){
+ selectedInfoBlocks.clear();selectedChartObjects.clear();activeLayer=null;selectChartOverlay(-1);
+ for(const row of rows)selectedChartObjects.add(row.key);
+ refreshInfoSelection();refreshMultipleSelection();
+}
+function groupPatch(rows,change){
+ const patch={};
+ for(const row of rows){
+  const {item,index,info,key,live}=row,delta=change(row);
+  if(live){mergeBox(patch,state,key,delta);continue}
+  if(info)patch.infographic??={...state.infographic,blocks:state.infographic.blocks.slice()};
+  else patch.overlays??=state.overlays.slice();
+  const list=info?patch.infographic.blocks:patch.overlays;
+  list[index]={...item,...delta};
+ }
+ return patch;
+}
+function setSlideGroup(split){
+ let rows=groupSelection();
+ const ids=new Set(rows.map(r=>r.item.groupId).filter(Boolean));
+ if(split&&!ids.size)return notice('Select a group first');
+ rows=groupRows().filter(r=>ids.has(r.item.groupId)||!split&&rows.some(s=>s.key===r.key));
+ if(rows.length<2)return notice('Shift-click at least two panels, shapes or text boxes');
+ const groupId=split?null:'group-'+crypto.randomUUID();
+ selectTogether(rows);
+ update(groupPatch(rows,()=>({groupId})));
+ // Release the temporary multi-selection too, or the first drag after
+ // Ungroup would still carry all the previous members.
+ if(split)selectTogether([]);
+ notice(split?'Ungrouped · Click an object to edit it':'Grouped · Drag to move, pull a corner to resize or use the round handle to rotate');
+}
+// Convert the three coordinate systems (panel pixels, percentage overlays,
+// live labels) to slide units once, before any pointer movement.
+function measureGroup(rows){
+ const unit=overlayUnitY(state),members=[];
+ for(const row of rows){
+  const {item:b,key,info,live}=row,node=chartObjectNode(key);
+  if(!node)return null;
+  const line=!info&&!live&&connectorKinds.includes(b.type);
+  const text=!info&&!live&&b.type==='text';
+  const rect=live?node.querySelector('rect'):text?node.querySelector('.overlay-bounds,rect,text'):null;
+  const box=info?b:rect?.getBBox();
+  const w=box?.width??Math.abs(b.width*8.2),h=box?.height??Math.abs(b.height*unit);
+  const x=box?box.x+w/2:b.x*8.2+(line?b.width*4.1:0);
+  const y=box?box.y+h/2:b.y*unit+(line?b.height*unit/2:0);
+  const angle=(info||live?b.rotation:b.angle)||0,rad=angle*Math.PI/180;
+  const dx=(Math.abs(w*Math.cos(rad))+Math.abs(h*Math.sin(rad)))/2;
+  const dy=(Math.abs(h*Math.cos(rad))+Math.abs(w*Math.sin(rad)))/2;
+  if(![x,y,w,h].every(Number.isFinite))return null;
+  members.push({...row,node,line,text,x,y,w,h,dx,dy,angle,old:node.getAttribute('transform')||'',font:b.fontSize||b.size||Number(node.querySelector('text')?.dataset.size)||20});
+ }
+ const left=Math.min(...members.map(m=>m.x-m.dx)),right=Math.max(...members.map(m=>m.x+m.dx));
+ const top=Math.min(...members.map(m=>m.y-m.dy)),bottom=Math.max(...members.map(m=>m.y+m.dy));
+ return {members,left,right,top,bottom,cx:(left+right)/2,cy:(top+bottom)/2,unit};
+}
+// Rotation and proportional scaling share a pivot. Apply to the original
+// geometry on every frame to avoid accumulating rounding error.
+function groupTransform(m,t,unit){
+ const {item:b,x,y,w,h,info,live,text,line,font}=m;
+ const {cx,cy,dx,dy,angle,scale:s}=t,a=angle*Math.PI/180,c=Math.cos(a)*s,d=Math.sin(a)*s;
+ const X=cx+dx+(x-cx)*c-(y-cy)*d,Y=cy+dy+(x-cx)*d+(y-cy)*c;
+ const rotation=((m.angle+angle+900)%360)-180;
+ const width=w*s,height=h*s;
+ if(info)return {x:X-width/2,y:Y-height/2,width,height,rotation,...(b.kind==='text'?{fontSize:font*s}:{})};
+ if(live)return {x:(X-width/2+4)/8.2,y:Y/unit,width:width-8,height,rotation,size:font*s};
+ if(line){
+  const vx=b.width*8.2*c-b.height*unit*d,vy=b.width*8.2*d+b.height*unit*c;
+  return {x:(X-vx/2)/8.2,y:(Y-vy/2)/unit,width:vx/8.2,height:vy/unit};
+ }
+ if(text){
+  const size=Math.max(8,Math.min(72,Math.round(font*s*100)/100));
+  const fitted=b.autoSize||b.autoRotate;
+  return {x:(X-width/2+(fitted?4:0))/8.2,y:(Y+(fitted?size+3-height/2:size*.35))/unit,
+   fontSize:size,width:(b.width||0)*s,height:(b.height||0)*s,centerTurn:true,angle:rotation};
+ }
+ return {x:X/8.2,y:Y/unit,width:b.width*s,height:b.height*s,angle:rotation};
+}
+function paintSlideGroup(){
+ const svg=chartExplorer.querySelector(':scope>svg');
+ if(!svg)return;
+ svg.querySelector('[data-group-controls]')?.remove();
+ if(selectedChartObjects.size<2)return;
+ const rows=groupSelection(),id=rows[0]?.item.groupId;
+ if(!id||rows.some(r=>r.item.groupId!==id)||rows.length!==selectedChartObjects.size)return;
+ const g=measureGroup(rows);if(!g)return;
+ svg.querySelectorAll('.multi-selection-frame').forEach(n=>n.remove());
+ const controls=document.createElementNS(svg.namespaceURI,'g');
+ controls.setAttribute('data-group-controls','');
+ const l=g.left-4,r=g.right+4,t=g.top-4,b=g.bottom+4,turn=t>34?t-23:b+34<g.unit*100?b+23:t+22;
+ const stem=turn>b?b:t;
+ controls.innerHTML='<rect x="'+l+'" y="'+t+'" width="'+(r-l)+'" height="'+(b-t)+'" fill="none" stroke="#b5baff" stroke-dasharray="5 3" pointer-events="none"/>'+
+ [[l,t,'nw'],[r,t,'ne'],[l,b,'sw'],[r,b,'se']].map(([x,y,k])=>'<circle data-group-action="'+k+'" cx="'+x+'" cy="'+y+'" r="5" fill="#fff" stroke="#6971ed" style="cursor:'+k+'-resize"/>').join('')+
+ '<path stroke="#b5baff" d="M'+g.cx+' '+stem+'V'+turn+'"/><g data-group-action="rotate" style="cursor:grab" transform="translate('+g.cx+' '+turn+')"><title>Rotate group</title><circle r="12" fill="#25283c" stroke="#b5baff"/><path d="M5 -2a5.5 5.5 0 1 0 0 5M5 -7v5h-5" stroke="white" stroke-width="1.6" fill="none"/></g>';
+ svg.append(controls);
+}
+(function groupGestures(){
+ let drag=null;
+ const stop=e=>{e.preventDefault();e.stopImmediatePropagation()};
+ const point=(e,m)=>new DOMPoint(e.clientX,e.clientY).matrixTransform(m);
+ document.addEventListener('pointerdown',e=>{
+  if(e.button||placementType||motionPresentation||!chartExplorer.contains(e.target)||e.target.closest('input,textarea,[contenteditable=true]'))return;
+  const action=e.target.closest('[data-group-action]')?.dataset.groupAction;
+  const object=e.target.closest('[data-overlay],[data-readout-box],[data-info-id]');
+  const extend=e.shiftKey||e.metaKey||e.ctrlKey;
+  if(!object&&!action){
+   if(!extend&&chartExplorer.querySelector('[data-group-controls]'))selectTogether([]);
+   return;
+  }
+  const rows=groupRows(),row=object&&rows.find(r=>r.key===chartObjectKey(object));
+  const peers=action?groupSelection():row?.item.groupId?rows.filter(r=>r.item.groupId===row.item.groupId):[];
+  if(!action&&extend&&row){
+   if(!peers.length&&row.info&&!selectedChartObjects.size&&overlayIndex<0&&!groupSelection().some(r=>r.item.groupId))return;
+   const chosen=groupSelection(),add=peers.length?peers:[row];
+   const remove=chosen.some(r=>r.key===row.key);
+   const keys=new Set(chosen.map(r=>r.key));
+   for(const r of add)remove?keys.delete(r.key):keys.add(r.key);
+   stop(e);
+   const next=rows.filter(r=>keys.has(r.key));
+   if(next.length&&next.every(r=>r.info&&!r.item.groupId)){
+    selectedChartObjects.clear();selectChartOverlay(-1);selectedInfoBlocks.clear();
+    for(const r of next)selectedInfoBlocks.add(r.item.id);
+    activeLayer=next[0].item.id;refreshMultipleSelection();refreshInfoSelection();syncInfographicControls();
+   }else selectTogether(next);
+   return;
+  }
+  if(peers.length<2)return;
+  stop(e);
+  if(!action)selectTogether(peers);
+  const g=measureGroup(peers),svg=chartExplorer.querySelector(':scope>svg');
+  if(!g||!svg)return;
+  const inverse=svg.getScreenCTM().inverse(),start=point(e,inverse);
+  drag={g,action,inverse,start,id:e.pointerId,project:state,controls:svg.querySelector('[data-group-controls]')};
+  chartExplorer.setPointerCapture(e.pointerId);
+ },true);
+ function move(e){
+  if(!drag||e.pointerId!==drag.id)return;
+  stop(e);
+  const {g,action,inverse,start,controls}=drag,p=point(e,inverse);
+  let {cx,cy}=g,dx=p.x-start.x,dy=p.y-start.y,angle=0,scale=1;
+  if(action==='rotate'){
+   angle=(Math.atan2(p.y-cy,p.x-cx)-Math.atan2(start.y-cy,start.x-cx))*180/Math.PI;
+   const step=e.shiftKey?15:90,snap=Math.round(angle/step)*step;
+   if(!e.altKey&&(e.shiftKey||Math.abs(angle-snap)<4))angle=snap;
+   dx=dy=0;
+  }else if(action){
+   cx=action.endsWith('w')?g.right:g.left;cy=action.startsWith('n')?g.bottom:g.top;
+   const u=start.x-cx,v=start.y-cy;
+   scale=Math.max(.1,1+(dx*u+dy*v)/(u*u+v*v||1));dx=dy=0;
+  }
+  const t={cx,cy,dx,dy,angle,scale};
+  // Intersect the permitted translations for all members. A rotated
+  // caption may extend left of its own anchor even when the ink fits.
+  // Move the entire group by the minimum correction, never just one item.
+  const height=g.unit*100;
+  let left=-Infinity,right=Infinity,top=-Infinity,bottom=Infinity;
+  for(const m of g.members){
+   const z=groupTransform(m,t,g.unit);
+   const x=m.info?z.x:z.x*8.2,y=m.info?z.y:z.y*g.unit;
+   let l=0,r=820,u=0,b=height;
+   if(m.info){
+    if(m.item.kind==='chart'&&(z.width<80||z.height<80))return;
+    l=16;r=804-z.width;u=16;b=height-24-z.height;
+   }else if(m.text){
+    l=8;r=820-m.w*scale;u=z.fontSize+7;b=height-1-m.h*scale+z.fontSize;
+   }else if(m.live){
+    l=8;r=812-z.width;u=z.height/2;b=height-u;
+   }
+   left=Math.max(left,l-x);right=Math.min(right,r-x);
+   top=Math.max(top,u-y);bottom=Math.min(bottom,b-y);
+   const a=(m.angle+angle)*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a));
+   const w=(m.w*c+m.h*s)*scale/2,h=(m.h*c+m.w*s)*scale/2;
+   const rad=angle*Math.PI/180;
+   const mx=cx+dx+scale*((m.x-cx)*Math.cos(rad)-(m.y-cy)*Math.sin(rad));
+   const my=cy+dy+scale*((m.y-cy)*Math.cos(rad)+(m.x-cx)*Math.sin(rad));
+   left=Math.max(left,5+w-mx);right=Math.min(right,815-w-mx);
+   top=Math.max(top,5+h-my);bottom=Math.min(bottom,height-5-h-my);
+  }
+  drag.blocked=left>right||top>bottom;
+  if(drag.blocked)return;
+  t.dx=dx+=Math.min(right,Math.max(left,0));
+  t.dy=dy+=Math.min(bottom,Math.max(top,0));
+  drag.t=t;
+  const tr='translate('+(cx+dx)+' '+(cy+dy)+') rotate('+angle+') scale('+scale+') translate('+(-cx)+' '+(-cy)+')';
+  for(const m of g.members)m.node.setAttribute('transform',tr+' '+m.old);
+  controls?.setAttribute('transform',tr);
+  globalThis.chartformDragFrame?.(g.members.map(m=>m.node));
+ }
+ function finish(e){
+  if(!drag||e.pointerId!==drag.id)return;
+  stop(e);
+  const {g,t,project,controls,blocked}=drag;drag=null;
+  if(blocked&&e.type==='pointerup')notice('The group needs more room. Resize it smaller to fit the slide');
+  if(chartExplorer.hasPointerCapture(e.pointerId))chartExplorer.releasePointerCapture(e.pointerId);
+  for(const m of g.members)m.old?m.node.setAttribute('transform',m.old):m.node.removeAttribute('transform');
+  controls?.removeAttribute('transform');
+  if(!t||e.type!=='pointerup'||state!==project||(!t.angle&&!t.dx&&!t.dy&&t.scale===1))return;
+  update(groupPatch(g.members,m=>groupTransform(m,t,g.unit)));
+ }
+ document.addEventListener('pointermove',move,true);
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(type,finish,true);
+ document.addEventListener('keydown',e=>{
+  if(!(e.metaKey||e.ctrlKey)||e.key.toLowerCase()!=='g'||$('studioView').hidden||e.target.closest('input,textarea,select,[contenteditable=true]')||!groupSelection().length)return;
+  stop(e);setSlideGroup(e.shiftKey);
+ },true);
+})();
+
 (function slideRibbon(){
  const bar=document.createElement('section');
  bar.id='slideRibbon';bar.setAttribute('aria-label','Slide tools');
@@ -15166,6 +15389,7 @@ function paintParts(markup,project){
     }
    };
    button('Bring to front',()=>arrange('front'));button('Send to back',()=>arrange('back'));divider();
+   button('Group',()=>setSlideGroup(false),'Group · ⌘/Ctrl G');button('Ungroup',()=>setSlideGroup(true),'Ungroup · ⌘/Ctrl Shift G');divider();
    button('Match size',matchPanels);
    const actions=document.createElement('select');actions.setAttribute('aria-label','Align or distribute');
    actions.add(new Option('Align & distribute',''));
