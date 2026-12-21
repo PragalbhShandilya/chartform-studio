@@ -317,3 +317,10 @@ The slideRibbon module builds the tabs, packRibbon puts the existing controls in
 - Slide Show starts from the beginning or current slide. Hidden slides stay in the deck and exports but are skipped when presenting in Studio. Speaker notes are private to this browser profile. Only a random reference travels with the slide, never the note text. Clearing browser data removes the notes and local library.
 - Alt or Option with / opens tool search. Ctrl+F1 collapses the ribbon. On Home, Templates and AI, / focuses the visible composer or search field. In template search, Enter focuses the first result and Escape clears the filters.
 - Run node --run check for the full suite. tests/slides.cjs checks all 186 five-slide reorder combinations. tests/template-flexibility.cjs checks batch paste and data independence. The three new Studio modules each have a matching test file under tests/.
+
+### Reusing layouts in a presentation
+
+- Insert a saved comparison from Home → Library. Use the three-dot menu beside a library entry to rename or remove it. An inserted slide is independent of the library and the original.
+- Review → Find & replace defaults to All slides. Choose This slide to edit repeated text on the current layout alone. The preview and replacement use the same scope. Clicking a result or pressing Enter in Find opens that slide. Worksheet values and live bindings stay intact. Locked matches are listed but protected.
+- Arrange shows Lock or Unlock based on the selection. For several grouped cards, choose Space across slide horizontally and then Slide middle to keep group members together while evening out the gaps.
+- The PowerPoint exporter sets the native hidden-slide flag for slides omitted from presentation mode. The PDF deliberately contains the complete deck. Hiding a slide does not protect its contents.

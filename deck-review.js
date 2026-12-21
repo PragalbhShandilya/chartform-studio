@@ -39,9 +39,12 @@
  }
  // Each affected slide has its own Undo stack. Save every edited sibling
  // before repainting so recovery and collaborators see a single coherent deck.
- function replaceSlides(re,replacement){
+ function replaceSlides(re,replacement,only=null){
   const changed=[];
   for(const [i,slide] of slideDeck.entries()){
+   // Reusing a layout often means two slides have identical text. Apply
+   // the same scope to the preview, write and undo history.
+   if(only!==null&&i!==only)continue;
    const before=i===activeSlide?state:slide.project;
    const after=structuredClone(before);
    if(scan(after,re,replacement,true).some(hit=>hit.changed))changed.push({i,slide,before,after});
@@ -75,13 +78,14 @@
    boxes.push({x:box.left,y:box.top,w,h:box.bottom-box.top,text,name:o.text||o.type});
   }
   for(const [i,a] of boxes.entries()){
-   const name=a.name.slice(0,45);
+   const excerpt=label=>label.length<=46?label:label.slice(0,45).replace(/\s+\S*$/,'')+'…';
+   const name=excerpt(a.name);
    if(a.x< -1||a.y< -1||a.x+a.w>821||a.y+a.h>height+1)warnings.push('Check slide edge · '+name);
    for(const b of boxes.slice(0,i)){
     if(!a.text||!b.text)continue;
     const x=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x);
     const y=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);
-    if(x>0&&y>0&&x*y>.18*Math.min(a.w*a.h,b.w*b.h))warnings.push('Possible text overlap · '+name+' / '+b.name.slice(0,45));
+    if(x>0&&y>0&&x*y>.18*Math.min(a.w*a.h,b.w*b.h))warnings.push('Possible text overlap · '+name+' / '+excerpt(b.name));
    }
   }
   return warnings;
@@ -103,6 +107,7 @@
   #deckReview button:hover{border-color:#c2b4ff}
   #deckReview button[aria-pressed=true],#deckReview .drApply{color:#111;background:#e6deff}
   #deckReview input[type=text]{flex:1;min-width:115px;background:#111115;color:white}
+  #deckReview select{width:auto;min-height:36px;padding:6px 28px 6px 10px;font-size:13px}
   #deckReview label{display:flex;align-items:center;gap:6px}
   #deckReview input[type=checkbox]{width:auto}
   #deckReview [hidden]{display:none!important}
@@ -112,24 +117,29 @@
   </style>
   <header><button data-find>Find &amp; replace</button><button data-layout>Check layout</button><button style="margin-left:auto" aria-label="Close">×</button></header>
   <section>
-  <div class="drLine"><input type="text" maxlength="250" placeholder="Find text across slides" aria-label="Find text"><label><input type="checkbox">Match case</label></div>
+  <div class="drLine"><input type="text" maxlength="250" placeholder="Find text" aria-label="Find text"><select aria-label="Search scope"><option value="deck">All slides</option><option value="current">This slide</option></select></div>
+  <div class="drLine"><label><input type="checkbox">Match case</label></div>
   <footer><input type="text" maxlength="250" placeholder="Replace with" aria-label="Replace with"><button class="drApply" disabled>Replace all</button></footer>
   </section><small role="status"></small><div class="drResults"></div>`;
   document.body.append(dialog);
   const [find,layout,close,apply]=dialog.querySelectorAll('button');
   const [query,exact,replacement]=dialog.querySelectorAll('input');
+  const scope=dialog.querySelector('select');
+  scope.hidden=slideDeck.length===1;
   const list=dialog.querySelector('.drResults'),status=dialog.querySelector('small');
   let reviewed=[];
   function render(){
    const check=mode==='layout';
+   apply.textContent=scope.value==='current'?'Replace here':'Replace all';
    find.setAttribute('aria-pressed',String(!check));layout.setAttribute('aria-pressed',String(check));
    dialog.querySelector('section').hidden=check;
    list.replaceChildren();apply.disabled=true;
    reviewed=slideDeck.map((s,i)=>i===activeSlide?state:s.project);
-   if(!check&&!query.value){status.textContent='Search titles, captions, text boxes and axis titles';return}
+   if(!check&&!query.value){status.textContent='';return}
    const re=check?null:pattern(query.value,exact.checked);
    let total=0,writable=0;
    reviewed.forEach((project,i)=>{
+    if(!check&&scope.value==='current'&&i!==activeSlide)return;
     const matches=check?issues(project):scan(project,re,replacement.value);
     if(!matches.length)return;
     const row=document.createElement('button');
@@ -153,7 +163,7 @@
     list.append(row);
    });
    apply.disabled=!writable;
-   status.textContent=check?(total?total+' possible layout issues · Select a slide to inspect':'No obvious edge or text-box collisions'):
+   status.textContent=check?(total?total+(total===1?' possible layout issue':' possible layout issues'):'No overlaps or edge issues detected'):
     total+(total===1?' match on ':' matches on ')+list.childElementCount+(list.childElementCount===1?' slide':' slides')+(writable<total?' · '+(total-writable)+' protected':'');
   }
   function unchanged(){
@@ -162,13 +172,17 @@
   }
   apply.onclick=()=>{
    if(!query.value||!unchanged()||!prepareSlideChange())return;
-   const count=replaceSlides(pattern(query.value,exact.checked),replacement.value);
+   const count=replaceSlides(pattern(query.value,exact.checked),replacement.value,scope.value==='current'?activeSlide:null);
    render();status.textContent='Updated '+count+(count===1?' slide':' slides');
   };
   close.onclick=()=>dialog.close();
   find.onclick=()=>{mode='find';render();query.focus()};
   layout.onclick=()=>{mode='layout';render()};
   dialog.oninput=render;
+  scope.onchange=render;
+  // Use the same dialog for the keyboard shortcut and ribbon. Keep Enter
+  // in search non-destructive: it visits the first matching slide.
+  query.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();list.firstElementChild?.click()}};
   dialog.onclose=event=>event.target.remove();
   render();dialog.showModal();if(mode==='find')query.focus();
  }

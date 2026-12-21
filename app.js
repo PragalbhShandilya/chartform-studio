@@ -1947,7 +1947,7 @@ window.ChartformDeck=Object.freeze({
   return slideDeck.map((slide,index)=>{
    const project=index===activeSlide?currentSlideProject():slide.project;
    const appearance=transparent?{...project,transparentBackground:true}:project;
-   return {name:String(project.title??'').trim()||'Slide '+(index+1),svg:svg(-1,appearance),width:820,height:chartHeight(project),background:project.background};
+   return {name:String(project.title??'').trim()||'Slide '+(index+1),svg:svg(-1,appearance),width:820,height:chartHeight(project),background:project.background,hidden:project.skipPresentation===true};
   });
  }
 });
@@ -9529,6 +9529,8 @@ function refreshExportPreview(){
  $('exportPreviewCaption').textContent=project.transparentBackground?'Transparent preview of current slide':'Current slide preview';
  const count=window.ChartformDeck.getSlideCount();
  $('exportSlides').textContent=count===1?'Full project · 1 slide':'Full project · '+count+' slides';
+ const hiddenSlides=slideDeck.filter((slide,i)=>(i===activeSlide?currentSlideProject():slide.project).skipPresentation).length;
+ if(hiddenSlides)$('exportSlides').textContent+=' · '+hiddenSlides+' hidden in PowerPoint';
  for(const url of exportDownloadUrls)URL.revokeObjectURL(url);exportDownloadUrls=[];
  for(const link of $('exports').querySelectorAll('a[data-export]')){
   const format=link.dataset.export,content=format==='animated.svg'?animatedMarkup:markup;
@@ -16040,7 +16042,8 @@ function paintSlideGroup(){
    };
    button('Bring to front',()=>arrange('front'));button('Send to back',()=>arrange('back'));divider();
    button('Group',()=>setSlideGroup(false),'Group · ⌘/Ctrl G');button('Ungroup',()=>setSlideGroup(true),'Ungroup · ⌘/Ctrl Shift G');button('Parent group',()=>selectParentGroup()||notice('Select an object inside a group first'),'Select parent group · Esc');divider();
-   button('Match size',matchPanels);button('Lock / unlock',()=>StudioArrange.toggle());
+   button('Match size',matchPanels);const lock=button('Lock',()=>StudioArrange.toggle());
+   lock.id='selectionLock';
    const actions=document.createElement('select');actions.setAttribute('aria-label','Align or distribute');
    actions.add(new Option('Align & distribute',''));
    tools.append(actions);
@@ -16084,7 +16087,7 @@ function paintSlideGroup(){
  // into labelled sections so their event handlers and keyboard order survive.
  const glyphs={
   Library:'M4 4h4v16H4zM10 4h4v16h-4zM16 5l4-1 3 15-4 1z',
-  'Lock / unlock':'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+  'Lock':'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   'From beginning':'M2 4h20v14H2zM6 8v6m4-6 6 3-6 3zM12 18v4',
   'From current slide':'M2 4h20v14H2zM10 8v6l5-3zM12 18v4',
   'Speaker notes':'M4 3h16v13l-5 5H4zM15 21v-5h5M8 8h8M8 12h6',
@@ -16185,7 +16188,7 @@ function paintSlideGroup(){
    row.onclick=()=>{
     dialog.close();
     $('ribbon'+tab.replaceAll(' ','')).click();
-    const target=['Undo','Redo'].includes(name)?$(name.toLowerCase()):name==='Align & distribute'?tools.querySelector('select'):Array.from(tools.querySelectorAll('button')).find(b=>b.textContent===name||name==='Hide slide'&&b.dataset.showToggle);
+    const target=name==='Lock / unlock'?$('selectionLock'):['Undo','Redo'].includes(name)?$(name.toLowerCase()):name==='Align & distribute'?tools.querySelector('select'):Array.from(tools.querySelectorAll('button')).find(b=>b.textContent===name||name==='Hide slide'&&b.dataset.showToggle);
     if(!target||target.disabled)return notice('Select a compatible object first');
     target.focus();target.click();
    };
@@ -16219,6 +16222,16 @@ function paintSlideGroup(){
  const quick=document.createElement('div');quick.className='tool-cluster';quick.setAttribute('role','group');
  let lastQuick='';
  function refreshQuick(){
+  if(current==='Arrange'){
+   const lock=$('selectionLock'),selected=groupSelection();
+   if(lock){
+    const locked=selected.length&&selected.every(row=>row.item.locked);
+    lock.disabled=!selected.length;
+    const label=locked?'Unlock':'Lock';
+    if(lock.lastChild.textContent!==label)lock.lastChild.textContent=label;
+    lock.title=label+' selected objects';
+   }
+  }
   if(current!=='Home')return;
   const rows=groupSelection(),item=rows[0]?.item;
   const label=rows.length>1?'Selection':item?.kind==='chart'?'Chart':item?.type==='text'||item?.kind==='text'?'Text':item?'Object':'';

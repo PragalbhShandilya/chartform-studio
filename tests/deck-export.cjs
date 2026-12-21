@@ -40,7 +40,7 @@ runInContext(readFileSync(join(root, 'deck-export.js'), 'utf8'), context, {filen
 // Use several slides so sequence and media references can be checked separately.
 const slides = [
  {name: 'Revenue & costs', width: 820, height: 480, background: '#000000', svg: '<svg width="820" height="480" viewBox="0 0 820 480"><text>Revenue €</text></svg>'},
- {name: 'Notes', width: 820, height: 1120, background: '#012345', svg: '<svg width="820" height="1120" viewBox="0 0 820 1120"><text>Notes</text></svg>'},
+ {name: 'Notes', hidden: true, width: 820, height: 1120, background: '#012345', svg: '<svg width="820" height="1120" viewBox="0 0 820 1120"><text>Notes</text></svg>'},
 ];
 
 async function check() {
@@ -61,6 +61,7 @@ async function check() {
  for (const [index, slide] of slides.entries()) {
   const number = index + 1;
   const slideXml = await xml(`ppt/slides/slide${number}.xml`);
+  assert.equal(/<p:sld [^>]*show="0"/.test(slideXml), !!slide.hidden);
   const imageXml = slideXml.match(/<p:pic>.*?<\/p:pic>/s)[0];
   const [, x, y, width, height] = imageXml.match(/<a:off x="(\d+)" y="(\d+)"\/>\s*<a:ext cx="(\d+)" cy="(\d+)"\/>/).map(Number);
   assert.ok(Math.abs(width / height - slide.width / slide.height) < 1e-6);

@@ -101,8 +101,19 @@ window.studioLibrary=(()=>{
     if(clip.slide&&slideDeck.length>=maxProjectSlides)throw Error('This project has reached its slide limit');
     dialog.close();insert(clip);
    });
-   action(buttons,'Rename',()=>edit(item,name));
-   action(buttons,'Remove',()=>edit(item,name,true));
+   // Keep the insert action visible. Only one item's management menu
+   // can be expanded, and opening it doesn't reflow the thumbnail list.
+   const options=element(buttons,'div');options.className='itemMenu';options.popover='auto';
+   const more=action(buttons,'•••',()=>{});more.setAttribute('aria-label','Options for '+name);
+   more.popoverTargetElement=options;
+   options.addEventListener('toggle',()=>{
+    if(!options.matches(':popover-open'))return;
+    const r=more.getBoundingClientRect();
+    options.style.left=Math.max(6,r.right-options.offsetWidth)+'px';
+    options.style.top=(r.bottom+options.offsetHeight+8<innerHeight?r.bottom+4:r.top-options.offsetHeight-4)+'px';
+   });
+   action(options,'Rename',()=>{options.hidePopover();edit(item,name)});
+   action(options,'Remove',()=>{options.hidePopover();edit(item,name,true)});
   }
  }
  function setup(){
@@ -122,7 +133,11 @@ window.studioLibrary=(()=>{
    #studioLibrary small{display:block;margin-top:5px;color:#b2b2bc}
    #studioLibrary [role=status]{color:#ffb399;margin-top:12px}
    #studioLibrary .library-items{max-height:50dvh;overflow:auto}
-   #studioLibrary footer button:first-child{color:#111;background:#fff}
+   #studioLibrary .itemMenu{position:fixed;inset:auto;margin:0;padding:5px;min-width:132px;background:#202029;border:1px solid #ffffff22;border-radius:10px}
+   #studioLibrary .itemMenu button{display:block;width:100%;text-align:left;background:none;border:0;justify-content:flex-start}
+   #studioLibrary .itemMenu button:hover{background:#ffffff0d}
+   #studioLibrary .itemMenu button:last-child{color:#ffaaa8}
+   #studioLibrary footer>button:first-child{color:#111;background:#fff}
   `);
   const header=element(dialog,'header');
   element(header,'h2','My library');
@@ -133,6 +148,7 @@ window.studioLibrary=(()=>{
   editor=element(dialog,'section');
   status=element(dialog,'div');status.setAttribute('role','status');
   list=element(dialog,'div');list.className='library-items';
+  list.onscroll=()=>list.querySelector(':popover-open')?.hidePopover();
  }
  function open(){
   if(!prepareSlideChange())return;
