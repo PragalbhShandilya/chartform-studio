@@ -126,7 +126,7 @@ const InfographicStudio=(()=>{
    const rotation=Number.isFinite(b.rotation)?{rotation:clamp(b.rotation,-180,180,0)}:{};
    const fit=b.kind==='text'&&(b.autoSize||b.autoRotate)?{autoSize:b.autoSize===true,autoRotate:b.autoRotate===true,
     textMaxWidth:clamp(b.textMaxWidth,24,780,width),textMaxHeight:clamp(b.textMaxHeight,10,height-40,h)}:{};
-   return {...fit,...(/^group-[a-f0-9-]{36}$/.test(b.groupId)?{groupId:b.groupId,subgroups:Array.isArray(b.subgroups)?b.subgroups.filter(id=>/^group-[a-f0-9-]{36}$/.test(id)).slice(0,15):[]}:{}),...frameOptions(b),...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
+   return {...fit,...(Array.isArray(b.localTable?.headers)&&Array.isArray(b.localTable?.rows)&&b.localTable.rows.every(Array.isArray)?{localTable:{headers:b.localTable.headers,rows:b.localTable.rows}}:{}),...(/^group-[a-f0-9-]{36}$/.test(b.groupId)?{groupId:b.groupId,subgroups:Array.isArray(b.subgroups)?b.subgroups.filter(id=>/^group-[a-f0-9-]{36}$/.test(id)).slice(0,15):[]}:{}),...frameOptions(b),...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
   });
   return {format,blocks};
  }
@@ -818,7 +818,10 @@ const InfographicStudio=(()=>{
     if(gap>=-1&&gap<=panel.width*.055)logo.x=2*base-logo.x-logo.width;
    }
   }
+  const hostProject=project;
   for(const b of doc.blocks){
+   // Imported panels can keep their own table on a slide with unrelated data.
+   const project=b.localTable?{...hostProject,...b.localTable,categoryOrder:[]}:hostProject;
    if(b.frameFill!==undefined){
     b.transparentBackground=b.frameFill==='transparent';
     if(!b.transparentBackground){b.fill=b.frameFill;delete b.gradient;b.fillOpacity=1;}
@@ -1203,14 +1206,17 @@ const InfographicStudio=(()=>{
    const padding=6/(scale||1);
    let best=null;
    for(const target of targets){
-    for(const fraction of resize?[0,1]:[0,.5,1]){
+    for(const fraction of target.edgesOnly?[0,1]:[0,.5,1]){
      const position=target[axis]+target[size]*fraction;
      for(const anchor of resize?[resize[axis]]:[0,.5,1]){
       const candidate=position-box[axis]-box[size]*anchor;
       const distance=Math.abs(candidate-delta[axis]);
       const [min,max]=limits[axis]||[-Infinity,Infinity];
-      if(candidate>=min&&candidate<=max&&distance<=padding&&(!best||distance<best.distance)){
-       best={candidate,distance,position,target};
+      // Prefer like edges over aligning a thin object's centre to a
+      // neighbouring border. Otherwise identical accent bars drift apart.
+      const score=distance+(!resize&&anchor!==fraction&&Math.abs(box[size]-target[size])<1?padding:0);
+      if(candidate>=min&&candidate<=max&&distance<=padding&&(!best||score<best.score)){
+       best={candidate,distance,score,position,target};
       }
      }
     }
@@ -1284,7 +1290,7 @@ const InfographicStudio=(()=>{
    if(!handle&&!event.altKey&&event.target.closest('.markpoint'))return;
    if(!word&&!bubble)event.preventDefault();event.stopImmediatePropagation();const root=container.querySelector(':scope > svg');
    const point=new DOMPoint(event.clientX,event.clientY).matrixTransform(root.getScreenCTM().inverse()),blocks=normalize(api.project().infographic).blocks;
-   drag={point,root,group,wordNode:word,wordIndex:word?Number(word.dataset.infoWord):null,block:blocks.find(b=>b.id===id),id,grip:event.target.dataset?.handle||"se",resize:!!event.target.closest('[data-info-resize]'),pointer:event.pointerId,changes:null,selected:blocks.filter(b=>api.selection?.().has(b.id)).map(b=>({block:b,group:container.querySelector('[data-info-id="'+b.id+'"]')}))};drag.targets=blocks.filter(b=>b.id!==id&&!drag.selected.some(item=>item.block.id===b.id));if(word)drag.wordOriginal=word.getAttribute('transform')||'';
+   drag={point,root,group,wordNode:word,wordIndex:word?Number(word.dataset.infoWord):null,block:blocks.find(b=>b.id===id),id,grip:event.target.dataset?.handle||"se",resize:!!event.target.closest('[data-info-resize]'),pointer:event.pointerId,changes:null,selected:blocks.filter(b=>api.selection?.().has(b.id)).map(b=>({block:b,group:container.querySelector('[data-info-id="'+b.id+'"]')}))};drag.targets=api.targets?.([id,...drag.selected.map(s=>s.block.id)])||blocks.filter(b=>b.id!==id&&!drag.selected.some(item=>item.block.id===b.id));if(word)drag.wordOriginal=word.getAttribute('transform')||'';
    if(bubble){
     const item=drag.block?.bubbleItems?.find(item=>item.rowIndex===Number(bubble.dataset.infoBubble));
     if(item)drag.bubble={node:bubble,item,resize:event.altKey,original:bubble.getAttribute('transform')||''};
@@ -1312,7 +1318,9 @@ const InfographicStudio=(()=>{
    }
    if(drag.resize&&(drag.grip!=='se'||b.rotation)){
     const height=formats[api.project().infographic.format];
-    drag.changes=resizeFrame(b,drag.grip,dx,dy,minimumBlockWidth(b.kind,b.shapeType,b.body),minimumBlockHeight(b.kind,b.shapeType,b.body),780,height-40);
+    const grip=drag.grip,anchors={...(/[we]/.test(grip)?{x:grip.includes('w')?0:1}:{}),...(/[ns]/.test(grip)?{y:grip.includes('n')?0:1}:{})};
+    const edge=b.rotation?{x:dx,y:dy}:snapAlignment(drag.root,b,drag.targets,dx,dy,{},event.shiftKey,anchors);
+    drag.changes=resizeFrame(b,drag.grip,edge.x,edge.y,minimumBlockWidth(b.kind,b.shapeType,b.body),minimumBlockHeight(b.kind,b.shapeType,b.body),780,height-40);
     const next=drag.changes;
     next.x=Math.max(16,Math.min(804-next.width,next.x));
     next.y=Math.max(16,Math.min(height-24-next.height,next.y));

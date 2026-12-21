@@ -252,3 +252,30 @@ console.log('Value comparisons passed on all 71 templates, including export, reo
  assert.equal(groupBranch(rows,id(2)).length,3);
  assert.equal(exactGroup(rows,left),id(1));
 }
+
+// A copied hierarchy gets fresh identities at every level, including
+// siblings which share the parent but have different child memberships.
+{
+ const {cloneBranch,groupPath}=vm.runInNewContext(section('function groupPath(', 'function selectMember(')+section('function cloneBranch(', 'function pasteSlideObjects(')+';({cloneBranch,groupPath})');
+ let id=0;
+ const rows=Array.from({length:7},(_,i)=>({info:i<2,item:{id:'source'+i,groupId:'parent',subgroups:i===6?[]:['pair',i%2?'right':'left']}}));
+ const next=()=>String(++id);
+ const a=cloneBranch(rows,next),b=cloneBranch(rows,next);
+ assert.equal(new Set([...a,...b].map(r=>r.item.id)).size,14);
+ assert.equal(groupPath(a[0])[0],groupPath(a[6])[0]);
+ assert.equal(groupPath(a[0])[2],groupPath(a[2])[2]);
+ assert.notEqual(groupPath(a[0])[2],groupPath(a[1])[2]);
+ assert.notEqual(groupPath(a[0])[0],groupPath(b[0])[0]);
+ assert.equal(rows[0].item.groupId,'parent');
+}
+// Use a lightweight SVG stand-in to exercise the actual snap solver.
+{
+ const svg=()=>({setAttribute(){},append(){},querySelector(){return null},getScreenCTM:()=>({a:1,b:0,c:0,d:1})});
+ const snap=vm.runInNewContext(section('function snapAlignment(', 'function resizeFrame(')+';snapAlignment',{document:{createElementNS:svg}});
+ const box={x:20,y:30,width:100,height:10},target={x:200,y:60,width:100,height:10};
+ const shift=snap(svg(),box,[target],178,27);
+ assert.equal(shift.x,180);assert.equal(shift.y,30);
+ assert.equal(snap(svg(),box,[target],178,27,{},true).x,178);
+ assert.equal(snap(svg(),box,[target],79,0,{},false,{x:1}).x,80);
+ assert.equal(snap(svg(),box,[{x:0,y:0,width:820,height:480}],337,205).x,340);
+}
