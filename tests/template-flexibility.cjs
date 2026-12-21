@@ -292,3 +292,19 @@ console.log('Value comparisons passed on all 71 templates, including export, reo
  assert.equal(result.y+result.height/2-result.width/2,100);
  assert.equal(result.y+result.height/2+result.width/2,220);
 }
+
+// Re-copy two independently edited charts from a different project. Their
+// active measures should populate one editable sheet on a blank destination.
+{
+ const table=vm.runInNewContext(section('const tableKinds=new Set(', 'function copySlideObjects(')+';clipboardTable',{InfographicStudio});
+ const make=(series,label,revenue,margin)=>({info:true,item:{kind:'chart',series,localTable:{headers:['Quarter','Revenue','Margin'],rows:[[label,revenue,margin]]}}});
+ const regional={headers:['Region','Sales'],rows:[['North',65]]};
+ const members=[make(1,'Q1',42,24),make(2,'Q1',18,27),make(1,'Q1',11,24),make(2,'Q2',18,31)];
+ const out=table(members,regional);
+ assert.deepEqual(Array.from(out.rows[0]),['Q1',42,27]);
+ assert.ok(!members[0].item.localTable&&!members[1].item.localTable);
+ assert.equal(members[2].item.localTable.rows[0][1],11);
+ assert.equal(members[3].item.localTable.rows[0][0],'Q2');
+ assert.equal(table([{info:false,item:{type:'text'}}],regional).rows.length,0);
+ assert.equal(regional.rows[0][1],65);
+}

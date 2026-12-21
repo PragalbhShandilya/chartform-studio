@@ -15130,9 +15130,93 @@ function selectParentGroup(){
  if(!parent)return false;
  selectTogether(groupBranch(rows,parent));notice('Group selected · Click again to edit inside');return true;
 }
-// Keep the object clipboard local to Studio. It lasts through slide changes,
-// never reads the system clipboard, and leaves cell/text shortcuts alone.
-let slideClipboard=null;
+// One clipboard per Studio installation in this browser. IndexedDB uses
+// structured cloning, so large tables and image crops survive a tab switch
+// without encoding project data in the system clipboard or sending it away.
+const objectClipboard=(()=>{
+ const scope=new URLSearchParams(location.search).get('qa')==='isolated'?'test:':'studio:';
+ const name='chartform-clipboard-v1:'+scope+location.pathname.replace(/(?:index\.html)?\/?$/,'');
+ const lifetime=60*60*1000;
+ let fallback=null,pending=Promise.resolve(),timer;
+ function transaction(mode,run){
+  return new Promise((resolve,reject)=>{
+   const open=indexedDB.open(name,1);
+   open.onupgradeneeded=()=>open.result.createObjectStore('selection');
+   open.onerror=()=>reject(open.error);
+   open.onsuccess=()=>{
+    const db=open.result;
+    try{
+     const tx=db.transaction('selection',mode),store=tx.objectStore('selection');
+     let result;
+     tx.oncomplete=()=>resolve(result);
+     tx.onabort=()=>reject(tx.error);
+     run(store,value=>{result=value});
+    }catch(error){reject(error)}
+    finally{db.close()}
+   };
+  });
+ }
+ // The check and deletion run in one transaction. A timer in an older
+ // tab must never delete a more recent copy made by another tab.
+ function read(cleanOnly=false){
+  return transaction('readwrite',(store,done)=>{
+   const req=store.get('latest');
+   req.onsuccess=()=>{
+    const entry=req.result;
+    if(!entry)return;
+    if(entry.expires<=Date.now())store.delete('latest');
+    else if(!cleanOnly)done(entry);
+   };
+  });
+ }
+ function save(clip){
+  const entry={clip,expires:Date.now()+lifetime};
+  fallback=entry;
+  clearTimeout(timer);
+  timer=setTimeout(()=>{fallback=null;read(true).catch(()=>{})},lifetime);
+  pending=pending.then(()=>transaction('readwrite',store=>store.put(entry,'latest'))).then(()=>true,()=>false);
+  return pending;
+ }
+ async function load(){
+  const saved=await pending;
+  let latest;
+  try{latest=await read()}catch{latest=fallback}
+  if(saved===false&&fallback&&(!latest||latest.expires<fallback.expires))latest=fallback;
+  return latest?.expires>Date.now()?latest.clip:null;
+ }
+ return {save,load};
+})();
+const tableKinds=new Set(['chart','metric','table','wordcloud','flow','bubbles','timeline']);
+// A copied panel can already have its own data from a previous paste.
+// Prefer that table over the host worksheet when transferring it again.
+// When panels were edited independently their snapshots may differ only
+// in columns they do not use. Reassemble the selected measures by category.
+// Never merge conflicting versions of the same measure or different row sets.
+function clipboardTable(members,project){
+ const panels=members.filter(m=>m.info&&tableKinds.has(m.item.kind));
+ const host=panels.some(m=>!m.item.localTable);
+ const first=host?project:panels[0]?.item.localTable;
+ if(!first)return {headers:[],rows:[]};
+ if(host||panels.some(m=>m.item.kind!=='chart')){
+  return {headers:first.headers,rows:first.rows};
+ }
+ const headers=first.headers.slice(),rows=first.rows.map(r=>r.slice()),claimed=new Set();
+ for(const {item} of panels){
+  const table=item.localTable;
+  if(table.headers.length!==headers.length||table.headers[0]!==headers[0]||table.rows.length!==rows.length||
+     table.rows.some((r,i)=>r[0]!==rows[i][0]))continue;
+  const selected=InfographicStudio.panelColumns(table,item);
+  const cols=selected.length&&!item.chartOptions?.divergingProfile?selected:headers.slice(1).map((_,i)=>i+1);
+  if(cols.some(c=>claimed.has(c)&&(headers[c]!==table.headers[c]||rows.some((r,i)=>r[c]!==table.rows[i][c]))))continue;
+  for(const c of cols){
+   claimed.add(c);headers[c]=table.headers[c];
+   rows.forEach((r,i)=>{r[c]=table.rows[i][c]});
+  }
+  // The member is a clipboard copy. Original slide objects remain untouched.
+  delete item.localTable;
+ }
+ return {headers,rows};
+}
 function copySlideObjects(){
  const rows=groupSelection();
  if(!rows.length){notice('Select a group or object to copy');return null}
@@ -15146,7 +15230,8 @@ function copySlideObjects(){
   const formatting=appearance?{chartOptions:{...item.chartOptions,color:appearance.color,pointColors:appearance.pointColors,seriesColors:appearance.seriesColors}}:{};
   return {item:{...item,...membership(path),...formatting},info,key,live,index};
  });
- return structuredClone({members,unit:overlayUnitY(state),headers:state.headers,rows:state.rows,readout:state.readout,motionElements:state.motionElements||{}});
+ const motionElements=Object.fromEntries(Object.entries(state.motionElements||{}).filter(([key])=>members.some(m=>key===m.key||key.startsWith(m.key+':'))));
+ return structuredClone({members,unit:overlayUnitY(state),...clipboardTable(members,state),readout:members.some(r=>r.live)?state.readout:null,motionElements});
 }
 function cloneBranch(members,newId){
  const ids=new Map();
@@ -15178,7 +15263,7 @@ function pasteSlideObjects(clip,duplicate=false){
  let dx=offset,dy=offset;
  for(const {item:b} of panels){dx=Math.min(dx,804-b.x-b.width);dy=Math.min(dy,unit*100-24-b.y-b.height)}
  if(panels.some(({item:b})=>b.x+dx<15.99||b.y+dy<15.99))return notice('Resize this group to fit the destination slide');
- if(blank&&panels.length)Object.assign(patch,{headers:data.headers,rows:data.rows});
+ if(blank&&data.headers.length)Object.assign(patch,{headers:data.headers,rows:data.rows});
  let rank=Math.max(1000,...slideLayers().map(r=>r.rank));
  const motion={...state.motionElements};
  for(const row of members){
@@ -15196,7 +15281,8 @@ function pasteSlideObjects(clip,duplicate=false){
   }
   if(row.info){
    b.x+=dx;b.y+=dy;
-   if(!blank&&!b.localTable&&['chart','metric','table','wordcloud','flow','bubbles','timeline'].includes(b.kind))b.localTable={headers:data.headers,rows:data.rows};
+   if(blank&&b.localTable&&sameTableEntries(b.localTable.headers,data.headers)&&sameTableEntries(b.localTable.rows,data.rows))delete b.localTable;
+   if(!blank&&!b.localTable&&tableKinds.has(b.kind))b.localTable={headers:data.headers,rows:data.rows};
    blocks.push(b);keys.push('panel:'+b.id);
   }else{
    b.x+=dx/8.2;b.y=(b.y*data.unit+dy)/unit;b.height=(b.height||0)*data.unit/unit;
@@ -15211,13 +15297,22 @@ function pasteSlideObjects(clip,duplicate=false){
  selectTogether(groupRows().filter(r=>keys.includes(r.key)));
  notice((duplicate?'Duplicated ':'Pasted ')+keys.length+' objects · Drag to position');
 }
-function slideClipboardAction(action){
+async function slideClipboardAction(action){
  if(action==='copy'){
   const clip=copySlideObjects();
-  if(clip){slideClipboard=clip;notice('Copied '+clip.members.length+' objects · Paste on any slide')}
+  if(clip){
+   const shared=await objectClipboard.save(clip);
+   notice('Copied '+clip.members.length+' objects · '+(shared?'Paste in any project or tab on this site':'Browser storage unavailable · Paste in this tab'));
+  }
  }else if(action==='duplicate'){
   const clip=copySlideObjects();if(clip)pasteSlideObjects(clip,true);
- }else pasteSlideObjects(slideClipboard);
+ }else{
+  const destination=state,index=activeSlide;
+  const clip=await objectClipboard.load();
+  // Never land a slow paste on a different slide or in a newly opened file.
+  if(destination!==state||index!==activeSlide||$('studioView').hidden)return notice('Slide changed · Paste again');
+  pasteSlideObjects(clip);
+ }
 }
 // Browser Edit menus, assistive commands and some webviews deliver
 // clipboard events without a keydown. A cancelled keydown has no default
@@ -15233,13 +15328,13 @@ document.addEventListener('copy',e=>{
  e.clipboardData?.setData('text/plain','Chartform selection');
 });
 document.addEventListener('paste',e=>{
- if(!objectClipboardFocus(e)||!slideClipboard)return;
+ if(!objectClipboardFocus(e))return;
  e.preventDefault();slideClipboardAction('paste');
 });
 document.addEventListener('keydown',e=>{
  if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey||!objectClipboardFocus(e))return;
  const action={c:'copy',v:'paste',d:'duplicate'}[e.key.toLowerCase()];
- if(!action||(action==='paste'?!slideClipboard:!groupSelection().length))return;
+ if(!action||(action!=='paste'&&!groupSelection().length))return;
  e.preventDefault();e.stopImmediatePropagation();slideClipboardAction(action);
 },true);
 
@@ -15677,7 +15772,7 @@ function paintSlideGroup(){
  const commands={
   Home(){
    button('Undo',click('undo'));button('Redo',click('redo'));divider();
-   for(const name of ['Copy','Paste','Duplicate'])button(name,()=>slideClipboardAction(name.toLowerCase()),name+' selected objects');divider();
+   for(const name of ['Copy','Paste','Duplicate'])button(name,()=>slideClipboardAction(name.toLowerCase()),name==='Duplicate'?'Duplicate selected objects':name+' selected objects across projects and tabs');divider();
    button('New slide',click('addSlides'));button('Duplicate slide',click('duplicateSlide'));divider();
    button('Layout',()=>section('infographicPanel'));button('Data',()=>$('sheet').scrollIntoView({block:'center',behavior:'smooth'}));button('Elements',elements);
    divider();button('Copy style',copyStyle);button('Paste style',pasteStyle).id='pasteStyle';sync();
