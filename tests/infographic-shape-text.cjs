@@ -40,3 +40,28 @@ const routed={...shape,shapeType:'path',body:'M 0 0 Q 50 100 100 0 L 100 100 Z'}
 assert.match(render(routed),/M 50 75 Q 110 115 170 75 L 170 115 Z/);
 assert.match(render({...routed,width:200}),/Q 150 115 250 75/);
 assert.doesNotMatch(render({...routed,body:'M 0 0 L NaN 5 " onload="bad'}),/NaN|onload=/);
+
+{
+ const frame={borderColor:'#3c5bec',borderWidth:6,borderStyle:'double',frameFill:'#fcf5d3'};
+ assert.deepEqual(studio.frameOptions(frame),frame);
+ assert.deepEqual(studio.frameOptions({borderColor:'url(#bad)',borderWidth:Infinity,borderStyle:'malformed',frameFill:'none'}),{});
+ for(const item of [label,{...shape,shapeType:'ellipse'}]){
+  const output=render({...item,...frame,transparentBackground:true});
+  assert.equal((output.match(/stroke="#3c5bec" stroke-width="2"/g)||[]).length,2);
+  assert.match(output,/fill="#fcf5d3"/);
+  assert.match(render({...item,...frame,borderStyle:'dashed'}),/stroke-dasharray="18 12"/);
+  assert.doesNotMatch(render({...item,...frame,borderWidth:0,frameFill:'transparent'}),/stroke="#3c5bec"|fill="#fcf5d3"/);
+ }
+ const code=require('node:fs').readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
+ const renderOverlay=require('node:vm').runInNewContext(code.slice(code.indexOf('const shapeGroups='),code.indexOf('const chartLabelMetrics='))+'\nchartOverlayMarkup',{
+  InfographicStudio:studio,chartFonts:{system:'Arial'},document:{createElement:()=>({getContext:()=>({measureText:()=>({width:42})})})},
+  colorHex:value=>/^#[0-9a-f]{6}$/i.test(value),overlayUnitY:()=>4.8,overlayLimit:Number,escape:String
+ });
+ for(const type of ['rectangle','oval','star5','text','arrow']){
+  const item={...frame,type,color:'#112233',text:'Sample',x:30,y:40,width:15,height:10};
+  const output=renderOverlay(item,false,{});
+  assert.equal((output.match(/stroke="#3c5bec" stroke-width="2"/g)||[]).length,2);
+  if(type!=='arrow')assert.match(output,/fill="#fcf5d3"/);
+  assert.doesNotMatch(output,/NaN|undefined/);
+ }
+}

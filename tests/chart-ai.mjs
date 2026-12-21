@@ -1007,3 +1007,33 @@ for(const name of ['Clustered Columns','grouped_column_chart','invalid layout'])
  assert.equal(validateChartResponse(appearanceReply([appearance('motionCues',route)]),chart).appearanceEdits[0].value,route);
  assert.throws(()=>validateChartResponse(appearanceReply([appearance('motionCues','1:curve(<svg>)')]),chart));
 }
+
+// Slide analysis can cite the deck without making an unsolicited change.
+{
+ const slides=[{id:'slide-1',number:1,active:true,usesActiveChartRows:true,headers:chart.headers},
+  {...chart,id:'slide-2',number:2,rows:[['A',0],['B',null],['C',-3],['D',-3]]},
+  {...chart,id:'slide-3',number:3,rowCount:20}];
+ let attempts=0;
+ const response=await generateChart({prompt:'What are the key takeaways from these slides?',chart,slides,outputMode:'slide'},{
+  key:'test',fetcher:async(_,request)=>{
+   const body=JSON.parse(request.body),input=JSON.parse(body.input);
+   assert.match(body.instructions,/Read-only analysis/);
+   assert.equal(input.outputMode,'slide');
+   assert.equal(input.evidence.length,2);
+   assert.equal(input.evidence[0].lastMinusFirst,7);
+   assert.deepEqual(input.evidence[1].minimumRows,[3,4]);
+   assert.equal(input.evidence[1].maximum,0);
+   assert.equal(input.evidence[1].missing,1);
+   if(!attempts++)return mockProviderJSON({message:'Changed',chart});
+   return mockProviderJSON({message:'Revenue rose by 7 on slide 1.',chart:null,dataOrigin:'conversation'});
+  }});
+ assert.equal(attempts,2);
+ assert.equal(response.chart,null);
+ const created=await generateChart({prompt:'Create a takeaway slide',outputMode:'slide',chart},{key:'test',fetcher:async(_,request)=>{
+  const body=JSON.parse(request.body);
+  assert.match(body.instructions,/complete editable presentation page/);
+  assert.doesNotMatch(body.instructions,/Read-only analysis/);
+  return mockProviderJSON({message:'Created',chart});
+ }});
+ assert.equal(created.chart.title,chart.title);
+}

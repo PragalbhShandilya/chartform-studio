@@ -79,6 +79,27 @@ const InfographicStudio=(()=>{
  // Convert saved or generated blocks into bounded, editable page geometry.
  // A saved file and an AI result can omit different fields. Normalize both before drawing so renderers can depend on the same block shape.
  // When adding a block option, round-trip it through this function before testing the appearance.
+ // Frames keep background paint independent from text and mark color.
+ function frameOptions(b){
+  const result={};
+  if(typeof b.frameFill==='string'&&(b.frameFill==='transparent'||hex(b.frameFill,null)))result.frameFill=b.frameFill;
+  if(typeof b.borderColor==='string'&&hex(b.borderColor,null))result.borderColor=b.borderColor;
+  if(Number.isFinite(b.borderWidth))result.borderWidth=clamp(b.borderWidth,0,24,0);
+  if(['solid','dashed','dotted','double'].includes(b.borderStyle))result.borderStyle=b.borderStyle;
+  return result;
+ }
+ function frameMarkup(item,geometry,box){
+  const frame=frameOptions(item),w=frame.borderWidth??0;
+  if(!w)return '';
+  const style=frame.borderStyle,stroke=frame.borderColor||hex(item.color,'#111111');
+  const pattern=style==='dashed'?' stroke-dasharray="'+3*w+' '+2*w+'"':style==='dotted'?' stroke-linecap="round" stroke-dasharray="0 '+2.5*w+'"':'';
+  const ink=' fill="none" stroke="'+stroke+'" stroke-width="'+(style==='double'?w/3:w)+'"'+pattern;
+  const draw=transform=>'<g pointer-events="none"'+transform+'>'+geometry(ink)+'</g>';
+  if(style!=='double')return draw('');
+  const {x,y,width,height}=box;
+  const sx=Math.max(.05,1-4*w/(3*width)),sy=Math.max(.05,1-4*w/(3*height));
+  return draw('')+draw(' transform="translate('+((x+width/2)*(1-sx))+' '+((y+height/2)*(1-sy))+') scale('+sx+' '+sy+')"');
+ }
  function normalize(value){
   if(!value||!Array.isArray(value.blocks))return null;
   const format=Object.hasOwn(formats,value.format)?value.format:'portrait',height=formats[format],seen=new Set();
@@ -105,7 +126,7 @@ const InfographicStudio=(()=>{
    const rotation=Number.isFinite(b.rotation)?{rotation:clamp(b.rotation,-180,180,0)}:{};
    const fit=b.kind==='text'&&(b.autoSize||b.autoRotate)?{autoSize:b.autoSize===true,autoRotate:b.autoRotate===true,
     textMaxWidth:clamp(b.textMaxWidth,24,780,width),textMaxHeight:clamp(b.textMaxHeight,10,height-40,h)}:{};
-   return {...fit,...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
+   return {...fit,...frameOptions(b),...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
   });
   return {format,blocks};
  }
@@ -798,6 +819,15 @@ const InfographicStudio=(()=>{
    }
   }
   for(const b of doc.blocks){
+   if(b.frameFill!==undefined){
+    b.transparentBackground=b.frameFill==='transparent';
+    if(!b.transparentBackground){b.fill=b.frameFill;delete b.gradient;b.fillOpacity=1;}
+   }
+   if(b.kind==='shape'){
+    if(b.borderWidth!==undefined)b.strokeWidth=b.borderStyle==='double'?b.borderWidth/3:b.borderWidth;
+    if(b.borderColor)b.stroke=b.borderColor;
+    if(b.borderStyle)b.lineDash=b.borderStyle;
+   }
    let body='',color=b.color,description='';
    if(b.kind==='text'){
     const variance=b.id==='budget-note'?doc.blocks.find(block=>block.id==='variance'&&block.kind==='metric'&&block.operation==='difference'):null;
@@ -1070,11 +1100,22 @@ const InfographicStudio=(()=>{
    }
    const bounds=' x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'"';
    const radius=b.kind==='image'?12:14;
-   const backdrop=b.kind==='shape'?shapeMarkup(b,bounds):!b.transparentBackground
+   const border=b.kind==='shape'?'':frameMarkup(b,ink=>'<rect'+bounds+' rx="'+radius+'"'+ink+'/>',b);
+   let backdrop=b.kind==='shape'?shapeMarkup(b,bounds):!b.transparentBackground
     ?'<rect data-info-background=""'+bounds+' rx="'+radius+'" fill="'+b.fill+'"/>':'';
+   if(b.kind==='shape'&&b.borderStyle==='double'&&b.borderWidth>0){
+    const inner={...b,transparentBackground:true};
+    const gap=b.borderWidth*2/3;
+    const dx=b.shapeType==='line'?b.lineDirection==='vertical'?gap:0:Math.min(gap,b.width*.45);
+    const dy=b.shapeType==='line'?dx?0:gap:Math.min(gap,b.height*.45);
+    inner.x+=dx;inner.y+=dy;
+    if(b.shapeType!=='line'){inner.width-=dx*2;inner.height-=dy*2;}
+    const inset=' x="'+inner.x+'" y="'+inner.y+'" width="'+inner.width+'" height="'+inner.height+'"';
+    backdrop+=shapeGeometry(inner,inset,'none');
+   }
    const hitTarget=editable&&b.transparentBackground?'<rect'+bounds+' fill="none" pointer-events="all"/>':'';
    const turn=b.rotation?' transform="rotate('+b.rotation+' '+(b.x+b.width/2)+' '+(b.y+b.height/2)+')"':'';
-   let content='<g class="info-block"'+turn+' data-info-id="'+b.id+'" data-info-kind="'+b.kind+'" tabindex="0" role="group" aria-label="'+esc(description||b.title||b.kind)+'">'+(description?'<title>'+esc(description)+'</title>':'')+hitTarget+backdrop+body;
+   let content='<g class="info-block"'+turn+' data-info-id="'+b.id+'" data-info-kind="'+b.kind+'" tabindex="0" role="group" aria-label="'+esc(description||b.title||b.kind)+'">'+(description?'<title>'+esc(description)+'</title>':'')+hitTarget+backdrop+body+border;
    if(editable)content+='<rect class="info-frame" data-info-drag="'+b.id+'" x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="10" pointer-events="none"/><g class="info-handle" data-info-drag="'+b.id+'" style="cursor:grab"><rect x="'+b.x+'" y="'+b.y+'" width="24" height="18" rx="4" fill="#a4b6ec"/><text x="'+(b.x+5)+'" y="'+(b.y+13)+'" fill="#111" font-size="12">⠿</text></g>'+frameGrips(b.x,b.y,b.width,b.height,b.id);
    if(editable&&b.kind==='chart'){
     content+='<g class="info-handle info-edit-chart" data-info-edit-chart="'+b.id+'" tabindex="0" role="button" aria-label="Edit chart and bars" style="cursor:pointer"><rect x="'+(b.x+b.width-114)+'" y="'+(b.y+6)+'" width="106" height="24" rx="5" fill="#2a3245" stroke="#8da9dd"/><text x="'+(b.x+b.width-61)+'" y="'+(b.y+22)+'" text-anchor="middle" font-size="12" fill="#fff">Edit chart</text></g>';
@@ -1630,6 +1671,6 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+','+updateFilter.toString()+');</script>';
  }
 
- return {resizeFrame,reflowPreview,fitTextBox,fittedLettering,sizeTextBlock,hoverText,hoverLettering,normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
+ return {frameMarkup,frameOptions,resizeFrame,reflowPreview,fitTextBox,fittedLettering,sizeTextBlock,hoverText,hoverLettering,normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
