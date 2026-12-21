@@ -193,3 +193,17 @@ console.log('Value comparisons passed on all 71 templates, including export, reo
  const mixed=context.svg(-1,{...chart,readout:{...chart.readout,boxes:{change:{width:190,rotation:90,borderWidth:2,borderStyle:'dashed'}}}},false,null,true);
  assert.match(mixed,/data-readout-box="change" transform="rotate\(90 [^]*?stroke-dasharray="6 4"[^]*?data-room="190"/);
 }
+
+// Insert two independent charts, then reserve the bottom row for a KPI.
+{
+ const frame = vm.runInNewContext(section('function nextSlideFrame(', 'function addInfoBlock(')+';nextSlideFrame');
+ const a = frame('chart',480,[]), b = frame('chart',480,[a]);
+ assert.equal(a.y,b.y);
+ assert.ok(b.x >= a.x+a.width+8);
+ const k = frame('metric',480,[a,b]);
+ assert.ok(k.y>=a.y+a.height+8 && k.y+k.height<=480);
+ const weight = vm.runInNewContext(section('function outlineWeight(', 'function sync(')+';outlineWeight');
+ assert.equal(weight({type:'rectangle'}),3);
+ assert.equal(weight({type:'rectangle',borderWidth:0}),0);
+ assert.equal(weight({type:'text'}),0);
+}

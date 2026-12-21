@@ -419,3 +419,10 @@ dialog.path-editor{width:min(390px,94vw);padding:18px;max-height:92vh;overflow:a
 /* Override the site-wide full-size dropdown padding inside the compact ribbon. */
 #studioView #slideRibbon select[data-frame=borderStyle]{padding:0 30px 0 10px!important;background-position:right 8px center!important;border-radius:7px!important}
 #chart [data-readout-box].multi-selected:not(.overlay-selected) .overlay-handle{display:none}
+/* Secondary block commands belong with the inspector, not above the canvas. */
+#studioView .block-tools{margin:0 0 12px;padding:0;border:0}
+#studioView .block-tools summary{font-size:13px;color:#c8c8d2;cursor:pointer}
+#studioView .block-tools #documentToolbar:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:6px;background:none;padding:8px 0;border:0}
+#studioView .block-tools #documentToolbar :is(select,button){min-width:0;max-width:100%;width:100%;padding-inline:6px;font-size:12px}
+#studioView .block-tools .document-toolbar-title{display:none}
+#studioView #slideRibbon select[aria-label="Align or distribute"]{padding:0 32px 0 10px!important;min-width:180px;border-radius:7px!important}

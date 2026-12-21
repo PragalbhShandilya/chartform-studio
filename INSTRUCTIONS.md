@@ -264,3 +264,12 @@ Try “Animate just the third bar along a smooth arc, 40 units right and 30 up, 
 - slideRibbon at the end of app.js defines the five tabs. Its actions call existing commands. Select a shape, live caption or panel before opening Format. Fill and outline are independent. Zero weight removes the outline.
 - frameOptions in infographics.js validates frame settings. frameMarkup uses SVG strokes and an inset copy for double lines. Text, overlay shapes and slide panels use the same options when rendered for export.
 - paintCellSelection in app.js marks edges of the selected rectangle and the copied rectangle separately. The four letters t, r, b and l identify top, right, bottom and left. The rules at the bottom of styles.css draw only those edges. Escape clears the copy highlight.
+
+### Building a comparison slide with the ribbon
+
+1. Add a blank slide and paste a category column followed by two numeric columns into Data. Apply the sheet. Choose Insert → Chart twice. The first panel shows the first measure as columns and the second shows the next measure as a line.
+2. In app.js, nextSlideFrame tries positions beside existing panels and floating objects. It tries smaller frames before accepting an overlap on a crowded slide. addInfoBlock binds the selected data column to the new frame.
+3. Shift-click panels in order and use Arrange → Match size. The first panel supplies the dimensions. Alignment moves the frames while distribution equalizes the space between at least three.
+4. Use Home → Copy style, select a different object and choose Paste style. The ribbon keeps appearance separate from content, data and placement. outlineWeight accounts for shapes with an implicit default stroke.
+5. Insert → Chart type opens the selected panel. finishInfoChartEdit maps its data back to the original sheet. Explicit layout edits such as positioning a legend require the full chart frame. Simple chart type edits retain the shared heading.
+6. Run node tests/template-flexibility.cjs after changing placement or default outlines. In Studio, resize the second chart, match both sizes, change its type, undo, then present and check for duplicate titles or legends.
