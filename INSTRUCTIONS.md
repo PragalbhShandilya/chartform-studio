@@ -289,7 +289,11 @@ In app.js, groupPath reads membership from the outermost level inward. exactGrou
 
 ### Clipboard, snapping and ribbon
 
-Home → Copy keeps the current selection in this Studio tab. Switch slides, then use Paste. Duplicate makes another copy on the current slide. Ctrl or Command with C, V or D uses the same actions. Reloading clears the object clipboard. Normal cell and text editing retains its own clipboard.
+Home → Copy stores the selected objects for one hour. Open another slide, project or tab on the same site in the same browser profile and choose Home → Paste. Ctrl or Command with C, V or D works too. Duplicate creates a copy on the current slide and leaves the clipboard alone. Cell and text editing use the normal system clipboard.
+
+In app.js, objectClipboard keeps one snapshot in IndexedDB. Paste reads the latest copy, even after a reload. Expired snapshots are discarded on timer or on the next read. Isolated tests use a separate database. If storage fails, copying still works within the current tab. This operation keeps the snapshot local to the browser.
+
+copySlideObjects keeps complete nested branches. cloneBranch assigns new identifiers on each paste. clipboardTable collects the selected charts’ data. A blank slide adopts compatible columns as its worksheet. Charts with conflicting measures or different categories keep independent tables. Pasting onto a populated slide keeps its existing worksheet and attaches copied data to the incoming panels.
 
 In app.js, copySlideObjects snapshots complete branches. cloneBranch uses one old-to-new ID map per paste so siblings stay together without joining the original group. A blank destination adopts the source worksheet. On a populated slide, copied charts keep a localTable edited through Chart type → Save and return to slide. infographics.js reads that table when rendering. One update records a paste for Undo.
 
