@@ -278,4 +278,11 @@ Try “Animate just the third bar along a smooth arc, 40 units right and 30 up, 
 
 Shift-click chart panels, text boxes, live values or shapes. In Arrange choose Group. Drag any member to move the set, pull a corner to resize proportionally, or turn the circular handle. Shift rotates in 15° increments and Alt bypasses snapping. Ungroup restores individual editing. The shortcuts are Ctrl or Command with G to group and Shift with the same keys to ungroup.
 
-In app.js, setSlideGroup gives the selected elements a shared groupId. Grouping an existing group with more elements combines them into one flat group. measureGroup reads the geometry once per gesture. groupTransform maps each centre around one pivot and converts the result into the units used by its renderer. The preview moves SVG elements directly, then one update saves all the positions for a single Undo. infographics.js preserves the identifier when it normalizes a panel. The group frame only exists in Studio.
+In app.js, setSlideGroup gives the selected elements a shared groupId. Each level stores the outer groupId and an ordered list of subgroups, up to 16 levels. Older single-level slides still work. measureGroup reads the geometry once per gesture. groupTransform maps each centre around one pivot and converts the result into the units used by its renderer. The preview moves SVG elements directly, then one update saves all the positions for a single Undo. infographics.js preserves the identifier when it normalizes a panel. The group frame only exists in Studio.
+
+
+### Editing inside a group
+
+Click a group to select it. Click again on the target to step into a child group or select that member. Alt-click (Option-click on Mac) goes straight to one member. Use its normal controls to edit it. Press Escape or use Arrange → Parent group to step up one level. Shift-click two whole groups and choose Group to nest them. Ungroup removes just the selected level.
+
+In app.js, groupPath reads membership from the outermost level inward. exactGroup compares the selected keys with the complete set at each level. A drag transforms the selected level. Releasing without dragging goes one level deeper. Membership stays on each object, so opening the chart editor or changing a caption does not detach it. tests/template-flexibility.cjs checks the hierarchy and the panel normalization used during recovery.
