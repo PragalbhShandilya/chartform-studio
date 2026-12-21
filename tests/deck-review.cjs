@@ -25,3 +25,8 @@ assert.equal(slideDeck[1].undo[0].title,'Profit ($)');
 assert.equal(slideDeck[1].project.title,'$1 ($)');
 assert.deepEqual(slideDeck[1].redo,[]);
 console.log('Deck review passed for literal matches, protected fields, history, geometry and cross-slide replacements.');
+// Editing a reused layout must not write to siblings with the same copy.
+const sibling=structuredClone(slideDeck[1]);
+assert.equal(replaceSlides(pattern('$1',true),'Gross profit',0),1);
+assert.equal(state.title,'Gross profit ($)');
+assert.deepEqual(slideDeck[1],sibling);

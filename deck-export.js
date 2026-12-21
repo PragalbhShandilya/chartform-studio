@@ -58,6 +58,8 @@
    const bytes = new TextEncoder().encode(svg);
    const binary = Array.from(bytes, byte => String.fromCharCode(byte)).join('');
    const page = deck.addSlide();
+   // Preserve the appendix in the file while skipping it in slideshow mode.
+   if (slide.hidden) page.hidden = true;
    if (/^#[0-9a-f]{6}$/i.test(slide.background)) page.background = {color: slide.background.slice(1)};
    page.addImage({
     data: 'data:image/svg+xml;base64,' + btoa(binary),
