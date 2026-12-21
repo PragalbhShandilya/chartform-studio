@@ -273,3 +273,9 @@ Try “Animate just the third bar along a smooth arc, 40 units right and 30 up, 
 4. Use Home → Copy style, select a different object and choose Paste style. The ribbon keeps appearance separate from content, data and placement. outlineWeight accounts for shapes with an implicit default stroke.
 5. Insert → Chart type opens the selected panel. finishInfoChartEdit maps its data back to the original sheet. Explicit layout edits such as positioning a legend require the full chart frame. Simple chart type edits retain the shared heading.
 6. Run node tests/template-flexibility.cjs after changing placement or default outlines. In Studio, resize the second chart, match both sizes, change its type, undo, then present and check for duplicate titles or legends.
+
+### Moving a set of slide elements as one
+
+Shift-click chart panels, text boxes, live values or shapes. In Arrange choose Group. Drag any member to move the set, pull a corner to resize proportionally, or turn the circular handle. Shift rotates in 15° increments and Alt bypasses snapping. Ungroup restores individual editing. The shortcuts are Ctrl or Command with G to group and Shift with the same keys to ungroup.
+
+In app.js, setSlideGroup gives the selected elements a shared groupId. Grouping an existing group with more elements combines them into one flat group. measureGroup reads the geometry once per gesture. groupTransform maps each centre around one pivot and converts the result into the units used by its renderer. The preview moves SVG elements directly, then one update saves all the positions for a single Undo. infographics.js preserves the identifier when it normalizes a panel. The group frame only exists in Studio.
