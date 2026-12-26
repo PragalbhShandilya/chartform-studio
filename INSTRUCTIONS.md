@@ -19,7 +19,7 @@
 | AI request routing | [app.js · line 4693](app.js#L4693) |
 | Hosted model instructions and verification | [scripts/chart-ai.mjs · line 1375](scripts/chart-ai.mjs#L1375) |
 | Data editor | [app.js · line 9949](app.js#L9949) |
-| Slide exports | [deck-export.js · line 46](deck-export.js#L46) |
+| Slide exports | [deck-export.js · line 450](deck-export.js#L450) |
 
 These links point to the current revision. If a line moves, search for the corresponding feature name or function below. Search for `initHomeScrollStory` to edit the scroll sequence and `cfFlow` for the Studio workflow illustration.
 
@@ -120,6 +120,12 @@ The `tests/` folder contains Node checks. The fixture supplies a workbook to Exc
 | [statcan.mjs](tests/statcan.mjs) | Statistics Canada series selection, exact values, and handling of flagged or duplicate observations. |
 | [statistics.cjs](tests/statistics.cjs) | Statistical calculations and edge cases. |
 | [studio-recovery.cjs](tests/studio-recovery.cjs) | Browser refresh recovery, project revisions, and storage fallback behavior. |
+
+## Editable PowerPoint exports
+
+The `deck-export.js` script handles the conversion of Studio units to inches and points via `nativePage`. Each native chart includes an embedded Excel workbook. The `assembleSlide` function restores nested groups while `animationXml` preserves timing data. Custom graphics can become editable shapes, though hover values remain static.
+
+Some grouped chart fades use extra off-slide shapes named Chart reveal. When repositioning a chart, you must move the reveal shape by the same amount. To modify chart data, use the **Chart Design > Edit Data** menu within PowerPoint.
 
 ## Third-party libraries
 

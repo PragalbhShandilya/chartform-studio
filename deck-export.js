@@ -102,8 +102,12 @@
    let series = model.headers.slice(1).map((name,i)=>({name:clean(name),labels,values:model.rows.map(row=>Number.isFinite(row[i+1])?row[i+1]:null)}));
    if (round) series=series.slice(0,1);
    if (kind==='scatter'||kind==='bubble') {
-    if (series.length<(kind==='bubble'?3:2)) return false;
-    if (kind==='bubble') series=[series[0],{...series[1],sizes:series[2].values}];
+    const bubble = kind === 'bubble';
+    if (series.length < (bubble ? 2 : 1)) return false;
+    const numeric = model.rows.every(row => String(row[0] ?? '').trim() !== '' && Number.isFinite(Number(row[0])));
+    if (bubble && !numeric) return false;
+    const x = { name: clean(model.headers[0]), values: model.rows.map((row, i) => numeric ? Number(row[0]) : i + 1) };
+    series = bubble ? [x, { ...series[0], sizes: series[1].values }] : [x, ...series];
    }
    const palette = ['749BFF','76E7C0','FFAA65','CC9AFF','E96F92'];
    const single = round || (kind==='bar' && series.length===1);
