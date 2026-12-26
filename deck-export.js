@@ -41,8 +41,408 @@
   return {x: (page.width - w) / 2, y: (page.height - h) / 2, w, h};
  }
 
- // Assemble a PowerPoint presentation in the current slide order.
- // A slide carries a rendered visual. The source project retains the editable chart data, so keep it alongside the presentation.
+ // PowerPoint stores geometry in inches (converted to EMUs in XML) and
+ // type in points. Use one uniform conversion for every item on the slide.
+ const emu = inches => Math.round(inches * 914400);
+ const clean = value => String(value ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+ function hex(value, fallback = 'FFFFFF') {
+  const s = String(value || '').replace(/^#/, '');
+  return /^[a-f0-9]{6}$/i.test(s) ? s : /^[a-f0-9]{3}$/i.test(s) ? [...s].map(c => c+c).join('') : fallback;
+ }
+ function ink(background) {
+  const rgb = hex(background).match(/../g).map(c => parseInt(c,16));
+  return rgb[0]*.299 + rgb[1]*.587 + rgb[2]*.114 > 148 ? '17191F' : 'F5F6FF';
+ }
+ const chartTypes = {bar:'bar',horizontal:'bar',stacked:'bar',normalized:'bar',line:'line',area:'area',
+  pie:'pie',donut:'doughnut',radar:'radar',radarFilled:'radar',combo:'combo',scatter:'scatter',bubble:'bubble'};
+ const shapeTypes = {rectangle:'rect',circle:'ellipse',oval:'ellipse',arrow:'line',star:'star5',square:'rect',
+  diamond:'diamond',roundRect:'roundRect',ellipse:'ellipse',line:'line',triangle:'triangle',hexagon:'hexagon'};
+ const noFill = {color:'FFFFFF',transparency:100};
+ const noLine = {type:'none'};
+ function nativePage(page, slide) {
+  const p = slide.project, fit = fitSlide(slide,powerPointSize), scale = fit.w/slide.width;
+  const items = [], pt = n => Math.max(1,Math.round(n*scale*72*100)/100);
+  const box = (x,y,w,h) => ({x:fit.x+x*scale,y:fit.y+y*scale,w:Math.max(.001,w*scale),h:Math.max(.001,h*scale)});
+  const doc = typeof DOMParser === 'function' ? new DOMParser().parseFromString(slide.svg,'image/svg+xml') : null;
+  const rendered = new Map(Array.from(doc?.querySelectorAll('[data-info-id]')||[], el=>[el.getAttribute('data-info-id'),el]));
+  const paper = hex(p.background, '111111'), fg = ink(paper);
+  let groups = [], key = '', owner = {};
+  // Never serialize the project. Only visible content and the data series
+  // bound to each chart should enter the file, even for a shared sheet.
+  function put(frame,name,write,extra={}) {
+   const objectName = clean(name || key || 'Object').slice(0,96);
+   write({...frame,objectName,rotate:((Number(owner.angle??owner.rotation)||0)%360+360)%360});
+   items.push({frame,groups,key,...extra});
+  }
+  function text(value,frame,size,color,bold=false,opts={}) {
+   const str = clean(value);
+   if (!str.trim()) return;
+   const font = owner.fontFamily || p.chartFont;
+   const fontFace = ({serif:'Georgia',mono:'Courier New',condensed:'Arial Narrow',system:'Arial'})[font] || font || 'Arial';
+   put(frame,str,o=>page.addText(str,{...o,fontFace,fontSize:pt(size),color:hex(color,fg),bold,
+    align:owner.textAlign||'left',valign:'top',margin:0,paraSpaceAfter:0,paraSpaceBefore:0,fit:'shrink',
+    italic:!!owner.italic,underline:owner.underline?{style:'sng'}:undefined,...opts}));
+  }
+  function shape(kind,frame,fill,stroke,width=0,style='solid',opts={}) {
+   const line = width>0 ? {color:hex(stroke,fg),width:pt(width),dashType:({dashed:'dash',dotted:'sysDot'})[style]||'solid'} : noLine;
+   put(frame,kind,o=>page.addShape(shapeTypes[kind]||kind,{...o,
+    fill:fill && fill!=='transparent' && fill!=='none'?{color:hex(fill)}:noFill,line,...opts}));
+  }
+  function chart(source,b,frame) {
+   const type = b?.chartType || source.type, kind = chartTypes[type];
+   if (!kind || !source.rows?.length || source.headers.length<2 || b?.chartOptions?.divergingProfile) return false;
+   const selected = b?.chartSeries?.length?b.chartSeries:b?.series?[b.series]:[];
+   const cols = selected.length ? selected : source.headers.slice(1).map((_,i)=>i+1);
+   const options = b?.chartOptions || {};
+   const panel = b && typeof chartPanelData==='function' ? chartPanelData(source,b,cols) : {
+    rows:source.rows.map(r=>[r[0],...cols.map(c=>r[c])]), headers:[source.headers[0],...cols.map(c=>source.headers[c])]};
+   const model = {...source,...options,...panel,type};
+   const labels = model.rows.map(row=>clean(row[0]));
+   const round = ['pie','donut'].includes(type);
+   let series = model.headers.slice(1).map((name,i)=>({name:clean(name),labels,values:model.rows.map(row=>Number.isFinite(row[i+1])?row[i+1]:null)}));
+   if (round) series=series.slice(0,1);
+   if (kind==='scatter'||kind==='bubble') {
+    if (series.length<(kind==='bubble'?3:2)) return false;
+    if (kind==='bubble') series=[series[0],{...series[1],sizes:series[2].values}];
+   }
+   const palette = ['749BFF','76E7C0','FFAA65','CC9AFF','E96F92'];
+   const single = round || (kind==='bar' && series.length===1);
+   const colors = (single?labels:series).map((_,i)=>{
+    const col = single?0:i;
+    const c = single && typeof chartPointColor==='function'?chartPointColor(model,i,0):
+     typeof chartSeriesColor==='function'?chartSeriesColor(model,col):model.seriesColors?.[col] || (col===0?model.color:null);
+    return hex(c,palette[i%palette.length]);
+   });
+   const bg = !b || b.transparentBackground ? paper : hex(b.fill,paper);
+   const color = ink(bg), axis = pt(Math.min(model.axisLabelSize||14,b?12:18));
+   const grid = model.grid===false ? {style:'none'} : {color:color==='17191F'?'DDE0E6':'435069',size:.6};
+   const title = clean(b?.title);
+   const settings = {
+    chartColors:colors,chartArea:{fill:{color:bg}},showTitle:!!title,title,titleColor:color,titleBold:true,
+    titleFontSize:pt(Math.min(18,b?.fontSize||16)),titleFontFace:'Arial',
+    showLegend:(b?series.length>1||round:!!model.legend),legendPos:'b',legendFontSize:axis,legendColor:color,
+    showCatName:false,showValue:!!model.dataLabels,dataLabelColor:color,dataLabelFormatCode:'General',
+    dataLabelFormatBold:false,dataLabelFormatFontSize:axis,catAxisLabelColor:color,valAxisLabelColor:color,
+    catAxisLabelFontSize:axis,valAxisLabelFontSize:axis,catAxisLineColor:color,valAxisLineShow:false,
+    catAxisHidden:model.showXAxis===false,valAxisHidden:model.showYAxis===false,
+    catAxisTitle:clean(model.xTitle),showCatAxisTitle:!!model.xTitle,catAxisTitleColor:color,
+    valAxisTitle:clean(model.yTitle),showValAxisTitle:!!model.yTitle,valAxisTitleColor:color,
+    catAxisOrientation:type==='horizontal'?'maxMin':'minMax',
+    catAxisLineShow:false,valGridLine:grid,catAxisMajorTickMark:'none',valAxisMajorTickMark:'none',
+    barDir:type==='horizontal'?'bar':'col',barGrouping:type==='normalized'?'percentStacked':type==='stacked'?'stacked':'clustered',
+    gapSizePct:65,radarStyle:type==='radarFilled'?'filled':'marker',holeSize:Math.round((model.donutHoleRatio||.58)*100),
+    showMarker:!!model.points,showLine:true,lineSize:2.5
+   };
+   if (Number.isFinite(model.valueMin)) settings.valAxisMinVal=model.valueMin;
+   if (Number.isFinite(model.valueMax)) settings.valAxisMaxVal=model.valueMax;
+   put(frame,title||source.title||type,o=>{
+    if (kind==='combo') page.addChart([{type:'bar',data:series.slice(0,1)}, {type:'line',data:series.slice(1)}],{...settings,...o});
+    else page.addChart(kind,series,{...settings,...o});
+   },{chart:true});
+   return true;
+  }
+
+  function table(source,b,frame) {
+   const rows = [source.headers,...source.rows];
+   const values = rows.map((row,i)=>row.map((v,j)=>{
+    const color = i===0?b.tableHeaderFill:b.tableLastRowTotal&&i===rows.length-1?b.tableTotalFill:
+     i%2===Number(!!b.tableAltFirst)&&b.tableAltFill?b.tableAltFill:b.transparentBackground?paper:b.fill;
+    return {text:clean(v),options:{fill:{color:hex(color,paper)},bold:!i,align:b.tableCentered?'center':j?'right':'left'}};
+   }));
+   put(frame,b.title||'Table',o=>page.addTable(values,{...o,autoPage:false,rowH:o.h/rows.length,
+    fontFace:'Arial',fontSize:pt(Math.min(b.fontSize||14,b.height/rows.length*.52)),color:hex(b.color,fg),
+    border:{pt:.6,color:hex(b.tableGridColor,'667080')},margin:[0,.1,0,.1],valign:'middle'}));
+  }
+  // For special visuals PowerPoint cannot plot, keep the visible labels
+  // and geometry selectable. Draw paths as editable point lists, including
+  // nested SVG viewport offsets, without mounting user SVG in the page.
+  function vectors(root) {
+   if (!root) return;
+   function visit(node,parent,style) {
+    const attr = n=>node.getAttribute(n), num = n=>parseFloat(attr(n))||0;
+    const tag=node.localName;
+    if (['style','defs','clipPath','title','desc','mask','script'].includes(tag) ||
+        attr('visibility')==='hidden'||attr('display')==='none'||attr('opacity')==='0') return;
+    let m=parent;
+    const local=node.transform?.baseVal?.consolidate()?.matrix;
+    if (local) m=m.multiply(local);
+    if (tag==='svg') {
+     const v=node.viewBox?.baseVal;
+     m=m.translate(num('x'),num('y'));
+     if (v?.width && num('width')) m=m.scale(num('width')/v.width,num('height')/v.height).translate(-v.x,-v.y);
+    }
+    const s={...style};
+    for(const a of ['fill','stroke','stroke-width','font-size','font-weight','text-anchor']) if(attr(a))s[a]=attr(a);
+    const point=(x,y)=>m.transformPoint({x,y});
+    const sx=Math.hypot(m.a,m.b),sy=Math.hypot(m.c,m.d);
+    const mid=point(num('x'),num('y'));
+    const fill=s.fill?.startsWith('url')?owner.fill:s.fill;
+    const stroke=s.stroke&&s.stroke!=='none'?s.stroke:null;
+    const width=stroke?sx*parseFloat(s['stroke-width']||1):0;
+    if(tag==='text') {
+     const size=sy*parseFloat(s['font-size']||13);
+     const anchor=s['text-anchor'],w=Math.max(size*2,node.textContent.length*size*.67);
+     text(node.textContent,box(mid.x-(anchor==='middle'?w/2:anchor==='end'?w:0),mid.y-size,w,size*1.35),size,fill,
+      Number(s['font-weight'])>=600,{align:anchor==='middle'?'center':anchor==='end'?'right':'left',wrap:false,rotate:(Math.atan2(m.b,m.a)*180/Math.PI+360)%360});
+    } else if(tag==='rect' || tag==='circle'||tag==='ellipse') {
+     if(!stroke && ['none','transparent'].includes(fill))return;
+     const rect=tag==='rect',c=rect?mid:point(num('cx'),num('cy'));
+     const w=sx*(rect?num('width'):2*(num('r')||num('rx'))),h=sy*(rect?num('height'):2*(num('r')||num('ry')));
+     shape(rect?num('rx')?'roundRect':'rect':'ellipse',box(c.x-(rect?0:w/2),c.y-(rect?0:h/2),w,h),fill,stroke,width);
+    } else if(['path','line','polygon','polyline'].includes(tag) && node.getTotalLength) {
+     const length=node.getTotalLength();
+     if(!length || !Number.isFinite(length))return;
+     const count=tag==='line'?1:Math.min(200,Math.max(6,Math.ceil(length/3)));
+     const pts=Array.from({length:count+1},(_,i)=>m.transformPoint(node.getPointAtLength(i*length/count)));
+     const xs=pts.map(v=>v.x),ys=pts.map(v=>v.y),x=Math.min(...xs),y=Math.min(...ys);
+     const w=Math.max(.01,Math.max(...xs)-x),h=Math.max(.01,Math.max(...ys)-y);
+     shape('rect',box(x,y,w,h),tag==='line'?'none':fill,stroke,width);
+     items.at(-1).path=pts.map(v=>[Math.round(100000*(v.x-x)/w),Math.round(100000*(v.y-y)/h)]);
+    } else for(const child of node.children)visit(child,m,s);
+   }
+   visit(root,new DOMMatrix(),{fill:fg});
+  }
+  function block(b) {
+   const node=rendered.get(b.id);
+   const src=b.localTable?{...p,...b.localTable,categoryOrder:[]}:p;
+   const {x,y,width:w,height:h}=b, frame=box(x,y,w,h);
+   const fill=b.frameFill??(b.transparentBackground?'transparent':b.fill);
+   if (b.kind==='chart' && chart(src,b,frame)) return;
+   if (b.kind==='table') return table(src,b,frame);
+   if (b.kind==='image') {
+    const data=b.asset || (b.body==='reference'?src.referenceImage:null);
+    if (/^data:image\/(png|jpeg|webp);base64,/i.test(data)) put(frame,b.title||'Image',o=>page.addImage({...o,data}));
+    return;
+   }
+   if (b.kind==='shape' && shapeTypes[b.shapeType]) {
+    const line=b.shapeType==='line';
+    return shape(line?'line':b.cornerRadius?'roundRect':b.shapeType,frame,line?'none':fill,b.borderColor||b.stroke||b.color,
+     b.borderWidth??b.strokeWidth??(line?2:0),b.borderStyle||b.lineDash,{flipV:b.lineDirection==='up'});
+   }
+   if (b.kind==='text') {
+    const content = node ? Array.from(node.querySelectorAll('text')).map(t=>t.textContent).join('\n'):b.body;
+    return text(content,frame,b.fontSize||16,b.color,b.fontWeight>=600,{
+     margin:[0,8*scale,0,8*scale],fill:fill&&fill!=='transparent'?{color:hex(fill)}:noFill,
+     line:b.borderWidth?{width:pt(b.borderWidth),color:hex(b.borderColor,fg)}:noLine});
+   }
+   if (b.kind==='metric' && node) {
+    if (fill!=='transparent'||b.borderWidth) shape('roundRect',frame,fill,b.borderColor,b.borderWidth);
+    for(const line of node.querySelectorAll('text')){
+     const size=Number(line.getAttribute('font-size'))||b.fontSize;
+     const left=Number(line.getAttribute('x')),top=Number(line.getAttribute('y'))-size;
+     text(line.textContent,box(left,top,x+w-left-5,size*1.25),size,line.getAttribute('fill'),Number(line.getAttribute('font-weight'))>=600,{wrap:false});
+    }
+    return;
+   }
+   vectors(node);
+  }
+  function overlay(o,i) {
+   const node=doc?.querySelector('[data-part-overlay="'+i+'"]');
+   const x=o.x*slide.width/100,y=o.y*slide.height/100,dx=o.width*slide.width/100,dy=o.height*slide.height/100;
+   const w=Math.abs(dx),h=Math.abs(dy);
+   const line=o.borderColor||o.color, width=o.borderWidth??o.strokeWidth??3;
+   if(o.type==='text') {
+    const label=node?.querySelector('text'),size=Number(label?.getAttribute('font-size'))||o.fontSize||16;
+    const top=label?Number(label.getAttribute('y'))-size:y-size;
+    const content=node?Array.from(node.querySelectorAll('text')).map(t=>t.textContent).join('\n'):o.text;
+    return text(content,box(x,top,w||slide.width-x,Math.max(h,size*1.3)),size,o.color,(o.fontWeight||650)>=600,{
+     fill:o.frameFill&&o.frameFill!=='transparent'?{color:hex(o.frameFill)}:noFill,
+     line:o.borderWidth?{color:hex(line),width:pt(width)}:noLine});
+   }
+   if(['line','arrow','doubleArrow','elbow','elbowArrow','curve','curveArrow'].includes(o.type)){
+    return shape(o.type.startsWith('elbow')?'bentConnector3':o.type.startsWith('curve')?'curvedConnector3':'line',
+     box(Math.min(x,x+dx),Math.min(y,y+dy),w,h),'none',line,width,o.lineStyle,
+     {flipH:dx<0,flipV:dy<0,lineHead:o.type==='doubleArrow'?'triangle':undefined,lineTail:/arrow/i.test(o.type)?'triangle':undefined});
+   }
+   if (!shapeTypes[o.type] && node) return vectors(node);
+   shape(shapeTypes[o.type]||'rect',box(x-w/2,y-h/2,w,h),o.frameFill??(o.outline?'none':o.color),line,
+    o.borderWidth??(o.outline?width:0),o.borderStyle||o.lineStyle);
+  }
+  // Preserve the visual stacking order. Intrinsic multi-part objects such
+  // as metrics get their own group inside any user-authored parent groups.
+  const queue=[];
+  const add=(element,id,layer,draw)=>queue.push({element,id,layer,draw});
+  (p.overlays||[]).forEach((o,i)=>add(o,'overlay:'+o.id,o.layer??1000+i,()=>overlay(o,i)));
+  if (p.infographic) {
+   p.infographic.blocks.forEach((b,i)=>add(b,'block:'+b.id,b.layer??i,()=>block(b)));
+  } else {
+   const f=p.chartFrame||{},top=(p.title?52:0)+(p.subtitle?26:0);
+   add({},'plot',0,()=>{
+    const frame=box((f.x||0)+16,(f.y||0)+top+8,(slide.width-32)*(f.scale||1),(slide.height-top-20)*(f.scale||1));
+    if(!chart(p,null,frame)) vectors(doc?.querySelector('[data-plot-frame]')||doc?.documentElement);
+   });
+   for(const field of ['title','subtitle']) if(p[field]){
+    const style=p.textStyles?.[field]||{},size=style.fontSize||(field==='title'?27:15);
+    const label=Array.from(doc?.querySelectorAll('text')||[]).find(el=>el.textContent===p[field]);
+    const pos=p.elementPositions?.[field]||{};
+    const align=label?.getAttribute('text-anchor');
+    const x=Number(label?.getAttribute('x')??pos.x??32),y=Number(label?.getAttribute('y')??pos.y??(field==='title'?39:65));
+    const left=align==='middle'?0:align==='end'?0:x;
+    add(style,'heading:'+field,2,()=>text(p[field],box(left,y-size,align==='middle'?2*x:align==='end'?x:slide.width-left,size*1.4),size,style.color,field==='title',
+     {align:align==='middle'?'center':align==='end'?'right':'left'}));
+   }
+  }
+  for(const node of doc?.querySelectorAll('[data-readout-box]')||[]) {
+   const name=node.getAttribute('data-readout-box'),style=p.readout?.boxes?.[name]||{};
+   add(style,'readout:'+name,999,()=>vectors(node));
+  }
+  for (const entry of queue.sort((a,b)=>a.layer-b.layer)){
+   owner=entry.element;key=entry.id;
+   groups=[owner.groupId,...(owner.subgroups||[])].filter(Boolean);
+   const start=items.length;
+   entry.draw();
+   if(items.length>start+1) groups.push('component:'+key);
+  }
+  return {items,scale,project:p};
+ }
+
+ // PptxGenJS writes native charts with their own workbook relationships.
+ // Wrap its existing objects in shape groups so those relationships stay
+ // untouched. The group and child rectangles share a coordinate system.
+ function assembleSlide(xml,meta) {
+  const {items}=meta;
+  if(!items.length)return xml;
+  const fragments=xml.match(/<p:(sp|pic|graphicFrame|cxnSp)\b[^>]*>[\s\S]*?<\/p:\1>/g)||[];
+  if(fragments.length!==items.length) throw Error('PowerPoint object count changed');
+  const root={children:[]}, targets=new Map();
+  let id=1;
+  items.forEach((item,i)=>{
+   item.id=++id;
+   let part=fragments[i].replace(/(<p:cNvPr\b[^>]*?\bid=")\d+"/,'$1'+item.id+'"');
+   if(item.path){
+    const path=item.path.map(([x,y],j)=>{
+     const op=j?'lnTo':'moveTo';
+     return '<a:'+op+'><a:pt x="'+x+'" y="'+y+'"/></a:'+op+'>';
+    }).join('');
+    part=part.replace(/<a:prstGeom\b[\s\S]*?<\/a:prstGeom>/,'<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/><a:pathLst><a:path w="100000" h="100000">'+path+'</a:path></a:pathLst></a:custGeom>');
+   }
+   item.xml=part;
+   let parent=root;
+   for (const group of item.groups){
+    let found=parent.children.find(c=>c.group===group);
+    if(!found){found={group,children:[]};parent.children.push(found)}
+    parent=found;
+   }
+   parent.children.push(item);
+   targets.set(item.key,item.id);
+  });
+  function serialize(node){
+   if(node.xml)return node.xml;
+   const contents=node.children.map(serialize).join('');
+   const bounds=node.children.map(c=>c.frame);
+   const x=Math.min(...bounds.map(b=>b.x)),y=Math.min(...bounds.map(b=>b.y));
+   const w=Math.max(...bounds.map(b=>b.x+b.w))-x,h=Math.max(...bounds.map(b=>b.y+b.h))-y;
+   node.frame={x,y,w,h};
+   const off=' x="'+emu(x)+'" y="'+emu(y)+'"/>',ext=' cx="'+emu(w)+'" cy="'+emu(h)+'"/>';
+   node.id=++id;
+   if(node.group.startsWith('component:'))targets.set(node.group.slice(10),id);
+   return '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="'+id+'" name="Group '+id+'"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'+
+    '<p:grpSpPr><a:xfrm><a:off'+off+'<a:ext'+ext+'<a:chOff'+off+'<a:chExt'+ext+'</a:xfrm></p:grpSpPr>'+contents+'</p:grpSp>';
+  }
+  let tree=root.children.map(serialize).join('');
+  const parentOf=new Map(),reveal=new Set();
+  function register(node,top) {
+   parentOf.set(node.id,top);
+   node.children?.forEach(child=>register(child,top));
+  }
+  root.children.forEach(node=>register(node,node.id));
+  const plan=meta.project.motion==='build' && typeof chartBuildPlan==='function'?chartBuildPlan(meta.project):null;
+  for(const t of plan?.tracks||[]){
+   if(!t.enabled)continue;
+   const target=targets.get(t.key),parent=parentOf.get(target);
+   if(!target || target===parent)continue;
+   const item=items.find(v=>v.id===target);
+   const overlaps=other=>other!==item && other.frame.x<item.frame.x+item.frame.w && other.frame.y<item.frame.y+item.frame.h &&
+    other.frame.x+other.frame.w>item.frame.x && other.frame.y+other.frame.h>item.frame.y;
+   if(item?.chart && t.effect==='fade' && !items.some(overlaps)){
+    tree+=revealPlate(++id,item.frame,hex(meta.project.background,'111111'));
+    targets.set(t.key,id);
+    reveal.add(id);
+   }else targets.set(t.key,parent);
+  }
+  return xml.slice(0,xml.indexOf(fragments[0]))+tree+xml.slice(xml.indexOf('</p:spTree>'))
+   .replace('</p:sld>',()=>animationXml(meta,root,targets,plan,reveal)+'</p:sld>');
+ }
+
+ // PowerPoint drops effects aimed directly at a child of a shape group.
+ // For an isolated chart on a solid slide, reveal the real grouped chart
+ // by fading away a matching plate. Park it outside the slide in edit mode
+ // so it never intercepts a click on the chart or hides the data there.
+ function revealPlate(id,frame,color) {
+  const x=emu(frame.x+powerPointSize.width), y=emu(frame.y);
+  return '<p:sp><p:nvSpPr><p:cNvPr id="'+id+'" name="Chart reveal '+id+'"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'+
+   '<p:spPr><a:xfrm><a:off x="'+x+'" y="'+y+'"/><a:ext cx="'+emu(frame.w)+'" cy="'+emu(frame.h)+'"/></a:xfrm>'+
+   '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="'+color+'"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>';
+ }
+
+ // Build one PowerPoint timing tree. A click starts a new parallel group.
+ // Automatic cues share a clock, allowing overlapping cascade effects.
+ function animationXml({project:p,scale},root,targets,plan,reveal) {
+  if (!p.motion || p.motion==='none') return '';
+  const duration=Math.round(Math.min(12,Math.max(.1,+p.motionDuration||1.5))*1000);
+  const clicks=p.motionTrigger==='click';
+
+  const tracks=plan?plan.tracks.filter(t=>t.enabled):root.children.map((c,i)=>({id:c.id,step:p.motion==='stagger'?i:0,effect:p.motion==='reveal'?'draw':'fade'}));
+  const cues=new Map();
+  let n=2,initial='';
+  for(const id of reveal) {
+   initial+='<p:par><p:cTn id="'+(++n)+'" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'+
+    '<p:par><p:cTn id="'+(++n)+'" presetClass="path" presetID="0" presetSubtype="0" fill="hold" nodeType="withEffect">'+
+    '<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:animMotion origin="layout" path="M 0 0 L -1 0 E" pathEditMode="relative">'+
+    '<p:cBhvr><p:cTn id="'+(++n)+'" dur="1" fill="hold"/><p:tgtEl><p:spTgt spid="'+id+'"/></p:tgtEl>'+
+    '<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr></p:animMotion>'+
+    '</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>';
+  }
+  for(const track of tracks){
+   let id=track.id||targets.get(track.key),sub='';
+   if(!id && track.key){
+    const prefix=track.key.match(/^panel:([^:]+):/);
+    id=targets.get(prefix?'block:'+prefix[1]:'plot');
+    const [type,a,b]=track.key.slice(prefix?.[0].length||0).split(':');
+    if(!['bar','line','slice'].includes(type)||!Number.isInteger(+a))continue;
+    const series=type==='line'?+a:+b||0;
+    sub='<p:graphicEl><a:chart bldStep="'+(type==='line'?'series':'ptInCategory')+'" seriesIdx="'+series+'"'+(type==='line'?'':' categoryIdx="'+(+a)+'"')+'/></p:graphicEl>';
+   }
+   if(!id) continue;
+   const target='<p:tgtEl><p:spTgt spid="'+id+'">'+sub+'</p:spTgt></p:tgtEl>';
+   const path=track.effect==='path'&&track.route?.length;
+   const wipe=['rise','draw'].includes(track.effect);
+   const delay=clicks?0:Math.round((track.start??track.step)*duration);
+   const cue=clicks?track.step:0;
+   if(!cues.has(cue))cues.set(cue,[]);
+   const node=clicks&&!cues.get(cue).length?'clickEffect':delay?'afterEffect':'withEffect';
+   const start='<p:stCondLst><p:cond delay="0"/></p:stCondLst>';
+   const visibility='<p:set><p:cBhvr><p:cTn id="'+(++n)+'" dur="1" fill="hold">'+start+'</p:cTn>'+target+
+    '<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set>';
+   const behavior='<p:cBhvr><p:cTn id="'+(++n)+'" dur="'+duration+'" fill="hold"/>'+target;
+   let action;
+   if(reveal.has(id)){
+    action='<p:animEffect transition="out" filter="fade">'+behavior+'</p:cBhvr></p:animEffect>'+
+     '<p:set><p:cBhvr><p:cTn id="'+(++n)+'" dur="1" fill="hold"><p:stCondLst><p:cond delay="'+duration+'"/></p:stCondLst></p:cTn>'+target+
+     '<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set>';
+   }else if(path){
+    const points=track.route.map(([,x,y],i)=>(i?'L ':'M ')+(x*scale/powerPointSize.width).toFixed(6)+' '+(y*scale/powerPointSize.height).toFixed(6)).join(' ');
+    action='<p:animMotion origin="layout" path="'+points+' E" pathEditMode="relative">'+behavior+
+     '<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr></p:animMotion>';
+   }else{
+    const filter=wipe?(track.effect==='rise'?'wipe(up)':'wipe(right)'):'fade';
+    action=visibility+'<p:animEffect transition="in" filter="'+filter+'">'+behavior+'</p:cBhvr></p:animEffect>';
+   }
+   const preset=reveal.has(id)?'presetClass="exit" presetID="10"':path?'presetClass="path" presetID="0"':wipe?'presetClass="entr" presetID="22"':'presetClass="entr" presetID="10"';
+   cues.get(cue).push('<p:par><p:cTn id="'+(++n)+'" fill="hold"><p:stCondLst><p:cond delay="'+delay+'"/></p:stCondLst><p:childTnLst>'+
+    '<p:par><p:cTn id="'+(++n)+'" '+preset+' presetSubtype="'+(wipe?track.effect==='rise'?1:8:0)+'" fill="hold" nodeType="'+node+'">'+
+    start+'<p:childTnLst>'+action+'</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>');
+  }
+  if(!cues.size)return '';
+  const intro=initial?'<p:par><p:cTn id="'+(++n)+'" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'+initial+'</p:childTnLst></p:cTn></p:par>':'';
+  const steps=intro+[...cues.values()].map(chunk=>'<p:par><p:cTn id="'+(++n)+'" fill="hold"><p:stCondLst><p:cond delay="'+
+   (clicks?'indefinite':'0')+'"/></p:stCondLst><p:childTnLst>'+chunk.join('')+'</p:childTnLst></p:cTn></p:par>').join('');
+  const navigate=(side,event)=>'<p:'+side+'CondLst><p:cond evt="'+event+'" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:'+side+'CondLst>';
+  return '<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>'+
+   '<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>'+steps+
+   '</p:childTnLst></p:cTn>'+navigate('prev','onPrev')+navigate('next','onNext')+'</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>';
+ }
+
  async function powerPoint(slides, title) {
   const PptxGenJS = await loadLibrary(sources.pptxSrc, () => window.PptxGenJS);
   const deck = new PptxGenJS();
@@ -50,17 +450,23 @@
   deck.layout = 'Chartform widescreen';
   deck.author = 'Chartform';
   deck.title = title;
+  const pages = new Map();
   for (const [index, slide] of slides.entries()) {
+   const page = deck.addSlide();
+   // Preserve the appendix in the file while skipping it in slideshow mode.
+   if (slide.hidden) page.hidden = true;
+   if (/^#[0-9a-f]{6}$/i.test(slide.background)) page.background = {color: slide.background.slice(1)};
+   if (slide.project) {
+    pages.set(index, nativePage(page,slide));
+    continue;
+   }
+   // Legacy callers may have only an SVG, with no source model.
    // SVG remains sharp in current PowerPoint. PptxGenJS writes a PNG fallback from its intrinsic size.
    const svg = slide.svg.replace(/^<svg\b[^>]*>/, opening => opening
     .replace(/\bwidth="[^"]+"/, `width="${slide.width * 3}"`)
     .replace(/\bheight="[^"]+"/, `height="${slide.height * 3}"`));
    const bytes = new TextEncoder().encode(svg);
    const binary = Array.from(bytes, byte => String.fromCharCode(byte)).join('');
-   const page = deck.addSlide();
-   // Preserve the appendix in the file while skipping it in slideshow mode.
-   if (slide.hidden) page.hidden = true;
-   if (/^#[0-9a-f]{6}$/i.test(slide.background)) page.background = {color: slide.background.slice(1)};
    page.addImage({
     data: 'data:image/svg+xml;base64,' + btoa(binary),
     altText: slide.name,
@@ -68,7 +474,15 @@
     ...fitSlide(slide, powerPointSize),
    });
   }
-  const file = await deck.write({outputType: 'blob', compression: true});
+  let file = await deck.write({outputType: 'blob', compression: true});
+  if(pages.size){
+   const archive=await window.JSZip.loadAsync(await file.arrayBuffer());
+   for(const [index,meta] of pages){
+    const name='ppt/slides/slide'+(index+1)+'.xml';
+    archive.file(name,assembleSlide(await archive.file(name).async('string'),meta));
+   }
+   file=await archive.generateAsync({type:'uint8array',compression:'DEFLATE'});
+  }
   return new Blob([file], {type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
  }
 

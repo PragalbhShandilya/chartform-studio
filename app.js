@@ -1947,7 +1947,7 @@ window.ChartformDeck=Object.freeze({
   return slideDeck.map((slide,index)=>{
    const project=index===activeSlide?currentSlideProject():slide.project;
    const appearance=transparent?{...project,transparentBackground:true}:project;
-   return {name:String(project.title??'').trim()||'Slide '+(index+1),svg:svg(-1,appearance),width:820,height:chartHeight(project),background:project.background,hidden:project.skipPresentation===true};
+   return {name:String(project.title??'').trim()||'Slide '+(index+1),project:appearance,svg:svg(-1,appearance),width:820,height:chartHeight(project),background:project.background,hidden:project.skipPresentation===true};
   });
  }
 });

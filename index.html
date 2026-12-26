@@ -520,7 +520,7 @@
 <dialog data-compact-close="true" id="exports" aria-labelledby="exportHeading">
 <div class="dialog-header"><h2 id="exportHeading">Export</h2><form method="dialog"><button class="dialog-close" aria-label="Close export" title="Close">×</button></form></div>
 <div class="export-format-groups">
-<section aria-labelledby="exportSlides"><h3 id="exportSlides">All slides</h3><div class="stack"><button data-export="pptx" type="button">PowerPoint (.pptx)</button><button data-export="pdf" type="button">PDF</button></div><p id="deckExportHint" class="export-option-hint">PowerPoint uses artwork for each slide. Use Chartform to edit the chart data.</p></section>
+<section aria-labelledby="exportSlides"><h3 id="exportSlides">All slides</h3><div class="stack"><button data-export="pptx" type="button">PowerPoint (.pptx)</button><button data-export="pdf" type="button">PDF</button></div><p id="deckExportHint" class="export-option-hint">PowerPoint includes editable charts and data. Custom visuals and motion may differ.</p></section>
 <section aria-labelledby="exportImages"><h3 id="exportImages">Current slide</h3><div class="stack"><button data-export="png" type="button">PNG</button><a data-export="svg" class="export-download" download>SVG</a></div></section>
 </div>
 <figure class="export-preview"><div id="exportPreviewGraphic"></div><figcaption><span id="exportPreviewCaption">Current slide preview</span><button id="copyChartImage" type="button">Copy PNG</button></figcaption></figure>
@@ -536,7 +536,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=9edf35f48947" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=f0849a7959aa" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=e6049da6e612" defer></script><script src="./studio-library.js?v=c3e15bb3a40a" defer></script><script src="./studio-arrange.js?v=6a5e24947066" defer></script><script src="./deck-review.js?v=1b8f4b9eb6fd" defer></script><dialog id="speakerDialog" aria-label="Speaker notes">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=9edf35f48947" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=9fa7effd24bc" data-pptx-src="./vendor/pptxgen.bundle.js" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=a20760c453bf" defer></script><script src="./studio-library.js?v=c3e15bb3a40a" defer></script><script src="./studio-arrange.js?v=6a5e24947066" defer></script><script src="./deck-review.js?v=1b8f4b9eb6fd" defer></script><dialog id="speakerDialog" aria-label="Speaker notes">
 <header><strong>Speaker notes</strong><button aria-label="Close notes" onclick="this.closest('dialog').close()">×</button></header>
 <p>Private to this browser. Hidden from the audience and exports.</p>
 <textarea id="speakerText" aria-label="Notes for this slide" rows="8" maxlength="20000"></textarea>
