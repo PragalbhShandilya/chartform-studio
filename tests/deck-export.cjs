@@ -75,6 +75,94 @@ async function check() {
   assert.equal(svg, fallbackImages[index]);
  }
 
+ const nativeProject = {
+   type: 'bar',
+   motion: 'fade',
+   motionDuration: 0.6,
+   headers: ['Quarter', 'Sales'],
+   rows: [['Q1', 18], ['Q2', 32]],
+   background: '#111111',
+   infographic: {
+     blocks: [
+       {
+         groupId: 'outer',
+         subgroups: ['inner'],
+         id: 'a',
+         kind: 'chart',
+         chartType: 'bar',
+         series: 1,
+         x: 30,
+         y: 80,
+         width: 300,
+         height: 230
+       },
+       {
+         groupId: 'outer',
+         subgroups: ['inner'],
+         id: 'b',
+         kind: 'text',
+         body: 'Quarterly results',
+         x: 30,
+         y: 20,
+         width: 300,
+         height: 40,
+         fontSize: 20
+       }
+     ]
+   },
+   overlays: [
+     {
+       type: 'roundRect',
+       id: 'overlay-1',
+       color: '#00FF00',
+       width: 10,
+       height: 5,
+       x: 50,
+       y: 78
+     }
+   ]
+ };
+
+ const nativeBlob = await exporter.powerPoint([{ ...slides[0], project: nativeProject }], 'Review');
+ const nativeZip = await context.JSZip.loadAsync(await nativeBlob.arrayBuffer());
+
+ const nativeSlideXml = await nativeZip.file('ppt/slides/slide1.xml').async('string');
+ assert(nativeSlideXml.includes('<c:chart'));
+ assert(nativeSlideXml.includes('Quarterly results'));
+ assert(nativeSlideXml.includes('roundRect'));
+ assert(nativeSlideXml.includes('<p:timing>'));
+
+ const nativeGroupMatches = nativeSlideXml.match(/<p:grpSp>/g);
+ assert(nativeGroupMatches && nativeGroupMatches.length === 2);
+ assert(!nativeSlideXml.includes('<p:pic>'));
+
+ const nativeExcelFileEntry = Object.keys(nativeZip.files).find(key => key.endsWith('.xlsx'));
+ const nativeExcelBuffer = await nativeZip.file(nativeExcelFileEntry).async('uint8array');
+ const nativeExcelZip = await context.JSZip.loadAsync(nativeExcelBuffer);
+
+ const nativeSheetXml = await nativeExcelZip.file('xl/worksheets/sheet1.xml').async('string');
+ assert(nativeSheetXml.includes('<v>32</v>'));
+
+ for (const type of ['scatter', 'bubble']) {
+   const project = { ...nativeProject, type, infographic: null, overlays: [], headers: ['X', 'Y', 'Size'], rows: [['10', 12, 4], ['90', 40, 11]] };
+   if (type === 'scatter') {
+     project.headers = project.headers.slice(0, 2);
+     project.rows = project.rows.map(r => r.slice(0, 2));
+   }
+
+   const blob = await exporter.powerPoint([{ ...slides[0], project }], type);
+   const zip = await context.JSZip.loadAsync(await blob.arrayBuffer());
+   const name = Object.keys(zip.files).find(n => n.endsWith('.xlsx'));
+   const content = await context.JSZip.loadAsync(await zip.file(name).async('uint8array'));
+   const sheetXml = await content.file('xl/worksheets/sheet1.xml').async('string');
+
+   if (type === 'scatter') {
+     assert(sheetXml.includes('<v>90</v>'));
+   } else {
+     assert(sheetXml.includes('<v>11</v>'));
+   }
+ }
+
  const rendered = [];
  const pdf = await exporter.pdf(slides, 'Quarterly review', (markup, scale) => {
   rendered.push({markup, scale});
