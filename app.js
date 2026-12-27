@@ -9881,8 +9881,8 @@ for(const button of deckExportButtons)button.onclick=async()=>{
   const file=format==='pptx'?await exporter.powerPoint(slides,title):await exporter.pdf(slides,title,svgPng);
   download(file,file.type,format,title);
   status.textContent=label+' download started.';
- }catch{
-  status.textContent='Could not export '+label+'. Try again.';
+ }catch(error){
+  status.textContent=error?.code==='DUAL_AXIS_EXPORT'?error.message:'Could not export '+label+'. Try again.';
  }finally{
   deckExportButtons.forEach(item=>item.disabled=false);
  }

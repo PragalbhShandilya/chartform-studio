@@ -165,6 +165,35 @@ async function check() {
   }
  }
 
+ // Native dual-axis regression: the billions and transaction counts must
+ // never share one scale. Assert actual chart XML relations and workbook cells.
+ const funding={type:'combo',title:'Funding and deal count',headers:['Year','Funding (USD bn)','Transactions'],rows:[['2024',5,376],['2025',9,983]],background:'#131923',color:'#5566cc',seriesColors:{1:'#e88b49'},legend:true,legendPosition:'right',grid:true,gridHorizontal:true,comboSecondaryAxis:true,valueMin:'0',valueMax:'10',secondaryMin:'0',secondaryMax:'1000',yTitle:'Funding (USD bn)',secondaryTitle:'Transactions',xTitle:'Year',decimals:0,points:true,motion:'none',overlays:[],infographic:null};
+ const comboSvg='<svg width="820" height="480" data-domain="0,10" data-secondary-domain="0,1000" xmlns="http://www.w3.org/2000/svg"></svg>';
+ const comboBlob=await exporter.powerPoint([{...slides[0],project:funding,svg:comboSvg}], 'Dual axis');
+ const comboZip=await context.JSZip.loadAsync(await comboBlob.arrayBuffer());
+ const comboXML=await comboZip.file(Object.keys(comboZip.files).find(n=>/^ppt\/charts\/chart\d+\.xml$/.test(n))).async('string');
+ const valAxes=comboXML.match(/<c:valAx>[\s\S]*?<\/c:valAx>/g),catAxes=comboXML.match(/<c:catAx>[\s\S]*?<\/c:catAx>/g);
+ assert.equal(valAxes.length,2);assert.equal(catAxes.length,2);
+ const axisIds=xml=>[...xml.matchAll(/<c:axId val="(\d+)"/g)].map(m=>m[1]);
+ const cross=xml=>xml.match(/<c:crossAx val="(\d+)"/)[1];
+ const bar=comboXML.match(/<c:barChart>[\s\S]*?<\/c:barChart>/)[0],line=comboXML.match(/<c:lineChart>[\s\S]*?<\/c:lineChart>/)[0];
+ assert.deepEqual(new Set(axisIds(bar)),new Set([axisIds(valAxes[0])[0],axisIds(catAxes[0])[0]]));
+ assert.deepEqual(new Set(axisIds(line)),new Set([axisIds(valAxes[1])[0],axisIds(catAxes[1])[0]]));
+ for(let i=0;i<2;i++){assert.equal(cross(valAxes[i]),axisIds(catAxes[i])[0]);assert.equal(cross(catAxes[i]),axisIds(valAxes[i])[0]);}
+ assert.match(valAxes[0],/<c:axPos val="l"/);assert.match(valAxes[1],/<c:axPos val="r"/);assert.match(catAxes[1],/<c:delete val="1"/);
+ assert.match(valAxes[0],/<c:max val="10"/);assert.match(valAxes[0],/<c:min val="0"/);assert.match(valAxes[1],/<c:max val="1000"/);assert.match(valAxes[1],/<c:min val="0"/);
+ assert.match(valAxes[0],/<a:t>Funding \(USD bn\)<\/a:t>/);assert.match(valAxes[1],/<a:t>Transactions<\/a:t>/);
+ assert.match(valAxes[0],/<c:numFmt formatCode="#,##0"/);assert.match(valAxes[1],/<c:numFmt formatCode="#,##0"/);assert.match(valAxes[0],/<c:majorUnit val="2"/);assert.match(valAxes[1],/<c:majorUnit val="200"/);
+ assert.match(comboXML,/<c:legendPos val="r"/);assert.match(bar,/<a:srgbClr val="5566cc"/i);assert.match(line,/<a:srgbClr val="e88b49"/i);
+ assert.match(bar,/<c:v>5<\/c:v>/);assert.match(bar,/<c:v>9<\/c:v>/);assert.match(line,/<c:v>376<\/c:v>/);assert.match(line,/<c:v>983<\/c:v>/);
+ const comboBook=await context.JSZip.loadAsync(await comboZip.file(Object.keys(comboZip.files).find(n=>n.endsWith('.xlsx'))).async('uint8array'));
+ const comboSheet=await comboBook.file('xl/worksheets/sheet1.xml').async('string');assert.match(comboSheet,/<c r="A1" t="inlineStr"><is><t xml:space="preserve">Year/);for(const [cell,value] of [['B2',5],['B3',9],['C2',376],['C3',983]])assert.match(comboSheet,new RegExp('<c r="'+cell+'"><v>'+value+'<\\/v>'));
+ // Secondary axis requested without any trustworthy bounds fails clearly,
+ // rather than silently exporting both series against one shared axis.
+ const unbounded={...funding,valueMin:'',valueMax:'',secondaryMin:'',secondaryMax:''};
+ await assert.rejects(()=>exporter.powerPoint([{...slides[0],project:unbounded,svg:'<svg width="820" height="480"></svg>'}],'Unresolved combo'),/independent combo axis/);
+ console.log('Dual-axis native workbook and axis relationship regression passed.');
+
  // Export the credit visible in Studio as editable text. The saved project
  // may contain longer notes and URLs that are not part of the slide.
  const credit='Source: Quarterly filing';

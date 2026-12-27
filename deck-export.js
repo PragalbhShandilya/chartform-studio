@@ -44,6 +44,7 @@
  // PowerPoint stores geometry in inches (converted to EMUs in XML) and
  // type in points. Use one uniform conversion for every item on the slide.
  const emu = inches => Math.round(inches * 914400);
+ const dualAxisError=message=>Object.assign(new Error(message),{code:'DUAL_AXIS_EXPORT'});
  const clean = value => String(value ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
  function hex(value, fallback = 'FFFFFF') {
   const s = String(value || '').replace(/^#/, '');
@@ -124,7 +125,7 @@
    const settings = {
     chartColors:colors,chartArea:{fill:{color:bg}},showTitle:!!title,title,titleColor:color,titleBold:true,
     titleFontSize:pt(Math.min(18,b?.fontSize||16)),titleFontFace:'Arial',
-    showLegend:(b?series.length>1||round:!!model.legend),legendPos:({top:'t',bottom:'b',left:'l',right:'r'})[model.legendPosition]||'b',legendFontSize:axis,legendColor:color,
+    showLegend:(b?typeof options.legend==='boolean'?options.legend:series.length>1||round:!!model.legend),legendPos:({top:'t',bottom:'b',left:'l',right:'r'})[model.legendPosition]||'b',legendFontSize:axis,legendColor:color,
     showCatName:false,showValue:!!model.dataLabels,dataLabelColor:color,dataLabelFormatCode:'General',
     dataLabelFormatBold:false,dataLabelFormatFontSize:axis,catAxisLabelColor:color,valAxisLabelColor:color,
     catAxisLabelFontSize:axis,valAxisLabelFontSize:axis,catAxisLineColor:color,valAxisLineShow:false,
@@ -143,13 +144,12 @@
    // to the corresponding chart panel. This also preserves explicit
    // user bounds represented as strings in the project model.
    const plot=b?rendered.get(b.id)?.querySelector('svg[data-domain]'):doc?.documentElement;
+   function validDomain(parts){if(parts?.length!==2||parts.some(v=>v==null||String(v).trim()===''))return null;const values=parts.map(Number);return values.every(Number.isFinite)&&values[0]<values[1]?values:null}
    const domain=name=>{
-    const raw=plot?.getAttribute(name);
-    if(!raw)return null;
-    const parts=raw.split(',');
-    if(parts.length!==2||parts.some(v=>!v.trim()))return null;
-    const values=parts.map(Number);
-    return values.every(Number.isFinite)&&values[0]<values[1]?values:null;
+    // Unit tests may run without a DOM; the outer SVG attribute is authored
+    // by our renderer. Never read a sibling panel's domain as a fallback.
+    const raw=plot?.getAttribute(name)||(!b?slide.svg.match(/^<svg\b[^>]*>/)?.[0]?.match(new RegExp('\\s'+name+'="([^"]+)"'))?.[1]:null);
+    return raw?validDomain(raw.split(',')):null;
    };
    // Bubble charts need native automatic padding to show complete circles
    // at endpoint values; a hard Studio domain clips them in PowerPoint.
@@ -161,10 +161,44 @@
      if(x)[settings.catAxisMinVal,settings.catAxisMaxVal]=x;
     }
    }
+   // A dual-axis combo must keep its raw column and line values on their
+   // actual independent scales. A shared value axis compresses the first
+   // series and materially changes the meaning of a financial chart.
+   let comboGroups=null,comboAxes=null;
+   if(kind==='combo'&&series.length>1){
+    const dual=model.comboSecondaryAxis===true;
+    comboGroups=[{type:'bar',data:series.slice(0,1),options:{chartColors:colors.slice(0,1)}},
+     {type:'line',data:series.slice(1),options:{chartColors:colors.slice(1),...(dual?{secondaryValAxis:true,secondaryCatAxis:true}:{})}}];
+    if(dual){
+     const numeric=group=>group.flatMap(s=>s.values).filter(Number.isFinite);
+     const axisOptions=(values,renderedDomain,explicit,secondary=false)=>{
+      const scale=typeof chartValueScale==='function'?chartValueScale(values,explicit,false,secondary?[1,2,2.5,4,5,10]:[1,2,2.5,5,10]):null;
+      const range=renderedDomain||explicit||validDomain(scale?.domain);
+      if(!range)throw dualAxisError('The independent combo axis could not be resolved. Export PDF or SVG to preserve the chart appearance.');
+      const sameScale=scale&&validDomain(scale.domain)&&range.every((v,i)=>Math.abs(v-scale.domain[i])<=Math.max(Math.abs(v),1)*1e-10);
+      const ticks=sameScale?scale.ticks:explicit?5:null,unit=ticks?(range[1]-range[0])/ticks:null;
+      const scalePrecision=Number.isFinite(unit)&&unit>0?Math.max(0,Math.ceil(-Math.log10(unit))):0;
+      const decimals=Math.min(8,Math.max(Number.isInteger(model.decimals)?model.decimals:2,scalePrecision));
+      const extreme=range.some(value=>value!==0&&(Math.abs(value)>=1e15||Math.abs(value)<.001))||Number.isFinite(unit)&&unit>0&&unit<.001;
+      const format=extreme?'0.########E+00':'#,##0'+(decimals?'.'+'#'.repeat(decimals):'');
+      return {valAxisMinVal:range[0],valAxisMaxVal:range[1],valAxisLabelFormatCode:format,...(Number.isFinite(unit)&&unit>0?{valAxisMajorUnit:unit}:{})};
+     };
+     const primary=axisOptions(numeric(series.slice(0,1)),domain('data-domain'),validDomain([model.valueMin,model.valueMax]));
+     const secondary=axisOptions(numeric(series.slice(1)),domain('data-secondary-domain'),validDomain([model.secondaryMin,model.secondaryMax]),true);
+     const rightTitle=clean(String(model.secondaryTitle??'').trim()||(series.length===2?series[1].name:''));
+     comboAxes={valAxes:[{...primary,showValAxisTitle:!!model.yTitle,valAxisTitle:clean(model.yTitle),valGridLine:model.gridHorizontal===false?{style:'none'}:grid},
+      {...secondary,showValAxisTitle:!!rightTitle,valAxisTitle:rightTitle,valAxisTitleColor:color,valAxisHidden:model.showYAxis===false,valGridLine:{style:'none'},catAxisCrossesAt:'max'}],
+      catAxes:[{catAxisHidden:model.showXAxis===false,showCatAxisTitle:!!model.xTitle,catAxisTitle:clean(model.xTitle)},
+       {catAxisHidden:true,showCatAxisTitle:false,catGridLine:{style:'none'},valAxisCrossesAt:'max'}]};
+    }else{
+     const range=domain('data-domain')||validDomain([model.valueMin,model.valueMax]);
+     if(range)[settings.valAxisMinVal,settings.valAxisMaxVal]=range;
+    }
+   }
    put(frame,title||source.title||type,o=>{
-    if (kind==='combo') page.addChart([{type:'bar',data:series.slice(0,1)}, {type:'line',data:series.slice(1)}],{...settings,...o});
-    else page.addChart(kind,series,{...settings,...o});
-   },{chart:true,...(['bar','horizontal','line'].includes(type)?{categoryHeader:clean(model.headers[0])}:{})});
+    if(comboGroups)page.addChart(comboGroups,{...settings,...comboAxes,...o});
+    else page.addChart(kind==='combo'?'bar':kind,series,{...settings,...o});
+   },{chart:true,dualAxis:!!comboAxes,...(['bar','horizontal','line','combo'].includes(type)?{categoryHeader:clean(model.headers[0])}:{})});
    return true;
   }
 
@@ -531,8 +565,34 @@
    // PptxGenJS leaves the first embedded-workbook header blank for category
    // charts. Populate A1 with the authored category field name, as an inline
    // string, without changing any shared strings or value/cache cells.
+   function verifyDualAxisXML(xml){
+    const read=(markup,tag)=>markup.match(new RegExp('<c:'+tag+' val="([^"]+)"'))?.[1];
+    const valueAxes=xml.match(/<c:valAx>[\s\S]*?<\/c:valAx>/g)||[],categoryAxes=xml.match(/<c:catAx>[\s\S]*?<\/c:catAx>/g)||[];
+    const fail=()=>{throw dualAxisError('Could not verify independent native PowerPoint axes. Export PDF or SVG instead.')};
+    if(valueAxes.length!==2||categoryAxes.length!==2)fail();
+    const left=valueAxes.find(x=>read(x,'axPos')==='l'),right=valueAxes.find(x=>read(x,'axPos')==='r');if(!left||!right)fail();
+    const ids=new Set([...valueAxes,...categoryAxes].map(x=>read(x,'axId')));if(ids.size!==4||ids.has(undefined))fail();
+    const expected=axis=>{const valueId=read(axis,'axId'),catId=read(axis,'crossAx'),category=categoryAxes.find(x=>read(x,'axId')===catId);if(!category||read(category,'crossAx')!==valueId)fail();return [valueId,catId]};
+    const primary=expected(left),secondary=expected(right);if(primary.some(id=>secondary.includes(id)))fail();
+    // Pinned PptxGenJS includes an unreferenced series-axis ID in its 2D
+    // groups. Remove that dangling third ID; 2D groups must bind two axes.
+    for(const [type,wanted] of [['bar',primary],['line',secondary]]){
+     let found=0;xml=xml.replace(new RegExp('<c:'+type+'Chart>[\\s\\S]*?<\\/c:'+type+'Chart>','g'),group=>{
+      found++;const present=[...group.matchAll(/<c:axId val="([^"]+)"\s*\/>/g)].map(m=>m[1]);
+      if(present.filter(id=>ids.has(id)).length!==2||!wanted.every(id=>present.includes(id))||present.length>3)fail();
+      group=group.replace(/<c:axId val="([^"]+)"\s*\/>/g,(tag,id)=>ids.has(id)?tag:'');
+      if(type==='line')group=group.replace(/<c:ser>[\s\S]*?<\/c:ser>/g,ser=>{
+       const color=ser.match(/<c:spPr>[\s\S]*?<a:ln\b[^>]*>[\s\S]*?<a:srgbClr val="([0-9a-f]{6})"/i)?.[1];
+       // The library chooses marker fills by global series index even for
+       // group-local palettes. Keep the visible marker on its own line colour.
+       return color?ser.replace(/<c:marker>[\s\S]*?<\/c:marker>/,marker=>marker.replace(/<a:srgbClr val="[0-9a-f]{6}"/i,'<a:srgbClr val="'+color+'"')):ser;
+      });return group;
+     });if(found!==1)fail();
+    }
+    return xml;
+   }
    async function categoryHeaders(slideName,slideXML,meta){
-    const charts=meta.items.filter(item=>item.chart);if(!charts.some(item=>item.categoryHeader))return;
+    const charts=meta.items.filter(item=>item.chart);if(!charts.some(item=>item.categoryHeader||item.dualAxis))return;
     // Only our pinned PptxGenJS's generated XML is inspected here, not an
     // uploaded document. Match complete tags and relationship IDs without
     // needing a browser DOM in the native archive unit tests.
@@ -542,8 +602,10 @@
     const chartEls=slideXML.match(/<c:chart\b[^>]*>/g)||[];if(chartEls.length!==charts.length)throw Error('Could not match generated charts to workbooks');
     const escapeXML=value=>value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[ch]);
     for(const [i,item] of charts.entries()){
+     if(!item.categoryHeader&&!item.dualAxis)continue;
+     const chartName=await related(slideName,attribute(chartEls[i],'r:id'),'chart');let chartXML=await archive.file(chartName).async('string');
+     if(item.dualAxis){chartXML=verifyDualAxisXML(chartXML);archive.file(chartName,chartXML)}
      if(!item.categoryHeader)continue;
-     const chartName=await related(slideName,attribute(chartEls[i],'r:id'),'chart'),chartXML=await archive.file(chartName).async('string');
      const external=chartXML.match(/<c:externalData\b[^>]*>/)?.[0];if(!external)throw Error('Missing generated chart workbook');
      const workbookName=await related(chartName,attribute(external,'r:id'),'package');
      const workbook=await window.JSZip.loadAsync(await archive.file(workbookName).async('uint8array'));
