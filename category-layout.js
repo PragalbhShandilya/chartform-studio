@@ -66,6 +66,35 @@ function chartTablePermutation(project,rows,headers){
  const columnMap=new Map(columnOrder.map((index,i)=>[index,i]));
  return {rowOrder,columnOrder,rowMap,columnMap};
 }
+// Positional options are part of the data binding, not the display slot.
+// Reorder them with the series; column zero means all series (or the current
+// label), and -1 means category label. The incoming chart may intentionally
+// provide different options, so leave explicit changes alone.
+function chartPermutedBindings(project,columnOrder,chart={}){
+ const map=new Map(columnOrder.map((old,now)=>[old+1,now+1]));
+ const unchanged=key=>!Object.hasOwn(chart,key)||JSON.stringify(chart[key])===JSON.stringify(project[key]);
+ const column=index=>map.get(index)??index;
+ const changes={};
+ if(Array.isArray(project.colourRules)&&unchanged('colourRules'))
+  changes.colourRules=project.colourRules.map(rule=>rule&&{...rule,column:column(rule.column)});
+ if(Number.isInteger(project.labelColumn)&&unchanged('labelColumn'))
+  changes.labelColumn=column(project.labelColumn);
+ return changes;
+}
+
+// Retain counts only when they can be unambiguously matched to the existing
+// table. Never assign a contributing-row count to a different source series.
+function chartPermutedAudit(project,rowOrder,columnOrder){
+ const audit=project.queryAudit;
+ if(!audit||!Array.isArray(audit.columns)||!Array.isArray(audit.groups)||
+    audit.columns.length!==project.headers.length||audit.groups.length!==project.rows.length||
+    audit.columns.some((name,i)=>name!==project.headers[i])||
+    audit.groups.some((group,i)=>!Array.isArray(group)||group.length!==audit.columns.length||
+      String(group[0])!==String(project.rows[i][0])||
+      group.slice(1).some(value=>!Number.isSafeInteger(value)||value<0)))return null;
+ return {...audit,columns:[audit.columns[0],...columnOrder.map(i=>audit.columns[i+1])],
+  groups:rowOrder.map(i=>[audit.groups[i][0],...columnOrder.map(j=>audit.groups[i][j+1])])};
+}
 function chartPermutationColors(project,permutation,chart){
  const {rowOrder,columnOrder,rowMap,columnMap}=permutation;
  const pointColors=Object.fromEntries(Object.entries(project.pointColors||{}).flatMap(([key,color])=>{
@@ -73,7 +102,9 @@ function chartPermutationColors(project,permutation,chart){
   const nextRow=row===-1?-1:rowMap.get(row),nextColumn=columnMap.get(column);
   return nextRow===undefined||nextColumn===undefined?[]:[[nextRow+':'+nextColumn,color]];
  }));
- const changes={pointColors,categoryColorSlots:rowOrder.map(index=>project.categoryColorSlots?.[index]??index)};
+ const changes={pointColors,categoryColorSlots:rowOrder.map(index=>project.categoryColorSlots?.[index]??index),
+  ...chartPermutedBindings(project,columnOrder,chart)};
+ if(project.queryAudit)changes.queryAudit=chartPermutedAudit(project,rowOrder,columnOrder);
  if(project._panelRowOrder)changes._panelRowOrder=rowOrder.map(index=>project._panelRowOrder[index]);
  if(project._panelColumns)changes._panelColumns=columnOrder.map(index=>project._panelColumns[index]);
  if(project.dataBases?.length)changes.dataBases=rowOrder.map(index=>project.dataBases[index]??'');
@@ -142,7 +173,8 @@ function chartSheetColorChanges(project,rows,headers){
  const oldColumns=new Map(columns.map((index,i)=>[index,i]));
  const pointColors=Object.fromEntries(Object.entries(project.pointColors||{}).flatMap(([key,value])=>{
   const [row,column]=key.split(':').map(Number);
-  return oldRows.has(row)&&oldColumns.has(column)?[[oldRows.get(row)+':'+oldColumns.get(column),value]]:[];
+  const nextRow=row===-1?-1:oldRows.get(row);
+  return nextRow!==undefined&&oldColumns.has(column)?[[nextRow+':'+oldColumns.get(column),value]]:[];
  }));
  const usedSlots=new Set(rowOrder.filter(i=>i>=0).map(i=>project.categoryColorSlots?.[i]??i));
  let nextSlot=0;
@@ -161,7 +193,8 @@ function chartPanelData(project,block,columns){
  const colMap=new Map(columns.map((column,i)=>[column-1,i]));
  const pointColors=options.pointColors??Object.fromEntries(Object.entries(project.pointColors||{}).flatMap(([key,value])=>{
   const [row,column]=key.split(':').map(Number);
-  return rowMap.has(row)&&colMap.has(column)?[[rowMap.get(row)+':'+colMap.get(column),value]]:[];
+  const nextRow=row===-1?-1:rowMap.get(row);
+  return nextRow!==undefined&&colMap.has(column)?[[nextRow+':'+colMap.get(column),value]]:[];
  }));
  const seriesColors=options.seriesColors??Object.fromEntries(columns.slice(1).map((column,i)=>[i+1,chartSeriesColor({...project,type:block.chartType},column-1)]));
  const color=options.color??(columns[0]>1?chartSeriesColor(project,columns[0]-1):project.color);
@@ -246,11 +279,13 @@ function chartSeriesMove(project,from,to){
  const count=project.headers.length-1;
  if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to<0||from>=count||to>=count||from===to)return null;
  const order=Array.from({length:count},(_,i)=>i);order.splice(from,1);order.splice(to,0,from);
- const map=i=>order.indexOf(i),point=key=>String(key).replace(/^(\d+):(\d+)$/,(_,r,s)=>r+':'+map(Number(s)));
+ const map=i=>order.indexOf(i),point=key=>String(key).replace(/^(-1|\d+):(\d+)$/,(_,r,s)=>r+':'+map(Number(s)));
  const legend=key=>key.startsWith('series:')?'series:'+map(Number(key.slice(7))):key.startsWith('point:')?'point:'+point(key.slice(6)):key;
  const remap=(value,fn)=>Object.fromEntries(Object.entries(value||{}).map(([k,v])=>[fn(k),v]));
  const colors=order.map(i=>chartSeriesColor(project,i));
  const changes={headers:[project.headers[0],...order.map(i=>project.headers[i+1])],rows:project.rows.map(row=>[row[0],...order.map(i=>row[i+1])]),color:colors[0],seriesColors:Object.fromEntries(colors.slice(1).map((color,i)=>[i+1,color])),pointColors:remap(project.pointColors,point),detachedLegends:remap(project.detachedLegends,point),hiddenLegends:(project.hiddenLegends||[]).map(legend),sourceLinks:project.sourceLinks||[],sourceRows:project.sourceRows||[],sourceRetrievedAt:project.sourceRetrievedAt||'',webDataEdited:!!project.webDataEdited};
+ Object.assign(changes,chartPermutedBindings(project,order));
+ if(project.queryAudit)changes.queryAudit=chartPermutedAudit(project,project.rows.map((_,i)=>i),order);
  if(project._panelColumns)changes._panelColumns=order.map(index=>project._panelColumns[index]);
  for(const key of ['legendNames','legendStyles','legendPositions'])changes[key]=remap(project[key],legend);
  const motion=key=>{

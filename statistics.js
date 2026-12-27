@@ -73,71 +73,105 @@ function chartNormalizeRange(first,last){
  return {scale,unit,normalize:value=>(value/scale-start)/unit};
 }
 
-function chartPearsonCorrelation(points){
- if(points.length<2)return null;
- const xs=points.map(point=>point[0]),ys=points.map(point=>point[1]);
- const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
- if(minX===maxX||minY===maxY)return null;
- const x=xs.map(chartNormalizeRange(minX,maxX).normalize);
- const y=ys.map(chartNormalizeRange(minY,maxY).normalize);
- const meanX=x.reduce((sum,value)=>sum+value,0)/x.length;
- const meanY=y.reduce((sum,value)=>sum+value,0)/y.length;
+// Traverse the supplied pairs instead of spreading them as function arguments.
+// Blank/invalid coordinates are omitted only as complete pairs; a recorded zero is valid.
+function chartPairedMoments(points){
+ let count=0,minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+ const valid=point=>Array.isArray(point)&&Number.isFinite(point[0])&&Number.isFinite(point[1]);
+ for(const point of points){
+  if(!valid(point))continue;
+  const [x,y]=point;
+  count++;minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+  minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+ }
+ if(count<2||minX===maxX)return null;
+ const xRange=chartNormalizeRange(minX,maxX);
+ const yRange=minY===maxY?null:chartNormalizeRange(minY,maxY);
+ if(!yRange)return {count,minX,maxX,minY,maxY,xRange,yRange};
+ // Normalized endpoints keep even tiny and very large finite values within [0,1].
+ let sumX=0,sumY=0;
+ for(const point of points){
+  if(valid(point)){sumX+=xRange.normalize(point[0]);sumY+=yRange.normalize(point[1]);}
+ }
+ const meanX=sumX/count,meanY=sumY/count;
  let xx=0,xy=0,yy=0;
- for(let i=0;i<x.length;i++){
-  const dx=x[i]-meanX,dy=y[i]-meanY;
+ for(const point of points){
+  if(!valid(point))continue;
+  const dx=xRange.normalize(point[0])-meanX,dy=yRange.normalize(point[1])-meanY;
   xx+=dx*dx;xy+=dx*dy;yy+=dy*dy;
  }
- return Math.max(-1,Math.min(1,xy/Math.sqrt(xx)/Math.sqrt(yy)));
+ return {count,minX,maxX,minY,maxY,xRange,yRange,meanX,meanY,xx,xy,yy};
+}
+
+function chartPearsonCorrelation(points){
+ const summary=chartPairedMoments(points);
+ if(!summary?.yRange||!summary.xx||!summary.yy)return null;
+ return Math.max(-1,Math.min(1,(summary.xy/Math.sqrt(summary.xx))/Math.sqrt(summary.yy)));
 }
 if(typeof module!=='undefined')module.exports.chartPearsonCorrelation=chartPearsonCorrelation;
 
-// Calculate a straight trend line from paired observations.
+// Calculate a straight trend line from paired observations. Use standardized
+// X and Y values for the fit, then restore the original coordinate units.
 function chartLinearFit(points){
- if(points.length<2)return null;
- const xValues=points.map(point=>point[0]);
- const first=Math.min(...xValues),last=Math.max(...xValues);
- if(first===last)return null;
- const constant=points[0][1];
- if(points.every(point=>point[1]===constant))return {first,last,start:constant,end:constant,count:points.length,slope:0,rSquared:null};
- const {scale:xScale,unit,normalize}=chartNormalizeRange(first,last);
- const yScale=Math.max(1,...points.map(point=>Math.abs(point[1])));
- const scaled=points.map(([x,y])=>[normalize(x),y/yScale]);
- const meanX=scaled.reduce((sum,p)=>sum+p[0],0)/scaled.length;
- const meanY=scaled.reduce((sum,p)=>sum+p[1],0)/scaled.length;
- const xx=scaled.reduce((sum,[x])=>sum+(x-meanX)**2,0);
- const xy=scaled.reduce((sum,[x,y])=>sum+(x-meanX)*(y-meanY),0);
- const slope=xy/xx;
- const start=(meanY-slope*meanX)*yScale,end=(meanY+slope*(1-meanX))*yScale;
- const yy=scaled.reduce((sum,[,y])=>sum+(y-meanY)**2,0);
- const correlation=yy>0?(xy/Math.sqrt(xx))/Math.sqrt(yy):null;
- const rate=(slope/unit)*(yScale/xScale);
- return [start,end].every(Number.isFinite)?{first,last,start,end,count:points.length,
-  slope:Number.isFinite(rate)?rate:null,rSquared:correlation===null?null:Math.min(1,correlation**2)}:null;
+ const m=chartPairedMoments(points);
+ if(!m)return null;
+ const {count,minX:first,maxX:last,minY,maxY,yRange,xRange}=m;
+ if(!yRange)return {first,last,start:minY,end:minY,count,slope:0,rSquared:null};
+ if(!m.xx||!m.yy)return null;
+ const slope=m.xy/m.xx;
+ const from=m.meanY-slope*m.meanX,to=m.meanY+slope*(1-m.meanX);
+ const restore=share=>{
+  if(share===0)return minY;
+  if(share===1)return maxY;
+  if(share>=0&&share<=1)return minY*(1-share)+maxY*share;
+  return (minY/yRange.scale+share*yRange.unit)*yRange.scale;
+ };
+ const start=restore(from),end=restore(to);
+ if(!Number.isFinite(start)||!Number.isFinite(end))return null;
+ const correlation=(m.xy/Math.sqrt(m.xx))/Math.sqrt(m.yy);
+ // In ordinary units, use arithmetic directly. Extreme differences may
+ // overflow before division or underflow before multiplication.
+ let rate=slope===0?0:slope*((maxY-minY)/(last-first));
+ if(slope!==0&&(!Number.isFinite(rate)||rate===0)){
+  const logRate=Math.log(Math.abs(slope))+Math.log(yRange.unit)+Math.log(yRange.scale)-
+   Math.log(xRange.unit)-Math.log(xRange.scale);
+  rate=Math.sign(slope)*Math.exp(logRate);
+ }
+ return {first,last,start,end,count,slope:Number.isFinite(rate)?rate:null,rSquared:Math.min(1,correlation**2)};
 }
 if(typeof module!=='undefined')module.exports.chartLinearFit=chartLinearFit;
 
 function histogramBins(project,observations){
- if(!observations.length)return {bins:[],included:0,excluded:0,fixed:false};
+ let observedMin=Infinity,observedMax=-Infinity,total=0;
+ for(const value of observations){
+  if(!Number.isFinite(value))continue;
+  observedMin=Math.min(observedMin,value);observedMax=Math.max(observedMax,value);total++;
+ }
+ if(!total)return {bins:[],included:0,excluded:0,fixed:false};
  const lower=project.histogramMin,upper=project.histogramMax;
  const min=Number(lower),max=Number(upper);
- const range=lower!=null&&upper!=null&&lower!==''&&upper!==''&&Number.isFinite(max-min)&&min<max?[min,max]:null;
- const [lo,hi]=range??[Math.min(...observations),Math.max(...observations)];
+ const range=lower!=null&&upper!=null&&lower!==''&&upper!==''&&Number.isFinite(min)&&Number.isFinite(max)&&min<max?[min,max]:null;
+ const [lo,hi]=range??[observedMin,observedMax];
  const configured=Number(project.histogramBinCount);
- const count=lo===hi?1:Number.isInteger(configured)&&configured>0?Math.min(40,configured):Math.min(40,Math.ceil(Math.sqrt(observations.length)));
- const edges=Array.from({length:count+1},(_,index)=>{
+ const count=lo===hi?1:Number.isInteger(configured)&&configured>0?Math.min(40,configured):Math.min(40,Math.ceil(Math.sqrt(total)));
+ const edges=[lo];
+ for(let index=1;index<count;index++){
   const share=index/count,span=hi-lo;
-  return Number.isFinite(span)?lo+span*share:lo*(1-share)+hi*share;
- });
- edges[count]=hi;
+  const edge=Number.isFinite(span)?lo+span*share:lo*(1-share)+hi*share;
+  // Adjacent representable values can make requested bin edges identical.
+  // Do not manufacture zero-width ranges or duplicate labels.
+  if(edge>edges.at(-1)&&edge<hi)edges.push(edge);
+ }
+ edges.push(hi);
  const bins=edges.slice(0,-1).map((lower,index)=>({lower,upper:edges[index+1],count:0}));
  let included=0;
  for(const value of observations){
-  if(value<lo||value>hi)continue;
+  if(!Number.isFinite(value)||value<lo||value>hi)continue;
   const next=bins.findIndex(bin=>value<bin.upper);
-  bins[next<0?count-1:next].count++;
+  bins[next<0?bins.length-1:next].count++;
   included++;
  }
- return {bins,included,excluded:observations.length-included,fixed:Boolean(range)};
+ return {bins,included,excluded:total-included,fixed:Boolean(range)};
 }
 if(typeof module!=='undefined')module.exports.histogramBins=histogramBins;
 
@@ -158,10 +192,15 @@ function chartBoxStatistics(observations){
  const values=observations.flatMap((value,index)=>Number.isFinite(value)?[{value,index}]:[]).sort((a,b)=>a.value-b.value);
  if(!values.length)return null;
  const {q1,median,q3}=chartSeriesStatistics(values.map(item=>item.value));
+ const spread=q3-q1,lowerFence=q1-1.5*spread,upperFence=q3+1.5*spread;
+ // For ordinary values, compare in original units to avoid moving an
+ // inclusive fence just below its exact value through normalization.
+ // Scale only when a difference or fence overflows.
  const scale=Math.max(1,Math.abs(q1),Math.abs(q3));
  const iqr=q3/scale-q1/scale;
  const lower=q1/scale-1.5*iqr,upper=q3/scale+1.5*iqr;
- const inside=item=>item.value/scale>=lower&&item.value/scale<=upper;
+ const inside=item=>Number.isFinite(spread)&&Number.isFinite(lowerFence)&&Number.isFinite(upperFence)?
+  item.value>=lowerFence&&item.value<=upperFence:item.value/scale>=lower&&item.value/scale<=upper;
  const inliers=values.filter(inside);
  return {q1,median,q3,low:inliers[0].value,high:inliers.at(-1).value,
   count:values.length,missing:observations.length-values.length,outliers:values.filter(item=>!inside(item))};

@@ -158,6 +158,29 @@ assert.equal(context.overlayAnchorBounds(lineRoot, hiddenLine, { blockId: '', ro
 
 console.log('Template flexibility passed for all 49 charts and 22 infographics.');
 
+// Render and export an editable box plot after reordering its actual
+// series. Summary styles must move with the data rather than the slot.
+{
+ const source={...chartProjects.find(project=>project.type==='box'),
+  headers:['Region','Actual','Plan'],
+  rows:[['A',1,0],['B',1,null],['C',2,-2],['D',9,3],['E',21,0]],
+  pointColors:{'-1:0':'#aa0000'},colourRules:[{column:2,op:'gte',a:0,color:'#00aa00'}],keepInk:true};
+ const move=require('../category-layout.js').chartSeriesMove;
+ const reordered={...source,...move(source,0,1)};
+ for(const project of [source,reordered]){
+  for(const editable of [false,true]){
+   const markup=context.svg(-1,project,false,null,editable);
+   assertValidGeometry(markup,'Reordered distribution chart');
+   const seriesMarkup=name=>markup.match(new RegExp('<g class="markpoint"[^>]*data-hover-label="'+name+'"[^>]*>[\\s\\S]*?</g>'))?.[0];
+   assert.match(seriesMarkup('Actual'),/fill="#aa0000"/);
+   assert.match(seriesMarkup('Actual'),/Whiskers 1 to 21 · 0 flagged/);
+   assert.match(seriesMarkup('Plan'),/fill="#00aa00"/);
+   assert.doesNotMatch(markup,/21 · outside 1.5/);
+  }
+ }
+ console.log('Distribution renderer and SVG export preserve data-bound colors and inclusive whiskers after series move.');
+}
+
 // KPI labels are chart content, including when the exported slide is an infographic.
 for (const project of [...chartProjects,...infographicProjects]) {
  const readout={enabled:true,mode:'manual',value:'42',label:'Margin',note:'+5 pts',suffix:'%',color:'#de7201'};
