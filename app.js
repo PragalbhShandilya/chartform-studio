@@ -7225,19 +7225,24 @@ function renderSlideStrip(){
   if(!button){
    button=document.createElement('button');
    const thumbnail=document.createElement('img'),number=document.createElement('small'),label=document.createElement('span');
-   button.type='button';button.dataset.slide=String(index);
+   button.type='button';
    thumbnail.alt='';thumbnail.decoding='async';thumbnail.draggable=false;
-   number.textContent=index+1;number.setAttribute('aria-hidden','true');
+   number.setAttribute('aria-hidden','true');
    button.append(thumbnail,number,label);
    button.setAttribute('aria-haspopup','dialog');
    button.setAttribute('aria-keyshortcuts','Shift+F10 Control+C Meta+C Control+V Meta+V Control+D Meta+D');
-   button.oncontextmenu=event=>openSlideActions(index,button,event);
+   // A drag can move this button. Resolve its current position at event time.
+   button.oncontextmenu=event=>openSlideActions(Number(button.dataset.slide),button,event);
    button.onkeydown=event=>{
-    if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))openSlideActions(index,button,event);
+    if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))openSlideActions(Number(button.dataset.slide),button,event);
    };
-   button.onclick=event=>chooseThumbnail(index,event);
+   button.onclick=event=>chooseThumbnail(Number(button.dataset.slide),event);
    button.addEventListener('mousedown',e=>{if(e.shiftKey)e.preventDefault()});
    list.append(button);
+  }
+  if(button.dataset.slide!==String(index)){
+   button.dataset.slide=String(index);
+   button.children[1].textContent=index+1;
   }
   if(slideThumbnails.get(button)!==project){
    const thumbnail=button.firstElementChild;
@@ -7420,6 +7425,16 @@ function reorderThumbnails(indices,gap,source){
  storeCurrentSlide();
  const result=reorderedSlides(slideDeck,indices,gap);
  if(result.deck.every((slide,i)=>slide===slideDeck[i]))return;
+ // Keep each image, object URL and pending preview timer with its slide.
+ // Only the dragged buttons move. The regular render validates their
+ // snapshots and refreshes any slide whose content actually changed.
+ const list=$('slideList');
+ if(list.children.length===slideDeck.length){
+  const moving=document.createDocumentFragment();
+  const buttons=indices.map(index=>list.children[index]);
+  moving.append(...buttons);
+  list.insertBefore(moving,list.children[result.indices[0]]??null);
+ }
  slideDeck=result.deck;
  const focus=result.indices[indices.indexOf(source)];
  showSlide(focus,result.indices,focus);

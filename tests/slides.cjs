@@ -127,8 +127,22 @@ console.log('Project slide checks passed: blank and template slides, editable em
 const slideRail = html.match(/<section class="slide-rail"[\s\S]*?<\/section>/)[0];
 assert.doesNotMatch(slideRail, /<h[1-6]\b|slideActionsButton/);
 assert.match(slideRail, /id="addSlides"/);
-assert.match(app, /button.oncontextmenu=event=>openSlideActions\(index,button,event\)/);
-assert.match(app, /event.key==='ContextMenu'\|\|\(event.shiftKey&&event.key==='F10'\)/);
+// Reusing a preview must not keep its original slide as the action target.
+{
+  const button={dataset:{slide:'1'}}, actions=[];
+  vm.runInNewContext(section('button.oncontextmenu=event=>openSlideActions(', "button.addEventListener('mousedown',e=>{if(e.shiftKey)"), {
+    button, index:1,
+    openSlideActions:(i,b)=>{assert.equal(b,button);actions.push(['menu',i])},
+    chooseThumbnail:i=>actions.push(['click',i])
+  });
+  button.dataset.slide='15';
+  button.onclick({});
+  button.oncontextmenu({});
+  button.onkeydown({key:'F10',shiftKey:true});
+  button.onkeydown({key:'ContextMenu'});
+  button.onkeydown({key:'F10'});
+  assert.deepEqual(actions,[['click',15],['menu',15],['menu',15],['menu',15]]);
+}
 
 let focused,opened=false,shows=0;
 const target={
