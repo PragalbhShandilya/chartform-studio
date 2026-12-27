@@ -1,15 +1,28 @@
 // Hosted HTTP entry point. The browser can check readiness without receiving the secret used for the upstream request.
 const requests=new Map();
+// Sites supplies this identity after its own sign-in and access checks. An
+// arbitrary direct Worker request is not independently authenticated here;
+// never fall back to a shared identity or accept a user ID from the body.
+function hostedAIUser(request){
+ const value=request.headers.get('oai-authenticated-user-id');
+ // Opaque platform IDs must be a single nonempty token. Reject combined
+ // duplicate headers and control/whitespace characters; do not assume an ID prefix.
+ return typeof value==='string'&&value.length>0&&value.length<=512&&/^[^\s,\x00-\x1f\x7f-\x9f]+$/u.test(value)?value:null;
+}
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url),path=url.pathname;
  const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
  if(path==='/api/share')return sharedProject(request,env,json);
- if(path==='/api/status')return json({ready:Boolean(env.OPENAI_API_KEY)});
+ if(path==='/api/status'){
+  if(!hostedAIUser(request))return json({error:'Sign in to the Chartform workspace first'},401);
+  return json({ready:Boolean(env.OPENAI_API_KEY)});
+ }
  if(path==='/api/chart'){
   if(request.method!=='POST')return json({error:'Use POST'},405);
   const origin=request.headers.get('origin');if(origin&&origin!==url.origin)return json({error:'Request origin is not allowed'},403);
   // Throttle chart generation per user within this Worker instance.
-  const owner=request.headers.get('oai-authenticated-user-id')||'protected-owner';
+  const owner=hostedAIUser(request);
+  if(!owner)return json({error:'Sign in to the Chartform workspace first'},401);
   const now=Date.now(),recent=(requests.get(owner)||[]).filter(time=>now-time<3600000);
   if(recent.length>=20)return json({error:'Please wait before sending more AI requests'},429);
   recent.push(now);requests.set(owner,recent);
