@@ -1,5 +1,5 @@
-/* Isolated prototype. Caller must resolve scope and provide the exact serialized
- * browser request body. Neither this module nor its UI permits or sends a request. */
+/* Review the actual serialized browser request. Scope resolution is independent;
+ * dispatch sends only the exact approved body and never stores raw context. */
 (function(root){
  'use strict';
  const tokens=new WeakMap(),reviews=new WeakSet();
@@ -21,11 +21,20 @@
  }
  function same(a,b){return Boolean(a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]));}
  function summarize(p){
-  object(p);known(p,['prompt','outputMode','destination','chart','conversation','conversationSummary','slides','datasets','reports','reportSlots','deckPart','image','referenceImageSize','referenceRegions','stream']);
-  if(typeof p.prompt!=='string'||!p.prompt.trim()||!['new','current'].includes(p.destination))fail();
+  object(p);known(p,['prompt','outputMode','destination','chart','conversation','conversationSummary','slides','datasets','reports','reportSlots','deckPart','image','referenceImageSize','referenceRegions','stream','meetingMapping','meetingNotes','meetingSlides','meetingRevision']);
+  if(typeof p.prompt!=='string'||!p.prompt.trim()||(!p.meetingMapping&&!['new','current'].includes(p.destination)))fail();
+  if(Object.hasOwn(p,'meetingMapping')&&p.meetingMapping!==true||Object.hasOwn(p,'meetingRevision')&&p.meetingRevision!==true||p.meetingMapping&&p.meetingRevision)fail();
+  if(p.meetingMapping){
+   known(p,['prompt','meetingMapping','meetingNotes','meetingSlides','stream']);
+   if(!array(p.meetingNotes).length||!array(p.meetingSlides).length)fail();
+   if(p.meetingNotes.some(note=>typeof note!=='string')||p.meetingSlides.some(slide=>!slide||typeof slide.title!=='string'||!Array.isArray(slide.panels)))fail();
+  }else if(Object.hasOwn(p,'meetingNotes')||Object.hasOwn(p,'meetingSlides'))fail();
+  if(p.meetingRevision&&(!p.chart||array(p.chart.rows).length||p.datasets||p.reports||p.image||p.slides?.length||p.conversation?.length||p.conversationSummary?.length))fail();
   if(Object.hasOwn(p,'outputMode')&&typeof p.outputMode!=='string')fail();
   if(Object.hasOwn(p,'stream')&&typeof p.stream!=='boolean')fail();
   const included=['Your message'],omitted=[],sourceLabels=[];
+  if(p.meetingMapping)included.push('Meeting notes · '+plural(p.meetingNotes.length,'note')+', '+plural(p.meetingSlides.length,'slide label')+' with panel labels');
+  if(p.meetingRevision)included.push('Meeting note excerpt in your message');
   const datasets=Object.hasOwn(p,'datasets')?array(p.datasets):[];
   let totalRows=0;
   for(const source of datasets){
@@ -80,7 +89,7 @@
   else if(datasets.length===1&&included.length===2)summary=sourceLabels[0]+' · '+(totalRows?plural(totalRows,'data row'):'no data rows');
   else if(reports.length===1&&included.length===2)summary=sourceLabels[0]+' · extracted reference';
   else summary=plural(included.length-1,'context item');
-  return freeze({state:'prepared',summary,destination:SOURCE,included:freeze(included),omitted:freeze(omitted)});
+  return freeze({state:'prepared',summary,destination:SOURCE,included:freeze(included),omitted:freeze(omitted),canNarrow:Boolean(!p.meetingMapping&&!p.meetingRevision&&(messages||older||slides.length))});
  }
  /* A successful payload resolver must explicitly attest here, not a UI parser.
   * The opaque digest stays in module memory; nothing is printed or persisted. */
@@ -120,12 +129,68 @@
   const addList=(title,entries)=>{if(!entries.length)return;const section=make('section'),heading=make('h4',title),list=make('ul');for(const text of entries)list.append(make('li',text));section.append(heading,list);body.append(section)};
   if(valid){body.append(make('p','Destination: '+manifest.destination));addList('Included in this browser request',manifest.included);addList('Not included in this browser request',manifest.omitted);}
   else body.append(make('p',reviews.has(manifest)?manifest.reason:'Resolve and verify request scope before sending.','scopeWarn'));
-  body.append(make('p','Prototype only; not a send control.'));
+  body.append(make('p','This describes the browser request only.'));
   element.append(body);const focused=prior?.querySelector('summary')===d.activeElement;
   if(prior)prior.replaceWith(element);else host.before(element);
   if(focused)summary.focus();
   return element;
  }
- const api=freeze({prepare,isFresh,checkFresh,render});
+ // Native modal only contains counts, selected names, and categories.
+ // Cancel is the initial focus. No raw payload is ever attached to the DOM.
+ function confirmContext(manifest,{signal}={}){
+  const doc=globalThis.document;
+  if(!doc?.body||typeof doc.createElement!=='function')throw Error('AI context review is unavailable. No request was sent.');
+  if(signal?.aborted)signal.throwIfAborted();
+  const make=(tag,copy,klass)=>{const element=doc.createElement(tag);if(copy!=null)element.textContent=copy;if(klass)element.className=klass;return element;};
+  if(!doc.getElementById('cfScopeReviewStyle')){
+   const style=make('style',css+`
+.cfScopeReview{max-width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;padding:18px;color:#e1e5ec;background:#202630;border:1px solid #626c79;border-radius:12px}
+.cfScopeReview::backdrop{background:rgba(0,0,0,.55)}.cfScopeReview h2{font:650 18px/1.35 system-ui,sans-serif;margin:0 0 6px;color:inherit}.cfScopeReview p,.cfScopeReview li{font:400 13px/1.45 system-ui,sans-serif;overflow-wrap:anywhere;margin:0}.cfScopeReview ul{padding-left:20px;display:grid;gap:5px;margin:8px 0 14px}.cfScopeReview .cfScopeControls{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:16px}.cfScopeReview button{min-height:36px;padding:7px 10px;font:600 12px/1.3 system-ui,sans-serif;border:1px solid #657184;border-radius:6px;color:#e1e5ec;background:#29313e;cursor:pointer}.cfScopeReview button.cfScopeSend{background:#e5e9ef;color:#141b25}.cfScopeReview button:focus-visible{outline:2px solid #b6c8ff;outline-offset:2px}.cfScopeReview details{font:400 12px/1.4 system-ui,sans-serif;margin:10px 0}.cfScopeReview summary{cursor:pointer}
+`);style.id='cfScopeReviewStyle';doc.head.append(style);
+  }
+  const dialog=make('dialog',null,'cfScopeReview');
+  const title=make('h2','Review AI context');title.id='cfScopeReviewHeading';dialog.setAttribute('aria-labelledby',title.id);
+  const summary=make('p',manifest.destination);const body=make('ul');for(const item of manifest.included)body.append(make('li',item));
+  const omitted=make('details');omitted.append(make('summary','Not included'));const list=make('ul');for(const item of manifest.omitted)list.append(make('li',item));omitted.append(list);
+  const controls=make('div',null,'cfScopeControls'),cancel=make('button','Cancel'),send=make('button','Send to AI','cfScopeSend');cancel.type=send.type='button';controls.append(cancel);
+  const narrow=manifest.canNarrow?make('button','Exclude deck & previous chat'):null;
+  if(narrow){narrow.type='button';controls.append(narrow);}
+  controls.append(send);dialog.append(title,summary,body,omitted,controls);doc.body.append(dialog);
+  return new Promise((resolve,reject)=>{
+   let settled=false;const previous=doc.activeElement;
+   const settle=(choice,error)=>{if(settled)return;settled=true;signal?.removeEventListener?.('abort',aborted);if(dialog.open)dialog.close();dialog.remove();if(previous?.isConnected)previous.focus?.({preventScroll:true});if(error)reject(error);else resolve(choice);};
+   const aborted=()=>settle('cancel',signal?.reason||Error('AI request stopped.'));
+   cancel.onclick=()=>settle('cancel');send.onclick=()=>settle('send');if(narrow)narrow.onclick=()=>settle('narrow');
+   dialog.addEventListener('cancel',event=>{event.preventDefault();settle('cancel')});dialog.addEventListener('close',()=>settle('cancel'));
+   signal?.addEventListener?.('abort',aborted,{once:true});
+   if(signal?.aborted){aborted();return;}
+   try{dialog.showModal();cancel.focus({preventScroll:true});}catch{settle('cancel',Error('AI context review could not open. No request was sent.'));}
+  });
+ }
+ function narrowedBody(body){
+  const parsed=JSON.parse(body);
+  parsed.slides=[];parsed.conversation=[];delete parsed.conversationSummary;
+  return JSON.stringify(parsed);
+ }
+ // The caller supplies only the final immutable serialized browser body.
+ // A review decision never authorizes a different body or subsequent deck
+ // request. A narrower choice produces another exact review, not auto-send.
+ async function dispatch(body,{resolution,signal,review=confirmContext,fetcher=globalThis.fetch}={}){
+  let preparedBody=body,forceReview=false;
+  for(let attempt=0;attempt<2;attempt++){
+   signal?.throwIfAborted?.();
+   const manifest=await prepare(preparedBody,{resolution});
+   if(manifest.state!=='prepared')throw Error('Unable to verify AI request context. No request was sent.');
+   const choice=forceReview||manifest.included.length>1?await review(manifest,{signal}):'send';
+   signal?.throwIfAborted?.();
+   if(choice==='narrow'&&manifest.canNarrow&&!forceReview){preparedBody=narrowedBody(preparedBody);forceReview=true;continue;}
+   if(choice!=='send')throw Error('AI request cancelled before sending.');
+   if((await checkFresh(manifest,preparedBody)).state!=='prepared')throw Error('AI request context changed. No request was sent.');
+   signal?.throwIfAborted?.();
+   return fetcher('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:preparedBody,signal});
+  }
+  throw Error('AI request context needs another review. No request was sent.');
+ }
+ const api=freeze({prepare,isFresh,checkFresh,render,dispatch});
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ChartformContextPreview=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

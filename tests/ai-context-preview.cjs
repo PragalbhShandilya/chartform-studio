@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {prepare,isFresh,checkFresh}=require('../prototypes/ai-context-preview.js');
+const {prepare,isFresh,checkFresh,dispatch}=require('../ai-context-preview.js');
 const fixture={
  prompt:'SECRET PROMPT',outputMode:'chart',destination:'new',chart:null,conversation:[],slides:[]
 };
@@ -24,5 +24,29 @@ const safe=manifest=>assert.doesNotMatch(JSON.stringify(manifest),/SECRET|finger
  assert.equal(await isFresh(scoped,only),true);assert.equal(await isFresh(scoped,only.replace('123','124')),false);
  assert.equal((await checkFresh(scoped,only)).state,'prepared');assert.equal((await checkFresh(scoped,only.replace('SECRET PROMPT','new'))).state,'review');
  assert.equal(await isFresh({...scoped},only),false);assert(Object.isFrozen(scoped)&&Object.isFrozen(scoped.included)&&Object.isFrozen(scoped.omitted));
+ const sent=[],reviews=[];
+ const fetcher=async(url,options)=>{assert.equal(url,'/api/chart');sent.push(options.body);return {ok:true}};
+ const gate=(body,review,options={})=>dispatch(body,{resolution:'resolved',fetcher,review,...options});
+ await gate(only,async manifest=>{reviews.push(manifest);safe(manifest);return 'send'});
+ assert.equal(sent[0],only);assert.equal(reviews.length,1);
+ await assert.rejects(()=>gate(only,async()=> 'cancel'),/cancelled before sending/);assert.equal(sent.length,1);
+ await assert.rejects(()=>gate(make({surprise:'SECRET'}),async()=>{throw Error('should not review')}),/Unable to verify/);assert.equal(sent.length,1);
+ await assert.rejects(()=>gate(only,async()=> 'send',{resolution:'conflict'}),/Unable to verify/);assert.equal(sent.length,1);
+ const controller=new AbortController();
+ await assert.rejects(()=>gate(only,async()=>{controller.abort();return 'send'},{signal:controller.signal}),error=>error.name==='AbortError');assert.equal(sent.length,1);
+ // The user action narrows context, then explicitly reviews the new exact
+ // request body. The initial body is never sent by the narrower choice.
+ const full=make({destination:'current',chart:{rows:[[7]],title:'SECRET CURRENT'},slides:[{active:false,rows:[[8]]}],conversation:[{role:'user',message:'SECRET HISTORY'}],conversationSummary:[{role:'assistant',message:'SECRET EARLIER'}]});
+ let passes=0;
+ await gate(full,async manifest=>{safe(manifest);passes++;assert.equal(manifest.canNarrow,passes===1);return passes===1?'narrow':'send'});
+ const narrower=JSON.parse(sent[1]);assert.deepEqual(narrower.chart,JSON.parse(full).chart);assert.deepEqual(narrower.slides,[]);assert.deepEqual(narrower.conversation,[]);assert.equal(narrower.conversationSummary,undefined);assert.equal(passes,2);
+ await assert.rejects(()=>gate(full,async manifest=>manifest.canNarrow?'narrow':'cancel'),/cancelled before sending/);assert.equal(sent.length,2);
+ await gate(make(),async()=>{throw Error('Message-only requests should not ask again')});assert.equal(sent[2],make());
+ const mapping=JSON.stringify({prompt:'Map notes',meetingMapping:true,meetingNotes:['SECRET NOTE'],meetingSlides:[{number:1,title:'SECRET TITLE',panels:['SECRET PANEL']}],stream:true});
+ await gate(mapping,async manifest=>{safe(manifest);assert.match(manifest.included.join(' '),/Meeting notes · 1 note, 1 slide label/);return 'send'});assert.equal(sent[3],mapping);
+ const revision=make({meetingRevision:true,chart:{rows:[],title:'SECRET TITLE'},prompt:'SECRET NOTE'});
+ await gate(revision,async manifest=>{safe(manifest);assert.ok(manifest.included.includes('Meeting note excerpt in your message'));return 'send'});assert.equal(sent[4],revision);
+ await assert.rejects(()=>gate(make({meetingRevision:true,chart:{rows:[[1]]}}),async()=> 'send'),/Unable to verify/);assert.equal(sent.length,5);
+ console.log('PASS: frozen exact-body dispatch, cancel/abort/unknown scope, explicit second review for narrower context, message-only, meeting mapping and revision.');
  console.log('PASS: prepared ONLY/metadata/ordinary deck/history/reference/image/message, no raw values or prompts, unknown/conflict, stale digest, immutable safe manifest.');
 })().catch(e=>{console.error(e);process.exitCode=1});

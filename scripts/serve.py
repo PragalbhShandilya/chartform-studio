@@ -40,6 +40,7 @@ ASSETS = {
             "studio-arrange.js",
             "deck-review.js",
             "pptx-import.js",
+            "ai-context-preview.js",
             "deck-export.js",
             "infographics.js",
             "metric-formulas.js",
