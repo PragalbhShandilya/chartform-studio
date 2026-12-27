@@ -1,0 +1,133 @@
+// Local-only chart refresh. Explicit stable key and metric bindings; no fetching,
+// normalization, aggregation, sorting, or mutation of the current project.
+const SourceRefresh=(()=>{
+ const issued=new WeakMap();
+ const clone=value=>JSON.parse(JSON.stringify(value));
+ const own=(value,key)=>Object.prototype.hasOwnProperty.call(value,key);
+ const fail=message=>{throw new Error(message)};
+ const freeze=value=>{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value)}return value};
+ const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ function column(headers,name,side){
+  if(typeof name!=='string'||!name.trim())fail(side+' column name is required.');
+  const matches=headers.flatMap((header,index)=>header===name?[index]:[]);
+  if(matches.length!==1)fail(side+' column "'+name+'" is missing or ambiguous.');
+  return matches[0];
+ }
+ function table(table,side){
+  if(!Array.isArray(table?.headers)||table.headers.length<2||!table.headers.every(h=>typeof h==='string')||!Array.isArray(table.rows))fail(side+' table must contain headers and rows.');
+  if(table.rows.some(row=>!Array.isArray(row)||row.length!==table.headers.length))fail(side+' has rows with inconsistent column counts.');
+ }
+ // Require exact text keys, but reject near collisions instead of silently
+ // treating "North" and " north " as unrelated (or silently merging them).
+ function indexRows(rows,key,side){
+  const exact=new Map(),near=new Map();
+  rows.forEach((row,i)=>{
+   const value=row[key];
+   if(typeof value!=='string'||!value.trim())fail(side+' row '+(i+1)+' has a blank or non-text key.');
+   const canonical=value.trim().normalize('NFC').toLowerCase();
+   if(exact.has(value))fail(side+' contains duplicate key "'+value+'".');
+   if(near.has(canonical))fail(side+' contains ambiguous keys "'+near.get(canonical)+'" and "'+value+'".');
+   exact.set(value,i);near.set(canonical,value);
+  });
+  return {exact,near};
+ }
+ function validateMetric(value,label){
+  if(value!==null&&!Number.isFinite(value))fail(label+' must be a finite number or explicit null; no implicit numeric conversion.');
+  return value;
+ }
+ function validateMetadata(mapping,source){
+  if(!own(mapping,'unit')||!own(mapping,'period'))fail('Confirm unit and period (or explicit null) for "'+mapping.chart+'".');
+  const meta=source.columnMeta?.[mapping.source];
+  if(!meta||!own(meta,'unit')||!own(meta,'period'))fail('Source unit and period are unconfirmed for "'+mapping.source+'".');
+  for(const k of ['unit','period']){
+   if(![mapping[k],meta[k]].every(v=>v===null||typeof v==='string'&&v.trim()))fail('Invalid '+k+' declaration for "'+mapping.chart+'".');
+   if(mapping[k]!==meta[k])fail('Source '+k+' differs for "'+mapping.chart+'". Resolve the difference before refreshing.');
+  }
+ }
+ function preview(project,source,options={}){
+  table(project,'Chart');table(source,'Source');
+  if(project.rows.length>500||!project.rows.length)fail('Refresh requires an existing chart with 1–500 categories.');
+  if(project.rows.some(row=>row.slice(1).some(v=>v!==null&&!Number.isFinite(v))))fail('Chart contains nonnumeric metrics.');
+  const ck=column(project.headers,options.chartKey,'Chart key');
+  if(ck!==0)fail('Chart refresh keys must identify the category column.');
+  const sk=column(source.headers,options.sourceKey,'Source key');
+  const missing=options.missing??'reject',added=options.added??'reject';
+  if(!['reject','retain','blank'].includes(missing)||!['reject','append','ignore'].includes(added))fail('Choose explicit policies for absent and new categories.');
+  if(!Array.isArray(options.metrics)||!options.metrics.length)fail('Select at least one metric mapping.');
+  const mappings=options.metrics.map(mapping=>{
+   const chart=column(project.headers,mapping?.chart,'Chart metric'),input=column(source.headers,mapping?.source,'Source metric');
+   if(chart===ck||input===sk)fail('A key column cannot also be mapped as a metric.');
+   validateMetadata(mapping,source);
+   return {chart,input,name:mapping.chart,source:mapping.source,unit:mapping.unit,period:mapping.period};
+  });
+  if(new Set(mappings.map(m=>m.chart)).size!==mappings.length||new Set(mappings.map(m=>m.input)).size!==mappings.length)fail('Metric mappings must be one-to-one.');
+  const existing=indexRows(project.rows,ck,'Chart'),incoming=indexRows(source.rows,sk,'Source');
+  for(const [canonical,key] of incoming.near){if(existing.near.has(canonical)&&existing.near.get(canonical)!==key)fail('Ambiguous key across chart and source: "'+existing.near.get(canonical)+'" / "'+key+'".');}
+  // Validate all mapped source observations, including rows not selected by policy.
+  source.rows.forEach((row,i)=>mappings.forEach(m=>validateMetric(row[m.input],'Source row '+(i+1)+' / '+m.source)));
+  const absent=project.rows.filter(row=>!incoming.exact.has(row[ck])).map(row=>row[ck]);
+  const novel=source.rows.filter(row=>!existing.exact.has(row[sk])).map(row=>row[sk]);
+  if(absent.length&&missing==='reject')fail('Source does not contain '+absent.length+' chart key(s): '+absent.slice(0,5).join(', ')+'. Choose retain or blank explicitly.');
+  if(novel.length&&added==='reject')fail('Source contains '+novel.length+' new key(s): '+novel.slice(0,5).join(', ')+'. Choose append or ignore explicitly.');
+  if(added==='append'&&project.rows.length+novel.length>500)fail('Appending exceeds the chart’s 500-row limit.');
+  const diff=[],rows=[],changedRowIndexes=new Set();
+  let matched=0,changedCells=0;
+  for(const [i,before] of project.rows.entries()){
+   const key=before[ck],sourceIndex=incoming.exact.get(key),after=[...before];
+   if(sourceIndex!==undefined)matched++;
+   const cells=[];
+   for(const mapping of mappings){
+    const value=sourceIndex===undefined?(missing==='blank'?null:before[mapping.chart]):source.rows[sourceIndex][mapping.input];
+    if(before[mapping.chart]!==value){cells.push({metric:mapping.name,before:before[mapping.chart],after:value});after[mapping.chart]=value;changedCells++;}
+   }
+   rows.push(after);
+   if(cells.length)changedRowIndexes.add(i);
+   if(cells.length||sourceIndex===undefined)diff.push({key,status:sourceIndex===undefined?(missing==='blank'?'missing-blank':'missing-retained'):'updated',cells,before:[...before],after:[...after]});
+  }
+  for(const key of novel){
+   const input=source.rows[incoming.exact.get(key)];
+   if(added==='ignore'){diff.push({key,status:'new-ignored',before:null,after:null,cells:[]});continue}
+   const row=project.headers.map((_,i)=>i===ck?key:null);
+   const cells=mappings.map(m=>{row[m.chart]=input[m.input];return {metric:m.name,before:null,after:row[m.chart]}});
+   rows.push(row);diff.push({key,status:'appended',before:null,after:[...row],cells});
+  }
+  const changed=changedCells>0||rows.length!==project.rows.length;
+  let changes={},warnings=[];
+  // Keeping chart row order and metric positions stable means every existing
+  // point, marker, conditional rule, legend, animation and panel binding stays attached.
+  if(changed){
+   const slots=project.rows.map((_,i)=>project.categoryColorSlots?.[i]??i);
+   const used=new Set(slots);let next=0;
+   while(slots.length<rows.length){while(used.has(next))next++;slots.push(next);used.add(next++)}
+   changes={rows,categoryColorSlots:slots,pointColors:clone(project.pointColors||{}),markers:clone(project.markers||[]),motionElements:clone(project.motionElements||{}),motionElementOrder:clone(project.motionElementOrder||[]),detachedLegends:clone(project.detachedLegends||{}),queryAudit:null};
+   // Survey bases are observations, not appearance. An earlier denominator
+   // cannot be assigned to revised values; keep it only for untouched rows.
+   changes.dataBases=project.dataBases?.length?rows.map((_,i)=>i<project.rows.length&&!changedRowIndexes.has(i)?project.dataBases[i]??null:null):[];
+   if(project.dataBases?.length&&changedRowIndexes.size)warnings.push('Changed rows have blank contributing bases until verified.');
+   if(project.queryAudit)warnings.push('Prior query counts cleared; refresh does not rerun the original aggregation.');
+   // Without complete row-level citations across every displayed cell, do not
+   // assert source coverage. Existing links are retained as historical references.
+   changes.sourceLinks=clone(project.sourceLinks||[]);
+   changes.sourceRows=[];
+   changes.sourceRetrievedAt=project.sourceRetrievedAt||'';
+   changes.webDataEdited=!!(project.webDataEdited||changes.sourceLinks.length);
+   changes.sourceNote=project.sourceNote||'';
+   if(changes.sourceLinks.length){
+    changes.sourceNote='Refreshed values; earlier sources are references.'+(project.sourceNote?' Previous note: '+project.sourceNote:'');
+    warnings.push('Earlier published sources are references only; refreshed row evidence has not been authenticated.');
+   }else if(changes.sourceNote){changes.sourceNote='Refreshed values; prior source note: '+changes.sourceNote;}
+   if(mappings.length<project.headers.length-1)warnings.push('Only selected metrics were refreshed; unmapped cells are unchanged or blank on new rows.');
+  }
+  const plan=freeze({changed,chartKey:options.chartKey,sourceKey:options.sourceKey,metrics:clone(mappings),summary:{matched,changedCells,absent:absent.length,appended:added==='append'?novel.length:0,ignored:added==='ignore'?novel.length:0},diff:clone(diff),warnings:clone(warnings),changes:clone(changes)});
+  issued.set(plan,JSON.stringify(project));
+  return plan;
+ }
+ // Return a fresh patch for a single existing undoable update. Previews are
+ // in-memory capabilities; stale, forged, or edited plans cannot be applied.
+ function apply(project,plan){
+  if(!issued.has(plan)||issued.get(plan)!==JSON.stringify(project))fail('Refresh preview is invalid or the chart changed. Preview again.');
+  return clone(plan.changes);
+ }
+ return {preview,apply};
+})();
+if(typeof module!=='undefined')module.exports=SourceRefresh;
