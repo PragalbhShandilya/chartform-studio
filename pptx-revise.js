@@ -64,7 +64,25 @@
   const identity={sha256:await digest(bytes),slideNumber,slidePart,frameId,chartPart,workbookPart};
   return {bytes,zip,inspection,slide,slideRoot,chartRoot,group,identity,title:titleCandidate(slideRoot,chartRoot,slide.project),series};
  }
- async function preview(file,slideNumber){const x=await inspectTarget(file,slideNumber);return {identity:x.identity,title:x.title,series:x.series,axisBounds:{min:x.slide.project.valueMin??null,max:x.slide.project.valueMax??null},coverage:x.inspection.slides.map(s=>({index:s.index,...(s.error?{unsupported:s.error}:{title:s.title})}))}}
+ // Review must not present a rounded source as an exact editable input.
+ // Keep unsupported/ambiguous cells in the original untouched; only verified
+ // source cells become editable. Titles remain independently eligible.
+ async function annotateRawSources(x){
+  let book,root,relations;const sheets=new Map();
+  try{book=archiveBound(await x.zip.part(x.identity.workbookPart,workbookLimit),workbookLimit);root=await book.xml('xl/workbook.xml');relations=await readRelations(book,'xl/workbook.xml')}catch(error){return x.series.map(s=>({...s,sourceErrors:s.values.map(v=>v===null?null:'Source workbook cannot be verified exactly')}))}
+  return Promise.all(x.series.map(async s=>{
+   const unsupported='Source numeric value cannot be verified exactly within the supported precision/range';
+   try{
+    const parsed=importer.range(s.formula),sheet=one(kids(child(root,'sheets'),'sheet').filter(n=>attr(n,'name')===parsed.sheet),'Referenced worksheet is ambiguous'),path=resolved(relations,'xl/workbook.xml',relID(sheet),'worksheet');
+    if(!sheets.has(path))sheets.set(path,book.xml(path).then(doc=>{const map=new Map();for(const cell of all(doc,'c')){const ref=attr(cell,'r');if(map.has(ref))fail('Duplicate workbook cell');map.set(ref,cell)}return map}));
+    const cells=await sheets.get(path),ser=one(kids(x.group,'ser').filter(n=>attr(child(n,'idx'))===s.id),'Series is ambiguous'),cache=child(child(child(ser,'val'),'numRef'),'numCache'),points=new Map();
+    for(const point of kids(cache,'pt')){const index=Number(attr(point,'idx'));if(points.has(index))fail('Duplicate cache point');points.set(index,child(point,'v')?.textContent)}
+    const sourceErrors=s.values.map((expected,i)=>{if(expected===null)return null;try{const cell=cells.get(parsed.cells[i]);if(!cell||child(cell,'f')||attr(cell,'t')&&!['n'].includes(attr(cell,'t')))return unsupported;const raw=child(cell,'v')?.textContent,cacheRaw=points.get(i);if(!validNativeNumber(expected)||typeof raw!=='string'||typeof cacheRaw!=='string'||parseNumericEdit(raw.trim())!==expected||parseNumericEdit(cacheRaw.trim())!==expected)return unsupported;return null}catch{return unsupported}});
+    return {...s,sourceErrors};
+   }catch{return {...s,sourceErrors:s.values.map(v=>v===null?null:unsupported)}}
+  }));
+ }
+ async function preview(file,slideNumber){const x=await inspectTarget(file,slideNumber);return {identity:x.identity,title:x.title,series:await annotateRawSources(x),axisBounds:{min:x.slide.project.valueMin??null,max:x.slide.project.valueMax??null},coverage:x.inspection.slides.map(s=>({index:s.index,...(s.error?{unsupported:s.error}:{title:s.title})}))}}
  // The browser DOM is used for semantic validation. Independently index the
  // exact lexical spans of modified XML to preserve all other bytes, including
  // original prefixes, whitespace, text runs and styling. Reject complex target
@@ -91,7 +109,7 @@
   return raw.replace(/&(amp|lt|gt|apos|quot|#\d+|#x[0-9a-fA-F]+);/g,(_,key)=>{if(key.startsWith('#')){const n=key.startsWith('#x')?parseInt(key.slice(2),16):Number(key.slice(1));if(!Number.isInteger(n)||n<1||n>0x10ffff||n>=0xd800&&n<=0xdfff)fail('Invalid XML character entity');return String.fromCodePoint(n)}return {amp:'&',lt:'<',gt:'>',apos:"'",quot:'"'}[key]});
  }
  function spanText(xml,node){if(!node||node.self||node.children.length||node.closeStart==null)fail('Selected value is not one simple XML text run');return unescapeText(xml.slice(node.openEnd,node.closeStart))}
- function replacement(xml,node,expected,next,numeric=false){const before=spanText(xml,node);if(numeric?(!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?$/i.test(before.trim())||Number(before)!==expected):before!==expected)fail('Selected XML value changed since preview');return {start:node.openEnd,end:node.closeStart,value:xmlEscape(String(next))}}
+ function replacement(xml,node,expected,next,numeric=false){const before=spanText(xml,node);if(numeric){let parsed;try{parsed=parseNumericEdit(before.trim())}catch(error){fail('Selected source XML numeric value cannot be represented exactly in the supported precision/range: '+error.message)}if(parsed!==expected)fail('Selected XML value changed since preview')}else if(before!==expected)fail('Selected XML value changed since preview');return {start:node.openEnd,end:node.closeStart,value:xmlEscape(String(next))}}
  function applyEdits(xml,changes){const ordered=[...changes].sort((a,b)=>b.start-a.start);let previous=xml.length;for(const c of ordered){if(c.end>previous||c.start>c.end)fail('Overlapping XML edits');xml=xml.slice(0,c.start)+c.value+xml.slice(c.end);previous=c.start}return xml}
  function patchTitleXML(xml,target,next){const tree=spans(xml);let owner;if(target.kind==='slide'){
   const shapes=lk(lc(lc(tree,'cSld'),'spTree'),'sp');owner=lc(one(shapes.filter(s=>la(lc(lc(s,'nvSpPr'),'cNvPr'),'id')===target.shapeId),'Selected title shape ID changed'),'txBody');
@@ -180,7 +198,7 @@
    if(title){if(change)error(line,'Stage one title OR one series at a time.');const next=JSON.parse(title[2]);if(!plan.title?.supported||!safeText(next)||/[\x7f\ud800-\udfff]/u.test(next)||next===plan.title.text)error(line,'Enter a different supported title, 1–150 characters without control characters.');change={kind:'title',target:plan.title,value:next};report.push({line,before:plan.title.text,after:next});continue}
    const name=JSON.parse(value[2]),category=JSON.parse(value[3]);let next;try{next=parseNumericEdit(value[4])}catch(e){error(line,e.message)}
    const matches=plan.series.filter(s=>s.name===name);if(matches.length!==1)error(line,'Series name not found uniquely (case-sensitive).');const series=matches[0],rows=series.categories.map((c,i)=>c===category?i:-1).filter(i=>i>=0);if(rows.length!==1)error(line,'Category not found uniquely (case-sensitive).');const rowIndex=rows[0],expected=series.values[rowIndex];
-   if(!validNativeNumber(expected)||!validNativeNumber(next))error(line,'Existing finite values only, within 15 significant digits; blank cells cannot be changed.');
+   if(series.sourceErrors?.[rowIndex])error(line,series.sourceErrors[rowIndex]);if(!validNativeNumber(expected)||!validNativeNumber(next))error(line,'Existing finite values only, within 15 significant digits; blank cells cannot be changed.');
    if(expected===next)error(line,'Value already matches; remove this no-op.');
    const bounds=plan.axisBounds||{};if(finite(bounds.min)&&next<bounds.min||finite(bounds.max)&&next>bounds.max)error(line,'Value exceeds the existing explicit axis bounds.');
    if(!change)change={kind:'seriesValues',seriesId:series.id,seriesName:series.name,formula:series.formula,edits:[]};
