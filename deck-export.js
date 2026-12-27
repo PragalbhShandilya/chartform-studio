@@ -60,6 +60,50 @@
   diamond:'diamond',roundRect:'roundRect',ellipse:'ellipse',line:'line',triangle:'triangle',hexagon:'hexagon'};
  const noFill = {color:'FFFFFF',transparency:100};
  const noLine = {type:'none'};
+ // Shared by the native exporter and its preflight, so a drawing fallback
+ // is never advertised as a native editable chart with a data workbook.
+ function nativeChartPlan(source,b){
+  const type=b?.chartType||source.type,kind=chartTypes[type],options=b?.chartOptions||{};
+  const skip=reason=>({type,reason});
+  if(!kind)return skip('No native PowerPoint chart for this visual');
+  if(!source.rows?.length||!Array.isArray(source.headers)||source.headers.length<2)return skip('No eligible data series');
+  if(options.divergingProfile||source.divergingProfile)return skip('Custom diverging layout is a drawing');
+  const selected=b?.chartSeries?.length?b.chartSeries:b?.series?[b.series]:[],cols=selected.length?selected:source.headers.slice(1).map((_,i)=>i+1);
+  const panel=b&&typeof chartPanelData==='function'?chartPanelData(source,b,cols):{rows:source.rows.map(r=>[r[0],...cols.map(c=>r[c])]),headers:[source.headers[0],...cols.map(c=>source.headers[c])]};
+  const model={...source,...options,...panel,type};if(!model.rows?.length||model.headers.length<2)return skip('No eligible panel data');
+  const labels=model.rows.map(row=>clean(row[0])),round=['pie','donut'].includes(type);
+  let series=model.headers.slice(1).map((name,i)=>({name:clean(name),labels,values:model.rows.map(row=>Number.isFinite(row[i+1])?row[i+1]:null)}));
+  if(round)series=series.slice(0,1);
+  let notice='';
+  if(kind==='scatter'||kind==='bubble'){
+   const bubble=kind==='bubble';if(series.length<(bubble?2:1))return skip('Insufficient numeric plot series');
+   const numeric=model.rows.every(row=>String(row[0]??'').trim()!==''&&Number.isFinite(Number(row[0])));
+   if(bubble&&!numeric)return skip('Bubble chart requires numeric horizontal coordinates');
+   if(!numeric)notice='Native scatter uses numeric category positions, not category text';
+   const x={name:clean(model.headers[0]),values:model.rows.map((row,i)=>numeric?Number(row[0]):i+1)};
+   series=bubble?[x,{...series[0],sizes:series[1].values}]:[x,...series];
+  }
+  return {type,kind,model,labels,series,round,options,notice};
+ }
+ function exportReview(slides){
+  const result={nativeCharts:0,nativeTables:0,drawingVisuals:0,metricCards:0,formulaCards:0,liveText:0,items:[]};
+  const note=(slide,title,reason)=>result.items.push({slide,title:clean(title||'Untitled visual'),reason});
+  function inspectChart(p,b,slide){const src=b?.localTable?{...p,...b.localTable,categoryOrder:[]}:p;let plan;try{plan=nativeChartPlan(src,b)}catch{plan={reason:'Chart data could not be verified for native export'}}if(plan.reason){result.drawingVisuals++;note(slide,b?.title||p.title,plan.reason+'; exported as drawing, not chart data')}else{result.nativeCharts++;if(plan.notice)note(slide,b?.title||p.title,plan.notice)}}
+  for(const [i,slide] of slides.entries()){
+   const p=slide.project,n=i+1;if(!p){result.drawingVisuals++;note(n,slide.name,'Image artwork only; no native chart workbook');continue}
+   if(!p.infographic)inspectChart(p,null,n);
+   for(const b of p.infographic?.blocks||[]){
+    if(b.kind==='chart')inspectChart(p,b,n);
+    else if(b.kind==='table')result.nativeTables++;
+    else if(b.kind==='metric'){result.metricCards++;if(b.operation==='formula')result.formulaCards++;note(n,b.title,'Calculated value is a text snapshot, not Excel-linked')}
+    else if(['flow','wordcloud','bubbles','timeline'].includes(b.kind)){result.drawingVisuals++;note(n,b.title,b.kind+' exported as drawing, not native chart data')}
+    else if(b.kind==='text'&&/\{\{[^}]+\}\}/.test(b.body||'')){result.liveText++;note(n,b.title,'Live text becomes an editable text snapshot')}
+   }
+   for(const o of p.overlays||[])if(o.type==='text'&&/\{\{[^}]+\}\}/.test(o.text||'')){result.liveText++;note(n,'Live text overlay','Editable text snapshot; no live data binding')}
+   if(p.readout?.enabled||Object.keys(p.readout?.boxes||{}).length){result.liveText++;note(n,'Live chart caption','Text snapshot; hover interaction not included')}
+  }
+  return result;
+ }
  function nativePage(page, slide) {
   const p = slide.project, fit = fitSlide(slide,powerPointSize), scale = fit.w/slide.width;
   const items = [], pt = n => Math.max(1,Math.round(n*scale*72*100)/100);
@@ -90,26 +134,8 @@
     fill:fill && fill!=='transparent' && fill!=='none'?{color:hex(fill)}:noFill,line,...opts}));
   }
   function chart(source,b,frame) {
-   const type = b?.chartType || source.type, kind = chartTypes[type];
-   if (!kind || !source.rows?.length || source.headers.length<2 || b?.chartOptions?.divergingProfile) return false;
-   const selected = b?.chartSeries?.length?b.chartSeries:b?.series?[b.series]:[];
-   const cols = selected.length ? selected : source.headers.slice(1).map((_,i)=>i+1);
-   const options = b?.chartOptions || {};
-   const panel = b && typeof chartPanelData==='function' ? chartPanelData(source,b,cols) : {
-    rows:source.rows.map(r=>[r[0],...cols.map(c=>r[c])]), headers:[source.headers[0],...cols.map(c=>source.headers[c])]};
-   const model = {...source,...options,...panel,type};
-   const labels = model.rows.map(row=>clean(row[0]));
-   const round = ['pie','donut'].includes(type);
-   let series = model.headers.slice(1).map((name,i)=>({name:clean(name),labels,values:model.rows.map(row=>Number.isFinite(row[i+1])?row[i+1]:null)}));
-   if (round) series=series.slice(0,1);
-   if (kind==='scatter'||kind==='bubble') {
-    const bubble = kind === 'bubble';
-    if (series.length < (bubble ? 2 : 1)) return false;
-    const numeric = model.rows.every(row => String(row[0] ?? '').trim() !== '' && Number.isFinite(Number(row[0])));
-    if (bubble && !numeric) return false;
-    const x = { name: clean(model.headers[0]), values: model.rows.map((row, i) => numeric ? Number(row[0]) : i + 1) };
-    series = bubble ? [x, { ...series[0], sizes: series[1].values }] : [x, ...series];
-   }
+   const plan=nativeChartPlan(source,b);if(plan.reason)return false;
+   const {type,kind,model,labels,series,round,options}=plan;
    const palette = ['749BFF','76E7C0','FFAA65','CC9AFF','E96F92'];
    const single = round || (kind==='bar' && series.length===1);
    const colors = (single?labels:series).map((_,i)=>{
@@ -638,6 +664,158 @@
   return new Blob([file], {type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
  }
 
+ // A companion workbook is explicitly separate from the PowerPoint file.
+ // Preserve the exact Studio snapshot and only the referenced input columns;
+ // common bounded formulas receive separate ordinary Excel recalculation cells.
+ const auditMime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+ const auditMaxMetrics=80,auditMaxCells=200000,auditMaxText=8*1024*1024;
+ const finite=value=>typeof value==='number'&&Number.isFinite(value);
+ const xmlText=value=>clean(value).replace(/[\ufffe\uffff]/g,'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[ch]);
+ function excelColumn(n){let label='';while(n){n--;label=String.fromCharCode(65+n%26)+label;n=Math.floor(n/26)}return label}
+ const formulaCell=(formula,value)=>({formula,value});
+ function sourceURL(value){try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password?value:''}catch{return ''}}
+ const urlList=values=>[...new Set((Array.isArray(values)?values:[]).map(v=>sourceURL(typeof v==='string'?v:v?.url)).filter(Boolean))].join('\n');
+ function formulaRecords(slides){
+  const records=[];
+  if(typeof MetricFormulas==='undefined'||typeof InfographicStudio==='undefined')throw Error('Metric calculations are unavailable. Reopen Studio and try again.');
+  for(const [i,slide] of slides.entries())for(const block of slide.project?.infographic?.blocks||[]){
+   if(block.kind!=='metric'||block.operation!=='formula')continue;
+   if(records.length>=auditMaxMetrics)throw Error('Metric audit supports up to '+auditMaxMetrics+' formula cards. Use a smaller deck.');
+   const host=slide.project,p=block.localTable?{...host,...block.localTable,categoryOrder:[]}:host;
+   let plan=null;try{plan=MetricFormulas.compile(block.formula,p.headers)}catch{}
+   const result=MetricFormulas.evaluate(block.formula,p,{completeRows:block.completeRows!==false});
+   const visible=InfographicStudio.metricText(p,block);
+   // If the rendered KPI is present, compare the actual text to the same
+   // engine result used to populate the workbook. Never audit a stale number.
+   if(typeof DOMParser==='function'&&slide.svg){const doc=new DOMParser().parseFromString(slide.svg,'image/svg+xml');const label=[...doc.querySelectorAll('[data-info-kpi]')].find(el=>el.getAttribute('data-info-kpi')===block.id);if(label&&label.getAttribute('data-full-value')!==visible)throw Error('A displayed formula value differs from its current data. Refresh the slide before exporting.');}
+   records.push({number:i+1,slide:slide.name||host.title||'Untitled slide',block,project:p,plan,result,visible,
+    source:block.localTable?'Panel-local data (no slide-level source asserted)':clean(host.source||'Source not provided'),sourceNote:block.localTable?'':clean(host.sourceNote||''),sourceLinks:block.localTable?'':urlList(host.sourceLinks),sourceRows:block.localTable?[]:host.sourceRows||[]});
+  }
+  if(!records.length)throw Error('This deck contains no formula metric cards.');
+  if(records.length>auditMaxMetrics)throw Error('Metric audit supports up to '+auditMaxMetrics+' formula cards. Use a smaller deck.');
+  return records;
+ }
+ function metricAuditSheet(record){
+  const {block,project,plan,result}=record,refs=plan?.references||[],completeRows=block.completeRows!==false;
+  const rows=[],set=(r,c,value)=>{(rows[r-1]??(rows[r-1]=[]))[c-1]=value};
+  set(13,1,'Editable inputs below; calculated helpers are separate.');
+  const rawRows=plan?project.rows:[],start=15,header=14,cohort=refs.length+2,provenance=cohort+1;
+  const rowCount=rawRows.length,sourceColumn=new Map(refs.map((ref,i)=>[ref.index,i+2]));
+  set(1,1,'Formula metric audit');set(1,2,block.title||'Metric');
+  for(const [r,key,value] of [[2,'Slide',record.number+' · '+record.slide],[3,'PowerPoint display (snapshot)',record.visible],[4,'Verified Studio value (snapshot)',result.value],[5,'Chartform formula (literal)',block.formula],[6,'Calculation policy',completeRows?'Complete rows across all referenced inputs':'Available numeric values per expression'],[7,'Rows complete across all references',result.used+' of '+result.total],[8,'Source',record.source],[9,'Source note',record.sourceNote],[10,'Source links (as supplied)',record.sourceLinks],[11,'Excel recalculation (not PowerPoint-linked)',null],[12,'Recalculation status','Audit only']]){set(r,1,key);set(r,2,value)}
+  set(header,1,project.headers?.[0]||'Category');for(const [i,ref] of refs.entries())set(header,i+2,ref.name);set(header,cohort,'Complete across references');set(header,provenance,'Row source links');
+  const referenceCells=(indices,r)=>indices.map(index=>excelColumn(sourceColumn.get(index))+r);
+  const guard=(indices,r)=>indices.length?'COUNT('+referenceCells(indices,r).join(',')+')='+indices.length:'TRUE';
+  for(const [i,row] of rawRows.entries()){
+   const r=start+i;set(r,1,typeof row[0]==='string'?row[0]:clean(row[0]));
+   for(const [j,ref] of refs.entries())set(r,j+2,finite(row[ref.index])?row[ref.index]:null);
+   const isComplete=refs.every(ref=>finite(row[ref.index]));
+   set(r,cohort,formulaCell('IF('+guard(refs.map(ref=>ref.index),r)+',"Complete","Missing input")',isComplete?'Complete':'Missing input'));
+   set(r,provenance,urlList(record.sourceRows[i]));
+  }
+  if(!plan){const status='Audit only: '+(result.error||'Formula cannot be parsed')+'. No unverified input columns were included.';set(12,2,status);return {rows,live:false,status,headers:new Set([1,header]),metric:true}}
+  const pending=[],place=(r,c,v)=>pending.push([r,c,v]);let helperIndex=0,step=0;
+  const stepsStart=start+rowCount+2,globalRefs=refs.map(ref=>ref.index),numericLiteral=v=>String(v).replace('e','E');
+  const vector=ast=>ast.type==='column'||ast.type==='unary'&&vector(ast.child)||ast.type==='binary'&&(vector(ast.left)||vector(ast.right))||ast.type==='function'&&ast.name==='ABS'&&vector(ast.child);
+  const checkNumber=v=>{if(!finite(v)||Math.abs(v)>1e100||v!==0&&Math.abs(v)<1e-100)throw Error('Extreme numeric values require the Studio calculation engine');return v};
+  function rowTerm(ast,r){
+   if(ast.type==='number')return {expr:numericLiteral(checkNumber(ast.value)),refs:[]};
+   if(ast.type==='column')return {expr:excelColumn(sourceColumn.get(ast.index))+r,refs:[ast.index]};
+   if(ast.type==='unary'){const term=rowTerm(ast.child,r);return {expr:'('+ast.op+term.expr+')',refs:term.refs}}
+   if(ast.type==='binary'){const a=rowTerm(ast.left,r),b=rowTerm(ast.right,r);return {expr:'('+a.expr+ast.op+b.expr+')',refs:[...new Set([...a.refs,...b.refs])]}}
+   if(ast.type==='function'&&ast.name==='ABS'){const term=rowTerm(ast.child,r);return {expr:'ABS('+term.expr+')',refs:term.refs}}
+   throw Error('Nested aggregate inside row arithmetic is audit-only');
+  }
+  function rowValue(ast,row){
+   if(ast.type==='number')return ast.value;if(ast.type==='column')return finite(row[ast.index])?row[ast.index]:null;
+   if(ast.type==='unary'){const a=rowValue(ast.child,row);return finite(a)?ast.op==='-'?-a:a:null}
+   if(ast.type==='function'&&ast.name==='ABS'){const a=rowValue(ast.child,row);return finite(a)?Math.abs(a):null}
+   if(ast.type==='binary'){const a=rowValue(ast.left,row),b=rowValue(ast.right,row);if(!finite(a)||!finite(b)||ast.op==='/'&&b===0)return null;const v=ast.op==='+'?a+b:ast.op==='-'?a-b:ast.op==='*'?a*b:a/b;return finite(v)?v:null}
+   return null;
+  }
+  function calcStep(label,formula,ast){
+   if(++step>128)throw Error('Calculation exceeds workbook helper limit');const r=stepsStart+step;
+   const cached=MetricFormulas.calculate({ast,references:refs},project.rows,{completeRows}).value;
+   if(cached!==null)checkNumber(cached);place(r,1,label);place(r,2,formulaCell(formula,cached));return 'B'+r;
+  }
+  const numericIf=(values,expression)=>'IF('+ (values.length===1?'ISNUMBER('+values[0]+')':'AND('+values.map(c=>'ISNUMBER('+c+')').join(',')+')') +',IFERROR('+expression+',""),"")';
+  function scalar(ast){
+   if(ast.type==='number')return calcStep('Constant',numericLiteral(checkNumber(ast.value)),ast);
+   if(ast.type==='unary'){const a=scalar(ast.child);return calcStep('Unary '+ast.op,numericIf([a],ast.op+a),ast)}
+   if(ast.type==='binary'){const a=scalar(ast.left),b=scalar(ast.right);return calcStep('Arithmetic '+ast.op,numericIf([a,b],a+ast.op+b),ast)}
+   if(ast.type!=='function')throw Error('Unsupported scalar expression');
+   const method=ast.name;
+   if(method==='ABS'){const a=scalar(ast.child);return calcStep('ABS',numericIf([a],'ABS('+a+')'),ast)}
+   if(!vector(ast.child)){
+    const a=scalar(ast.child),expr=method==='COUNT'?'IF(ISNUMBER('+a+'),1,0)':method==='PREVIOUS'?'""':numericIf([a],a);
+    return calcStep(method,expr,ast);
+   }
+   if(++helperIndex>32)throw Error('Too many per-row calculation terms for one workbook');
+   const c=provenance+helperIndex,col=excelColumn(c);place(header,c,method+' term '+helperIndex);
+   if(!rowCount)return calcStep(method,method==='COUNT'?'0':'""',ast);
+   for(const [i,row] of rawRows.entries()){
+    const r=start+i,term=rowTerm(ast.child,r),needed=completeRows?globalRefs:term.refs,valid=needed.every(index=>finite(row[index]));
+    const cached=valid?rowValue(ast.child,row):null;if(cached!==null)checkNumber(cached);
+    place(r,c,formulaCell('IF('+guard(needed,r)+',IFERROR('+term.expr+',""),"")',cached));
+   }
+   const range=col+start+':'+col+(start+rowCount-1),excel=method==='AVG'?'AVERAGE':method;
+   let expr;if(method==='COUNT')expr='COUNT('+range+')';
+   else if(['FIRST','LAST','PREVIOUS'].includes(method)){
+    const index=method==='FIRST'?0:method==='LAST'?rowCount-1:rowCount-2;
+    expr=index<0?'""':numericIf([col+(start+index)],col+(start+index));
+   }else if(['SUM','AVG','AVERAGE','MIN','MAX','MEDIAN'].includes(method))expr='IF(COUNT('+range+')=0,"",IFERROR('+excel+'('+range+'),""))';
+   else throw Error('Unsupported workbook aggregation');
+   return calcStep(method,expr,ast);
+  }
+  let status;
+  try{
+   for(const row of rawRows)for(const ref of refs)if(finite(row[ref.index]))checkNumber(row[ref.index]);
+   if(result.error)throw Error(result.error);
+   const output=scalar(plan.ast);place(stepsStart,1,'Calculation steps');place(stepsStart,2,'Excel result');place(11,2,formulaCell(numericIf([output],output),result.value));
+   for(const args of pending)set(...args);
+   status='Excel formulas included with cached Studio values; designed to recalculate in Excel independently of PowerPoint slides.';
+   set(12,2,status);return {rows,live:true,status,headers:new Set([1,header,stepsStart]),metric:true};
+  }catch(error){status='Audit only: '+String(error.message||error)+'. Original formula and verified inputs retained.';set(12,2,status);return {rows,live:false,status,headers:new Set([1,header]),metric:true}}
+ }
+ function workbookSheet(sheet){
+  const xmlRows=[];let max=1;
+  for(const [i,row] of sheet.rows.entries()){
+   if(!row)continue;max=Math.max(max,row.length);const cells=[];
+   for(const [j,value] of row.entries()){
+    if(value===null||value===undefined)continue;const name=excelColumn(j+1)+(i+1),wrap=typeof value==='string'&&(value.length>60||value.includes('\n')),style=sheet.headers.has(i+1)?' s="1"':wrap?' s="2"':'';
+    if(value&&typeof value==='object'&&Object.hasOwn(value,'formula')){
+     const cached=value.value,number=finite(cached),type=number?'':' t="str"';
+     cells.push('<c r="'+name+'"'+style+type+'><f>'+xmlText(value.formula)+'</f><v>'+(number?String(cached):xmlText(cached??''))+'</v></c>');
+    }else if(finite(value))cells.push('<c r="'+name+'"'+style+'><v>'+String(value)+'</v></c>');
+    else cells.push('<c r="'+name+'"'+style+' t="inlineStr"><is><t xml:space="preserve">'+xmlText(value)+'</t></is></c>');
+   }
+   if(cells.length){const long=row.some(value=>typeof value==='string'&&(value.length>60||value.includes('\n')));xmlRows.push('<row r="'+(i+1)+'"'+(long?' ht="48" customHeight="1"':'')+'>'+cells.join('')+'</row>')}
+  }
+  const widths=sheet.metric?[43,56]:[28,24,18,20,18,24,65,32,40,50,18,65];
+  const cols=Array.from({length:max},(_,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(widths[i]||24)+'" customWidth="1"/>').join('');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:'+excelColumn(max)+Math.max(1,sheet.rows.length)+'"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+cols+'</cols><sheetData>'+xmlRows.join('')+'</sheetData></worksheet>';
+ }
+ async function metricAuditWorkbook(slides,title){
+  const records=formulaRecords(slides),sheets=[],overview=[['Formula metric audit',title],['PowerPoint limitation','Calculated numbers are editable text snapshots. This workbook is separate and not linked to slides.'],['Calculation policy','Verified Studio values are cached. Excel formulas are provided where supported; audit-only entries retain original expression and inputs without pretending to recalculate.'],[],['Slide','Metric','PowerPoint display','Verified Studio numeric value','Complete rows','Calculation policy','Original Chartform formula','Source','Source note','Source links','Workbook sheet','Excel recalculation']];
+  let cells=0,textUnits=0;
+  for(const [i,record] of records.entries()){
+   const sheet=metricAuditSheet(record),name='Metric '+String(i+1).padStart(2,'0');
+   cells+=sheet.rows.reduce((n,r)=>n+(r?.length||0),0);if(cells>auditMaxCells)throw Error('The metric audit exceeds '+auditMaxCells.toLocaleString('en')+' workbook cells. Use a smaller deck.');
+   textUnits+=sheet.rows.reduce((n,r)=>n+(r||[]).reduce((sum,value)=>sum+(typeof value==='string'?value.length:typeof value?.formula==='string'?value.formula.length:0),0),0);if(textUnits>auditMaxText)throw Error('Metric audit text or source evidence exceeds the workbook size limit. Use a smaller deck.');
+   sheets.push({...sheet,name});overview.push([record.number+' · '+record.slide,record.block.title||'Metric',record.visible,record.result.value,record.result.used+' of '+record.result.total,record.block.completeRows!==false?'Complete rows':'Per-expression values',record.block.formula,record.source,record.sourceNote,record.sourceLinks,name,sheet.live?'Excel formulas included (not slide-linked)':sheet.status]);
+  }
+  sheets.unshift({name:'Overview',rows:overview,headers:new Set([1,5])});
+  await loadLibrary(sources.pptxSrc,()=>window.PptxGenJS);const zip=new window.JSZip();
+  const declaration='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',pkg='http://schemas.openxmlformats.org/package/2006/relationships',office='http://schemas.openxmlformats.org/officeDocument/2006/relationships',main='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  zip.file('[Content_Types].xml',declaration+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>');
+  zip.file('_rels/.rels',declaration+'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+office+'/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  zip.file('xl/workbook.xml',declaration+'<workbook xmlns="'+main+'" xmlns:r="'+office+'"><bookViews><workbookView/></bookViews><sheets>'+sheets.map((s,i)=>'<sheet name="'+xmlText(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets><calcPr calcId="191029" calcMode="auto" fullCalcOnLoad="1" forceFullCalc="1"/></workbook>');
+  zip.file('xl/_rels/workbook.xml.rels',declaration+'<Relationships xmlns="'+pkg+'">'+sheets.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+office+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(sheets.length+1)+'" Type="'+office+'/styles" Target="styles.xml"/></Relationships>');
+  zip.file('xl/styles.xml',declaration+'<styleSheet xmlns="'+main+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+  for(const [i,sheet] of sheets.entries())zip.file('xl/worksheets/sheet'+(i+1)+'.xml',workbookSheet(sheet));
+  return new Blob([await zip.generateAsync({type:'uint8array',compression:'DEFLATE'})],{type:auditMime});
+ }
+
  // Paint each slide onto its corresponding PDF page.
  async function pdf(slides, title, renderPng) {
   const JsPDF = await loadLibrary(sources.pdfSrc, () => window.jspdf?.jsPDF);
@@ -654,5 +832,5 @@
   return document.output('blob');
  }
 
- window.ChartformDeckExport = {powerPoint, pdf};
+ window.ChartformDeckExport = {powerPoint, pdf, exportReview, metricAuditWorkbook};
 })();

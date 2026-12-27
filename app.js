@@ -9897,6 +9897,15 @@ function refreshExportPreview(){
  $('exportSlides').textContent=count===1?'Full project · 1 slide':'Full project · '+count+' slides';
  const hiddenSlides=slideDeck.filter((slide,i)=>(i===activeSlide?currentSlideProject():slide.project).skipPresentation).length;
  if(hiddenSlides)$('exportSlides').textContent+=' · '+hiddenSlides+' hidden in PowerPoint';
+ const fidelity=window.ChartformDeckExport?.exportReview(slideDeck.map((slide,i)=>({project:i===activeSlide?currentSlideProject():slide.project})));
+ if(fidelity){
+  const summary=[fidelity.nativeCharts+' native chart'+(fidelity.nativeCharts===1?'':'s')];if(fidelity.nativeTables)summary.push(fidelity.nativeTables+' editable table'+(fidelity.nativeTables===1?'':'s'));if(fidelity.drawingVisuals)summary.push(fidelity.drawingVisuals+' drawing-only visual'+(fidelity.drawingVisuals===1?'':'s'));if(fidelity.metricCards)summary.push(fidelity.metricCards+' metric snapshot'+(fidelity.metricCards===1?'':'s'));if(fidelity.liveText)summary.push(fidelity.liveText+' live-text snapshot'+(fidelity.liveText===1?'':'s'));
+  $('deckExportHint').textContent=summary.join(' · ')+'. Custom visuals and motion may differ.';
+  const items=$('exportFidelityItems');items.replaceChildren();for(const item of fidelity.items){const row=document.createElement('li');row.textContent='Slide '+item.slide+' · '+item.title+': '+item.reason;items.append(row)}
+  $('exportFidelity').hidden=!fidelity.items.length;$('exportFidelity').open=false;$('exportFidelitySummary').textContent='PowerPoint fidelity details ('+fidelity.items.length+')';
+  $('metricAuditOptions').hidden=!fidelity.formulaCards;$('metricAuditExport').textContent='Metric audit workbook (.xlsx) · '+fidelity.formulaCards;
+ }
+
  for(const url of exportDownloadUrls)URL.revokeObjectURL(url);exportDownloadUrls=[];
  for(const link of $('exports').querySelectorAll('a[data-export]')){
   const format=link.dataset.export,content=format==='animated.svg'?animatedMarkup:markup;
@@ -9946,6 +9955,13 @@ $('copyChartImage').onclick=async()=>{
  }finally{button.disabled=false}
 };
 const deckExportButtons=$('exports').querySelectorAll('button[data-export="pptx"],button[data-export="pdf"]');
+$('metricAuditExport').onclick=async()=>{
+ const button=$('metricAuditExport'),status=$('exportStatus');button.disabled=true;status.textContent='Preparing metric audit workbook…';
+ try{const title=state.projectName||state.title,slides=window.ChartformDeck.getSlides(),file=await window.ChartformDeckExport.metricAuditWorkbook(slides,title);download(file,file.type,'xlsx',title+' metric audit');status.textContent='Metric audit workbook download started. It is not linked to PowerPoint.'}
+ catch(error){status.textContent=error?.message||'Could not export the metric audit workbook.'}
+ finally{button.disabled=false}
+};
+
 for(const button of deckExportButtons)button.onclick=async()=>{
  const format=button.dataset.export,status=$('exportStatus'),label=format==='pptx'?'PowerPoint':'PDF';
  const title=state.projectName||state.title;

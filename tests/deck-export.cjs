@@ -8,7 +8,7 @@ const root = join(__dirname, '..');
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4r8TwHwAFZgIhV6ypwQAAAABJRU5ErkJggg==';
 const fallbackImages = [];
 const loaded = [];
-const context = createContext({ArrayBuffer, Blob, Uint8Array, TextEncoder, TextDecoder, atob, btoa, console, setTimeout, clearTimeout});
+const context = createContext({ArrayBuffer, Blob, Uint8Array, TextEncoder, TextDecoder, URL, atob, btoa, console, setTimeout, clearTimeout,MetricFormulas:require('../metric-formulas.js'),InfographicStudio:require('../infographics.js')});
 context.window = context;
 context.navigator = {userAgent: ''};
 context.Image = class {
@@ -326,6 +326,29 @@ async function check() {
      assert(sheetXml.includes('<v>11</v>'));
    }
  }
+
+ // Exact formula metric snapshot and a separate editable workbook. All
+ // formula inputs are scoped to referenced columns; no unrelated data is copied.
+ const margin='100 * SUM([Revenue] - [Cost] - [Opex]) / SUM([Revenue])';
+ const metricRows=[['Q1',100,60,10,99999],['Q2',200,130,20,99999],['=HYPERLINK("https://invalid.example")',0,5,2,99999],['Q4',150,null,15,99999]];
+ const metricSource={title:'Operating margin',headers:['Quarter','Revenue','Cost','Opex','Unrelated secret'],rows:metricRows,source:'Synthetic planning data',sourceNote:'Source: Internal synthetic fixture',sourceLinks:[{title:'Synthetic source',url:'https://example.com/fixture'}],sourceRows:[['https://example.com/q1'],[],[],['https://example.com/q4']],decimals:2,type:'bar',background:'#131923',color:'#5566cc',infographic:{format:'landscape',blocks:[{id:'margin',kind:'metric',title:'Operating margin',operation:'formula',formula:margin,completeRows:true,metricFormat:'percent'},{id:'per-column',kind:'metric',title:'Per-column total',operation:'formula',formula:'SUM([Revenue]) - SUM([Cost]) - SUM([Opex])',completeRows:false},{id:'nested',kind:'metric',title:'Nested aggregate',operation:'formula',formula:'SUM([Revenue] - AVG([Cost]))',completeRows:true},{id:'bad',kind:'metric',title:'Unknown formula',operation:'formula',formula:'SUM([Unknown])',completeRows:true},{kind:'chart',title:'Drawn waterfall',chartType:'waterfall',series:1},{kind:'chart',title:'Native chart',chartType:'line',series:1},{kind:'table',title:'Editable table'},{kind:'text',title:'Live caption',body:'{{=SUM([Revenue])}}'}]}};
+ const beforeMetric=JSON.stringify(metricSource),fidelity=exporter.exportReview([{name:'Operating margin',project:metricSource}]);
+ assert.deepEqual(JSON.parse(JSON.stringify([fidelity.nativeCharts,fidelity.nativeTables,fidelity.drawingVisuals,fidelity.metricCards,fidelity.formulaCards,fidelity.liveText])),[1,1,1,4,4,1]);assert(fidelity.items.some(x=>/drawing, not chart data/.test(x.reason)));assert(fidelity.items.some(x=>/not Excel-linked/.test(x.reason)));
+ const audit=await exporter.metricAuditWorkbook([{name:'Operating margin',project:metricSource}], 'Metric audit');
+ assert.equal(audit.type,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');assert.equal(JSON.stringify(metricSource),beforeMetric);
+ const auditZip=await context.JSZip.loadAsync(await audit.arrayBuffer()),auditXml=await auditZip.file('xl/worksheets/sheet2.xml').async('string'),overviewXml=await auditZip.file('xl/worksheets/sheet1.xml').async('string');
+ assert.match(overviewXml,/24.33%/);assert.match(overviewXml,/not linked to slides/);assert.match(overviewXml,/Audit only/);
+ assert.match(auditXml,/<c r="B4"><v>24\.333333333333332<\/v>/);assert.match(auditXml,/<c r="B11"><f>IF\(ISNUMBER\(B\d+\)/);assert.match(auditXml,/<c r="B17"><v>0<\/v>/);
+ assert.doesNotMatch(auditXml,/<c r="C18"/);assert.match(auditXml,/<c r="E18" t="str"><f>IF\(COUNT\(B18,C18,D18\)=3/);assert.match(auditXml,/Missing input/);
+ assert.match(auditXml,/<c r="A17"(?: s="2")? t="inlineStr"><is><t xml:space="preserve">=HYPERLINK/);assert.doesNotMatch(auditXml,/<f>[^<]*HYPERLINK/);assert.doesNotMatch(auditXml,/Unrelated secret|99999/);assert.match(auditXml,/https:\/\/example.com\/q4/);
+ // An independent spreadsheet reader recognizes formula cells and their
+ // cached values; the source formula remains literal text, not executable.
+ const excelContext=createContext({ArrayBuffer,Uint8Array,TextEncoder,TextDecoder,console});runInContext(readFileSync(join(root,'vendor/xlsx.full.min.js'),'utf8'),excelContext);
+ const auditBook=excelContext.XLSX.read(await audit.arrayBuffer(),{type:'array',cellFormula:true});assert.deepEqual([...auditBook.SheetNames],['Overview','Metric 01','Metric 02','Metric 03','Metric 04']);const sheet=auditBook.Sheets['Metric 01'];
+ assert.equal(sheet.B5.v,margin);assert.equal(sheet.B5.f,undefined);assert.equal(sheet.B17.v,0);assert.equal(sheet.C18,undefined);assert.equal(sheet.B11.v,metricSource.rows.length&&context.MetricFormulas.evaluate(margin,metricSource).value);assert.ok(sheet.B11.f);assert.equal(auditBook.Sheets['Metric 02'].B11.v,208);assert.ok(auditBook.Sheets['Metric 02'].B11.f);assert.equal(auditBook.Sheets['Metric 03'].B11,undefined);assert.match(auditBook.Sheets['Metric 03'].B12.v,/Audit only/);assert.equal(auditBook.Sheets['Metric 04'].B11,undefined);assert.match(auditBook.Sheets['Metric 04'].B12.v,/Unknown/);
+ const zeroSource={...metricSource,rows:[metricRows[2]],infographic:{format:'landscape',blocks:[metricSource.infographic.blocks[0]]}};
+ const zeroAudit=await exporter.metricAuditWorkbook([{name:'Zero denominator',project:zeroSource}],'Zero denominator');const zeroBook=excelContext.XLSX.read(await zeroAudit.arrayBuffer(),{type:'array',cellFormula:true});assert.equal(zeroBook.Sheets['Metric 01'].B3.v,'—');assert.equal(zeroBook.Sheets['Metric 01'].B4,undefined);assert.ok(zeroBook.Sheets['Metric 01'].B11.f);assert.equal(zeroBook.Sheets['Metric 01'].B15.v,0);
+ console.log('Metric audit export passed: exact 24.33%, separate Excel formulas, complete-row/available-value policy, zero denominator, missing/zero distinction, safe literal formula text and sources.');
 
  const rendered = [];
  const pdf = await exporter.pdf(slides, 'Quarterly review', (markup, scale) => {
