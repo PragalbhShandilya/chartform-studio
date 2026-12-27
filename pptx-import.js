@@ -213,7 +213,7 @@
   }
   return {name:file.name.slice(0,200),slides};
  }
- if(typeof document==='undefined'){module.exports={archive,range,safePart,crc32,inspect};return}
+ if(typeof document==='undefined'){module.exports={archive,range,safePart,crc32,inspect,chartProject};return}
  const importMode=new URLSearchParams(location.search).get('import')==='pptx';
  function openTab(){const url=new URL(location.href);url.search='';url.searchParams.set('import','pptx');url.hash='studio';window.open(url.href,'_blank','noopener,noreferrer')}
  function open(){
@@ -261,6 +261,6 @@
    }catch(error){status.textContent=error.message}
   };dialog.showModal();file.focus();
  }
- window.PptxImport={open:openTab,inspect,archive,range,safePart};
+ window.PptxImport={open:openTab,inspect,archive,range,safePart,chartProject};
  if(importMode&&!recoveredStudio&&location.hash==='#studio')open();
 })();

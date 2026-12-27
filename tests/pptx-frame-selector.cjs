@@ -1,0 +1,72 @@
+// Pure in-memory OOXML patch regression. Python stdlib provides a test-only
+// DOM adapter for Node; browser production uses the standard DOMParser.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{spawnSync}=require('node:child_process');
+const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/qv8AAAAASUVORK5CYII=';
+const script=`import sys,json,xml.etree.ElementTree as E
+try:
+ root=E.fromstring(sys.stdin.buffer.read())
+ def conv(el):
+  return {'tag':el.tag,'attributes':dict(el.attrib),'text':el.text or '','tail':el.tail or '','children':[conv(c) for c in list(el)]}
+ print(json.dumps(conv(root),ensure_ascii=False))
+except Exception as e:
+ print(json.dumps({'error':str(e)}))`;
+function split(name){const m=name.match(/^\{([^}]+)\}(.*)$/);return m?{namespaceURI:m[1],localName:m[2]}:{namespaceURI:null,localName:name}}
+class Node{constructor(data){Object.assign(this,split(data.tag));this.tagName=this.localName;this.attributes=Object.entries(data.attributes).map(([name,value])=>({...split(name),value}));this.children=data.children.map(child=>new Node(child));this._text=data.text;this._tail=data.tail;for(const c of this.children)c.parentElement=this}getAttribute(key){return this.attributes.find(a=>a.namespaceURI===null&&a.localName===key)?.value??null}get textContent(){return this._text+this.children.map(c=>c.textContent+c._tail).join('')}getElementsByTagNameNS(ns,name){return this.children.flatMap(c=>[...(c.localName===name&&(ns==='*'||c.namespaceURI===ns)?[c]:[]),...c.getElementsByTagNameNS(ns,name)])}getElementsByTagName(name){return this.getElementsByTagNameNS('*',name)}}
+global.DOMParser=class{parseFromString(xml){const result=spawnSync('python3',['-c',script],{input:xml,encoding:'utf8',maxBuffer:16*1024*1024});if(result.error)throw result.error;const data=JSON.parse(result.stdout);if(data.error)return {getElementsByTagName:()=>[{}],getElementsByTagNameNS:()=>[{}]};const root=new Node(data);return {documentElement:root,getElementsByTagName:name=>[...(root.localName===name?[root]:[]),...root.getElementsByTagName(name)],getElementsByTagNameNS:(ns,name)=>[...(root.localName===name&&(ns==='*'||root.namespaceURI===ns)?[root]:[]),...root.getElementsByTagNameNS(ns,name)]}}};
+const Import=require('../pptx-import.js'),Revision=require('../pptx-revise.js');
+const c=vm.createContext({ArrayBuffer,Blob,Uint8Array,TextEncoder,TextDecoder,atob,btoa,console,setTimeout,clearTimeout});c.window=c;c.navigator={userAgent:''};c.document={createElement(){return {remove(){}}},head:{append(){}}};try{vm.runInContext(fs.readFileSync('vendor/pptxgen.bundle.js','utf8'),c)}catch(e){console.error(e.message);process.exit(1)}const Zip=c.JSZip;
+const asFile=(bytes,name='synthetic.pptx')=>new File([bytes],name,{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
+const zip=async bytes=>Zip.loadAsync(bytes),names=z=>Object.keys(z.files).sort(),read=(z,n)=>z.file(n).async('uint8array');
+async function bytesIdenticalExcept(a,b,changed){const x=await zip(a),y=await zip(b);assert.deepEqual(names(x),names(y));for(const n of names(x)){if(x.files[n].dir)continue;if(changed.includes(n))assert.notDeepEqual(Buffer.from(await read(x,n)),Buffer.from(await read(y,n)),n+' should change');else assert.deepEqual(Buffer.from(await read(x,n)),Buffer.from(await read(y,n)),n+' must stay byte-identical')}}
+async function mutate(bytes,fn){const z=await zip(bytes);await fn(z);return z.generateAsync({type:'uint8array',compression:'DEFLATE'})}
+async function main(){
+ const g=new c.PptxGenJS();g.layout='LAYOUT_WIDE';
+ const slide=g.addSlide();slide.addText('Quarterly data',{x:.4,y:.15,w:12,h:.5,fontSize:24});
+ const chartOptions={y:1.2,w:5.8,h:4.6,showTitle:true,title:'Quarterly data',barDir:'col',barGrouping:'clustered',valAxisMinVal:0,valAxisMaxVal:100};
+ for(const [x,values] of [[.4,[20,0,null]],[6.6,[90,80,70]]])slide.addChart('bar',[{name:'Revenue',labels:['Q1','Q2','Q3'],values}],{...chartOptions,x});
+ const sibling=g.addSlide();sibling.addText('Unrelated artwork',{x:.4,y:.2,w:10,h:.5});sibling.addImage({data:'data:image/png;base64,'+png,x:1,y:2,w:1,h:1});
+ const original=new Uint8Array(await g.write({outputType:'uint8array',compression:true})),snapshot=Buffer.from(original),file=asFile(original);
+ const report=await Import.inspect(file);assert.match(report.slides[0].error,/exactly one/);
+ await assert.rejects(()=>Revision.preview(file,1),/not supported/);
+ const catalog=await Revision.listChartFrames(file,1);assert.equal(catalog.frames.length,2);assert(catalog.frames.every(f=>f.supported));
+ const [a,b]=catalog.frames;assert.equal(a.chartTitle,b.chartTitle);assert.deepEqual(a.series,b.series);
+ assert.notEqual(a.identity.frameId,b.identity.frameId);assert.notEqual(a.identity.chartRelId,b.identity.chartRelId);assert.notEqual(a.identity.chartPart,b.identity.chartPart);assert.notEqual(a.identity.workbookPart,b.identity.workbookPart);
+ const pa=await Revision.previewFrame(file,a.identity),pb=await Revision.previewFrame(file,b.identity);
+ assert.deepEqual(pa.series[0].values,[20,0,null]);assert.deepEqual(pb.series[0].values,[90,80,70]);
+ assert.equal(pa.title.kind,'chart');assert.equal(pa.coverage[0].selectedFrameId,a.identity.frameId);
+ assert.throws(()=>Revision.stageNotes(pa,'Slide 1: Series "Revenue", Category "Q1", Value: 1'),/do not identify native chart frames/);
+ await assert.rejects(()=>Revision.previewFrame(file,{...a.identity,frameId:b.identity.frameId}),/identity changed/);
+ await assert.rejects(()=>Revision.previewFrame(file,{...a.identity,chartRelId:b.identity.chartRelId}),/identity changed/);
+ const proposal={identity:a.identity,change:{kind:'seriesValues',seriesId:pa.series[0].id,seriesName:pa.series[0].name,formula:pa.series[0].formula,edits:[{rowIndex:0,expected:20,value:0},{rowIndex:1,expected:0,value:15}]}};
+ const updated=await Revision.revise(file,proposal,{JSZip:Zip}),bytes=new Uint8Array(await updated.file.arrayBuffer());assert.deepEqual(updated.changedParts,[a.identity.chartPart,a.identity.workbookPart]);await bytesIdenticalExcept(original,bytes,updated.changedParts);
+ const nx=await Revision.listChartFrames(asFile(bytes),1),a2=await Revision.previewFrame(asFile(bytes),nx.frames[0].identity),b2=await Revision.previewFrame(asFile(bytes),nx.frames[1].identity);
+ assert.deepEqual(a2.series[0].values,[0,15,null]);assert.deepEqual(b2.series[0].values,pb.series[0].values);assert.equal(b2.title.text,pb.title.text);
+ await bytesIdenticalExcept(await read(await zip(original),a.identity.workbookPart),await read(await zip(bytes),a.identity.workbookPart),updated.changedWorkbookParts);
+ await assert.rejects(()=>Revision.revise(asFile(bytes),proposal,{JSZip:Zip}),/identity changed/);
+ const renamed=await Revision.revise(file,{identity:b.identity,change:{kind:'title',target:pb.title,value:'Second chart updated'}},{JSZip:Zip}),nameBytes=new Uint8Array(await renamed.file.arrayBuffer());
+ assert.deepEqual(renamed.changedParts,[b.identity.chartPart]);await bytesIdenticalExcept(original,nameBytes,renamed.changedParts);
+ const titles=await Revision.listChartFrames(asFile(nameBytes),1);assert.equal(titles.frames[0].chartTitle,'Quarterly data');assert.equal(titles.frames[1].chartTitle,'Second chart updated');
+ await assert.rejects(()=>Revision.revise(file,{identity:b.identity,change:{kind:'title',target:{kind:'slide',shapeId:'2',text:'Quarterly data',supported:true},value:'Wrong target'}},{JSZip:Zip}),/ambiguous/);
+ const relPath=part=>{const pieces=part.split('/'),leaf=pieces.pop();return [...pieces,'_rels',leaf+'.rels'].join('/')};
+ const hash=async bytes=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
+ const changeRel=async (part,from,to)=>mutate(original,async z=>{const rel=relPath(part),xml=await z.file(rel).async('string'),a=from.split('/').pop(),b=to.split('/').pop();assert(xml.includes(a));z.file(rel,xml.replace(a,b));});
+ const sharedBook=await changeRel(b.identity.chartPart,b.identity.workbookPart,a.identity.workbookPart),bookCatalog=await Revision.listChartFrames(asFile(sharedBook),1);assert(bookCatalog.frames.every(f=>!f.supported&&/shared/.test(f.reason)));
+ await assert.rejects(async()=>Revision.previewFrame(asFile(sharedBook),{...a.identity,sha256:await hash(sharedBook)}),/workbook is shared/);
+ const sharedChart=await changeRel(a.identity.slidePart,b.identity.chartPart,a.identity.chartPart),chartCatalog=await Revision.listChartFrames(asFile(sharedChart),1);assert(chartCatalog.frames.every(f=>!f.supported&&/shared/.test(f.reason)));
+ const reusedId=await mutate(original,async z=>{const xml=await z.file(a.identity.slidePart).async('string'),from='r:id="'+b.identity.chartRelId+'"',to='r:id="'+a.identity.chartRelId+'"';assert(xml.includes(from));z.file(a.identity.slidePart,xml.replace(from,to));});
+ const idCatalog=await Revision.listChartFrames(asFile(reusedId),1);assert(idCatalog.frames.every(f=>!f.supported&&/ambiguous/.test(f.reason)));
+ // Unsupported native chart types on the same slide remain untouched.
+ const mixed=new c.PptxGenJS();mixed.layout='LAYOUT_WIDE';const mixedSlide=mixed.addSlide();
+ mixedSlide.addChart('bar',[{name:'Revenue',labels:['Q1','Q2'],values:[2,3]}],{...chartOptions,x:.4});
+ mixedSlide.addChart('pie',[{name:'Other',labels:['A','B'],values:[4,6]}],{x:6.6,y:1.2,w:5.8,h:4.6,showTitle:true,title:'Unsupported sibling'});
+ const mixedBytes=new Uint8Array(await mixed.write({outputType:'uint8array',compression:true})),mixedFile=asFile(mixedBytes),mixedCatalog=await Revision.listChartFrames(mixedFile,1);
+ assert(mixedCatalog.frames[0].supported);assert.equal(mixedCatalog.frames[1].supported,false);assert.match(mixedCatalog.frames[1].reason,/Unsupported chart type/);
+ const mixedPlan=await Revision.previewFrame(mixedFile,mixedCatalog.frames[0].identity),selected=mixedPlan.series[0];
+ const mixedResult=await Revision.revise(mixedFile,{identity:mixedPlan.identity,change:{kind:'seriesValues',seriesId:selected.id,seriesName:selected.name,formula:selected.formula,edits:[{rowIndex:0,expected:2,value:1}]}},{JSZip:Zip});
+ const changedMixed=new Uint8Array(await mixedResult.file.arrayBuffer());
+ await bytesIdenticalExcept(mixedBytes,changedMixed,mixedResult.changedParts);
+ assert.equal((await Revision.listChartFrames(asFile(changedMixed),1)).frames[1].supported,false);
+ assert.deepEqual(Buffer.from(original),snapshot);
+ console.log('Explicit native frame selection passed: same-slide identical names, precise frame/relationship identities, chart-only title and one-series values, sibling ZIP bytes and workbook preserved, stale/shared/ambiguous rejected.');
+}
+main().catch(error=>{console.error(error);process.exitCode=1}).finally(()=>delete global.DOMParser);

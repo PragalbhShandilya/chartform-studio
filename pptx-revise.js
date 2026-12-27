@@ -39,21 +39,84 @@
   if(matches.length!==1)return {supported:false,reason:'Title is ambiguous or not a single editable run'};
   const match=matches[0];return match.error||!safeText(match.text)?{supported:false,reason:match.error||'Title must be a single bounded text run'}:{...match,supported:true};
  }
- async function inspectTarget(file,slideNumber){
+ async function slideContext(file,slideNumber){
   if(!file||!/^.+\.pptx$/i.test(file.name)||file.size>25*MiB||!Number.isInteger(slideNumber)||slideNumber<1||slideNumber>30)fail('Choose a PPTX up to 25 MB and an explicit slide number (1–30)');
   const bytes=new Uint8Array(await file.arrayBuffer()),zip=archiveBound(bytes,outerLimit);protectedPackage(zip);
-  const inspection=await importer.inspect(file),slide=inspection.slides.find(s=>s.index===slideNumber);if(!slide||slide.error)fail('Selected slide is not supported: '+(slide?.error||'slide missing'));
   const manifest='ppt/presentation.xml',presentation=await zip.xml(manifest),ids=kids(child(presentation,'sldIdLst'),'sldId');
-  const slidePart=resolved(await readRelations(zip,manifest),manifest,relID(ids[slideNumber-1]),'slide');
+  if(presentation.localName!=='presentation'||!ids.length||ids.length>30||slideNumber>ids.length)fail('Choose an existing slide from a presentation with 1–30 slides');
+  const manifestRels=await readRelations(zip,manifest),slidePart=resolved(manifestRels,manifest,relID(ids[slideNumber-1]),'slide');
+  if(new Set(ids.map(id=>resolved(manifestRels,manifest,relID(id),'slide'))).size!==ids.length)fail('Duplicate slide relationship');
   if(!/^ppt\/slides\/[^/]+\.xml$/i.test(slidePart))fail('Unexpected slide part');
   const slideRoot=await zip.xml(slidePart),tree=child(child(slideRoot,'cSld'),'spTree');
-  const frame=one(kids(tree,'graphicFrame').filter(n=>all(n,'chart').length===1),'Selected slide has ambiguous chart frames');
-  const frameId=attr(child(child(frame,'nvGraphicFramePr'),'cNvPr'),'id');if(!/^\d+$/.test(frameId||''))fail('Selected chart frame has no stable ID');
-  const chartPart=resolved(await readRelations(zip,slidePart),slidePart,relID(all(frame,'chart')[0]),'chart');
+  if(slideRoot.localName!=='sld'||!tree)fail('Invalid slide');
+  return {bytes,zip,slideNumber,slidePart,slideRoot,tree,sha256:await digest(bytes),slideRelations:await readRelations(zip,slidePart)};
+ }
+ // An explicit native frame is identified by its stable nonvisual ID and
+ // exact chart relationship and part, never by frame order or a fuzzy title.
+ function nativeFrames(context){return kids(context.tree,'graphicFrame').filter(frame=>all(frame,'chart').length);}
+ async function frameParts(context,frame,explicit=false){
+  const {zip,slidePart,slideRoot,slideRelations}=context;
+  const chartNode=one(all(frame,'chart'),'Selected frame has ambiguous chart references'),nv=child(child(frame,'nvGraphicFramePr'),'cNvPr'),frameId=attr(nv,'id'),chartRelId=relID(chartNode);
+  if(!/^\d+$/.test(frameId||'')||!chartRelId)fail('Selected chart frame has no stable ID or chart relationship');
+  if(explicit&&(frame.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||chartNode.namespaceURI!=='http://schemas.openxmlformats.org/drawingml/2006/chart'||chartNode.parentElement?.localName!=='graphicData'||!Array.from(chartNode.attributes||[]).some(a=>a.localName==='id'&&a.namespaceURI==='http://schemas.openxmlformats.org/officeDocument/2006/relationships'&&a.value===chartRelId)))fail('Unsupported native chart frame namespace or structure');
+  if(explicit&&(all(slideRoot,'cNvPr').filter(node=>attr(node,'id')===frameId).length!==1||all(slideRoot,'chart').filter(node=>relID(node)===chartRelId).length!==1))fail('Chart frame identity or relationship is ambiguous on this slide');
+  const chartPart=resolved(slideRelations,slidePart,chartRelId,'chart');
   if(!/^ppt\/charts\/[^/]+\.xml$/i.test(chartPart))fail('Unexpected chart part');
-  const chartRoot=await zip.xml(chartPart),chart=child(chartRoot,'chart'),plot=child(chart,'plotArea'),group=one(kids(plot).filter(n=>/Chart$/.test(n.localName)),'Selected chart group is ambiguous');
+  const chartRoot=await zip.xml(chartPart);if(explicit&&chartRoot.namespaceURI!=='http://schemas.openxmlformats.org/drawingml/2006/chart')fail('Unsupported native chart part namespace');const chart=child(chartRoot,'chart'),plot=child(chart,'plotArea'),group=one(kids(plot).filter(n=>/Chart$/.test(n.localName)),'Selected chart group is ambiguous');
   const workbookPart=resolved(await readRelations(zip,chartPart),chartPart,relID(one(kids(chartRoot,'externalData'),'Selected chart has no unique workbook')),'package');
   if(!/^ppt\/embeddings\/[^/]+\.xlsx$/i.test(workbookPart))fail('Unexpected embedded workbook part');
+  const identity={sha256:context.sha256,slideNumber:context.slideNumber,slidePart,frameId,chartPart,workbookPart,...(explicit?{chartRelId}:{})};
+  return {frame,frameName:attr(nv,'name')||'',chartRoot,group,identity};
+ }
+ async function explicitFrame(context,selector){
+  if(selector.sha256!==context.sha256||selector.slideNumber!==context.slideNumber||selector.slidePart!==context.slidePart||typeof selector.chartRelId!=='string')fail('Selected presentation/frame identity changed since preview');
+  const frames=nativeFrames(context);if(frames.length>12)fail('Choose a slide with at most 12 top-level native chart frames');
+  const frame=one(frames.filter(node=>attr(child(child(node,'nvGraphicFramePr'),'cNvPr'),'id')===selector.frameId),'Selected native chart frame is missing or ambiguous');
+  const parts=await frameParts(context,frame,true);
+  if(!sameFields(selector,parts.identity))fail('Selected presentation/frame identity changed since preview');
+  await verifyExclusivePart(context.zip,parts.identity.chartPart,context.slidePart,'Native chart');
+  await verifyExclusivePart(context.zip,parts.identity.workbookPart,parts.identity.chartPart,'Embedded workbook');
+  return parts;
+ }
+ // This discovery method does not broaden the existing one-chart-per-slide
+ // import. It exposes only explicit, verified native chart frame identities.
+ async function listChartFrames(file,slideNumber){
+  const context=await slideContext(file,slideNumber),frames=nativeFrames(context);
+  if(frames.length>12)fail('Choose a slide with at most 12 top-level native chart frames');
+  const budget={remaining:24*MiB},results=[];
+  for(const [index,frame] of frames.entries()){
+   const frameId=attr(child(child(frame,'nvGraphicFramePr'),'cNvPr'),'id');
+   try{
+    const parts=await frameParts(context,frame,true);
+    await verifyExclusivePart(context.zip,parts.identity.chartPart,context.slidePart,'Native chart');
+    await verifyExclusivePart(context.zip,parts.identity.workbookPart,parts.identity.chartPart,'Embedded workbook');
+    const {project}=await importer.chartProject(context.zip,parts.identity.chartPart,budget);
+    results.push({index:index+1,frameName:parts.frameName,chartTitle:project.title,series:project.headers.slice(1),identity:parts.identity,supported:true});
+   }catch(error){results.push({index:index+1,frameId,supported:false,reason:String(error.message||error).slice(0,300)})}
+  }
+  return {slideNumber,sha256:context.sha256,frames:results};
+ }
+ function explicitChartTitle(chartRoot){
+  const title=child(child(chartRoot,'chart'),'title'),texts=all(title,'t');
+  if(texts.length!==1||all(title,'fld').length||all(title,'hlinkClick').length||!safeText(texts[0].textContent))return {supported:false,reason:'Selected chart title is missing, complex or not a single bounded text run'};
+  return {kind:'chart',text:texts[0].textContent,supported:true};
+ }
+ async function inspectTarget(file,slideNumber,selector){
+  const context=await slideContext(file,slideNumber),{bytes,zip,slideRoot,tree}=context;
+  const inspection=await importer.inspect(file);
+  let slide=inspection.slides.find(s=>s.index===slideNumber),parts;
+  if(selector){
+   parts=await explicitFrame(context,selector);
+   const {project,warnings}=await importer.chartProject(zip,parts.identity.chartPart,{remaining:24*MiB});
+   // Do not infer a slide-wide heading/source from another chart. Only the
+   // selected native chart title and mapped values are eligible in this mode.
+   slide={index:slideNumber,title:project.title,project,warnings};
+  }else{
+   if(!slide||slide.error)fail('Selected slide is not supported: '+(slide?.error||'slide missing'));
+   const frame=one(kids(tree,'graphicFrame').filter(n=>all(n,'chart').length===1),'Selected slide has ambiguous chart frames');
+   parts=await frameParts(context,frame);
+  }
+  const {chartRoot,group,identity}=parts;
   const series=kids(group,'ser').map((series,i)=>{
    const id=attr(child(series,'idx')),name=slide.project.headers[i+1],formula=child(child(child(series,'val'),'numRef'),'f')?.textContent;
    if(!/^\d+$/.test(id||'')||!name||!formula)fail('Selected series lacks a stable workbook identity');
@@ -61,8 +124,7 @@
    return {id,name,formula,values:slide.project.rows.map(r=>r[i+1]),categories:slide.project.rows.map(r=>r[0])};
   });
   if(new Set(series.map(s=>s.id)).size!==series.length||series.length!==slide.project.headers.length-1)fail('Ambiguous series identity');
-  const identity={sha256:await digest(bytes),slideNumber,slidePart,frameId,chartPart,workbookPart};
-  return {bytes,zip,inspection,slide,slideRoot,chartRoot,group,identity,title:titleCandidate(slideRoot,chartRoot,slide.project),series};
+  return {bytes,zip,inspection,slide,slideRoot,chartRoot,group,identity,title:selector?explicitChartTitle(chartRoot):titleCandidate(slideRoot,chartRoot,slide.project),series};
  }
  // Review must not present a rounded source as an exact editable input.
  // Keep unsupported/ambiguous cells in the original untouched; only verified
@@ -82,7 +144,10 @@
    }catch{return {...s,sourceErrors:s.values.map(v=>v===null?null:unsupported)}}
   }));
  }
- async function preview(file,slideNumber){const x=await inspectTarget(file,slideNumber);return {identity:x.identity,title:x.title,series:await annotateRawSources(x),axisBounds:{min:x.slide.project.valueMin??null,max:x.slide.project.valueMax??null},coverage:x.inspection.slides.map(s=>({index:s.index,...(s.error?{unsupported:s.error}:{title:s.title})}))}}
+ async function previewResult(x){return {identity:x.identity,title:x.title,series:await annotateRawSources(x),axisBounds:{min:x.slide.project.valueMin??null,max:x.slide.project.valueMax??null},coverage:x.inspection.slides.map(s=>({index:s.index,...(s.index===x.identity.slideNumber&&Object.hasOwn(x.identity,'chartRelId')?{title:x.slide.title,selectedFrameId:x.identity.frameId}:s.error?{unsupported:s.error}:{title:s.title})}))}}
+ async function preview(file,slideNumber){return previewResult(await inspectTarget(file,slideNumber))}
+ async function previewFrame(file,selector){if(!selector||typeof selector.chartRelId!=='string')fail('Choose an explicit native chart frame identity');return previewResult(await inspectTarget(file,selector.slideNumber,selector))}
+
  // The browser DOM is used for semantic validation. Independently index the
  // exact lexical spans of modified XML to preserve all other bytes, including
  // original prefixes, whitespace, text runs and styling. Reject complex target
@@ -155,7 +220,7 @@
  async function revise(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
   if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');const identity=proposal?.identity,change=proposal?.change;
   if(!identity||!change||!['title','seriesValues'].includes(change.kind))fail('Choose exactly one previewed title or series-value revision');
-  const target=await inspectTarget(file,identity.slideNumber);if(!sameFields(identity,target.identity))fail('Selected presentation or slide/chart identity changed since preview');
+  const explicit=Object.hasOwn(identity,'chartRelId'),target=await inspectTarget(file,identity.slideNumber,explicit?identity:undefined);if(!sameFields(identity,target.identity))fail('Selected presentation or slide/chart identity changed since preview');
   const changes=new Map(),expected=structuredClone(target.slide.project),innerModified=[];let innerVerified=0;
   if(change.kind==='title'){
    if(!target.title.supported||!sameFields(change.target,target.title)||!safeText(change.value)||change.value===target.title.text)fail('Title is ambiguous, stale, unchanged or invalid');
@@ -173,16 +238,19 @@
    const col=target.series.findIndex(s=>s.id===series.id)+1;for(const edit of edits)expected.rows[edit.rowIndex][col]=edit.value;
   }
   const updated=await rewriteArchive(target.bytes,changes,Zip),afterZip=archiveBound(updated,outerLimit),verifiedParts=await compareParts(target.zip,afterZip,new Set(changes.keys()),outerLimit);
-  const blob=new Blob([updated],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'});const modified=new File([blob],file.name,{type:blob.type});const checked=await importer.inspect(modified);
-  const after=checked.slides.find(s=>s.index===identity.slideNumber);if(!after||after.error||after.project.title!==expected.title||!eq(after.project.headers,expected.headers)||!eq(after.project.rows,expected.rows))fail('Revised native chart did not match the expected title and workbook values');
+  const blob=new Blob([updated],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'});const modified=new File([blob],file.name,{type:blob.type});
+  const updatedSha=await digest(updated),rechecked=explicit?await inspectTarget(modified,identity.slideNumber,{...identity,sha256:updatedSha}):null;
+  const checked=rechecked?.inspection||await importer.inspect(modified);
+  const after=rechecked?.slide||checked.slides.find(s=>s.index===identity.slideNumber);if(!after||after.error||after.project.title!==expected.title||!eq(after.project.headers,expected.headers)||!eq(after.project.rows,expected.rows))fail('Revised native chart did not match the expected title and workbook values');
   const appearance=project=>{const {title,rows,decimals,...unchanged}=project;return unchanged};if(!eq(appearance(after.project),appearance(expected)))fail('Target chart appearance or source metadata changed unexpectedly');
   for(const before of target.inspection.slides){if(before.index===identity.slideNumber)continue;const newer=checked.slides.find(s=>s.index===before.index);if(!eq(before,newer))fail('An untouched slide inspection changed')}
-  return {file:blob,sha256:await digest(updated),changedParts:[...changes.keys()],changedWorkbookParts:innerModified,verifiedUnchangedParts:verifiedParts,verifiedUnchangedWorkbookParts:innerVerified};
+  return {file:blob,sha256:updatedSha,changedParts:[...changes.keys()],changedWorkbookParts:innerModified,verifiedUnchangedParts:verifiedParts,verifiedUnchangedWorkbookParts:innerVerified};
  }
  // Deliberately literal meeting directives. No scope inheritance, fuzzy matching,
  // implied units, or automatic application. A batch targets one selected slide and
  // one title or one series of existing numeric cells; other notes must be resolved.
  function stageNotes(plan,notes){
+  if(plan?.identity&&Object.hasOwn(plan.identity,'chartRelId'))fail('Structured meeting directives do not identify native chart frames. Use manual frame revisions.');
   if(!plan?.identity||typeof notes!=='string'||notes.length>12000)fail('Select a verified slide and enter up to 12,000 characters of notes.');
   const lines=notes.split(/\r?\n/).map((text,i)=>({text:text.trim(),line:i+1})).filter(x=>x.text);
   if(!lines.length||lines.length>100)fail('Enter 1–100 explicit numbered directives.');
@@ -208,5 +276,5 @@
   }
   return {identity:plan.identity,change,report};
  }
- const api={preview,revise,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
+ const api={preview,previewFrame,listChartFrames,revise,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
 })();
