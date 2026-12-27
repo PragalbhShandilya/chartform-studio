@@ -55,7 +55,8 @@ const referenceRegions=[{id:1,x:61,y:45,width:10,height:8}];
 const result={message:'Recreated.',chart,pointStyleEdits:[{blockId:'',rowIndex:2,seriesIndex:1,color:'#e65926'}],
  overlayEdits:[{blockId:'',type:'text',text:'East leads',rowIndex:2,seriesIndex:1},{blockId:'',type:'arrow',rowIndex:2,seriesIndex:1}],requestPlan:[]};
 let committed,mode='chart',providerResult=result;
-const context=vm.createContext({initial,InfographicStudio,state:{...initial,projectName:'Image project'},location:{hostname:'example.com'},
+const gate=require('../ai-context-preview.js');let reviewedImage=0;
+const context=vm.createContext({initial,InfographicStudio,ChartformContextPreview:{dispatch:(body,options)=>gate.dispatch(body,{...options,review:async manifest=>{reviewedImage++;assert.match(manifest.included.join(' '),/Reference image/);return 'send'}})},state:{...initial,projectName:'Image project'},location:{hostname:'example.com'},
  aiRequestPayload:()=>({conversation:[{role:'user',message:'Use readable labels'}],conversationSummary:[]}),hasWorkingDataDraft:()=>false,preferredAIFormat:()=>mode,setAITaskProgress:()=>{},
  fetch:async(_url,{body})=>{
   assert.deepEqual(JSON.parse(body).referenceImageSize,{width:1000,height:1400});
@@ -108,6 +109,7 @@ vm.runInContext(source.slice(source.indexOf('function recreateChartImagePage('),
  await recreate();
  assert.equal(committed.infographic.blocks[1].body,'Top lines\nSecond line');
  assert.equal(native.blocks[1].body,String.raw`Top lines\nSecond line`);
+ assert.equal(reviewedImage,3,'Each distinct image recreation was reviewed');
  console.log('Image recreation applies per-mark styles, annotations and final verification before commit.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

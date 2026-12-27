@@ -1,8 +1,10 @@
-# Outbound-context preview (not loaded or deployed)
+# Outbound-context preview and browser dispatch review
 
-This isolated prototype targets the browser request shape in 608d64a.
-The security resolver must establish scope independently; this module only
-describes what an exact prepared request body contains.
+The original prototype targeted the browser request shape in 608d64a.
+The integrated `ai-context-preview.js` module describes the exact browser request,
+requires review for data-bearing requests and dispatches only approved bytes.
+Scope resolution remains an independent prerequisite. No claim is made about
+downstream provider storage, processing or exact relay content.
 
 ## Contract
 
@@ -21,8 +23,9 @@ describes what an exact prepared request body contains.
   not downstream provider handling.
 - render(composer, manifest) places a compact, keyboard accessible disclosure
   just before the existing form. No new send controls or outbound actions.
-  Explicitly labeled prototype. Native details, keyboard scrollable payload
-  summary region, responsive one-row collapsed state.
+  Native details, keyboard scrollable payload summary region, responsive
+  one-row collapsed state. Production confirmation uses a separate native
+  modal with Cancel initially focused.
 - Immediately before dispatch or reviewing a changed draft, call
   checkFresh(manifest, exactBody). A changed body or unknown manifest returns
   review required; only dispatch the same body that was reviewed. If changed,
@@ -32,9 +35,16 @@ describes what an exact prepared request body contains.
   exact final body, not the initial prompt plan. Only claim provider scope
   if server-side payload forwarding is audited; browser manifest cannot
   attest provider-retention policies or downstream context transformations.
-  Keep the prototype label until real gate integration.
+  The image recreation and meeting mapping/proposal paths use the same browser
+  dispatch gate. Each multi-step deck call is reviewed independently.
+  Narrowing excludes current deck slide context and previous chat, not the
+  active chart or explicitly selected uploads; the new body is reviewed again.
 
 Run pure tests without browser: node tests/ai-context-preview.cjs.
+The actual client-boundary tests intercept fetch and use synthetic review choices.
+Run `npm run check:context-browser` for actual native modal, cancel/abort,
+exact-byte review, narrower context and mobile reflow against a loopback-only
+synthetic API (requires existing Chrome, no provider calls).
 Separate local hidden browser QA injected this component into the actual
 AI and Studio screens at 1440×900, 768×1024, 390×844, 320×640 and 400×300.
 It verified Enter/Space disclosure, keyboard access to scrollable details,

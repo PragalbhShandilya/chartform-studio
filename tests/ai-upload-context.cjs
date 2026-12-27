@@ -1,6 +1,7 @@
 // Test actual client preflight and outbound request serialization with
 // synthetic data only. Never call a hosted AI provider.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const gate=require('../ai-context-preview.js');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end));
 const fixtures=()=>new Map([
@@ -12,12 +13,14 @@ const fixtures=()=>new Map([
  ['b/Regional.csv',{tables:[{name:'b/Regional.csv',synthetic:'REGION_B_20'}]}],
 ]);
 function fixture(){
- const datasetFiles=fixtures(),chatHistory=[],calls=[],sent=[],progress=[];
+ const datasetFiles=fixtures(),chatHistory=[],calls=[],sent=[],progress=[],reviewed=[];
+ let decision='send';
  const signal=new AbortController().signal;
  const state={title:'ACTIVE_TITLE_PRIVATE',source:'unrelated.xlsx',type:'bar',headers:['Category','ACTIVE_HEADER_PRIVATE'],rows:[['ACTIVE_PRIVATE',77331]],infographic:null};
  const sibling={title:'SIBLING_TITLE_PRIVATE',source:'other.docx',type:'bar',headers:['Category','SIBLING_HEADER_PRIVATE'],rows:[['SIBLING_PRIVATE',98765]],infographic:null};
  const context=vm.createContext({
   datasetFiles,chatHistory,location:{hostname:'synthetic.local'},maxProjectSlides:30,
+  ChartformContextPreview:{dispatch:(body,options)=>gate.dispatch(body,{...options,review:async manifest=>{reviewed.push(manifest);return typeof decision==='function'?decision(manifest):decision;}})},
   state,slideDeck:[{project:state},{project:sibling}],activeSlide:0,editingInfoChart:false,
   currentSlideProject:()=>state,preferredAIFormat:()=> 'chart',TextEncoder,InfographicStudio:{maxBlocks:80},pendingNewAISlide:null,
   olderAIConversation:[{role:'user',message:'OLDER_PRIVATE'}],
@@ -43,7 +46,7 @@ function fixture(){
  const start=source.indexOf('async function hostedChartAssistant(');
  const next=source.indexOf('\nconst docks=',start);
  vm.runInContext(source.slice(start,next),context);
- return {context,datasetFiles,chatHistory,calls,sent,progress,signal};
+ return {context,datasetFiles,chatHistory,calls,sent,progress,signal,reviewed,setDecision:value=>{decision=value;}};
 }
 const normalize=value=>JSON.parse(JSON.stringify(value));
 const paths=(f)=>f.calls.filter(call=>call.type==='worker').at(-1)?.refs;
@@ -163,6 +166,21 @@ const paths=(f)=>f.calls.filter(call=>call.type==='worker').at(-1)?.refs;
  assert.equal(sent.length,previousCount);
  const ordinary=await intercept('Describe the current chart');
  assert.match(sent.at(-1),/ACTIVE_PRIVATE/);assert.match(sent.at(-1),/CONVERSATION_PRIVATE/);
+ const ordinaryManifest=f.reviewed.at(-1);assert.match(ordinaryManifest.included.join(' '),/Current chart context|Previous chat/);assert.doesNotMatch(JSON.stringify(ordinaryManifest),/ACTIVE_PRIVATE|SIBLING_PRIVATE|CONVERSATION_PRIVATE|OLDER_PRIVATE/);
+ f.setDecision(manifest=>manifest.canNarrow?'narrow':'send');
+ const stripped=await intercept('Describe the current chart');assert.match(sent.at(-1),/ACTIVE_PRIVATE/);assert.doesNotMatch(sent.at(-1),/SIBLING_PRIVATE|CONVERSATION_PRIVATE|OLDER_PRIVATE/);
+ assert.deepEqual(stripped.slides,[]);assert.deepEqual(stripped.conversation,[]);
+ f.setDecision('cancel');const cancelled=sent.length;
+ await assert.rejects(()=>context.hostedChartAssistant('Use forecast.xlsx',signal,()=>{},null,false),/cancelled before sending/);assert.equal(sent.length,cancelled);
+ f.setDecision('send');
+ // Message-only requires no additional approval. Unknown request body
+ // shape is rejected at the actual boundary before fetch.
+ const reviewedBefore=f.reviewed.length;
+ await assert.rejects(()=>context.requestChartResult({prompt:'Hello',destination:'new',chart:null,conversation:[],slides:[]},signal,()=>{}),/SYNTHETIC_INTERCEPT/);
+ assert.equal(f.reviewed.length,reviewedBefore);
+ const malformedBefore=sent.length;
+ await assert.rejects(()=>context.requestChartResult({prompt:'Hello',destination:'new',unexpected:'SECRET'},signal,()=>{}),/Unable to verify/);assert.equal(sent.length,malformedBefore);
+
  for(const [path,entry] of fixtures())datasetFiles.set(path,entry);
  // A failed/missing or ambiguous selection never reaches the hosted request.
  const count=sent.length;

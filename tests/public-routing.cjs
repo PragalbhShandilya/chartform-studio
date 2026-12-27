@@ -2,6 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync('app.js','utf8');
 const layout=require('../category-layout.js');
+const gate=require('../ai-context-preview.js');
 const code=source.slice(source.indexOf('async function interpret('),source.indexOf('async function worldBankChart('));
 const context={chartTypeNames:'line|bar',chartTypeFor:type=>type.toLowerCase(),indicators:[[/unemployment/i,'test']],countries:[[/Canada/i,'CAN','Canada']],worldBankChart:async()=>({connector:'World Bank'}),AbortSignal,Date};
 vm.createContext(context);vm.runInContext(code,context);
@@ -13,6 +14,7 @@ vm.createContext(context);vm.runInContext(code,context);
  const updates=[];
  const responses=[];
  const workflow={
+  ChartformContextPreview:{dispatch:(body,options)=>gate.dispatch(body,{...options,review:async()=> 'send'})},
   ...context,state:project,structuredClone,chartNumber:String,aiHasResult:true,editingInfoChart:false,chatHistory:[],olderAIConversation:[],draft:true,
   TextEncoder,...layout,InfographicStudio:{panelColumns:(_,block)=>block.chartSeries||[]},activeSlide:0,slideDeck:[{}],currentSlideProject:()=>workflow.state,
   $:()=>({value:'infographic'}),hasFormulaDrafts:()=>workflow.draft,hasWorkingDataDraft:()=>false,

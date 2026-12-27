@@ -7082,7 +7082,9 @@ async function generateAIDeck(prompt,plan,signal,progress){
 }
 
 async function requestChartResult(payload,signal,progress){
- const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,stream:true}),signal});
+ const body=JSON.stringify({...payload,stream:true});
+ if(typeof ChartformContextPreview==='undefined')throw Error('AI context review is unavailable. Reload and try again. No request was sent.');
+ const response=await ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher:fetch});
  const stageLabels={reading:'Processing request',planning:'Breaking down your request',applying:'Working through the plan',searching:'Finding data',sources:'Reading sources',
   calculating:'Calculating and cross-checking data',building:'Building the chart',formatting:'Formatting the chart',verifying:'Checking the requested changes',checked:'Checking each requirement',verified:'Request checks passed',repairing:'Refining the result'};
  const result=await readHostedChartResponse(response,task=>{
@@ -8401,7 +8403,9 @@ async function recreateChartImage(prompt,image,signal,newSlide=false){
  const {conversation,conversationSummary}=aiRequestPayload(prompt,newSlide);
  setAITaskProgress('Reading chart labels and values');
  const {referenceImage,referenceName,referenceImageSize,referenceRegions}=image;
- const response=await fetch('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,outputMode:preferredAIFormat(),destination:newSlide?'new':'current',image:referenceImage,referenceImageSize,referenceRegions,conversation,conversationSummary}),signal});
+ const body=JSON.stringify({prompt,outputMode:preferredAIFormat(),destination:newSlide?'new':'current',image:referenceImage,referenceImageSize,referenceRegions,conversation,conversationSummary});
+ if(typeof ChartformContextPreview==='undefined')throw Error('AI context review is unavailable. Reload and try again. No request was sent.');
+ const response=await ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher:fetch});
  const result=await response.json();
  if(!response.ok)throw Error(result.error||'Could not recreate the chart.');
  signal.throwIfAborted();

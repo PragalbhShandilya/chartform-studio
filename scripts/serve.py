@@ -47,6 +47,7 @@ ASSETS = {
             "pptx-import.js",
             "deck-preflight.js",
             "deck-preflight-ui.js",
+            "ai-context-preview.js",
             "deck-export.js",
             "infographics.js",
             "metric-formulas.js",
