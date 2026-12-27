@@ -18,6 +18,6 @@ function zip(name,content,{declared=Buffer.byteLength(content),flags=0,badCRC=fa
  await assert.rejects(()=>archive(zip('x','test',{badCRC:true})).part('x'),/checksum/);
  await assert.rejects(()=>archive(zip('x','test'),2).part('x'),/size limit/);
  const budget={remaining:4};await archive(zip('x','test'),10,budget).part('x');assert.equal(budget.remaining,0);await assert.rejects(()=>archive(zip('x','more'),10,budget).part('x'),/size limit/);
- const app=fs.readFileSync('app.js','utf8');assert.match(app,/params\.get\('import'\)==='pptx'\?sessionStorage:localStorage/);
+ const app=fs.readFileSync('app.js','utf8');assert.match(app,/params\.get\('import'\)==='pptx'\|\|params\.get\('revise'\)==='pptx'\?sessionStorage:localStorage/);
  console.log('PPTX import guard checks passed: archive path/CRC/limits, workbook range and tab isolation. Browser roundtrip: tests/pptx-import-browser.mjs.');
 })().catch(error=>{console.error(error);process.exitCode=1});

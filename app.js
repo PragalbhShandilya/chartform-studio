@@ -1900,11 +1900,11 @@ const initial = {
  rows:[['Q1 ’24',24,27],['Q2 ’24',31,31],['Q3 ’24',29,34],['Q4 ’24',42,38],['Q1 ’25',39,41],['Q2 ’25',46,44],['Q3 ’25',53,47],['Q4 ’25',58,51]],
  motion:'none',motionTrigger:'automatic',motionSequence:'elements',motionElements:{},motionElementOrder:[], motionDuration:'1.5',motionKeyTime:'50',motionKeyValue:'50', markers:[],overlays:[], source:'Illustrative dataset'
 };
-// Isolate QA, the meeting demo and PowerPoint import from saved projects and conversations.
+// Isolate QA, the meeting demo and local PowerPoint workflows from saved projects and conversations.
 // Working state and demo library survive refresh only within that tab.
 function workspaceStorage(){
  const params=new URLSearchParams(location.search);
- return params.get('qa')==='isolated'||params.get('demo')==='meeting'||params.get('import')==='pptx'?sessionStorage:localStorage;
+ return params.get('qa')==='isolated'||params.get('demo')==='meeting'||params.get('import')==='pptx'||params.get('revise')==='pptx'?sessionStorage:localStorage;
 }
 function stored(key,fallback){try{return JSON.parse(workspaceStorage().getItem(key))??fallback}catch{return fallback}}
 // Read this tab’s session before installing the slide deck so a refresh keeps unsaved edits.
@@ -7808,6 +7808,7 @@ window.addEventListener('resize',scheduleCanvasViewPlacement,{passive:true});
 window.addEventListener('scroll',scheduleCanvasViewPlacement,{passive:true});
 $('openSavedProjects').onclick=openSavedProjects;
 $('importPptx').onclick=()=>{$('projectActions').hidePopover();window.PptxImport.open()};
+$('revisePptx').onclick=()=>{$('projectActions').hidePopover();window.PptxRevisionUI.open()};
 if($('aiOpenProject'))$('aiOpenProject').onclick=openSavedProjects;
 $('closeSavedProjects').onclick=()=>$('savedProjectsDialog').close();
 function pickProjectFile(dialog){

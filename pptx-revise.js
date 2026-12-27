@@ -54,7 +54,7 @@
   const identity={sha256:await digest(bytes),slideNumber,slidePart,frameId,chartPart,workbookPart};
   return {bytes,zip,inspection,slide,slideRoot,chartRoot,group,identity,title:titleCandidate(slideRoot,chartRoot,slide.project),series};
  }
- async function preview(file,slideNumber){const x=await inspectTarget(file,slideNumber);return {identity:x.identity,title:x.title,series:x.series,coverage:x.inspection.slides.map(s=>({index:s.index,...(s.error?{unsupported:s.error}:{title:s.title})}))}}
+ async function preview(file,slideNumber){const x=await inspectTarget(file,slideNumber);return {identity:x.identity,title:x.title,series:x.series,axisBounds:{min:x.slide.project.valueMin??null,max:x.slide.project.valueMax??null},coverage:x.inspection.slides.map(s=>({index:s.index,...(s.error?{unsupported:s.error}:{title:s.title})}))}}
  // The browser DOM is used for semantic validation. Independently index the
  // exact lexical spans of modified XML to preserve all other bytes, including
  // original prefixes, whitespace, text runs and styling. Reject complex target

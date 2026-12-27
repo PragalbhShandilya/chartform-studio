@@ -18,6 +18,8 @@ CLIENT_ASSETS = (
     "deck-preflight.js",
     "deck-preflight-ui.js",
     "ai-context-preview.js",
+    "pptx-revise.js",
+    "pptx-revise-ui.js",
     "deck-export.js",
     "vendor/pptxgen.bundle.js",
     "vendor/jspdf.umd.min.js",
