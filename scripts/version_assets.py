@@ -13,6 +13,8 @@ VERSIONED_ASSETS = (
     "studio-arrange.js",
     "deck-review.js",
     "pptx-import.js",
+    "deck-preflight.js",
+    "deck-preflight-ui.js",
     "deck-export.js",
     "vendor/pptxgen.bundle.js",
     "styles.css",

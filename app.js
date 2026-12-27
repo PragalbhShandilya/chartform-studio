@@ -7278,6 +7278,34 @@ function showSlide(index,indices=null,anchor=null){
  button?.scrollIntoView({block:'nearest',inline:'nearest'});
  button?.focus({preventScroll:true});
 }
+// Read-only preflight uses the live project without serializing, drawing or saving slides.
+function openDeckPreflight(){
+ const snapshot=()=>slideDeck.map((slide,index)=>{
+  const project=index===activeSlide?currentSlideProject():slide.project;
+  return {project,width:820,height:chartHeight(project),hidden:project.skipPresentation===true};
+ });
+ let checkedProjects=[];
+ ChartformDeckPreflightUI.open({inspect(target){
+  checkedProjects=snapshot();
+  return ChartformDeckPreflight.inspect(checkedProjects,{target,overlayBounds:overlayPlacementBox,hasDataDraft:hasWorkingDataDraft()});
+ },jump(issue){
+  const index=issue.slideIndex;
+  if(!Number.isInteger(index)||index<0||index>=slideDeck.length)return false;
+  // Navigation must not implicitly apply a pending data, formula or panel draft.
+  if(assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||editingInfoChart){notice('Finish or discard pending edits before navigating');return false;}
+  const current=snapshot()[index];
+  if(current.project!==checkedProjects[index]?.project){notice('The deck changed. Run preflight again.');return false;}
+  if(index!==activeSlide){storeCurrentSlide();showSlide(index);}
+  if(issue.objectId.startsWith('block:')){
+   const block=state.infographic?.blocks?.[issue.path[2]];
+   if(block&&'block:'+block.id===issue.objectId){selectInfoBlock(block.id);selectStudioSection('infographicPanel');}
+  }else if(issue.objectId.startsWith('overlay:')){
+   const i=issue.path[1],item=state.overlays?.[i];
+   if(item&&'overlay:'+(item.id||i)===issue.objectId)selectChartOverlay(i);
+  }
+  return true;
+ }});
+}
 function openDeckProject(project,readProject=value=>value){
  const readSlide=value=>{const {deck:portableDeck,...slide}=readProject(value);return {...structuredClone(initial),...slide};};
  const deck=readSlideDeck(project?.deck,readSlide);
@@ -16358,6 +16386,7 @@ function paintSlideGroup(){
   Review(){
    button('Find & replace',()=>DeckReview.open('find'));
    button('Check layout',()=>DeckReview.open('layout'));
+   button('Deck preflight',openDeckPreflight);
    button('Meeting revisions',()=>DeckReview.meeting());
    button('Meeting demo',()=>DeckReview.openDemo(),'Try a synthetic sample deck in a new tab');
 
@@ -16374,6 +16403,7 @@ function paintSlideGroup(){
   'Hide slide':'M3 3l18 18M6 5h15v13M3 8v11h15',
   'Find & replace':'M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
   'Check layout':'M2 4h20v16H2zM2 9h20M9 14l3 3 5-5',
+  'Deck preflight':'M5 3h14v18H5zM8 7h8M8 11h8M8 15l2 2 5-5',
   'Meeting revisions':'M3 3h18v14H9l-5 4v-4H3zM7 7h10M7 11h7',
   'Meeting demo':'M3 4h18v14H3zM9 8l6 3-6 3zM8 21h8',
   Undo:'M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3',Redo:'M16 4l5 5-5 5M21 9H10a6 6 0 0 0 0 12h3',
@@ -16458,7 +16488,7 @@ function paintSlideGroup(){
   Arrange:['Group','Ungroup','Parent group','Bring to front','Send to back','Lock / unlock','Match size','Align & distribute'],
   Animations:['Play','Timing','Effects','Slide entrance'],
   'Slide Show':['From beginning','From current slide','Speaker notes','Hide slide'],
-  Review:['Find & replace','Check layout','Meeting revisions']
+  Review:['Find & replace','Check layout','Deck preflight','Meeting revisions']
  };
  function matchTools(){
   results.replaceChildren();

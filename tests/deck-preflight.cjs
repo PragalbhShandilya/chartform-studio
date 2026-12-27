@@ -119,4 +119,10 @@ const browserContext=vm.createContext({URL});
 vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../deck-preflight.js'),'utf8'),browserContext);
 assert.equal(typeof browserContext.ChartformDeckPreflight.inspect,'function');
 assert.equal(JSON.stringify(browserContext.ChartformDeckPreflight.inspect(slides,{target:'pdf'})),JSON.stringify(inspect(slides,{target:'pdf'})));
+// Public-style entry and Review command must keep the two independent script assets registered.
+const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
+assert.ok(html.indexOf('./deck-preflight.js?v=')>=0);
+assert.ok(html.indexOf('./deck-preflight-ui.js?v=')>html.indexOf('./deck-preflight.js?v='));
+vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../deck-preflight-ui.js'),'utf8'),browserContext);
+assert.equal(typeof browserContext.ChartformDeckPreflightUI.open,'function');
 console.log('Deck preflight: deterministic issue IDs, source metadata, units, native export constraints, geometry, review visibility, PDF scope, browser parity and no mutation passed.');
