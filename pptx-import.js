@@ -261,6 +261,6 @@
    }catch(error){status.textContent=error.message}
   };dialog.showModal();file.focus();
  }
- window.PptxImport={open:openTab,inspect};
+ window.PptxImport={open:openTab,inspect,archive,range,safePart};
  if(importMode&&!recoveredStudio&&location.hash==='#studio')open();
 })();

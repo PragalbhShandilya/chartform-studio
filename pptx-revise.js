@@ -1,0 +1,155 @@
+// Bounded, local prototype for patching a supported native PPTX in place
+// inside a NEW archive. No UI, no source overwrite, no model or remote I/O.
+(() => {
+ 'use strict';
+ const common=typeof module!=='undefined'&&module.exports;
+ const importer=common?require('./pptx-import.js'):globalThis.PptxImport;
+ const MiB=1024*1024,outerLimit=48*MiB,workbookLimit=12*MiB;
+ const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}),encoder=new TextEncoder();
+ const fail=message=>{throw Error(message)};
+ const kids=(el,name)=>Array.from(el?.children||[]).filter(n=>!name||n.localName===name),child=(el,name)=>kids(el,name)[0];
+ const all=(el,name)=>Array.from(el?.getElementsByTagNameNS('*',name)||[]),attr=(el,key='val')=>el?.getAttribute(key);
+ const relID=el=>Array.from(el?.attributes||[]).find(a=>a.localName==='id'&&a.namespaceURI?.endsWith('/relationships'))?.value;
+ const one=(items,message)=>items.length===1?items[0]:fail(message);
+ const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const sameFields=(a,b)=>a&&b&&Object.keys(a).length===Object.keys(b).length&&Object.keys(b).every(k=>a[k]===b[k]);
+ const finite=value=>typeof value==='number'&&Number.isFinite(value);
+ const safeText=value=>typeof value==='string'&&value.trim()===value&&value.length>=1&&value.length<=150&&!/[\u0000-\u001f\ufffe\uffff]/.test(value);
+ const xmlEscape=text=>text.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[ch]);
+ async function digest(bytes){if(!globalThis.crypto?.subtle)fail('Secure SHA-256 is unavailable');return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('')}
+ function archiveBound(bytes,limit){const zip=importer.archive(bytes,limit);const names=[...zip.entries.keys()];if(new Set(names.map(n=>n.toLowerCase())).size!==names.length)fail('Case-ambiguous package part names');const size=[...zip.entries.values()].reduce((total,e)=>total+e.size,0);if(size>limit||[...zip.entries.values()].some(e=>e.size>limit))fail('Expanded package exceeds the revision verification limit');return zip}
+ function protectedPackage(zip){if([...zip.entries.keys()].some(name=>/(?:^|\/)vbaProject|^ppt\/activeX\/|^_xmlsignatures\/|signatureOrigin/i.test(name)))fail('Signed, macro-enabled or ActiveX documents cannot be revised safely')}
+ async function readRelations(zip,base){const parts=base.split('/'),leaf=parts.pop(),name=[...parts,'_rels',leaf+'.rels'].join('/');if(!zip.entries.has(name))return new Map();const doc=await zip.xml(name),found=new Map();if(doc.localName!=='Relationships')fail('Invalid relationship XML');for(const relation of kids(doc,'Relationship')){const id=attr(relation,'Id');if(!id||found.has(id))fail('Duplicate relationship ID');found.set(id,{id,type:attr(relation,'Type')||'',target:attr(relation,'Target'),external:attr(relation,'TargetMode')==='External'})}return found}
+ function resolved(map,base,id,type){const relation=map.get(id);if(!relation||relation.external||!relation.type.endsWith('/'+type))fail('Missing, ambiguous or external '+type+' relationship');return importer.safePart(base,relation.target)}
+ function titleCandidate(slideRoot,chartRoot,project){
+  const tree=child(child(slideRoot,'cSld'),'spTree'),matches=[];
+  const bodyTitle=child(child(chartRoot,'chart'),'title'),chartText=all(bodyTitle,'t');
+  if(chartText.map(t=>t.textContent).join('').trim()===project.title){if(chartText.length!==1||all(bodyTitle,'fld').length||all(bodyTitle,'hlinkClick').length)matches.push({error:'Chart title has complex text runs'});else matches.push({kind:'chart',text:chartText[0].textContent})}
+  for(const shape of kids(tree,'sp')){const body=child(shape,'txBody'),texts=all(body,'t');if(texts.map(t=>t.textContent).join('').trim()!==project.title)continue;const id=attr(child(child(shape,'nvSpPr'),'cNvPr'),'id');if(texts.length!==1||!/^\d+$/.test(id||'')||all(body,'fld').length||all(body,'hlinkClick').length)matches.push({error:'Slide title has complex text runs'});else matches.push({kind:'slide',shapeId:id,text:texts[0].textContent})}
+  if(matches.length!==1)return {supported:false,reason:'Title is ambiguous or not a single editable run'};
+  const match=matches[0];return match.error||!safeText(match.text)?{supported:false,reason:match.error||'Title must be a single bounded text run'}:{...match,supported:true};
+ }
+ async function inspectTarget(file,slideNumber){
+  if(!file||!/^.+\.pptx$/i.test(file.name)||file.size>25*MiB||!Number.isInteger(slideNumber)||slideNumber<1||slideNumber>30)fail('Choose a PPTX up to 25 MB and an explicit slide number (1–30)');
+  const bytes=new Uint8Array(await file.arrayBuffer()),zip=archiveBound(bytes,outerLimit);protectedPackage(zip);
+  const inspection=await importer.inspect(file),slide=inspection.slides.find(s=>s.index===slideNumber);if(!slide||slide.error)fail('Selected slide is not supported: '+(slide?.error||'slide missing'));
+  const manifest='ppt/presentation.xml',presentation=await zip.xml(manifest),ids=kids(child(presentation,'sldIdLst'),'sldId');
+  const slidePart=resolved(await readRelations(zip,manifest),manifest,relID(ids[slideNumber-1]),'slide');
+  if(!/^ppt\/slides\/[^/]+\.xml$/i.test(slidePart))fail('Unexpected slide part');
+  const slideRoot=await zip.xml(slidePart),tree=child(child(slideRoot,'cSld'),'spTree');
+  const frame=one(kids(tree,'graphicFrame').filter(n=>all(n,'chart').length===1),'Selected slide has ambiguous chart frames');
+  const frameId=attr(child(child(frame,'nvGraphicFramePr'),'cNvPr'),'id');if(!/^\d+$/.test(frameId||''))fail('Selected chart frame has no stable ID');
+  const chartPart=resolved(await readRelations(zip,slidePart),slidePart,relID(all(frame,'chart')[0]),'chart');
+  if(!/^ppt\/charts\/[^/]+\.xml$/i.test(chartPart))fail('Unexpected chart part');
+  const chartRoot=await zip.xml(chartPart),chart=child(chartRoot,'chart'),plot=child(chart,'plotArea'),group=one(kids(plot).filter(n=>/Chart$/.test(n.localName)),'Selected chart group is ambiguous');
+  const workbookPart=resolved(await readRelations(zip,chartPart),chartPart,relID(one(kids(chartRoot,'externalData'),'Selected chart has no unique workbook')),'package');
+  if(!/^ppt\/embeddings\/[^/]+\.xlsx$/i.test(workbookPart))fail('Unexpected embedded workbook part');
+  const series=kids(group,'ser').map((series,i)=>{
+   const id=attr(child(series,'idx')),name=slide.project.headers[i+1],formula=child(child(child(series,'val'),'numRef'),'f')?.textContent;
+   if(!/^\d+$/.test(id||'')||!name||!formula)fail('Selected series lacks a stable workbook identity');
+   const range=importer.range(formula);if(range.cells.length!==slide.project.rows.length)fail('Selected series range changed');
+   return {id,name,formula,values:slide.project.rows.map(r=>r[i+1]),categories:slide.project.rows.map(r=>r[0])};
+  });
+  if(new Set(series.map(s=>s.id)).size!==series.length||series.length!==slide.project.headers.length-1)fail('Ambiguous series identity');
+  const identity={sha256:await digest(bytes),slideNumber,slidePart,frameId,chartPart,workbookPart};
+  return {bytes,zip,inspection,slide,slideRoot,chartRoot,group,identity,title:titleCandidate(slideRoot,chartRoot,slide.project),series};
+ }
+ async function preview(file,slideNumber){const x=await inspectTarget(file,slideNumber);return {identity:x.identity,title:x.title,series:x.series,coverage:x.inspection.slides.map(s=>({index:s.index,...(s.error?{unsupported:s.error}:{title:s.title})}))}}
+ // The browser DOM is used for semantic validation. Independently index the
+ // exact lexical spans of modified XML to preserve all other bytes, including
+ // original prefixes, whitespace, text runs and styling. Reject complex target
+ // markup instead of guessing at a replacement with a global regex.
+ function spans(source){
+  if(/<!DOCTYPE|<!ENTITY|<!\[CDATA\[|<!--/i.test(source))fail('Target XML contains unsupported comments, CDATA or declarations');
+  let p=0,root=null,nodeCount=0;const stack=[];
+  while(true){const start=source.indexOf('<',p);if(start<0)break;if(source.startsWith('<?',start)){const end=source.indexOf('?>',start+2);if(end<0)fail('Malformed XML instruction');p=end+2;continue}
+   let end=start+1,quote='';for(;end<source.length;end++){const c=source[end];if(quote){if(c===quote)quote=''}else if(c==='"'||c==="'")quote=c;else if(c==='>')break}
+   if(end>=source.length||quote)fail('Malformed lexical XML');const tag=source.slice(start,end+1),closing=tag.startsWith('</'),match=tag.match(/^<\/?([A-Za-z_][\w.:-]*)\b/);if(!match)fail('Unsupported lexical XML tag');
+   const qname=match[1],name=qname.split(':').at(-1);if(closing){const node=stack.pop();if(!node||node.qname!==qname)fail('Unbalanced lexical XML');node.closeStart=start;node.end=end+1;p=end+1;continue}
+   const attrs=new Map();const tail=tag.slice(match[0].length,tag.length-1).replace(/\/\s*$/,'');const re=/\s+([A-Za-z_][\w.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/gy;let cursor=0;while(cursor<tail.length){if(/^\s*$/.test(tail.slice(cursor)))break;re.lastIndex=cursor;const a=re.exec(tail);if(!a||attrs.has(a[1]))fail('Unsupported or duplicate lexical XML attribute');attrs.set(a[1],a[2]??a[3]);cursor=re.lastIndex}
+   if(++nodeCount>100000||stack.length>=128)fail('Target XML exceeds lexical revision limits');
+   const self=/\/\s*>$/.test(tag),node={qname,name,attrs,start,openEnd:end+1,closeStart:self?end+1:null,end:self?end+1:null,children:[],self};
+   if(stack.length)stack.at(-1).children.push(node);else{if(root)fail('Multiple lexical XML roots');root=node}if(!self)stack.push(node);p=end+1;
+  }
+  if(stack.length||!root)fail('Incomplete lexical XML');return root;
+ }
+ const lk=(node,name)=>node?.children.filter(n=>n.name===name)||[],lc=(node,name)=>lk(node,name)[0];
+ function descendants(node,name){return (node?.children||[]).flatMap(child=>[...(child.name===name?[child]:[]),...descendants(child,name)])}
+ const la=(node,name='val')=>node?.attrs.get(name);
+ function unescapeText(raw){
+  if(/<|&(?!(?:amp|lt|gt|apos|quot|#\d+|#x[0-9a-fA-F]+);)/.test(raw))fail('Unsupported lexical text entity');
+  return raw.replace(/&(amp|lt|gt|apos|quot|#\d+|#x[0-9a-fA-F]+);/g,(_,key)=>{if(key.startsWith('#')){const n=key.startsWith('#x')?parseInt(key.slice(2),16):Number(key.slice(1));if(!Number.isInteger(n)||n<1||n>0x10ffff||n>=0xd800&&n<=0xdfff)fail('Invalid XML character entity');return String.fromCodePoint(n)}return {amp:'&',lt:'<',gt:'>',apos:"'",quot:'"'}[key]});
+ }
+ function spanText(xml,node){if(!node||node.self||node.children.length||node.closeStart==null)fail('Selected value is not one simple XML text run');return unescapeText(xml.slice(node.openEnd,node.closeStart))}
+ function replacement(xml,node,expected,next,numeric=false){const before=spanText(xml,node);if(numeric?(!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?$/i.test(before.trim())||Number(before)!==expected):before!==expected)fail('Selected XML value changed since preview');return {start:node.openEnd,end:node.closeStart,value:xmlEscape(String(next))}}
+ function applyEdits(xml,changes){const ordered=[...changes].sort((a,b)=>b.start-a.start);let previous=xml.length;for(const c of ordered){if(c.end>previous||c.start>c.end)fail('Overlapping XML edits');xml=xml.slice(0,c.start)+c.value+xml.slice(c.end);previous=c.start}return xml}
+ function patchTitleXML(xml,target,next){const tree=spans(xml);let owner;if(target.kind==='slide'){
+  const shapes=lk(lc(lc(tree,'cSld'),'spTree'),'sp');owner=lc(one(shapes.filter(s=>la(lc(lc(s,'nvSpPr'),'cNvPr'),'id')===target.shapeId),'Selected title shape ID changed'),'txBody');
+ }else owner=lc(lc(tree,'chart'),'title');const node=one(descendants(owner,'t'),'Selected title text is not a unique run');return applyEdits(xml,[replacement(xml,node,target.text,next)]);}
+ function patchChartValues(xml,series,edits){const tree=spans(xml),plot=lc(lc(tree,'chart'),'plotArea'),group=one(plot.children.filter(n=>/Chart$/.test(n.name)),'Chart group changed');
+  const target=one(lk(group,'ser').filter(n=>la(lc(n,'idx'))===series.id),'Selected series ID changed');const cache=lc(lc(lc(target,'val'),'numRef'),'numCache');
+  return applyEdits(xml,edits.map(edit=>{const point=one(lk(cache,'pt').filter(n=>la(n,'idx')===String(edit.rowIndex)),'Selected chart cache point changed or is absent');return replacement(xml,lc(point,'v'),edit.expected,edit.value,true)}));}
+ function patchSheetValues(xml,cells,edits){const tree=spans(xml),data=lc(tree,'sheetData'),rows=lk(data,'row'),allCells=rows.flatMap(row=>lk(row,'c'));
+  return applyEdits(xml,edits.map(edit=>{const cell=one(allCells.filter(c=>la(c,'r')===cells[edit.rowIndex]),'Selected workbook cell changed or is absent');if(lc(cell,'f')||la(cell,'t')&&!['n'].includes(la(cell,'t')))fail('Selected workbook cell is not a finite numeric input');return replacement(xml,lc(cell,'v'),edit.expected,edit.value,true)}));}
+ async function workbookSheet(zip,formula){
+  if([...zip.entries.keys()].some(n=>/vbaProject|^xl\/(?:externalLinks|pivotTables|pivotCache|queryTables|charts)\/|^xl\/(?:calcChain|connections)\.xml|^_xmlsignatures\//i.test(n)))fail('Embedded workbook contains formulas, external links, complex tables, macros or signatures');
+  const path='xl/workbook.xml',book=await zip.xml(path),rel=await readRelations(zip,path),parsed=importer.range(formula);
+  if(all(book,'definedName').length)fail('Embedded workbook has defined names; data revision is unsafe');
+  // Any formula anywhere may depend on changed cells. Preserve unrelated
+  // computed caches rather than silently making them stale.
+  const sheets=kids(child(book,'sheets'),'sheet'),paths=sheets.map(sheet=>resolved(rel,path,relID(sheet),'worksheet'));if(new Set(paths).size!==paths.length)fail('Embedded workbook worksheet relationships are ambiguous');
+  // Native chart workbooks often contain an ordinary values-only Excel
+  // table. Keep it byte-identical; reject calculated columns, totals,
+  // pivots and other dependent objects whose results would become stale.
+  const tables=new Set([...zip.entries.keys()].filter(n=>/^xl\/tables\/[^/]+\.xml$/i.test(n)));
+  for(const worksheet of paths)for(const [id,r] of await readRelations(zip,worksheet)){if(/(?:pivot|query|externalLink|connections|chart|oleObject|vbaProject|signature|calcChain)/i.test(r.type))fail('Embedded workbook contains dependent objects');if(r.type.endsWith('/table'))tables.add(resolved(await readRelations(zip,worksheet),worksheet,id,'table'))}
+  for(const name of tables){const t=await zip.xml(name);if(t.localName!=='table'||['1','true'].includes(attr(t,'totalsRowShown'))||Number(attr(t,'totalsRowCount')||0)>0||all(t,'calculatedColumnFormula').length||all(t,'totalsRowFormula').length||all(t,'tableColumn').some(c=>attr(c,'totalsRowFunction')&&!['none'].includes(attr(c,'totalsRowFunction'))))fail('Embedded workbook has a calculated table or totals; data revision is unsafe')}
+  for(const name of new Set([...paths,...[...zip.entries.keys()].filter(n=>/^xl\/worksheets\/[^/]+\.xml$/i.test(n))])){const sheet=await zip.xml(name);if(sheet.localName!=='worksheet'||all(sheet,'f').length)fail('Embedded workbook contains formulas or unsupported worksheet data; data revision is unsafe')}
+  const sheet=one(sheets.filter(s=>attr(s,'name')===parsed.sheet),'Referenced worksheet changed');
+  return {path:resolved(rel,path,relID(sheet),'worksheet'),cells:parsed.cells};
+ }
+ async function verifyExclusivePart(zip,part,expectedOwner,label){let owners=[];
+  for(const path of zip.entries.keys())if(path.endsWith('.rels')){
+   const base=path==='_rels/.rels'?'':path.replace(/\/_rels\//,'/').replace(/\.rels$/,'');const doc=await zip.xml(path);
+   for(const relation of kids(doc,'Relationship')){if(attr(relation,'TargetMode')==='External')continue;const uri=importer.safePart(base,attr(relation,'Target'));if(uri===part)owners.push(base)}
+  }
+  if(owners.length!==1||owners[0]!==expectedOwner)fail(label+' is shared by multiple package relationships; revise a separate editable copy instead');
+ }
+ function verifyExclusiveCells(target,series,edits){const range=importer.range(series.formula),selected=new Set(edits.map(e=>range.cells[e.rowIndex]));let used=0;
+  for(const f of all(target.chartRoot,'f')){
+   const text=f.textContent,r=importer.range(text);if(text===series.formula){used++;continue}if(r.sheet===range.sheet&&r.cells.some(cell=>selected.has(cell)))fail('Selected workbook cell is referenced elsewhere in the chart');
+  }
+  if(used!==1)fail('Selected numeric range is shared or ambiguous');
+ }
+ function identical(a,b){if(a.byteLength!==b.byteLength)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true}
+ async function compareParts(before,after,changed,limit){const original=[...before.entries.keys()].sort(),next=[...after.entries.keys()].sort();if(!eq(original,next))fail('Package part list changed unexpectedly');let verified=0;for(const name of original){if(changed.has(name))continue;const [a,b]=await Promise.all([before.part(name,limit),after.part(name,limit)]);if(!identical(a,b))fail('An unrelated package part changed: '+name);verified++}return verified}
+ async function rewriteArchive(bytes,changes,Zip){const writable=await Zip.loadAsync(bytes);for(const [path,value] of changes){if(!writable.file(path))fail('Selected package part disappeared');writable.file(path,value,{createFolders:false})}return writable.generateAsync({type:'uint8array',compression:'DEFLATE'})}
+ async function revise(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
+  if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');const identity=proposal?.identity,change=proposal?.change;
+  if(!identity||!change||!['title','seriesValues'].includes(change.kind))fail('Choose exactly one previewed title or series-value revision');
+  const target=await inspectTarget(file,identity.slideNumber);if(!sameFields(identity,target.identity))fail('Selected presentation or slide/chart identity changed since preview');
+  const changes=new Map(),expected=structuredClone(target.slide.project),innerModified=[];let innerVerified=0;
+  if(change.kind==='title'){
+   if(!target.title.supported||!sameFields(change.target,target.title)||!safeText(change.value)||change.value===target.title.text)fail('Title is ambiguous, stale, unchanged or invalid');
+   if(target.title.kind==='chart')await verifyExclusivePart(target.zip,identity.chartPart,identity.slidePart,'Native chart');
+   const part=target.title.kind==='slide'?identity.slidePart:identity.chartPart,xml=decoder.decode(await target.zip.part(part,outerLimit));changes.set(part,encoder.encode(patchTitleXML(xml,target.title,change.value)));expected.title=change.value;
+  }else{
+   const series=one(target.series.filter(s=>s.id===change.seriesId&&s.name===change.seriesName&&s.formula===change.formula),'Selected series identity changed');
+   const edits=change.edits;if(!Array.isArray(edits)||!edits.length||edits.length>500||edits.some(e=>!e||typeof e!=='object')||new Set(edits.map(e=>e.rowIndex)).size!==edits.length)fail('Select unique existing numeric values');
+   for(const edit of edits){if(!Number.isInteger(edit?.rowIndex)||edit.rowIndex<0||edit.rowIndex>=series.values.length||!finite(edit.expected)||!finite(edit.value)||edit.value===edit.expected||series.values[edit.rowIndex]!==edit.expected)fail('Selected input must be an existing finite value matching the preview (blank cells cannot be changed)');if(Math.abs(edit.value)>1e100||Number(edit.value.toPrecision(15))!==edit.value||Number(edit.expected.toPrecision(15))!==edit.expected)fail('Edited values must fit Excel’s 15 significant digits and supported range');if(finite(expected.valueMin)&&edit.value<expected.valueMin||finite(expected.valueMax)&&edit.value>expected.valueMax)fail('Edited value would exceed the existing explicit axis bounds');}
+   await verifyExclusivePart(target.zip,identity.chartPart,identity.slidePart,'Native chart');await verifyExclusivePart(target.zip,identity.workbookPart,identity.chartPart,'Embedded workbook');verifyExclusiveCells(target,series,edits);
+   const originalWorkbook=await target.zip.part(identity.workbookPart,workbookLimit),book=archiveBound(originalWorkbook,workbookLimit),sheet=await workbookSheet(book,series.formula),worksheet=decoder.decode(await book.part(sheet.path,workbookLimit));
+   const patchedSheet=encoder.encode(patchSheetValues(worksheet,sheet.cells,edits)),patchedBook=await rewriteArchive(originalWorkbook,new Map([[sheet.path,patchedSheet]]),Zip),afterBook=archiveBound(patchedBook,workbookLimit);
+   innerVerified=await compareParts(book,afterBook,new Set([sheet.path]),workbookLimit);innerModified.push(sheet.path);
+   const chart=decoder.decode(await target.zip.part(identity.chartPart,outerLimit));changes.set(identity.chartPart,encoder.encode(patchChartValues(chart,series,edits)));changes.set(identity.workbookPart,patchedBook);
+   const col=target.series.findIndex(s=>s.id===series.id)+1;for(const edit of edits)expected.rows[edit.rowIndex][col]=edit.value;
+  }
+  const updated=await rewriteArchive(target.bytes,changes,Zip),afterZip=archiveBound(updated,outerLimit),verifiedParts=await compareParts(target.zip,afterZip,new Set(changes.keys()),outerLimit);
+  const blob=new Blob([updated],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'});const modified=new File([blob],file.name,{type:blob.type});const checked=await importer.inspect(modified);
+  const after=checked.slides.find(s=>s.index===identity.slideNumber);if(!after||after.error||after.project.title!==expected.title||!eq(after.project.headers,expected.headers)||!eq(after.project.rows,expected.rows))fail('Revised native chart did not match the expected title and workbook values');
+  const appearance=project=>{const {title,rows,decimals,...unchanged}=project;return unchanged};if(!eq(appearance(after.project),appearance(expected)))fail('Target chart appearance or source metadata changed unexpectedly');
+  for(const before of target.inspection.slides){if(before.index===identity.slideNumber)continue;const newer=checked.slides.find(s=>s.index===before.index);if(!eq(before,newer))fail('An untouched slide inspection changed')}
+  return {file:blob,sha256:await digest(updated),changedParts:[...changes.keys()],changedWorkbookParts:innerModified,verifiedUnchangedParts:verifiedParts,verifiedUnchangedWorkbookParts:innerVerified};
+ }
+ const api={preview,revise};if(common)module.exports=api;else globalThis.PptxRevision=api;
+})();
