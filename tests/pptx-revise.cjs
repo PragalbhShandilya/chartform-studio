@@ -26,12 +26,29 @@ async function main(){
  const d=g.addSlide();d.hidden=true;d.addChart('line',[{name:'Hidden series',labels:['A','B'],values:[1,2]}],{x:.5,y:1,w:12,h:5,showTitle:true,title:'Hidden native chart',chartColors:['8844AA']});
  const original=new Uint8Array(await g.write({outputType:'uint8array',compression:true}));const originalCopy=Buffer.from(original),file=asFile(original),plan=await Revision.preview(file,1);assert.equal(plan.title.text,'Revenue by quarter');assert.equal(plan.title.kind,'slide');assert.equal(plan.coverage.length,3);assert.ok(plan.coverage[1].unsupported);assert.equal(plan.coverage[2].title,'Hidden native chart');assert.deepEqual(plan.series[0].values,[20,0,null]);
  const sourceZip=await zip(original);assert(names(sourceZip).some(n=>n.startsWith('ppt/media/')&&!sourceZip.files[n].dir));assert(names(sourceZip).some(n=>/^ppt\/slideMasters\/slideMaster\d+\.xml$/.test(n)));
+ const stagedTitle=Revision.stageNotes(plan,'Slide 1: Title: "Q4 & outlook"');assert.equal(stagedTitle.change.value,'Q4 & outlook');assert.deepEqual(stagedTitle.report,[{line:1,before:'Revenue by quarter',after:'Q4 & outlook'}]);
+ const stagedValues=Revision.stageNotes(plan,'Slide 1: Series "Revenue", Category "Q1", Value: 0\nSlide 1: Series "Revenue", Category "Q2", Value: 15');assert.deepEqual(stagedValues.change.edits,[{rowIndex:0,expected:20,value:0},{rowIndex:1,expected:0,value:15}]);assert.equal(stagedValues.identity.sha256,plan.identity.sha256);
+ for(const [notes,pattern] of [
+ ['Slide 1: Title: "New"\nHide grid',/Line 2: Unresolved/],
+ ['Slide 2: Title: "New"',/selected slide 1/],
+ ['Slide 1: Series "revenue", Category "Q1", Value: 0',/Series name/],
+ ['Slide 1: Series "Revenue", Category "Q3", Value: 0',/blank cells/],
+ ['Slide 1: Series "Revenue", Category "Q1", Value: 101',/axis bounds/],
+ ['Slide 1: Series "Revenue", Category "Q1", Value: 20',/no-op/],
+ ['Slide 1: Series "Revenue", Category "Q1", Value: 0\nSlide 1: Series "Revenue", Category "Q1", Value: 1',/Category repeats/],
+ ['Slide 1: Title: "New"\nSlide 1: Series "Revenue", Category "Q1", Value: 0',/one title OR one series/],
+ ['Slide 1: Series "Revenue", Category "Q1", Value: 0\nSlide 1: Series "Plan", Category "Q1", Value: 1',/one title OR one series/],
+ ['Slide 1: Series "Revenue", Category "Q1", Value: 0.10000000000000001',/15 significant digits/],
+ ['Slide 1: Series "Revenue", Category "Q1", Value: 1e-999',/15 significant digits/],
+ ['Slide 1: Series "Revenue", Category "Q1", Value: 9%',/Unresolved/]
+ ])assert.throws(()=>Revision.stageNotes(plan,notes),pattern);
+ const ambiguous={...plan,series:[...plan.series,{...plan.series[0]}]};assert.throws(()=>Revision.stageNotes(ambiguous,'Slide 1: Series "Revenue", Category "Q1", Value: 0'),/not found uniquely/);
  const titleChange={identity:plan.identity,change:{kind:'title',target:plan.title,value:'Revenue & forecast <Q4>'}};const titled=await Revision.revise(file,titleChange,{JSZip:Zip});const titledBytes=new Uint8Array(await titled.file.arrayBuffer());assert.deepEqual(titled.changedParts,[plan.identity.slidePart]);assert(titled.verifiedUnchangedParts>10);await bytesIdenticalExcept(original,titledBytes,titled.changedParts);const titlePreview=await Revision.preview(asFile(titledBytes),1);assert.equal(titlePreview.title.text,'Revenue & forecast <Q4>');assert.deepEqual(titlePreview.series[0].values,[20,0,null]);assert.deepEqual(Buffer.from(original),originalCopy);
  const titleOriginalXml=await sourceZip.file(plan.identity.slidePart).async('string'),titleUpdatedXml=await (await zip(titledBytes)).file(plan.identity.slidePart).async('string');assert.equal(titleUpdatedXml,titleOriginalXml.replace('<a:t>Revenue by quarter</a:t>','<a:t>Revenue &amp; forecast &lt;Q4&gt;</a:t>'));
  // A native chart-title run is also patchable without touching the slide XML.
  const hidden=await Revision.preview(file,3);assert.equal(hidden.title.kind,'chart');const renamed=await Revision.revise(file,{identity:hidden.identity,change:{kind:'title',target:hidden.title,value:'Hidden revised chart'}},{JSZip:Zip});assert.deepEqual(renamed.changedParts,[hidden.identity.chartPart]);await bytesIdenticalExcept(original,new Uint8Array(await renamed.file.arrayBuffer()),renamed.changedParts);
  const valueChange={identity:plan.identity,change:{kind:'seriesValues',seriesId:plan.series[0].id,seriesName:plan.series[0].name,formula:plan.series[0].formula,edits:[{rowIndex:0,expected:20,value:0},{rowIndex:1,expected:0,value:15}]}};
- const values=await Revision.revise(file,valueChange,{JSZip:Zip});const changed=new Uint8Array(await values.file.arrayBuffer());assert.deepEqual(values.changedParts,[plan.identity.chartPart,plan.identity.workbookPart]);assert.deepEqual(values.changedWorkbookParts,['xl/worksheets/sheet1.xml']);assert(values.verifiedUnchangedWorkbookParts>5);await bytesIdenticalExcept(original,changed,values.changedParts);
+ const values=await Revision.revise(file,stagedValues,{JSZip:Zip});const changed=new Uint8Array(await values.file.arrayBuffer());assert.deepEqual(values.changedParts,[plan.identity.chartPart,plan.identity.workbookPart]);assert.deepEqual(values.changedWorkbookParts,['xl/worksheets/sheet1.xml']);assert(values.verifiedUnchangedWorkbookParts>5);await bytesIdenticalExcept(original,changed,values.changedParts);
  const newPlan=await Revision.preview(asFile(changed),1);assert.deepEqual(newPlan.series[0].values,[0,15,null]);assert.deepEqual(newPlan.series[1].values,[30,40,50]);assert.equal(newPlan.title.text,plan.title.text);
  const oldBook=await read(sourceZip,plan.identity.workbookPart),newBook=await read(await zip(changed),plan.identity.workbookPart);await bytesIdenticalExcept(oldBook,newBook,values.changedWorkbookParts);
  const oldSheet=await (await zip(oldBook)).file('xl/worksheets/sheet1.xml').async('string'),newSheet=await (await zip(newBook)).file('xl/worksheets/sheet1.xml').async('string');assert.equal(newSheet,oldSheet.replace('<c r="B2"><v>20</v></c>','<c r="B2"><v>0</v></c>').replace('<c r="B3"><v>0</v></c>','<c r="B3"><v>15</v></c>'));

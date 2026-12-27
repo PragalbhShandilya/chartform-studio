@@ -151,5 +151,34 @@
   for(const before of target.inspection.slides){if(before.index===identity.slideNumber)continue;const newer=checked.slides.find(s=>s.index===before.index);if(!eq(before,newer))fail('An untouched slide inspection changed')}
   return {file:blob,sha256:await digest(updated),changedParts:[...changes.keys()],changedWorkbookParts:innerModified,verifiedUnchangedParts:verifiedParts,verifiedUnchangedWorkbookParts:innerVerified};
  }
- const api={preview,revise};if(common)module.exports=api;else globalThis.PptxRevision=api;
+ // Deliberately literal meeting directives. No scope inheritance, fuzzy matching,
+ // implied units, or automatic application. A batch targets one selected slide and
+ // one title or one series of existing numeric cells; other notes must be resolved.
+ function stageNotes(plan,notes){
+  if(!plan?.identity||typeof notes!=='string'||notes.length>12000)fail('Select a verified slide and enter up to 12,000 characters of notes.');
+  const lines=notes.split(/\r?\n/).map((text,i)=>({text:text.trim(),line:i+1})).filter(x=>x.text);
+  if(!lines.length||lines.length>100)fail('Enter 1–100 explicit numbered directives.');
+  const quoted='"(?:[^"\\\\\x00-\x1f]|\\\\["\\\\/bfnrt]|\\\\u[0-9a-fA-F]{4})*"';
+  const titleRe=new RegExp('^Slide ([1-9]\\d*): Title: ('+quoted+')$');
+  const valueRe=new RegExp('^Slide ([1-9]\\d*): Series ('+quoted+'), Category ('+quoted+'), Value: (-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)$');
+  let change=null;const report=[];
+  const error=(line,message)=>fail('Line '+line+': '+message);
+  for(const {text,line} of lines){
+   const title=titleRe.exec(text),value=valueRe.exec(text),matched=title||value;
+   if(!matched)error(line,'Unresolved instruction. Use the shown exact Title or Series directive format; nothing was staged.');
+   if(Number(matched[1])!==plan.identity.slideNumber)error(line,'Directive must name the selected slide '+plan.identity.slideNumber+'.');
+   if(title){if(change)error(line,'Stage one title OR one series at a time.');const next=JSON.parse(title[2]);if(!plan.title?.supported||!safeText(next)||/[\x7f\ud800-\udfff]/u.test(next)||next===plan.title.text)error(line,'Enter a different supported title, 1–150 characters without control characters.');change={kind:'title',target:plan.title,value:next};report.push({line,before:plan.title.text,after:next});continue}
+   const name=JSON.parse(value[2]),category=JSON.parse(value[3]),next=Number(value[4]);const significant=value[4].split(/[eE]/)[0].replace(/[^0-9]/g,'').replace(/^0+|0+$/g,'');if(significant.length>15||significant.length&&next===0)error(line,'Use exact finite numeric input within 15 significant digits and supported range.');
+   const matches=plan.series.filter(s=>s.name===name);if(matches.length!==1)error(line,'Series name not found uniquely (case-sensitive).');const series=matches[0],rows=series.categories.map((c,i)=>c===category?i:-1).filter(i=>i>=0);if(rows.length!==1)error(line,'Category not found uniquely (case-sensitive).');const rowIndex=rows[0],expected=series.values[rowIndex];
+   if(!finite(expected)||!finite(next)||Math.abs(next)>1e100||Number(next.toPrecision(15))!==next||Number(expected.toPrecision(15))!==expected)error(line,'Existing finite values only, within 15 significant digits; blank cells cannot be changed.');
+   if(expected===next)error(line,'Value already matches; remove this no-op.');
+   const bounds=plan.axisBounds||{};if(finite(bounds.min)&&next<bounds.min||finite(bounds.max)&&next>bounds.max)error(line,'Value exceeds the existing explicit axis bounds.');
+   if(!change)change={kind:'seriesValues',seriesId:series.id,seriesName:series.name,formula:series.formula,edits:[]};
+   if(change.kind!=='seriesValues'||change.seriesId!==series.id)error(line,'Stage one title OR one series at a time.');
+   if(change.edits.some(e=>e.rowIndex===rowIndex))error(line,'Category repeats in this batch; keep exactly one instruction per cell.');
+   change.edits.push({rowIndex,expected,value:next});report.push({line,series:name,category,before:expected,after:next});
+  }
+  return {identity:plan.identity,change,report};
+ }
+ const api={preview,revise,stageNotes};if(common)module.exports=api;else globalThis.PptxRevision=api;
 })();
