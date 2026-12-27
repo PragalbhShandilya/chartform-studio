@@ -102,3 +102,40 @@ assert.deepEqual(tiedPermutation.rowOrder,[1,2,0]);
  assert.equal(colourSnapshot(source).pointColors['0:0'],green);
  assert.deepEqual(source.pointColors,{'0:0':'#999999'});
 }
+
+// The reorder used by the actual box-plot drag and keyboard controls must
+// preserve data-bound options, summary mark identity and the analysis audit.
+{
+ const input={type:'box',color:'#112233',headers:['Region','Actual','Plan'],
+  rows:[['North',-2,null],['South',0,9],['West',16,5]],
+  pointColors:{'-1:0':'#aa0000','-1:1':'#00aa00','1:0':'#123456'},
+  colourRules:[{column:1,op:'lt',a:0,color:'#ff0000'},{column:2,op:'gte',a:0,color:'#00ff00'},{column:0,op:'eq',a:0,color:'#000000'}],
+  labelColumn:2,queryAudit:{columns:['Region','Actual','Plan'],groups:[['North',3,0],['South',2,7],['West',1,4]],sources:['actual.csv','plan.csv'],inputRows:17},sourceNote:'Verified input'};
+ const before=JSON.stringify(input);
+ const change=chartSeriesMove(input,0,1),moved={...input,...change};
+ assert.deepEqual(moved.headers,['Region','Plan','Actual']);
+ assert.deepEqual(moved.rows,[['North',null,-2],['South',9,0],['West',5,16]]);
+ assert.equal(moved.pointColors['-1:0'],'#00aa00');assert.equal(moved.pointColors['-1:1'],'#aa0000');
+ assert.equal(moved.pointColors['1:1'],'#123456');assert.equal(moved.labelColumn,1);
+ assert.deepEqual(moved.colourRules.map(r=>r.column),[2,1,0]);
+ assert.deepEqual(moved.queryAudit.columns,moved.headers);
+ assert.deepEqual(moved.queryAudit.groups,[['North',0,3],['South',7,2],['West',4,1]]);
+ assert.equal(moved.queryAudit.inputRows,17);
+ assert.deepEqual(moved.queryAudit.sources,input.queryAudit.sources);
+ const restored={...moved,...chartSeriesMove(moved,1,0)};
+ for(const key of ['headers','rows','labelColumn','colourRules','pointColors','queryAudit'])assert.deepEqual(restored[key],input[key]);
+ const permutation=chartTablePermutation(input,[moved.rows[1],moved.rows[2],moved.rows[0]],moved.headers);
+ const combined=chartPermutationColors(input,permutation,{});
+ assert.deepEqual(combined.queryAudit.groups,[['South',7,2],['West',4,1],['North',0,3]]);
+ assert.equal(combined.labelColumn,1);assert.deepEqual(combined.colourRules.map(r=>r.column),[2,1,0]);
+ const explicit={colourRules:[{column:0,op:'eq',a:1,color:'#abcdef'}],labelColumn:0};
+ const explicitChanges=chartPermutationColors(input,permutation,explicit);
+ assert.ok(!Object.hasOwn(explicitChanges,'colourRules')&&!Object.hasOwn(explicitChanges,'labelColumn'));
+ assert.equal(chartSeriesMove({...input,queryAudit:{...input.queryAudit,groups:[['Not North',3,0],['South',2,7],['West',1,4]]}},0,1).queryAudit,null);
+ assert.equal(chartSheetColorChanges(input,[...input.rows,['East',1,2]],input.headers).pointColors['-1:0'],'#aa0000');
+ const block={kind:'chart',chartType:'box',chartSeries:[2,1]};
+ const panelData=chartPanelData(input,block,[2,1]);
+ assert.equal(panelData.pointColors['-1:0'],'#00aa00');assert.equal(panelData.pointColors['-1:1'],'#aa0000');
+ assert.equal(JSON.stringify(input),before);
+}
+console.log('Series binding, box-summary styling and validated audit counts follow reorders.');
