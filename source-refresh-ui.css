@@ -1,0 +1,14 @@
+#sourceRefreshDialog{width:min(760px,calc(100vw - 30px));box-sizing:border-box;max-height:90dvh;overflow:auto}
+#sourceRefreshDialog .refresh-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#sourceRefreshDialog .refresh-header h2{margin:0}
+#sourceRefreshDialog .refresh-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:10px 0}
+#sourceRefreshDialog fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:0 0 10px;padding:10px;border:1px solid var(--border);border-radius:8px}
+#sourceRefreshDialog fieldset label:first-of-type{grid-column:1/-1}
+#sourceRefreshDialog label{min-width:0}
+#sourceRefreshDialog select,#sourceRefreshDialog input:not([type=checkbox]){min-width:0;width:100%;box-sizing:border-box}
+#sourceRefreshDialog .refresh-confirm{display:flex;gap:8px;align-items:flex-start;margin:12px 0}
+#sourceRefreshDialog .refresh-confirm input{width:auto;flex-shrink:0;margin-top:4px}
+#refreshPreview .summary-scroll{max-height:240px;overflow:auto}
+#refreshPreview td,#refreshPreview th{overflow-wrap:anywhere;text-align:left}
+#refreshStatus{min-height:1.4em}
+@media(max-width:520px){#sourceRefreshDialog .refresh-fields,#sourceRefreshDialog fieldset{grid-template-columns:minmax(0,1fr)}#sourceRefreshDialog{padding:14px}}

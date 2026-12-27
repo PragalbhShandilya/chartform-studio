@@ -30,11 +30,14 @@ ASSETS = {
     "/styles.css": ("styles.css", "text/css"),
     "/home.css": ("home.css", "text/css"),
     "/gallery.css": ("gallery.css", "text/css"),
+    "/source-refresh-ui.css": ("source-refresh-ui.css", "text/css"),
     **{
         "/" + name: (name, "text/javascript")
         for name in (
             "app.js",
             "category-layout.js",
+            "source-refresh.js",
+            "source-refresh-ui.js",
             "datasets-worker.js",
             "studio-library.js",
             "studio-arrange.js",

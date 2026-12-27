@@ -22,6 +22,9 @@ VERSIONED_ASSETS = (
     "gallery.css",
     "app.js",
     "category-layout.js",
+    "source-refresh-ui.css",
+    "source-refresh.js",
+    "source-refresh-ui.js",
     "statistics.js",
     "motion-build.js",
 )
