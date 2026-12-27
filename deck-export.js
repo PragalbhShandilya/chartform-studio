@@ -124,7 +124,7 @@
    const settings = {
     chartColors:colors,chartArea:{fill:{color:bg}},showTitle:!!title,title,titleColor:color,titleBold:true,
     titleFontSize:pt(Math.min(18,b?.fontSize||16)),titleFontFace:'Arial',
-    showLegend:(b?series.length>1||round:!!model.legend),legendPos:'b',legendFontSize:axis,legendColor:color,
+    showLegend:(b?series.length>1||round:!!model.legend),legendPos:({top:'t',bottom:'b',left:'l',right:'r'})[model.legendPosition]||'b',legendFontSize:axis,legendColor:color,
     showCatName:false,showValue:!!model.dataLabels,dataLabelColor:color,dataLabelFormatCode:'General',
     dataLabelFormatBold:false,dataLabelFormatFontSize:axis,catAxisLabelColor:color,valAxisLabelColor:color,
     catAxisLabelFontSize:axis,valAxisLabelFontSize:axis,catAxisLineColor:color,valAxisLineShow:false,
@@ -164,7 +164,7 @@
    put(frame,title||source.title||type,o=>{
     if (kind==='combo') page.addChart([{type:'bar',data:series.slice(0,1)}, {type:'line',data:series.slice(1)}],{...settings,...o});
     else page.addChart(kind,series,{...settings,...o});
-   },{chart:true});
+   },{chart:true,...(['bar','horizontal','line'].includes(type)?{categoryHeader:clean(model.headers[0])}:{})});
    return true;
   }
 
@@ -528,9 +528,38 @@
   let file = await deck.write({outputType: 'blob', compression: true});
   if(pages.size){
    const archive=await window.JSZip.loadAsync(await file.arrayBuffer());
+   // PptxGenJS leaves the first embedded-workbook header blank for category
+   // charts. Populate A1 with the authored category field name, as an inline
+   // string, without changing any shared strings or value/cache cells.
+   async function categoryHeaders(slideName,slideXML,meta){
+    const charts=meta.items.filter(item=>item.chart);if(!charts.some(item=>item.categoryHeader))return;
+    // Only our pinned PptxGenJS's generated XML is inspected here, not an
+    // uploaded document. Match complete tags and relationship IDs without
+    // needing a browser DOM in the native archive unit tests.
+    const attribute=(tag,key)=>tag?.match(new RegExp('(?:^|\\s)'+key+'="([^"]*)"'))?.[1];
+    const resolve=(base,target)=>{const parts=target.startsWith('/')?[]:base.split('/').slice(0,-1);for(const segment of target.split('/'))if(segment==='..')parts.pop();else if(segment&&segment!=='.')parts.push(segment);return parts.join('/')};
+    async function related(part,id,type){const split=part.split('/'),leaf=split.pop(),file=archive.file([...split,'_rels',leaf+'.rels'].join('/'));if(!file)throw Error('Missing generated workbook relationship');const rel=(await file.async('string')).match(/<Relationship\b[^>]*>/g)?.find(el=>attribute(el,'Id')===id&&attribute(el,'Type')?.endsWith('/'+type)&&attribute(el,'TargetMode')!=='External');const target=attribute(rel,'Target');if(!target||!id)throw Error('Missing generated chart relationship');return resolve(part,target)}
+    const chartEls=slideXML.match(/<c:chart\b[^>]*>/g)||[];if(chartEls.length!==charts.length)throw Error('Could not match generated charts to workbooks');
+    const escapeXML=value=>value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[ch]);
+    for(const [i,item] of charts.entries()){
+     if(!item.categoryHeader)continue;
+     const chartName=await related(slideName,attribute(chartEls[i],'r:id'),'chart'),chartXML=await archive.file(chartName).async('string');
+     const external=chartXML.match(/<c:externalData\b[^>]*>/)?.[0];if(!external)throw Error('Missing generated chart workbook');
+     const workbookName=await related(chartName,attribute(external,'r:id'),'package');
+     const workbook=await window.JSZip.loadAsync(await archive.file(workbookName).async('uint8array'));
+     const sheetName='xl/worksheets/sheet1.xml',sheet=await workbook.file(sheetName).async('string');
+     const pattern=/<c r="A1" t="s"><v>0<\/v><\/c>/;
+     if(!pattern.test(sheet))throw Error('Unexpected chart category header cell');
+     workbook.file(sheetName,sheet.replace(pattern,()=>'<c r="A1" t="inlineStr"><is><t xml:space="preserve">'+escapeXML(item.categoryHeader)+'</t></is></c>'));
+     const sharedName='xl/sharedStrings.xml',shared=await workbook.file(sharedName).async('string');
+     workbook.file(sharedName,shared.replace(/(<sst\b[^>]*?) count="\d+"/,'$1'));
+     archive.file(workbookName,await workbook.generateAsync({type:'uint8array',compression:'DEFLATE'}));
+    }
+   }
    for(const [index,meta] of pages){
-    const name='ppt/slides/slide'+(index+1)+'.xml';
-    archive.file(name,assembleSlide(await archive.file(name).async('string'),meta));
+    const name='ppt/slides/slide'+(index+1)+'.xml',original=await archive.file(name).async('string');
+    await categoryHeaders(name,original,meta);
+    archive.file(name,assembleSlide(original,meta));
    }
    // PptxGenJS defaults XY scatter to connected lines, while Studio uses
    // isolated markers. Correct only native scatter chart parts; leave the

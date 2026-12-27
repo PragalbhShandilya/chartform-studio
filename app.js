@@ -1853,11 +1853,11 @@ const initial = {
  rows:[['Q1 ’24',24,27],['Q2 ’24',31,31],['Q3 ’24',29,34],['Q4 ’24',42,38],['Q1 ’25',39,41],['Q2 ’25',46,44],['Q3 ’25',53,47],['Q4 ’25',58,51]],
  motion:'none',motionTrigger:'automatic',motionSequence:'elements',motionElements:{},motionElementOrder:[], motionDuration:'1.5',motionKeyTime:'50',motionKeyValue:'50', markers:[],overlays:[], source:'Illustrative dataset'
 };
-// Isolate QA and the meeting demo from the user's saved projects and conversations.
+// Isolate QA, the meeting demo and PowerPoint import from saved projects and conversations.
 // Working state and demo library survive refresh only within that tab.
 function workspaceStorage(){
  const params=new URLSearchParams(location.search);
- return params.get('qa')==='isolated'||params.get('demo')==='meeting'?sessionStorage:localStorage;
+ return params.get('qa')==='isolated'||params.get('demo')==='meeting'||params.get('import')==='pptx'?sessionStorage:localStorage;
 }
 function stored(key,fallback){try{return JSON.parse(workspaceStorage().getItem(key))??fallback}catch{return fallback}}
 // Read this tab’s session before installing the slide deck so a refresh keeps unsaved edits.
@@ -4161,7 +4161,7 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
   const secondaryTitle=String(state.secondaryTitle??'').trim()||(series===2?headers[2]:'');
   if(secondaryTitle)axisTitles+=verticalAxisTitle(secondaryTitle,right+76+Math.max(0,tickSize-11)*4,'secondaryTitle');
  }
- const credit=state.sourceNote&&state.sourceLinks?.length?label(34,canvasHeight-7,short(state.sourceNote,state.aiComposition?98:112),'data-source-credit="true" font-size="'+(state.aiComposition?12:9)+'" fill="'+muted+'"'):'';
+ const credit=state.sourceNote&&(state.sourceLinks?.length||state.importPptxSourceCredit===true)?label(34,canvasHeight-7,short(state.sourceNote,state.aiComposition?98:112),'data-source-credit="true" font-size="'+(state.aiComposition?12:9)+'" fill="'+muted+'"'):'';
  const wrap=content=>'<svg data-domain="'+domain.join(',')+'"'+(secondary?' data-secondary-domain="'+secondary.domain.join(',')+'"':'')+' data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+backdrop+editableGridMarkup(content,rule,editable)+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null,legend.boxes,plot)+categoryBaseLayer(state,{left,top,right,bottom})+'</g>'+headings+chartLegendLayer(state,editable,legend)+axisTitles+credit+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable,null,false,extraMotion)+'</g>'+readoutLayer(state,height,undefined,editable,extraMotion)+'</svg>';
  const plotLeft=left;
  const clipStart=range||xRange||secondaryRange?'<svg x="'+plotLeft+'" y="'+top+'" width="'+(right-plotLeft)+'" height="'+(bottom-top)+'" viewBox="'+plotLeft+' '+top+' '+(right-plotLeft)+' '+(bottom-top)+'" style="overflow:hidden">':'';
@@ -7463,6 +7463,7 @@ $('canvasViewOptions').addEventListener('toggle',scheduleCanvasViewPlacement);
 window.addEventListener('resize',scheduleCanvasViewPlacement,{passive:true});
 window.addEventListener('scroll',scheduleCanvasViewPlacement,{passive:true});
 $('openSavedProjects').onclick=openSavedProjects;
+$('importPptx').onclick=()=>{$('projectActions').hidePopover();window.PptxImport.open()};
 if($('aiOpenProject'))$('aiOpenProject').onclick=openSavedProjects;
 $('closeSavedProjects').onclick=()=>$('savedProjectsDialog').close();
 function pickProjectFile(dialog){

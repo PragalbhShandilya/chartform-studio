@@ -142,6 +142,7 @@ async function check() {
 
  const nativeSheetXml = await nativeExcelZip.file('xl/worksheets/sheet1.xml').async('string');
  assert(nativeSheetXml.includes('<v>32</v>'));
+ assert.match(nativeSheetXml,/<c r="A1" t="inlineStr"><is><t xml:space="preserve">Quarter<\/t>/);
 
  // A zero must remain a number in Edit Data. Blank cells should be
  // reserved for missing observations, even after a workbook refresh.

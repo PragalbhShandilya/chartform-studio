@@ -14,6 +14,7 @@ CLIENT_ASSETS = (
     "studio-library.js",
     "studio-arrange.js",
     "deck-review.js",
+    "pptx-import.js",
     "deck-export.js",
     "vendor/pptxgen.bundle.js",
     "vendor/jspdf.umd.min.js",
