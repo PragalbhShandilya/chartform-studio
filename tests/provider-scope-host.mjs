@@ -33,6 +33,34 @@ try{
   assert.equal(result.status,200);assert.equal(result.headers.get('Cache-Control'),'no-store');
   return payload.stream?await result.text():await result.json();
  };
+ // The signed-in identity header is supplied by the Sites dispatch in
+ // production. Here only synthetic platform identities are injected. Missing,
+ // empty and ambiguous header values fail before body processing or provider
+ // work, even for metadata-only and streaming requests.
+ const env={OPENAI_API_KEY:'test-only',OPENAI_MODEL:'test-model'};
+ const authRequest=async(path,body,header,method='POST')=>{
+  const headers={'Content-Type':'application/json','Origin':'https://synthetic.invalid'};
+  if(header!==undefined)headers['oai-authenticated-user-id']=header;
+  return worker.fetch(new Request('https://synthetic.invalid'+path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})}),env);
+ };
+ for(const header of [undefined,'','   ','two users','a,b','a'.repeat(513)]){
+  for(const body of [scoped,{...scoped,stream:true},{...scoped,prompt:'List columns in forecast.xlsx'}, {...scoped,userId:'synthetic-only'}]){
+   const response=await authRequest('/api/chart',body,header);assert.equal(response.status,401);
+   assert.equal(response.headers.get('Cache-Control'),'no-store');assert.deepEqual(await response.json(),{error:'Sign in to the Chartform workspace first'});
+  }
+  const status=await authRequest('/api/status',undefined,header,'GET');assert.equal(status.status,401);assert.equal((await status.json()).ready,undefined);
+ }
+ const duplicateHeaders=new Headers({'oai-authenticated-user-id':'synthetic-first'});duplicateHeaders.append('oai-authenticated-user-id','synthetic-second');
+ const duplicateRequest=new Request('https://synthetic.invalid/api/chart',{method:'POST',headers:duplicateHeaders,body:JSON.stringify(scoped)});
+ assert.equal((await worker.fetch(duplicateRequest,env)).status,401);assert.equal(duplicateRequest.bodyUsed,false);
+ const unreadRequest=new Request('https://synthetic.invalid/api/chart',{method:'POST',body:JSON.stringify({...scoped,prompt:'List columns in forecast.xlsx'})});
+ assert.equal((await worker.fetch(unreadRequest,env)).status,401);assert.equal(unreadRequest.bodyUsed,false);
+ assert.deepEqual(captures,[],'Missing or malformed identity must never reach the provider or metadata handler');
+ const status=await authRequest('/api/status',undefined,'synthetic-only','GET');assert.equal(status.status,200);assert.deepEqual(await status.json(),{ready:true});
+ // Rejected requests did not consume any signed-in rate budget. Existing
+ // origin and body length checks remain ahead of provider execution.
+ const otherOrigin=await worker.fetch(new Request('https://synthetic.invalid/api/chart',{method:'POST',headers:{origin:'https://elsewhere.invalid','oai-authenticated-user-id':'synthetic-only'},body:JSON.stringify(scoped)}),env);assert.equal(otherOrigin.status,403);
+ const tooLarge=await worker.fetch(new Request('https://synthetic.invalid/api/chart',{method:'POST',headers:{'oai-authenticated-user-id':'synthetic-only','content-length':'200001'},body:'{}'}),env);assert.equal(tooLarge.status,413);
  assert.equal((await invoke(scoped)).dataOrigin,'provided');
  assert.deepEqual(JSON.parse(captures[0].input).datasets,[dataset]);assert.equal(JSON.parse(captures[0].input).chart,undefined);
  assert.ok(!captures[0].tools.some(tool=>tool.type==='web_search'));assert.equal(captures[0].include,undefined);

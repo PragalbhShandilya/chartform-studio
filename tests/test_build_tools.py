@@ -137,20 +137,23 @@ assert.equal(
 assert.equal(await (await request('/app.js', {method: 'HEAD'})).text(), '');
 assert.equal((await request('/.env.local')).status, 404);
 assert.equal((await request('/', {method: 'POST'})).status, 405);
-assert.deepEqual(await (await request('/api/status')).json(), {ready: false});
-assert.deepEqual(await (await request('/api/status', {}, {OPENAI_API_KEY: 'test'})).json(), {ready: true});
+assert.equal((await request('/api/status', {}, {OPENAI_API_KEY: 'test'})).status, 401);
+const signed = {'oai-authenticated-user-id': 'synthetic-owner'};
+assert.deepEqual(await (await request('/api/status', {headers: signed})).json(), {ready: false});
+assert.deepEqual(await (await request('/api/status', {headers: signed}, {OPENAI_API_KEY: 'test'})).json(), {ready: true});
 assert.equal((await request('/api/chart')).status, 405);
 assert.equal((await request('/api/chart', {
     method: 'POST', headers: {origin: 'https://elsewhere.example'}, body: '{}',
 })).status, 403);
 assert.equal((await request('/api/chart', {
-    method: 'POST', headers: {'content-length': '200001'}, body: '{}',
+    method: 'POST', headers: {...signed, 'content-length': '200001'}, body: '{}',
 })).status, 413);
-assert.equal((await request('/api/chart', {method: 'POST', body: 'x'.repeat(200001)})).status, 413);
-assert.equal((await request('/api/chart', {method: 'POST', body: '{}'})).status, 503);
+assert.equal((await request('/api/chart', {method: 'POST', headers: signed, body: 'x'.repeat(200001)})).status, 413);
+assert.equal((await request('/api/chart', {method: 'POST', body: '{}'})).status, 401);
+assert.equal((await request('/api/chart', {method: 'POST', headers: signed, body: '{}'})).status, 503);
 
 let pending;
-const stream = await request('/api/chart', {method: 'POST', body: '{"prompt":"Retry","stream":true}'},
+const stream = await request('/api/chart', {method: 'POST', headers: signed, body: '{"prompt":"Retry","stream":true}'},
     {OPENAI_API_KEY: 'test'}, {waitUntil(task) { pending = task; }});
 assert.equal(stream.headers.get('Content-Type'), 'text/event-stream; charset=utf-8');
 assert.match(await stream.text(), /^event: progress[\s\S]*event: done/);
@@ -173,7 +176,7 @@ globalThis.fetch = async (url, options) => {
     });
 };
 const capabilityResponse = await request('/api/chart', {
-    method: 'POST', body: '{"prompt":"What can you do?"}',
+    method: 'POST', headers: signed, body: '{"prompt":"What can you do?"}',
 }, {OPENAI_API_KEY: 'test'});
 assert.equal(capabilityResponse.status, 200);
 assert.equal((await capabilityResponse.json()).message, capabilityReply.message);

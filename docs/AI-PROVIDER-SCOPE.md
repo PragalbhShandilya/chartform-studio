@@ -37,3 +37,20 @@ Regression checks use `node tests/chart-ai.mjs` and
 `node tests/provider-scope-host.mjs`. The latter compiles the actual hosting
 Worker in a disposable directory and runs the actual Node bridge with a
 synthetic provider preloader. No network or real customer data is used.
+
+## Hosted Site access
+
+The hosted Worker requires a nonempty, single opaque
+`oai-authenticated-user-id` on `/api/chart` and `/api/status` before reading an
+AI request body, assigning the per-user rate limit or returning readiness.
+Missing or malformed identity receives a generic 401; the status endpoint
+exposes only a boolean to signed-in users and does not expose credentials or
+model configuration. The hosted Site's invite/ACL configuration is unchanged.
+
+This guard relies on OpenAI Sites' outer authenticated dispatch supplying the
+trusted platform identity header after access checks. It is defense in depth,
+not a separate authentication stack: the Worker does not itself establish that
+an arbitrary client-injected header is valid outside the Sites platform. Do not
+serve the generated Worker directly in an environment where untrusted callers
+can supply platform identity headers. Local Python/Node development continues
+using its existing local workflow, and GitHub Pages remains static.
