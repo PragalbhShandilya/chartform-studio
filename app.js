@@ -1853,10 +1853,11 @@ const initial = {
  rows:[['Q1 ’24',24,27],['Q2 ’24',31,31],['Q3 ’24',29,34],['Q4 ’24',42,38],['Q1 ’25',39,41],['Q2 ’25',46,44],['Q3 ’25',53,47],['Q4 ’25',58,51]],
  motion:'none',motionTrigger:'automatic',motionSequence:'elements',motionElements:{},motionElementOrder:[], motionDuration:'1.5',motionKeyTime:'50',motionKeyValue:'50', markers:[],overlays:[], source:'Illustrative dataset'
 };
-// Run QA in a fresh tab with ?qa=isolated. Its test projects and conversations
-// then survive a refresh in that tab without writing to the regular browser archive.
+// Isolate QA and the meeting demo from the user's saved projects and conversations.
+// Working state and demo library survive refresh only within that tab.
 function workspaceStorage(){
- return new URLSearchParams(location.search).get('qa')==='isolated'?sessionStorage:localStorage;
+ const params=new URLSearchParams(location.search);
+ return params.get('qa')==='isolated'||params.get('demo')==='meeting'?sessionStorage:localStorage;
 }
 function stored(key,fallback){try{return JSON.parse(workspaceStorage().getItem(key))??fallback}catch{return fallback}}
 // Read this tab’s session before installing the slide deck so a refresh keeps unsaved edits.
@@ -16143,6 +16144,7 @@ function paintSlideGroup(){
    button('Find & replace',()=>DeckReview.open('find'));
    button('Check layout',()=>DeckReview.open('layout'));
    button('Meeting revisions',()=>DeckReview.meeting());
+   button('Meeting demo',()=>DeckReview.openDemo(),'Try a synthetic sample deck in a new tab');
 
   }
  };
@@ -16158,6 +16160,7 @@ function paintSlideGroup(){
   'Find & replace':'M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
   'Check layout':'M2 4h20v16H2zM2 9h20M9 14l3 3 5-5',
   'Meeting revisions':'M3 3h18v14H9l-5 4v-4H3zM7 7h10M7 11h7',
+  'Meeting demo':'M3 4h18v14H3zM9 8l6 3-6 3zM8 21h8',
   Undo:'M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3',Redo:'M16 4l5 5-5 5M21 9H10a6 6 0 0 0 0 12h3',
   Copy:'M8 8h12v13H8zM4 16H3V3h12v2',Paste:'M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6m-6 4h4',
   Duplicate:'M7 7h14v14H7zM3 16V3h13M10 14h8m-4-4v8',

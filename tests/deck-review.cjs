@@ -165,3 +165,27 @@ assert.equal(aiSelection.changes.filter(c=>c.origin==='explicit').length,1);
 const localOnly=selectRevision(aiSelection,new Set(aiSelection.changes.filter(c=>c.origin==='explicit').map(c=>c.id)));
 assert.equal(localOnly.after.title,'Explicit title');assert.equal(localOnly.after.legendPosition,'top');
 console.log('Meeting review safety passed: blank/new headings never inherit slide scope, explicit shorthand survives, no-op chains collapse, individual final-field selection and AI conflicts are protected.');
+
+// The first-time demo is deterministic, editable and does not mutate its foundation.
+const {sampleMeeting}=require('../deck-review.js');
+const sampleBase={overlays:[],motion:'none',referenceImage:''};
+const sample=sampleMeeting(sampleBase),sampleAgain=sampleMeeting(sampleBase);
+assert.deepEqual(sample,sampleAgain);
+const {chartSeriesColor}=require('../category-layout.js');
+assert.notEqual(chartSeriesColor(sample.projects[0],0),chartSeriesColor(sample.projects[0],1));
+const samplePlan=proposeMeeting(sample.notes,sample.projects);
+assert.equal(samplePlan.unmapped.length,0);
+assert.deepEqual(samplePlan.records.map(r=>r.pending.length),[0,0]);
+assert.deepEqual(samplePlan.records.map(r=>r.changes.length),[2,3]);
+assert.equal(samplePlan.records[0].after.title,'Q4 revenue leads the year');
+assert.equal(samplePlan.records[1].after.title,'Revenue mix by region');
+assert.equal(samplePlan.records[0].after.dataLabels,true);
+assert.equal(samplePlan.records[1].after.legendPosition,'bottom');
+assert.equal(samplePlan.records[1].after.grid,false);
+for(const [i,r] of samplePlan.records.entries())assert.deepEqual(r.after.rows,sample.projects[i].rows);
+assert.deepEqual(sample.projects[1].rows[1],['South',0,8]);
+assert.deepEqual(sample.projects[1].rows[2],['West',null,10]);
+sample.projects[0].overlays.push({type:'text'});
+assert.deepEqual(sample.projects[1].overlays,[]);
+assert.deepEqual(sampleBase.overlays,[]);
+console.log('Synthetic meeting demo passed: all five edits, source data, zero and missing values, independent slides.');

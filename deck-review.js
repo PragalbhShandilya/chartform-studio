@@ -315,8 +315,19 @@
   else applyState(state,true);
   return records.length;
  }
+ // Keep the demo deterministic, with actual editable data and explicit local directives.
+ function sampleMeeting(base={}){
+  const shared={...structuredClone(base),projectName:'Meeting revisions · Sample',source:'Synthetic example',link:'',subtitle:'Illustrative data · USD millions',type:'bar',background:'#131923',color:'#7f9cff',seriesColors:{1:'#67c9ac'},legend:true,legendPosition:'top',grid:true,dataLabels:false,decimals:0};
+  const first={...structuredClone(shared),title:'Quarterly revenue',headers:['Quarter','Actual','Plan'],rows:[['Q1',18,20],['Q2',24,25],['Q3',31,30],['Q4',35,34]]};
+  const second={...structuredClone(shared),title:'Revenue by region',headers:['Region','New sales','Renewals'],rows:[['North',18,12],['South',0,8],['West',null,10],['East',14,6]]};
+  const notes='Slide 1: Title: Q4 revenue leads the year\nShow data labels\n\nSlide 2: Title: Revenue mix by region\nMove legend to bottom\nHide grid';
+  return {projects:[first,second],notes};
+ }
+ function demoURL(){const url=new URL(location.href);url.search='';url.searchParams.set('demo','meeting');url.hash='studio';return url.href}
+ function openDemo(){window.open(demoURL(),'_blank','noopener,noreferrer')}
+ const demoMode=typeof location!=='undefined'&&new URLSearchParams(location.search).get('demo')==='meeting';
  let lastMeetingBatch=null;
- function meeting(){
+ function meeting({sampleNotes=''}={}){
   if(!prepareSlideChange())return;
   dialog?.remove();
   dialog=document.createElement('dialog');dialog.id='meetingRevisions';dialog.setAttribute('aria-label','Meeting revisions');
@@ -324,11 +335,13 @@
   '#meetingRevisions{box-sizing:border-box;width:min(700px,94vw);max-height:90dvh;padding:22px;color:#fafafa;background:#19191d;border:1px solid #404046;border-radius:18px;box-shadow:0 24px 70px #0008;overflow:auto}'+
   '#meetingRevisions::backdrop{background:#0008}#meetingRevisions header,#meetingRevisions footer,#meetingRevisions .mrRow{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:0 0 12px}'+
   '#meetingRevisions h2{font-size:19px;margin:0;line-height:1.3}#meetingRevisions textarea{width:100%;min-height:140px;max-height:34vh;resize:vertical;box-sizing:border-box;padding:12px;color:#f4f4f7;background:#111115;border:1px solid #404046;border-radius:10px;font:inherit;font-size:13px}'+
+  '#meetingRevisions .mrSample{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:#272733;border:1px solid #414151;border-radius:10px;margin:10px 0 14px}#meetingRevisions .mrSample span{font-size:12px;line-height:1.4;color:#d7d2e5}#meetingRevisions .mrSample a{font-size:13px;font-weight:600;color:#e6deff;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}'+
   '#meetingRevisions button{min-height:36px;margin:0;border:1px solid #46464e;border-radius:9px;padding:7px 13px;font:inherit;font-size:13px;color:#eee;background:#2a2a31}#meetingRevisions button:hover:not(:disabled){border-color:#c2b4ff}#meetingRevisions .mrPrimary{background:#e6deff;color:#17131d}#meetingRevisions button:disabled{opacity:.45}'+
   '#meetingRevisions input[type=file]{width:100%;margin-bottom:8px;font-size:13px;color:#dbdbe0}#meetingRevisions small,#meetingRevisions p{display:block;font-size:13px;line-height:1.45;color:#bdbbc8;margin:8px 0}#meetingRevisions .mrResults{display:grid;gap:8px;max-height:35vh;overflow:auto}'+
   '#meetingRevisions article{padding:12px;background:#24242a;border:1px solid #383840;border-radius:10px;overflow-wrap:anywhere}#meetingRevisions article label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;margin-bottom:8px}#meetingRevisions article input[type=checkbox]{width:auto;margin:0;flex:0 0 auto}#meetingRevisions article .mrEdit{align-items:flex-start;font-weight:400;padding-left:12px;margin:6px 0;gap:8px}#meetingRevisions .mrEdit span{min-width:0;overflow-wrap:anywhere}#meetingRevisions article div{font-size:13px;line-height:1.5;margin:5px 0}#meetingRevisions .mrPending{color:#e5c497}#meetingRevisions footer{position:sticky;bottom:0;margin:15px 0 -9px;padding:10px 0 9px;justify-content:flex-end;background:#19191d;border-top:1px solid #383840}#meetingRevisions [hidden]{display:none!important}</style>'+
   '<header><h2>Meeting revisions</h2><button data-close style="margin-left:auto" aria-label="Close">×</button></header>'+
-  '<p>Upload or paste notes. Number each slide; blank lines or unnumbered headings end a slide’s group. AI can map unassigned notes.</p>'+
+  (demoMode?'<div class="mrSample"><span>Synthetic deck · No AI calls · Download to keep</span></div>':'<div class="mrSample"><span>Try the workflow without changing your current deck.</span><a data-demo target="_blank" rel="noopener noreferrer">Open sample ↗</a></div>')+
+  '<p>Upload or paste notes. Number each slide; blank lines or unnumbered headings end a slide’s group.</p>'+
   '<input type="file" accept=".txt,.md,.docx,text/plain,text/markdown" aria-label="Upload meeting notes">'+
   '<textarea aria-label="Meeting notes" maxlength="24000" placeholder="Slide 1: Title: Market overview&#10;Slide 2: Move legend to bottom&#10;All slides: Replace &quot;FY25&quot; with &quot;FY26&quot;"></textarea>'+
   '<div class="mrRow"><button data-review>Review changes</button><button data-ai hidden>Interpret remaining notes with AI</button><button data-undo hidden>Undo last revisions</button></div>'+
@@ -336,6 +349,7 @@
   '<footer><button data-close-bottom>Cancel</button><button data-apply class="mrPrimary" disabled>Apply selected edits</button></footer>';
   document.body.append(dialog);
   const box=dialog,notes=box.querySelector('textarea'),file=box.querySelector('input[type=file]'),list=box.querySelector('.mrResults'),status=box.querySelector('[role=status]');
+  const demoLink=box.querySelector('[data-demo]');if(demoLink)demoLink.href=demoURL();
   const apply=box.querySelector('[data-apply]'),review=box.querySelector('[data-review]'),ai=box.querySelector('[data-ai]'),disclosure=box.querySelector('[data-disclosure]'),undoButton=box.querySelector('[data-undo]');
   let plan=null,snapshot=null,selected=new Set(),controller=null,uploadId=0,lastError='';
   const close=()=>box.close();
@@ -392,7 +406,7 @@
    }
    const pending=plan.records.filter(r=>r.pending.some(p=>p.canInterpret));
    const unassigned=plan.unmapped.filter(n=>n.canMap);
-   ai.hidden=disclosure.hidden=(!pending.length&&!unassigned.length)||location.hostname.endsWith('github.io');
+   ai.hidden=disclosure.hidden=(!pending.length&&!unassigned.length)||demoMode||location.hostname.endsWith('github.io');
    ai.disabled=!!controller||pending.length>6||unassigned.length>50||unassigned.some(n=>n.line.length>1200)||unassigned.map(n=>n.line).join('\n').length>12000;
    disclosure.textContent=ai.disabled&&!controller?'Review up to six AI-targeted slides or 50 short unassigned notes per batch.':'AI sends slide labels, unresolved notes and targeted slide text/appearance to the configured provider. No table values or web research. AI edits start unselected.';
    review.disabled=!!controller;syncSelection();syncUndo();
@@ -468,10 +482,11 @@
   };
   box.querySelector('[data-close]').onclick=box.querySelector('[data-close-bottom]').onclick=close;
   box.onclose=()=>{controller?.abort();box.remove()};
-  syncUndo();box.showModal();notes.focus();
+  syncUndo();box.showModal();
+  if(sampleNotes){notes.value=sampleNotes;reviewNotes();review.focus()}else notes.focus();
  }
 
- if(typeof document==='undefined'){module.exports={pattern,scan,issues,replaceSlides,parseMeeting,proposeMeeting,interpretMeetingResult,editAppearance,applyRevisionDeck,mapUnassigned,selectRevision};return}
+ if(typeof document==='undefined'){module.exports={pattern,scan,issues,replaceSlides,parseMeeting,proposeMeeting,interpretMeetingResult,editAppearance,applyRevisionDeck,mapUnassigned,selectRevision,sampleMeeting};return}
  let dialog;
  function open(mode='find'){
   if(!prepareSlideChange())return;
@@ -567,5 +582,12 @@
   dialog.onclose=event=>event.target.remove();
   render();dialog.showModal();if(mode==='find')query.focus();
  }
- window.DeckReview={open,meeting};
+ window.DeckReview={open,meeting,openDemo};
+ // Only initialize a fresh isolated demo tab. A reload must restore the user's
+ // ongoing demo edits, not replace them with the original sample.
+ if(demoMode&&!recoveredStudio&&location.hash==='#studio'){
+  const {projects,notes}=sampleMeeting(initial);
+  openDeckProject({...projects[0],deck:{active:0,slides:[null,projects[1]]}});
+  meeting({sampleNotes:notes});
+ }
 })();
