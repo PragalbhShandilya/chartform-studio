@@ -1262,8 +1262,10 @@ const InfographicStudio=(()=>{
   }
   if(overlayStack)out+=overlayStack.sort((a,b)=>a.rank-b.rank).map(row=>row.content).join('');
   // Avoid printing an automatic source footer over an authored source note.
-  if(!doc.blocks.some(b=>b.kind==='text'&&/^sources?\s*:/i.test(b.body.trim())&&b.y+b.height>=height-90))
-   out+=text(String(project.sourceLinks?.length?project.sourceNote||'':'').slice(0,130),32,height-40,756,editorial?13:10,editorial?(tableInk(project.background,ink)==='#151515'?'#475569':'#cbd5e1'):'#999',400,20);
+  if(project.sourceLinks?.length&&project.sourceNote&&!doc.blocks.some(b=>b.kind==='text'&&/^sources?\s*:/i.test(b.body.trim())&&b.y+b.height>=height-90)){
+   const credit=text(String(project.sourceNote).slice(0,130),32,height-40,756,editorial?13:10,editorial?(tableInk(project.background,ink)==='#151515'?'#475569':'#cbd5e1'):'#999',400,20);
+   out+='<g data-source-credit="true">'+credit+'</g>';
+  }
   out+='<text data-info-filter-label="true" x="32" y="'+(height-18)+'" font-size="11" fill="#aaa"></text><text data-info-reset="true" tabindex="0" role="button" x="788" y="'+(height-18)+'" text-anchor="end" font-size="11" fill="#ddd" style="cursor:pointer" visibility="hidden">Reset selection</text></svg>';
   return out;
  }
@@ -4158,7 +4160,7 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
   const secondaryTitle=String(state.secondaryTitle??'').trim()||(series===2?headers[2]:'');
   if(secondaryTitle)axisTitles+=verticalAxisTitle(secondaryTitle,right+76+Math.max(0,tickSize-11)*4,'secondaryTitle');
  }
- const credit=state.sourceNote&&state.sourceLinks?.length?label(34,canvasHeight-7,short(state.sourceNote,state.aiComposition?98:112),'font-size="'+(state.aiComposition?12:9)+'" fill="'+muted+'"'):'';
+ const credit=state.sourceNote&&state.sourceLinks?.length?label(34,canvasHeight-7,short(state.sourceNote,state.aiComposition?98:112),'data-source-credit="true" font-size="'+(state.aiComposition?12:9)+'" fill="'+muted+'"'):'';
  const wrap=content=>'<svg data-domain="'+domain.join(',')+'"'+(secondary?' data-secondary-domain="'+secondary.domain.join(',')+'"':'')+' data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+backdrop+editableGridMarkup(content,rule,editable)+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null,legend.boxes,plot)+categoryBaseLayer(state,{left,top,right,bottom})+'</g>'+headings+chartLegendLayer(state,editable,legend)+axisTitles+credit+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable,null,false,extraMotion)+'</g>'+readoutLayer(state,height,undefined,editable,extraMotion)+'</svg>';
  const plotLeft=left;
  const clipStart=range||xRange||secondaryRange?'<svg x="'+plotLeft+'" y="'+top+'" width="'+(right-plotLeft)+'" height="'+(bottom-top)+'" viewBox="'+plotLeft+' '+top+' '+(right-plotLeft)+' '+(bottom-top)+'" style="overflow:hidden">':'';

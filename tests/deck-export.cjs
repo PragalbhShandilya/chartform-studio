@@ -143,6 +143,33 @@ async function check() {
  const nativeSheetXml = await nativeExcelZip.file('xl/worksheets/sheet1.xml').async('string');
  assert(nativeSheetXml.includes('<v>32</v>'));
 
+ // Export the credit visible in Studio as editable text. The saved project
+ // may contain longer notes and URLs that are not part of the slide.
+ const credit='Source: Quarterly filing';
+ const footer={textContent:credit,getAttribute:key=>({x:'34',y:'473','font-size':'9',fill:'#888888'})[key]};
+ context.DOMParser=class {
+  parseFromString(svg){
+   const node=svg.includes('<g ')?{localName:'g',textContent:credit,querySelector:()=>footer}:footer;
+   return {querySelectorAll:selector=>selector==='[data-source-credit]'&&svg.includes('data-source-credit')?[node]:[]};
+  }
+ };
+ try {
+  const project={...nativeProject,sourceNote:credit+' private',sourceLinks:[{url:'https://example.org/private'}],
+   yTitle:'USD millions',motion:'none',overlays:[]};
+  const pages=[null,project.infographic].map(infographic=>({...slides[0],project:{...project,infographic},
+   svg:infographic?'<svg><g data-source-credit="true"><text>'+credit+'</text></g></svg>':
+    '<svg><text data-source-credit="true">'+credit+'</text></svg>'}));
+  const blob=await exporter.powerPoint([...pages,{...pages[1],svg:'<svg/>'}],'Source credits');
+  const zip=await context.JSZip.loadAsync(await blob.arrayBuffer());
+  for(const index of [1,2,3]){
+   const xml=await zip.file('ppt/slides/slide'+index+'.xml').async('string');
+   assert.equal(xml.split('<a:t>'+credit+'</a:t>').length-1,index===3?0:1);
+   assert.doesNotMatch(xml,/private/);
+  }
+  const name=Object.keys(zip.files).find(n=>/^ppt\/charts\/chart\d+\.xml$/.test(n));
+  assert.match(await zip.file(name).async('string'),/USD millions/);
+ }finally{delete context.DOMParser;}
+
 
  // Chartform line markers are opt-in; native scatter remains marker-only.
  for (const points of [false,true]) {

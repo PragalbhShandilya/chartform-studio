@@ -292,12 +292,23 @@
   const queue=[];
   const add=(element,id,layer,draw)=>queue.push({element,id,layer,draw});
   (p.overlays||[]).forEach((o,i)=>add(o,'overlay:'+o.id,o.layer??1000+i,()=>overlay(o,i)));
+  // Read the rendered credit so truncation and authored footer suppression
+  // match Studio, without copying hidden source metadata into the deck.
+  const credit=doc?.querySelectorAll('[data-source-credit]')[0];
+  if(credit?.textContent.trim()){
+   const label=credit.localName==='g'?credit.querySelector('text'):credit;
+   const x=Number(label.getAttribute('x')),y=Number(label.getAttribute('y'));
+   const size=Number(label.getAttribute('font-size'));
+   add({},'source-credit',998,()=>text(credit.textContent,box(x,y-size,slide.width-x-20,size*1.35),
+    size,label.getAttribute('fill'),false,{wrap:false}));
+  }
   if (p.infographic) {
    p.infographic.blocks.forEach((b,i)=>add(b,'block:'+b.id,b.layer??i,()=>block(b)));
   } else {
    const f=p.chartFrame||{},top=(p.title?52:0)+(p.subtitle?26:0);
    add({},'plot',0,()=>{
-    const frame=box((f.x||0)+16,(f.y||0)+top+8,(slide.width-32)*(f.scale||1),(slide.height-top-20)*(f.scale||1));
+    const footerHeight=credit?.textContent.trim()?12:0;
+    const frame=box((f.x||0)+16,(f.y||0)+top+8,(slide.width-32)*(f.scale||1),(slide.height-top-20-footerHeight)*(f.scale||1));
     if(!chart(p,null,frame)) vectors(doc?.querySelector('[data-plot-frame]')||doc?.documentElement);
    });
    for(const field of ['title','subtitle']) if(p[field]){
