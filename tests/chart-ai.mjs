@@ -21,7 +21,7 @@ assert.deepEqual(validateChartResponse({message:'Please supply values',chart:nul
 await assert.rejects(()=>generateChart({prompt:'Plot revenue'}),error=>error.status===503);
 let request;
 const result=await generateChart({prompt:'Plot Q1 24, Q2 31',chart,conversation:[]},{key:'test-only',fetcher:async(url,options)=>{request={url,options,body:JSON.parse(options.body)};return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({message:'Created',chart})}]}]}),{status:200});}});
-assert.equal(request.body.reasoning.effort,'high');assert.equal(request.body.max_output_tokens,25000);assert.equal(request.body.max_tool_calls,6);
+assert.equal(request.body.reasoning.effort,'high');assert.equal(request.body.max_output_tokens,25000);assert.equal(request.body.max_tool_calls,undefined);
 assert.equal(result.chart.rows[1][1],31);assert.equal(request.body.store,false);assert.equal(request.body.text.format.strict,true);assert.equal(request.url,'https://api.openai.com/v1/responses');
 await assert.rejects(()=>generateChart({prompt:'Plot revenue'},{key:'test-only',fetcher:async()=>new Response('',{status:429})}),error=>error.status===429);
 console.log('AI boundary checks passed: validation, missing credentials, structured response parsing, no-store and rate errors (mock provider only).');
@@ -38,8 +38,8 @@ assert.equal(attachWebEvidence(webResult,evidence).sources[0].title,'Published d
 assert.equal(attachWebEvidence(webResult,{output:[]}).chart,null);
 assert.equal(attachWebEvidence({...webResult,rowSources:[['https://example.gov/data'],['https://fake.example/data']]},evidence).chart,null);
 assert.equal(attachWebEvidence({...webResult,sources:[{title:'Unsafe',url:'javascript:alert(1)'}]},evidence).chart,null);
-assert.equal(request.body.tools[0].type,'web_search');
-assert.ok(request.body.include.includes('web_search_call.action.sources'));
+assert.equal(request.body.tools,undefined);
+assert.equal(request.body.include,undefined);
 const linkedMessage='I plotted 2015–2025 using [Statistics Canada](https://example.gov/series_(annual)). The rate reached 6.2% [1](https://example.gov/data).\nSources: https://example.gov/data';
 const cleanMessage='I plotted 2015–2025 using Statistics Canada. The rate reached 6.2%.';
 assert.equal(chartChatMessage(linkedMessage),cleanMessage);
@@ -72,6 +72,7 @@ function datasetTurn(reply=mixedReply, context=datasets, observed=evidence.outpu
   assert.equal(body.max_output_tokens,48000);
   assert.equal(body.reasoning.effort,'medium');
   assert.ok(body.tools.some(tool=>tool.type==='code_interpreter'));
+  assert.ok(body.tools.some(tool=>tool.type==='web_search'),'An explicitly requested mixed public benchmark retains web research');
   assert.ok(body.instructions.includes('Use Python code_interpreter'));
   assert.ok(body.text.format.schema.required.includes('datasetReferences'));
   assert.ok(body.instructions.includes('Web searches may use public research terms only'));
@@ -1247,4 +1248,52 @@ console.log('Transcript mapping provider boundary passed (mock only).');
  }});
  assert.equal(planned,1);assert.deepEqual(composite.appearanceEdits,[appearance('legend',false)]);
  console.log('Deterministic comparison checks passed: relative/absolute/percentage-point basis, correction chain, exact labels, invalid denominators and missing data, no provider calls for bounded questions.');
+}
+
+// Defense in depth at the exact provider request boundary. The browser is
+// already scoped, but provider tools must not widen a supplied-only request.
+{
+ const selected={id:'forecast-0',name:'forecast.xlsx · North',columns:['Quarter','Revenue'],rows:[['Q1',24],['Q2',31]],rowCount:2,complete:true};
+ const base={chart:null,destination:'new',slides:[],conversation:[],datasets:[selected]};
+ const provided={message:'Created from the selected workbook',chart:{...chart},currentDataUse:'none',dataOrigin:'provided',datasetReferences:['forecast-0'],sources:[],rowSources:[]};
+ let captures=[];
+ const invoke=(prompt,extra={},reply=provided,observed=[])=>generateChart({prompt,...base,...extra},{key:'test-only',fetcher:async(url,{body})=>{
+  assert.equal(url,'https://api.openai.com/v1/responses');const request=JSON.parse(body);captures.push(request);
+  const input=JSON.parse(request.input);
+  assert.equal(input.chart,undefined);assert.deepEqual(input.slides,[]);assert.deepEqual(input.conversation,[]);
+  assert.equal(input.conversationSummary,undefined);assert.doesNotMatch(body,/UNRELATED_PRIVATE|SIBLING_PRIVATE|HISTORY_PRIVATE/);
+  if(request.text.format.name==='chartform_request_plan')return mockProviderJSON({steps:[planStep('Use the selected table','manual')]});
+  return new Response(JSON.stringify({status:'completed',output:[...observed,...providerPayload(reply).output]}));
+ }});
+ for(const prompt of ['Use only forecast.xlsx to chart revenue','Chart revenue from forecast.xlsx','Use forecast.xlsx without web search','Use forecast.xlsx and do not use the web']){
+  captures=[];const result=await invoke(prompt);
+  assert.equal(result.dataOrigin,'provided');assert.ok(captures.length);
+  for(const request of captures){assert.ok(!request.tools?.some(tool=>tool.type==='web_search'));assert.equal(request.include,undefined);}
+  assert.ok(captures.at(-1).tools.some(tool=>tool.type==='code_interpreter'));
+  assert.deepEqual(JSON.parse(captures.at(-1).input).datasets[0].rows,selected.rows);
+  assert.match(captures.at(-1).instructions,/Web search and external retrieval are disabled/);
+ }
+ captures=[];
+ const forged=await invoke('Use only forecast.xlsx to chart revenue',{}, {...provided,dataOrigin:'mixed',sources:webResult.sources,rowSources:webResult.rowSources},evidence.output);
+ assert.equal(forged.chart,null);assert.equal(forged.dataOrigin,'clarification');assert.equal(captures.length,1,'Unexpected web evidence must not enter a repair request');
+ captures=[];const unsupported=await invoke('Use only forecast.xlsx to chart revenue',{}, {...provided,dataOrigin:'web'});
+ assert.equal(unsupported.chart,null);assert.equal(unsupported.dataOrigin,'clarification');assert.equal(captures.length,1);
+ captures=[];
+ const mixed=await invoke('Chart forecast.xlsx with a public benchmark',{}, {...provided,dataOrigin:'mixed',sources:webResult.sources,rowSources:webResult.rowSources},evidence.output);
+ assert.equal(mixed.dataOrigin,'mixed');assert.ok(captures.at(-1).tools.some(tool=>tool.type==='web_search'));
+ assert.match(captures.at(-1).instructions,/Never include private table names, headers, cells, identifiers or derived private values in a web search/);
+ // Metadata-only asks are answered locally, even when an old client sent the
+ // real rows or unrelated project context. Neither planning nor generation
+ // provider is contacted, and only the selected table's headings are returned.
+ let metadataCalls=0;
+ const metadata=await generateChart({prompt:'List columns in forecast.xlsx without reading values',...base,chart:{...chart,title:'ACTIVE_PRIVATE'},slides:[{id:'slide-1',number:1,active:false,...chart,title:'SIBLING_PRIVATE'}],conversation:[{role:'user',message:'HISTORY_PRIVATE'}]},{key:'test-only',fetcher:async()=>{metadataCalls++;throw Error('metadata should stay local')}});
+ assert.equal(metadataCalls,0);assert.match(metadata.message,/forecast.xlsx · North: Quarter, Revenue/);assert.doesNotMatch(metadata.message,/ACTIVE_PRIVATE|SIBLING_PRIVATE|HISTORY_PRIVATE|Q1|Q2|24|31/);assert.equal(metadata.chart,null);
+ const inline=await generateChart({prompt:'Plot the supplied values only: Q1 24, Q2 31'},{key:'test-only',fetcher:async(_url,{body})=>{
+  const request=JSON.parse(body);assert.equal(request.tools,undefined);assert.equal(request.include,undefined);return mockProviderJSON({message:'Created',chart,dataOrigin:'provided',currentDataUse:'none',sources:[],rowSources:[]});
+ }});assert.equal(inline.chart.rows[1][1],31);
+ const metadataIncomplete=await generateChart({prompt:'List columns in forecast.xlsx',...base,datasets:[{...selected,rows:[],complete:false}]},{key:'test-only',fetcher:async()=>{metadataCalls++;throw Error('metadata should stay local')}});
+ assert.equal(metadataCalls,0);assert.match(metadataIncomplete.message,/Quarter, Revenue/);
+ const noValues=await generateChart({prompt:'Calculate totals from forecast.xlsx without reading values',...base},{key:'test-only',fetcher:async()=>{metadataCalls++;throw Error('metadata should stay local')}});
+ assert.equal(metadataCalls,0);assert.equal(noValues.dataOrigin,'clarification');
+ console.log('Provider scope checks passed: supplied-only and no-web tools, rejected unapproved evidence, explicit mixed research, metadata-only local result, no context reintroduction.');
 }

@@ -1,0 +1,59 @@
+// Exercise the actual bundled hosting Worker and Node bridge. Provider calls
+// are intercepted in-process or via a synthetic fetch preloader; never network.
+import assert from 'node:assert/strict';
+import {execFileSync,spawnSync} from 'node:child_process';
+import {mkdtempSync,copyFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const tmp=mkdtempSync(join(tmpdir(),'chartform-provider-scope-'));
+const chart={title:'Forecast',subtitle:'Synthetic',type:'bar',headers:['Quarter','Revenue'],rows:[['Q1',24],['Q2',31]],color:'#849cff',background:'#000000',grid:true,legend:true,motion:'none'};
+const dataset={id:'forecast-0',name:'forecast.xlsx · North',columns:chart.headers,rows:chart.rows,rowCount:2,complete:true};
+const scoped={prompt:'Use only forecast.xlsx to chart revenue',destination:'new',chart:null,slides:[],conversation:[],datasets:[dataset]};
+const provided={message:'Synthetic workbook chart',chart,dataOrigin:'provided',currentDataUse:'none',datasetReferences:['forecast-0'],sources:[],rowSources:[]};
+const webSource='https://example.gov/public-data';
+const publicResult={message:'Synthetic public chart',chart,dataOrigin:'web',currentDataUse:'none',datasetReferences:[],sources:[{title:'Public data',url:webSource}],rowSources:chart.rows.map(()=>[webSource])};
+const evidence={type:'web_search_call',action:{sources:[{url:webSource,title:'Public data'}]}};
+const response=(value,observed=[])=>({status:'completed',output:[...observed,{content:[{type:'output_text',text:JSON.stringify(value)}]}]});
+const originalFetch=globalThis.fetch;
+let captures=[],reply=provided,observed=[];
+try{
+ execFileSync('python3',['-B','scripts/build_host.py','--output-dir',tmp]);
+ const modulePath=join(tmp,'server/index.mjs');copyFileSync(join(tmp,'server/index.js'),modulePath);
+ const {default:worker}=await import(pathToFileURL(modulePath));
+ globalThis.fetch=async(url,{body})=>{
+  assert.equal(url,'https://api.openai.com/v1/responses');
+  const request=JSON.parse(body);captures.push(request);
+  const result=response(reply,observed);
+  return request.stream?new Response('data: '+JSON.stringify({type:'response.completed',response:result})+'\n\n',{headers:{'Content-Type':'text/event-stream'}}):new Response(JSON.stringify(result));
+ };
+ const invoke=async payload=>{
+  const request=new Request('https://synthetic.invalid/api/chart',{method:'POST',headers:{'Content-Type':'application/json','Origin':'https://synthetic.invalid','oai-authenticated-user-id':'synthetic-only'},body:JSON.stringify(payload)});
+  const result=await worker.fetch(request,{OPENAI_API_KEY:'test-only',OPENAI_MODEL:'test-model'},{waitUntil:task=>task.catch(()=>{})});
+  assert.equal(result.status,200);assert.equal(result.headers.get('Cache-Control'),'no-store');
+  return payload.stream?await result.text():await result.json();
+ };
+ assert.equal((await invoke(scoped)).dataOrigin,'provided');
+ assert.deepEqual(JSON.parse(captures[0].input).datasets,[dataset]);assert.equal(JSON.parse(captures[0].input).chart,undefined);
+ assert.ok(!captures[0].tools.some(tool=>tool.type==='web_search'));assert.equal(captures[0].include,undefined);
+ assert.equal(captures[0].store,false);
+ const stream=await invoke({...scoped,stream:true});assert.match(stream,/event: done/);assert.match(stream,/Synthetic workbook chart/);assert.doesNotMatch(stream,/event: error/);
+ assert.ok(!captures[1].tools.some(tool=>tool.type==='web_search'));
+ const before=captures.length;const metadata=await invoke({...scoped,prompt:'List columns in forecast.xlsx without reading values'});
+ assert.match(metadata.message,/Quarter, Revenue/);assert.equal(captures.length,before);
+ reply={...provided,dataOrigin:'mixed',sources:publicResult.sources,rowSources:publicResult.rowSources};observed=[evidence];
+ const denied=await invoke(scoped);assert.equal(denied.dataOrigin,'clarification');assert.equal(denied.chart,null);
+ const mixed=await invoke({...scoped,prompt:'Chart forecast.xlsx with a public benchmark'});assert.equal(mixed.dataOrigin,'mixed');assert.ok(captures.at(-1).tools.some(tool=>tool.type==='web_search'));
+ reply=publicResult;const publicChart=await invoke({prompt:'Chart the public population statistics',destination:'new',chart:null,slides:[],conversation:[]});assert.equal(publicChart.dataOrigin,'web');assert.ok(captures.at(-1).tools.some(tool=>tool.type==='web_search'));
+ // Same actual bridge file that Python starts, in a fresh process with only a
+ // test provider key; an injected mock fetch makes external calls impossible.
+ const bridge=(payload,expectCall)=>{
+  const code=`import assert from 'node:assert/strict';globalThis.fetch=async(url,opts)=>{assert.equal(url,'https://api.openai.com/v1/responses');assert.equal(${expectCall},true,'Unexpected provider call');const body=JSON.parse(opts.body),input=JSON.parse(body.input);assert.ok(!body.tools.some(t=>t.type==='web_search'));assert.equal(body.include,undefined);assert.deepEqual(input.datasets,${JSON.stringify([dataset])});return new Response(${JSON.stringify(JSON.stringify(response(provided)))})};`;
+  const preload='data:text/javascript,'+encodeURIComponent(code);
+  const run=spawnSync(process.execPath,['--import',preload,'scripts/ai_bridge.mjs'],{encoding:'utf8',input:JSON.stringify(payload),env:{OPENAI_API_KEY:'test-only',OPENAI_MODEL:'test-model',PATH:process.env.PATH}});
+  assert.equal(run.status,0);assert.equal(run.stderr,'');const output=JSON.parse(run.stdout.trim().split('\n').at(-1));assert.equal(output.event,'done');return output.data;
+ };
+ assert.equal(bridge(scoped,true).dataOrigin,'provided');
+ assert.match(bridge({...scoped,prompt:'List columns in forecast.xlsx without reading values'},false).message,/Quarter, Revenue/);
+ console.log('PASS: production bundled Worker and Node bridge: exact scoped model payload, streaming/nonstreaming, metadata stays local, unapproved evidence denied, explicit mixed and public-only tools, no network.');
+}finally{globalThis.fetch=originalFetch;rmSync(tmp,{recursive:true,force:true})}
