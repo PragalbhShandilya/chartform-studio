@@ -70,17 +70,45 @@ async function main(){
  const sharedChart=await changeRel(a.identity.slidePart,b.identity.chartPart,a.identity.chartPart),chartCatalog=await Revision.listChartFrames(asFile(sharedChart),1);assert(chartCatalog.frames.every(f=>!f.supported&&/shared/.test(f.reason)));
  const reusedId=await mutate(original,async z=>{const xml=await z.file(a.identity.slidePart).async('string'),from='r:id="'+b.identity.chartRelId+'"',to='r:id="'+a.identity.chartRelId+'"';assert(xml.includes(from));z.file(a.identity.slidePart,xml.replace(from,to));});
  const idCatalog=await Revision.listChartFrames(asFile(reusedId),1);assert(idCatalog.frames.every(f=>!f.supported&&/ambiguous/.test(f.reason)));
- // Unsupported native chart types on the same slide remain untouched.
+ // Supported circular frames are opt-in original-deck revisions only.
  const mixed=new c.PptxGenJS();mixed.layout='LAYOUT_WIDE';const mixedSlide=mixed.addSlide();
  mixedSlide.addChart('bar',[{name:'Revenue',labels:['Q1','Q2'],values:[2,3]}],{...chartOptions,x:.4});
- mixedSlide.addChart('pie',[{name:'Other',labels:['A','B'],values:[4,6]}],{x:6.6,y:1.2,w:5.8,h:4.6,showTitle:true,title:'Unsupported sibling'});
+ mixedSlide.addChart('doughnut',[{name:'Other',labels:['A','B'],values:[4,6]}],{x:6.6,y:1.2,w:5.8,h:4.6,showTitle:true,title:'Circular sibling',showPercent:true});
  const mixedBytes=new Uint8Array(await mixed.write({outputType:'uint8array',compression:true})),mixedFile=asFile(mixedBytes),mixedCatalog=await Revision.listChartFrames(mixedFile,1);
- assert(mixedCatalog.frames[0].supported);assert.equal(mixedCatalog.frames[1].supported,false);assert.ok(mixedCatalog.frames[1].placement);assert.match(mixedCatalog.frames[1].reason,/Unsupported chart type/);
+ assert(mixedCatalog.frames.every(f=>f.supported),JSON.stringify(mixedCatalog.frames));assert.ok(mixedCatalog.frames[1].placement);assert.equal(mixedCatalog.frames[1].chartType,'donut');
  const mixedPlan=await Revision.previewFrame(mixedFile,mixedCatalog.frames[0].identity),selected=mixedPlan.series[0];
  const mixedResult=await Revision.revise(mixedFile,{identity:mixedPlan.identity,change:{kind:'seriesValues',seriesId:selected.id,seriesName:selected.name,formula:selected.formula,edits:[{rowIndex:0,expected:2,value:1}]}},{JSZip:Zip});
  const changedMixed=new Uint8Array(await mixedResult.file.arrayBuffer());
  await bytesIdenticalExcept(mixedBytes,changedMixed,mixedResult.changedParts);
- assert.equal((await Revision.listChartFrames(asFile(changedMixed),1)).frames[1].supported,false);
+ assert.equal((await Revision.listChartFrames(asFile(changedMixed),1)).frames[1].supported,true);
+ const circularPlan=await Revision.previewFrame(mixedFile,mixedCatalog.frames[1].identity),cs=circularPlan.series[0],cp=edits=>({identity:circularPlan.identity,change:{kind:'seriesValues',seriesId:cs.id,seriesName:cs.name,formula:cs.formula,edits}});
+ assert.equal(circularPlan.valueConstraint,'nonnegative-positive-total');
+ await assert.rejects(()=>Revision.revise(mixedFile,cp([{rowIndex:0,expected:4,value:-1}]),{JSZip:Zip}),/nonnegative/);
+ await assert.rejects(()=>Revision.revise(mixedFile,cp([{rowIndex:0,expected:4,value:0},{rowIndex:1,expected:6,value:0}]),{JSZip:Zip}),/positive total/);
+ const edit=await Revision.revise(mixedFile,cp([{rowIndex:0,expected:4,value:0}]),{JSZip:Zip}),cbytes=new Uint8Array(await edit.file.arrayBuffer());
+ await bytesIdenticalExcept(mixedBytes,cbytes,edit.changedParts);
+ const circularXml=await (await zip(mixedBytes)).file(circularPlan.identity.chartPart).async('string'),afterXml=await (await zip(cbytes)).file(circularPlan.identity.chartPart).async('string');
+ // Native percentage label configuration is unchanged. Only the selected
+ // cached numeric point is replaced; native dynamic label flags remain unchanged.
+ assert.match(circularXml,/<c:showPercent[^>]*val="1"/);
+ assert.equal(afterXml,circularXml.replace(/(<c:numCache>[\s\S]*?<c:pt idx="0"><c:v>)4(<\/c:v>)/,(_,a,b)=>a+'0'+b));
+ const alteredCache=await mutate(mixedBytes,async z=>{const path=circularPlan.identity.chartPart;z.file(path,circularXml.replace(/(<c:numCache>[\s\S]*?<c:pt idx="1"><c:v>)6(<\/c:v>)/,(_,a,b)=>a+'6.00000000000000001'+b))});
+ const ac=await Revision.listChartFrames(asFile(alteredCache),1);assert(ac.frames[1].supported);
+ const ap=await Revision.previewFrame(asFile(alteredCache),ac.frames[1].identity);assert(ap.series[0].sourceErrors.every(Boolean));
+ await assert.rejects(()=>Revision.revise(asFile(alteredCache),{...cp([{rowIndex:0,expected:4,value:1}]),identity:ap.identity},{JSZip:Zip}),/every existing value/);
+ const customLabels=await mutate(mixedBytes,async z=>{z.file(circularPlan.identity.chartPart,circularXml.replace('<c:dLbl>','<c:dLbl><c:tx><c:rich><a:p><a:r><a:t>static</a:t></a:r></a:p></c:rich></c:tx>'))});
+ assert(!(await Revision.listChartFrames(asFile(customLabels),1)).frames[1].supported);
+ const ccat=await Revision.listChartFrames(asFile(cbytes),1);assert.deepEqual((await Revision.previewFrame(asFile(cbytes),ccat.frames[1].identity)).series[0].values,[0,6]);
+ await bytesIdenticalExcept(await read(await zip(mixedBytes),circularPlan.identity.workbookPart),await read(await zip(cbytes),circularPlan.identity.workbookPart),edit.changedWorkbookParts);
+ const bad3d=await mutate(mixedBytes,async z=>{const path=circularPlan.identity.chartPart,xml=await z.file(path).async('string');z.file(path,xml.replaceAll('doughnutChart','pie3DChart'))});
+ const unsupported=await Revision.listChartFrames(asFile(bad3d),1);assert(!unsupported.frames[1].supported);assert(unsupported.frames[0].supported);
+ const pieGen=new c.PptxGenJS();pieGen.addSlide().addChart('pie',[{name:'Share',labels:['A','B'],values:[2,3]}],{showTitle:true,title:'Pie',x:1,y:1,w:7,h:4});
+ const pieBytes=new Uint8Array(await pieGen.write({outputType:'uint8array',compression:true})),pieFile=asFile(pieBytes),pieCatalog=await Revision.listChartFrames(pieFile,1);
+ assert(pieCatalog.frames[0].supported,JSON.stringify(pieCatalog.frames));assert.match((await Import.inspect(pieFile)).slides[0].error,/Unsupported chart type/);
+ const piePlan=await Revision.previewFrame(pieFile,pieCatalog.frames[0].identity),ps=piePlan.series[0];
+ const pieResult=await Revision.revise(pieFile,{identity:piePlan.identity,change:{kind:'seriesValues',seriesId:ps.id,seriesName:ps.name,formula:ps.formula,edits:[{rowIndex:0,expected:2,value:1.25}]}},{JSZip:Zip});await bytesIdenticalExcept(pieBytes,new Uint8Array(await pieResult.file.arrayBuffer()),pieResult.changedParts);
+ const renamePie=await Revision.revise(pieFile,{identity:piePlan.identity,change:{kind:'title',target:piePlan.title,value:'Pie updated'}},{JSZip:Zip});await bytesIdenticalExcept(pieBytes,new Uint8Array(await renamePie.file.arrayBuffer()),renamePie.changedParts);
+ for(const vals of [[-1,2],[0,0],[null,2]]){const g=new c.PptxGenJS();g.addSlide().addChart('pie',[{name:'Share',labels:['A','B'],values:vals}],{x:1,y:1,w:7,h:4});const file=asFile(await g.write({outputType:'uint8array'}));assert(!(await Revision.listChartFrames(file,1)).frames[0].supported)}
  assert.deepEqual(Buffer.from(original),snapshot);
  console.log('Explicit native frame selection passed: same-slide identical names, precise frame/relationship identities, chart-only title and one-series values, sibling ZIP bytes and workbook preserved, stale/shared/ambiguous rejected.');
 }

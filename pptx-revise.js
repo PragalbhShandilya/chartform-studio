@@ -105,8 +105,8 @@
     const parts=await frameParts(context,frame,true);
     await verifyExclusivePart(context.zip,parts.identity.chartPart,context.slidePart,'Native chart');
     await verifyExclusivePart(context.zip,parts.identity.workbookPart,parts.identity.chartPart,'Embedded workbook');
-    const {project,warnings}=await importer.chartProject(context.zip,parts.identity.chartPart,budget);
-    results.push({descriptor:{index:index+1,frameId,frameName,chartTitle:project.title,series:project.headers.slice(1),...location,identity:parts.identity,supported:true},project,warnings});
+    const {project,warnings}=await importer.chartProject(context.zip,parts.identity.chartPart,budget,{revisionOnly:true});
+    results.push({descriptor:{index:index+1,frameId,frameName,chartTitle:project.title,...(['pie','donut'].includes(project.type)?{chartType:project.type}:{}),series:project.headers.slice(1),...location,identity:parts.identity,supported:true},project,warnings});
    }catch(error){results.push({descriptor:{index:index+1,frameId,frameName,...location,supported:false,reason:String(error.message||error).slice(0,300)}})}
   }
   const groups=new Map();
@@ -178,7 +178,7 @@
    }catch{return {...s,sourceErrors:s.values.map(v=>v===null?null:unsupported)}}
   }));
  }
- async function previewResult(x){return {identity:x.identity,title:x.title,series:await annotateRawSources(x),axisBounds:{min:x.slide.project.valueMin??null,max:x.slide.project.valueMax??null},coverage:x.inspection.slides.map(s=>({index:s.index,...(s.index===x.identity.slideNumber&&Object.hasOwn(x.identity,'chartRelId')?{title:x.slide.title,selectedFrameId:x.identity.frameId}:s.error?{unsupported:s.error}:{title:s.title})}))}}
+ async function previewResult(x){let series=await annotateRawSources(x);if(['pie','donut'].includes(x.slide.project.type)&&series.some(s=>s.sourceErrors.some(Boolean)))series=series.map(s=>({...s,sourceErrors:s.values.map(()=> 'Circular data revision requires every existing value to be verified exactly')}));return {identity:x.identity,title:x.title,series,...(['pie','donut'].includes(x.slide.project.type)?{valueConstraint:'nonnegative-positive-total'}:{}),axisBounds:{min:x.slide.project.valueMin??null,max:x.slide.project.valueMax??null},coverage:x.inspection.slides.map(s=>({index:s.index,...(s.index===x.identity.slideNumber&&Object.hasOwn(x.identity,'chartRelId')?{title:x.slide.title,selectedFrameId:x.identity.frameId}:s.error?{unsupported:s.error}:{title:s.title})}))}}
  async function preview(file,slideNumber){return previewResult(await inspectTarget(file,slideNumber))}
  async function previewFrame(file,selector){if(!selector||typeof selector.chartRelId!=='string')fail('Choose an explicit native chart frame identity');return previewResult(await inspectTarget(file,selector.slideNumber,selector))}
 
@@ -264,6 +264,7 @@
    const series=one(target.series.filter(s=>s.id===change.seriesId&&s.name===change.seriesName&&s.formula===change.formula),'Selected series identity changed');
    const edits=change.edits;if(!Array.isArray(edits)||!edits.length||edits.length>500||edits.some(e=>!e||typeof e!=='object')||new Set(edits.map(e=>e.rowIndex)).size!==edits.length)fail('Select unique existing numeric values');
    for(const edit of edits){if(!Number.isInteger(edit?.rowIndex)||edit.rowIndex<0||edit.rowIndex>=series.values.length||!finite(edit.expected)||!finite(edit.value)||edit.value===edit.expected||series.values[edit.rowIndex]!==edit.expected)fail('Selected input must be an existing finite value matching the preview (blank cells cannot be changed)');if(!validNativeNumber(edit.value)||!validNativeNumber(edit.expected))fail('Edited values must fit Excel’s 15 significant digits and supported range');if(finite(expected.valueMin)&&edit.value<expected.valueMin||finite(expected.valueMax)&&edit.value>expected.valueMax)fail('Edited value would exceed the existing explicit axis bounds');}
+   if(['pie','donut'].includes(expected.type)){if((await annotateRawSources(target)).some(s=>s.sourceErrors.some(Boolean)))fail('Circular data revision requires every existing value to be verified exactly');const values=series.values.slice();for(const edit of edits)values[edit.rowIndex]=edit.value;if(values.some(v=>v===null||v<0)||!values.some(v=>v>0))fail('Circular revisions require nonnegative numeric values and a positive total');}
    await verifyExclusivePart(target.zip,identity.chartPart,identity.slidePart,'Native chart');await verifyExclusivePart(target.zip,identity.workbookPart,identity.chartPart,'Embedded workbook');verifyExclusiveCells(target,series,edits);
    const originalWorkbook=await target.zip.part(identity.workbookPart,workbookLimit),book=archiveBound(originalWorkbook,workbookLimit),sheet=await workbookSheet(book,series.formula),worksheet=decoder.decode(await book.part(sheet.path,workbookLimit));
    const patchedSheet=encoder.encode(patchSheetValues(worksheet,sheet.cells,edits)),patchedBook=await rewriteArchive(originalWorkbook,new Map([[sheet.path,patchedSheet]]),Zip),afterBook=archiveBound(patchedBook,workbookLimit);

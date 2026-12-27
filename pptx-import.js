@@ -121,16 +121,18 @@
    const label=String(value);if(label.length>160||/[\u0000-\u001f]/.test(label))fail('Unsupported chart label');return label;
   });
  }
- async function chartProject(zip,chartPath,budget){
+ async function chartProject(zip,chartPath,budget,{revisionOnly=false}={}){
   const root=await zip.xml(chartPath),chart=child(root,'chart'),plot=child(chart,'plotArea');if(root.localName!=='chartSpace'||!plot)fail('Invalid native chart');
   const group=unique(kids(plot).filter(n=>/Chart$/.test(n.localName)),'Exactly one chart type is supported');
   const groupType=group.localName;let type;
   if(groupType==='barChart'&&val(child(group,'grouping'))==='clustered')type=val(child(group,'barDir'))==='bar'?'horizontal':val(child(group,'barDir'))==='col'?'bar':null;
   if(groupType==='lineChart'&&(!child(group,'grouping')||val(child(group,'grouping'))==='standard'))type='line';
+  const circular=revisionOnly&&['pieChart','doughnutChart'].includes(groupType);
+  if(circular)type=groupType==='pieChart'?'pie':'donut';
   if(!type)fail('Unsupported chart type; use a standard clustered column/bar or line chart');
-  if(kids(plot,'valAx').length!==1||kids(plot,'catAx').length!==1)fail('Secondary, date or unsupported axes');
+  if(circular?kids(plot).some(n=>/Ax$/.test(n.localName)):kids(plot,'valAx').length!==1||kids(plot,'catAx').length!==1)fail('Secondary, date or unsupported axes');
   const valueAxis=child(plot,'valAx'),catAxis=child(plot,'catAx');
-  if(!plainNumberFormat(val(child(valueAxis,'numFmt'),'formatCode')))fail('Unsupported axis units or custom numeric formatting');
+  if(!circular&&!plainNumberFormat(val(child(valueAxis,'numFmt'),'formatCode')))fail('Unsupported axis units or custom numeric formatting');
   if(child(child(valueAxis,'scaling'),'logBase'))fail('Logarithmic axes are not supported');
   if(val(child(child(valueAxis,'scaling'),'orientation'))==='maxMin'||type!=='horizontal'&&val(child(child(catAxis,'scaling'),'orientation'))==='maxMin')fail('Reversed axes are unsupported');
   const external=unique(kids(root,'externalData'),'Native chart must have one embedded workbook');
@@ -138,6 +140,7 @@
   if(!/\.xlsx$/i.test(workbookPath))fail('Embedded workbook must be XLSX');
   const workbook=await readWorkbook(await zip.part(workbookPath,8*MiB),budget);
   const series=kids(group,'ser');if(!series.length||series.length>8)fail('One to eight data series supported');
+  if(circular&&(series.length!==1||all(root,'extLst').length||all(root,'pivotSource').length))fail('Circular revisions require one ordinary native series with no extension data or pivot source');
   let labels=null,categoryHeader='';const names=[],columns=[],colors={},pointColors={},warnings=[];
   for(const [i,ser] of series.entries()){
    if(child(ser,'trendline')||child(ser,'errBars')||child(ser,'smooth')&&bool(ser,'smooth'))fail('Trendlines, error bars and smoothed lines are not supported');
@@ -149,6 +152,7 @@
    const props=child(ser,'spPr'),color=directRGB(type==='line'?child(props,'ln'):props)||directRGB(props);if(color)colors[i]=color;else if(!warnings.includes('Theme colours use Chartform defaults'))warnings.push('Theme colours use Chartform defaults');
    for(const point of kids(ser,'dPt')){const index=Number(val(child(point,'idx'))),rgb=directRGB(child(point,'spPr'));if(!Number.isInteger(index)||index<0||index>=categories.length)fail('Invalid point style index');if(rgb)pointColors[index+':'+i]=rgb;else warnings.push('Some point styles are not reproduced')}
   }
+  if(circular&&(columns[0].some(v=>v===null||v<0)||!columns[0].some(v=>v>0)))fail('Circular revisions require nonnegative existing numeric values and a positive total');
   if(new Set(names.map(n=>n.toLowerCase())).size!==names.length)fail('Duplicate series names cannot be mapped safely');
   const legend=child(chart,'legend'),legendPosition=({t:'top',b:'bottom',l:'left',r:'right'})[val(child(legend,'legendPos'))]||'bottom';
   const valGrid=child(valueAxis,'majorGridlines');const grid=!!valGrid&&!child(child(child(valGrid,'spPr'),'ln'),'noFill');
@@ -157,7 +161,9 @@
   const bounds=child(valueAxis,'scaling'),min=val(child(bounds,'min')),max=val(child(bounds,'max'));
   if((min!==null&&min!==undefined)||(max!==null&&max!==undefined)){if(min!=null&&max!=null&&finite(min)>=finite(max))fail('Invalid axis bounds')}
   const labelNodes=[child(group,'dLbls'),...series.map(s=>child(s,'dLbls'))].filter(Boolean);
-  if(labelNodes.some(x=>['showCatName','showSerName','showPercent','showBubbleSize'].some(key=>bool(x,key))||kids(x,'dLbl').length))fail('Custom data labels are unsupported');
+  if(labelNodes.some(x=>(circular?['showBubbleSize']:['showCatName','showSerName','showPercent','showBubbleSize']).some(key=>bool(x,key))||!circular&&kids(x,'dLbl').length||circular&&(all(x,'tx').length||all(x,'t').length||all(x,'f').length||all(x,'strCache').length||all(x,'numCache').length)))fail('Custom data labels are unsupported');
+  if(circular)for(const x of labelNodes){const pointLabels=kids(x,'dLbl'),ids=new Set();for(const point of pointLabels){const raw=val(child(point,'idx')),i=Number(raw);if(!/^\d+$/.test(raw||'')||!Number.isInteger(i)||i<0||i>=labels.length||ids.has(i)||kids(point,'idx').length!==1||kids(point).some(n=>!['idx','numFmt','spPr','txPr','showLegendKey','showVal','showCatName','showSerName','showPercent','showBubbleSize','showLeaderLines','dLblPos','separator','delete'].includes(n.localName))||bool(point,'showBubbleSize'))fail('Custom data labels are unsupported');ids.add(i)}}
+
   const dataLabels=labelNodes.some(x=>bool(x,'showVal'));
   const background=directRGB(child(root,'spPr'));
   if(!categoryHeader&&!xTitle)warnings.push('Category column has no workbook header; named Category');
