@@ -1,0 +1,11 @@
+#infoEditFormulaUnits{width:100%;margin:4px 0}
+#formulaUnitsDialog{width:min(490px,calc(100vw - 30px));box-sizing:border-box;max-height:90dvh;overflow:auto}
+.formula-units-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.formula-units-header h2{margin:0}
+#formulaUnitRows fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;margin:0 0 8px;border:1px solid var(--border);border-radius:8px}
+#formulaUnitRows label{min-width:0}
+#formulaUnitRows input{width:100%;min-width:0;box-sizing:border-box}
+.formula-units-confirm{display:flex;align-items:flex-start;gap:8px;margin:10px 0}
+.formula-units-confirm input{width:auto;flex-shrink:0;margin-top:4px}
+#formulaUnitsStatus{min-height:1.4em}
+@media(max-width:460px){#formulaUnitRows fieldset{grid-template-columns:minmax(0,1fr)}#formulaUnitsDialog{padding:14px}}

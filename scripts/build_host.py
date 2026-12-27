@@ -32,6 +32,8 @@ CLIENT_ASSETS = (
     "source-refresh-ui.css",
     "source-refresh.js",
     "source-refresh-ui.js",
+    "formula-units-ui.css",
+    "formula-units-ui.js",
     "datasets-worker.js",
     "studio-recovery.js",
     "vendor/xlsx.full.min.js",

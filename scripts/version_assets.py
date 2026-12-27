@@ -25,6 +25,8 @@ VERSIONED_ASSETS = (
     "source-refresh-ui.css",
     "source-refresh.js",
     "source-refresh-ui.js",
+    "formula-units-ui.css",
+    "formula-units-ui.js",
     "statistics.js",
     "motion-build.js",
 )

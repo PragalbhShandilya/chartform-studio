@@ -31,6 +31,7 @@ ASSETS = {
     "/home.css": ("home.css", "text/css"),
     "/gallery.css": ("gallery.css", "text/css"),
     "/source-refresh-ui.css": ("source-refresh-ui.css", "text/css"),
+    "/formula-units-ui.css": ("formula-units-ui.css", "text/css"),
     **{
         "/" + name: (name, "text/javascript")
         for name in (
@@ -38,6 +39,7 @@ ASSETS = {
             "category-layout.js",
             "source-refresh.js",
             "source-refresh-ui.js",
+            "formula-units-ui.js",
             "datasets-worker.js",
             "studio-library.js",
             "studio-arrange.js",
