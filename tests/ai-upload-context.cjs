@@ -14,13 +14,17 @@ const fixtures=()=>new Map([
 function fixture(){
  const datasetFiles=fixtures(),chatHistory=[],calls=[],sent=[],progress=[];
  const signal=new AbortController().signal;
+ const state={title:'ACTIVE_TITLE_PRIVATE',source:'unrelated.xlsx',type:'bar',headers:['Category','ACTIVE_HEADER_PRIVATE'],rows:[['ACTIVE_PRIVATE',77331]],infographic:null};
+ const sibling={title:'SIBLING_TITLE_PRIVATE',source:'other.docx',type:'bar',headers:['Category','SIBLING_HEADER_PRIVATE'],rows:[['SIBLING_PRIVATE',98765]],infographic:null};
  const context=vm.createContext({
   datasetFiles,chatHistory,location:{hostname:'synthetic.local'},maxProjectSlides:30,
-  state:{},slideDeck:[],editingInfoChart:false,
+  state,slideDeck:[{project:state},{project:sibling}],activeSlide:0,editingInfoChart:false,
+  currentSlideProject:()=>state,preferredAIFormat:()=> 'chart',TextEncoder,InfographicStudio:{maxBlocks:80},pendingNewAISlide:null,
+  olderAIConversation:[{role:'user',message:'OLDER_PRIVATE'}],
   requireAppliedChartDrafts:()=>{},isBlankAIConversation:()=>false,
   waitForDatasetImports:async()=>calls.push({type:'wait'}),
   datasetRequest:async(action,{request})=>{
-   assert.equal(action,'aiContext');calls.push({type:'worker',refs:JSON.parse(JSON.stringify(request.tables))});
+   assert.equal(action,'aiContext');calls.push({type:'worker',refs:JSON.parse(JSON.stringify(request.tables)),metadataOnly:request.metadataOnly});
    return request.tables.map((ref,index)=>{
     const table=datasetFiles.get(ref.path).tables[ref.table];
     return {id:'dataset-'+index,name:table.name,columns:['Category','Value'],rows:[['Sample',table.synthetic]],rowCount:1,complete:true};
@@ -29,10 +33,10 @@ function fixture(){
   // Intercept the actual request body before forwarding. Abort after capture,
   // so no chart state or real provider can be touched.
   fetch:async(url,options)=>{assert.equal(url,'/api/chart');sent.push(options.body);throw Error('SYNTHETIC_INTERCEPT');},
-  aiRequestPayload:(prompt,newSlide,datasets)=>({prompt,chart:null,datasets,slides:[],destination:newSlide?'new':'current'}),
  });
  vm.runInContext(section('function uploadedSourcePrompt(','function enqueueDatasets(')+
-  section('async function aiUploadedDatasetContext(','function compactAIConversation(')+
+  section('function aiAppearanceContext(','function hasAIChart(')+
+  section('async function aiUploadedDatasetContext(','function applyAIAppearanceEdits(')+
   section('async function generateAIDeck(','async function hostedChartAssistant('),context);
  // The full hosted assistant defines subsequent local functions. Extract just
  // its body through the next actual top-level function boundary.
@@ -112,11 +116,54 @@ const paths=(f)=>f.calls.filter(call=>call.type==='worker').at(-1)?.refs;
  // The multi-slide path uses the same resolver and no implicit spreadsheet
  // reference merely because a reference deck exists.
  await assert.rejects(()=>context.generateAIDeck('Create two slides from prior.pptx',{count:2,outline:[]},signal,()=>{}),/SYNTHETIC_INTERCEPT/);
- assert.deepEqual(JSON.parse(sent[1]).datasets,[]);
+ assert.deepEqual(JSON.parse(sent[1]).datasets??[],[]);
  assert.deepEqual(JSON.parse(sent[1]).reports.map(r=>r.name),['prior.pptx']);
  await assert.rejects(()=>context.generateAIDeck('Create two slides from prior.pptx using only forecast.xlsx sheet North',{count:2,outline:[]},signal,()=>{}),/SYNTHETIC_INTERCEPT/);
  assert.deepEqual(JSON.parse(sent[2]).datasets.map(t=>t.name),['forecast.xlsx · North']);
  assert.doesNotMatch(sent[2],/FORECAST_SOUTH_200|unrelated\.xlsx|UNRELATED_PRIVATE_77331|other\.docx/);
+ // Full payload (including actual aiContextChart + history compaction) must
+ // never leak unrelated active or sibling metadata, rows, or previous turns.
+ chatHistory.splice(0,chatHistory.length,{role:'user',message:'CONVERSATION_PRIVATE'},{role:'assistant',message:'HISTORY_RESULT_PRIVATE'});
+ const privateContext=/ACTIVE_(?:TITLE_|HEADER_)?PRIVATE|SIBLING_(?:TITLE_|HEADER_)?PRIVATE|77331|98765|CONVERSATION_PRIVATE|HISTORY_RESULT_PRIVATE|OLDER_PRIVATE|unrelated\.xlsx|other\.docx|UNRELATED_REPORT/;
+ const intercept=async(prompt,newSlide=false)=>{
+  const previous=sent.length;
+  await assert.rejects(()=>context.hostedChartAssistant(prompt,signal,()=>{},null,newSlide),/SYNTHETIC_INTERCEPT/);
+  assert.equal(sent.length,previous+1);
+  return JSON.parse(sent.at(-1));
+ };
+ const negated=await intercept('Use forecast.xlsx, do not use all uploaded spreadsheets');
+ assert.deepEqual(negated.datasets.map(t=>t.name),['forecast.xlsx · North','forecast.xlsx · South']);
+ assert.doesNotMatch(sent.at(-1),privateContext);
+ datasetFiles.delete('prior.pptx'); // Only one report remains; negative generic selection must not load it.
+ for(const prompt of ['Use only forecast.xlsx, do not read any uploaded reports','Use forecast.xlsx. Do not read the uploaded report.']){
+  const request=await intercept(prompt);
+  assert.equal(request.reports,undefined);assert.doesNotMatch(sent.at(-1),privateContext);
+ }
+ for(const [path,entry] of [...datasetFiles])if(path!=='forecast.xlsx'&&entry.tables)datasetFiles.delete(path);
+ const onlyData=await intercept('Use all uploaded files but do not read any uploaded reports.');
+ assert.equal(onlyData.reports,undefined);assert.doesNotMatch(sent.at(-1),privateContext);
+ const noData=await intercept('Do not use the uploaded spreadsheet.');
+ assert.equal(noData.datasets,undefined);assert.doesNotMatch(sent.at(-1),privateContext);
+ const metadata=await intercept('List columns in forecast.xlsx without reading values');
+ assert.ok(f.calls.at(-1).metadataOnly);
+ assert.deepEqual(metadata.datasets.map(({columns,rows,complete})=>({columns,rows,complete})),[
+  {columns:['Category','Value'],rows:[],complete:false},{columns:['Category','Value'],rows:[],complete:false}
+ ]);
+ assert.doesNotMatch(sent.at(-1),/FORECAST_NORTH_100|FORECAST_SOUTH_200/);assert.doesNotMatch(sent.at(-1),privateContext);
+ const fresh=await intercept('Use only forecast.xlsx for a brand new chart',true);
+ assert.equal(fresh.chart,null);assert.deepEqual(fresh.slides,[]);assert.deepEqual(fresh.conversation,[]);assert.equal(fresh.conversationSummary,undefined);
+ assert.doesNotMatch(sent.at(-1),privateContext);
+ datasetFiles.set('prior.pptx',{report:[{text:'Prior approved reference'}]});
+ const refresh=await intercept('Refresh prior.pptx using only forecast.xlsx');
+ assert.deepEqual(refresh.reports.map(r=>r.name),['prior.pptx']);assert.match(sent.at(-1),/Prior approved reference|FORECAST_NORTH_100/);assert.doesNotMatch(sent.at(-1),privateContext);
+ const deliberate=await intercept('Update the current chart using forecast.xlsx');
+ assert.equal(deliberate.chart.rows[0][0],'ACTIVE_PRIVATE');assert.deepEqual(deliberate.slides,[]);assert.doesNotMatch(sent.at(-1),/SIBLING_PRIVATE|HISTORY_RESULT_PRIVATE|OLDER_PRIVATE/);
+ const previousCount=sent.length;
+ await assert.rejects(()=>context.hostedChartAssistant('Update the current chart using only forecast.xlsx',signal,()=>{},null,false),/limits data access/);
+ assert.equal(sent.length,previousCount);
+ const ordinary=await intercept('Describe the current chart');
+ assert.match(sent.at(-1),/ACTIVE_PRIVATE/);assert.match(sent.at(-1),/CONVERSATION_PRIVATE/);
+ for(const [path,entry] of fixtures())datasetFiles.set(path,entry);
  // A failed/missing or ambiguous selection never reaches the hosted request.
  const count=sent.length;
  await assert.rejects(()=>context.hostedChartAssistant('Use Regional.csv',signal,()=>{},null,false),/matches more than one file/);

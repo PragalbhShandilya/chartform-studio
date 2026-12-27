@@ -277,7 +277,7 @@ self.onmessage = async ({ data }) => {
     const columns=table.columns.slice(0,32);
     if(columns.some(name=>name.length>120))throw Error('Shorten uploaded column names to 120 characters before using them with AI.');
     const item={id:'dataset-'+position,name:table.name.slice(0,240),columns,rows:[],rowCount:table.rows.length,complete:false};
-    if(table.columns.length<=32&&table.rows.length<=500){
+    if(request.metadataOnly!==true&&table.columns.length<=32&&table.rows.length<=500){
      const rows=table.rows.map(row=>columns.map((_,i)=>row[i]??null));
      const valid=rows.every(row=>row.every(cell=>cell===null||typeof cell==='boolean'||typeof cell==='number'&&Number.isFinite(cell)||typeof cell==='string'&&cell.length<=1000));
      const complete={...item,rows,complete:true};

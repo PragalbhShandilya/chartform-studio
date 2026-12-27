@@ -12,6 +12,10 @@ async function load(send,path,text){await send('load',{path,file:{name:path,size
  await load(send,'regions.csv','Customer ID,Region\nC1,North\nC2,South\nC3,North\nC5,');
  const ai=await send('aiContext',{request:{tables:[{path:'sales.csv',table:0},{path:'regions.csv',table:0}]}});
  assert.equal(ai.length,2);assert.equal(ai[0].complete,true);assert.equal(ai[0].rowCount,7);assert.equal(ai[0].rows[0][1],'100');assert.equal(ai[1].rows[3][1],'');
+ const columnsOnly=await send('aiContext',{request:{tables:[{path:'sales.csv',table:0},{path:'regions.csv',table:0}],metadataOnly:true}});
+ assert.deepEqual(columnsOnly.map(({columns,rows,complete})=>({columns,rows,complete})),[
+  {columns:['Customer ID','Sales'],rows:[],complete:false},{columns:['Customer ID','Region'],rows:[],complete:false}
+ ]);
  const q={operation:'average',measure:'Sales',group:'Region',join:'Customer ID'};
  const a=await send('query',{request:q});assert.deepEqual(a.rows,[['North',150],['South',100]]);
  assert.deepEqual(a.audit.groups,[['North',2],['South',2]]);
