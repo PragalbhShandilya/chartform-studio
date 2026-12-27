@@ -1074,3 +1074,120 @@ assert.deepEqual(JSON.parse(mappingRequest.input),{notes:mappingPayload.meetingN
 assert.deepEqual(mapped.meetingAssignments,[{index:0,slideNumbers:[2]}]);
 await assert.rejects(()=>generateChart(mappingPayload,{key:'test-only',fetcher:async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({assignments:[{index:0,slideNumbers:[9]}]})}]}]}))}),/Invalid meeting slide target/);
 console.log('Transcript mapping provider boundary passed (mock only).');
+
+// AI trust: a single edit or provider's "unchanged" declaration is a
+// deterministic contract, independently of the optional multi-step planner.
+{
+ const original={...chart,headers:['Period','Revenue ($M)'],rows:[['Q1',0],['Q2',null],['Q3',31.2468]],source:'Provided actuals'};
+ const originalSnapshot=JSON.stringify(original);
+ const base={...original,legend:false};
+ let calls=0;
+ const result=await generateChart({prompt:'Hide the legend',chart:original},{key:'test-only',fetcher:async(_url,{body})=>{
+  const input=JSON.parse(JSON.parse(body).input);
+  if(!calls++){
+   return mockProviderJSON({message:'Hidden',chart:{...base,headers:['Period','Revenue ($K)'],rows:[['Q1',0],['Q2',0],['Q3',31.25]]},dataOrigin:'provided',currentDataUse:'derived'});
+  }
+  assert.match(input.validationFeedback,/preserve the current data, exact column names and units/);
+  return mockProviderJSON({message:'Hidden',chart:null,appearanceEdits:[appearance('legend',false)],currentDataUse:'unchanged'});
+ }});
+ assert.equal(calls,2);
+ assert.deepEqual(result.appearanceEdits,[appearance('legend',false)]);
+ assert.equal(JSON.stringify(original),originalSnapshot);
+ // A provider cannot relabel a precision/units change as unchanged to slip
+ // past validation, even for a prompt outside the local appearance grammar.
+ await assert.rejects(()=>generateChart({prompt:'Restyle the chart for the board',chart:original},{key:'test-only',fetcher:async()=>mockProviderJSON({
+  message:'Done',chart:{...base,rows:[['Q1',0],['Q2',null],['Q3',31.25]]},dataOrigin:'provided',currentDataUse:'unchanged',
+ })}),/preserve the current data/);
+ const safe=await generateChart({prompt:'Preserve the data unchanged',chart:original},{key:'test-only',fetcher:async()=>mockProviderJSON({
+  message:'Done',chart:base,dataOrigin:'provided',currentDataUse:'none',
+ })});
+ assert.equal(safe.currentDataUse,'unchanged');
+ assert.deepEqual(safe.chart.rows,original.rows);
+ const partial={...original,rows:Array.from({length:500},(_,i)=>['P'+i,i]),rowCount:501};
+ let attempts=0;
+ const corrected=await generateChart({prompt:'Hide the legend',chart:partial},{key:'test-only',fetcher:async(_url,{body})=>{
+  const input=JSON.parse(JSON.parse(body).input);
+  assert.equal(input.chart.rows.length,500);
+  assert.equal(input.chart.rowCount,501);
+  if(!attempts++)return mockProviderJSON({message:'Hidden',chart:{...partial,legend:false},currentDataUse:'unchanged'});
+  assert.match(input.validationFeedback,/more rows than the AI can verify/);
+  return mockProviderJSON({message:'Hidden',chart:null,appearanceEdits:[appearance('legend',false)]});
+ }});
+ assert.equal(attempts,2);
+ assert.deepEqual(corrected.appearanceEdits,[appearance('legend',false)]);
+ console.log('AI unchanged-table contract checks passed, including zero/missing/precision, units, provenance, and 501-row truncation.');
+}
+
+// Data preservation checks cannot silently skip a series with comma-separated
+// or malformed numeric strings, all-blank missing values, or duplicate headers.
+{
+ const table={complete:true,columns:['Quarter','Revenue USD','Margin','Unreported'],rows:[
+  ['Q1','1,234.56','0',null],['Q2','2,000','11.25',''],
+ ]};
+ const exact={headers:['Quarter','Revenue USD','Margin','Unreported','Other series'],rows:[
+  ['Q2',2000,11.25,null,12],['Q1',1234.56,0,null,15],
+ ]};
+ assert.equal(uploadedDataPreserved(exact,[table]),true);
+ assert.equal(uploadedDataPreserved({...exact,rows:[['Q2',2000,11.25,null,12],['Q1',1234.6,0,null,15]]},[table]),false);
+ assert.equal(uploadedDataPreserved({...exact,rows:[['Q2',2000,11.25,0,12],['Q1',1234.56,0,null,15]]},[table]),false);
+ assert.equal(uploadedDataPreserved({...exact,headers:['Quarter','Revenue USD','Margin','Unreported','revenue usd']},[table]),false);
+ assert.equal(uploadedDataPreserved(exact,[{...table,rows:[['Q1','1,234.56','0',null],['Q2','not reported','11.25','']]}]),false);
+ assert.equal(uploadedDataPreserved({headers:['Quarter','Other'],rows:[['Q1',12],['Q2',15]]},[{complete:true,columns:['Quarter','Revenue','Other'],rows:[['Q1','$200',12],['Q2','$300',15]]}]),false);
+ assert.equal(uploadedDataPreserved({...exact},[{...table,columns:[...table.columns,'Date'],rows:table.rows.map((row,i)=>[...row,'2026-01-0'+(i+1)])}]),true);
+ console.log('Uploaded numeric fidelity passed: grouped decimals, mixed invalids, blanks, duplicate headers, and descriptive dates.');
+}
+
+// A how-to question is safe even when a model initially mistakes it for a
+// command; correcting an actual multi-step request never accepts contradictions.
+{
+ let attempts=0;
+ const advice=await generateChart({prompt:'How do I hide the legend?',chart},{key:'test-only',fetcher:async(_url,{body})=>{
+  const input=JSON.parse(JSON.parse(body).input);
+  assert.equal(input.analysisOnly,true);
+  if(!attempts++)return mockProviderJSON({message:'Hidden',chart:null,appearanceEdits:[appearance('legend',false)]});
+  assert.match(input.validationFeedback,/Read-only analysis/);
+  return mockProviderJSON(textReply('Use the Legend setting in Studio.'));
+ }});
+ assert.equal(advice.chart,null);
+ assert.equal(attempts,2);
+ const contradictory=[planStep('Move right','equals','legendPosition','right'),planStep('Move left','equals','legendPosition','left')];
+ let plannerCalls=0,generationCalls=0;
+ const updated=await generateChart({prompt:'Move the legend right and then move it left',chart},{key:'test-only',fetcher:async(_url,{body})=>{
+  const request=JSON.parse(body);
+  if(request.text.format.name==='chartform_request_plan'){
+   if(!plannerCalls++)return mockProviderJSON({steps:contradictory});
+   assert.match(request.instructions,/contradictory setting/);
+   return mockProviderJSON({steps:[contradictory.at(-1)]});
+  }
+  generationCalls++;
+  return mockProviderJSON(appearanceReply([appearance('legendPosition','left')]));
+ }});
+ assert.equal(plannerCalls,2);assert.equal(generationCalls,1);
+ assert.deepEqual(updated.appearanceEdits,[appearance('legendPosition','left')]);
+ assert.equal(updated.requestPlan.length,1);
+ await assert.rejects(()=>generateChart({prompt:'Move the legend right and then move it left',chart},{key:'test-only',fetcher:async(_url,{body})=>{
+  assert.equal(JSON.parse(body).text.format.name,'chartform_request_plan');
+  return mockProviderJSON({steps:contradictory});
+ }}),/final setting/);
+ console.log('Read-only how-to and settled multi-step final-state checks passed (mock only).');
+}
+
+// A generic superlative with multiple series must not trust the AI's random
+// mark selection. A named or genuinely selected series can be verified.
+{
+ const multi={...chart,headers:['Quarter','Sales','Profit'],rows:[['Q1',24,15],['Q2',31,3]]};
+ const guess={type:'ellipse',lineStyle:'solid',color:'#222222',text:'',blockId:'',rowIndex:0,seriesIndex:0};
+ const turn=(prompt,target=multi)=>generateChart({prompt,chart:target},{key:'test-only',fetcher:async()=>mockProviderJSON({
+  message:'Circled',chart:null,dataOrigin:'provided',overlayEdits:[guess],
+ })});
+ const unclear=await turn('Add a circle around the highest value');
+ assert.equal(unclear.dataOrigin,'clarification');
+ assert.equal(unclear.chart,null);assert.equal(unclear.overlayEdits,undefined);
+ assert.match(unclear.message,/Which displayed series/);
+ const named=await turn('Add a circle around the highest Profit');
+ assert.equal(named.overlayEdits[0].rowIndex,0);
+ assert.equal(named.overlayEdits[0].seriesIndex,1);
+ const selected=await turn('Add a circle around the highest value',{...multi,selection:{seriesIndex:1}});
+ assert.equal(selected.overlayEdits[0].seriesIndex,1);
+ console.log('Grounded ranking selection passed: ambiguous, named, explicit selection.');
+}

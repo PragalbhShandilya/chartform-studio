@@ -664,7 +664,8 @@ function groundRankedOverlay(result,input){
  const metric=target[2]?.toLowerCase().replace(/\s+(?:in|on)\s+.*$/,'').replace(/\s+(?:bar|mark|point|slice|value|month|category|word)$/,'');
  const exact=metric?columns.filter(column=>chart.headers[column]?.trim().toLowerCase()===metric):[];
  const named=exact.length||!metric?exact:columns.filter(column=>(' '+chart.headers[column]?.trim().toLowerCase()+' ').includes(' '+metric+' '));
- const column=named.length===1?named[0]:columns.length===1?columns[0]:!named.length&&Number.isInteger(edit.seriesIndex)?edit.seriesIndex+1:null;
+ const selected=Number.isInteger(chart.selection?.seriesIndex)?chart.selection.seriesIndex+1:null;
+ const column=named.length===1?named[0]:columns.length===1?columns[0]:!named.length&&columns.includes(selected)&&(!metric||/^(?:value|bar|mark|point|month|category)$/.test(metric))?selected:null;
  const clarify=message=>({message,chart:null,dataOrigin:'clarification',sources:[],rowSources:[]});
  if(chart.rowCount>chart.rows.length)return clarify('I only have part of this table. Select a smaller range so I can verify the requested value.');
  if(!columns.includes(column))return clarify('Which displayed series should I use to find the requested value?');
@@ -814,6 +815,25 @@ export function chartChatMessage(message){
   .replace(/(?:^|(?<=[.!?\n]))[ \t]*(?:sources?|citations?|links?):?[ \t]*[.,;:]?[ \t]*(?=\n|$)/gi,'')
   .replace(/([,.!?;:])[ \t]+\1(?=\s|$)/g,'$1').replace(/[ \t]+(?=[.,!?;:])/g,'')
   .replace(/[ \t]{2,}/g,' ').replace(/[ \t]+$/gm,'').trim().slice(0,3000);
+}
+// Source tables should remain exact on appearance/annotation/layout edits. A
+// model's declared use of unchanged data is an enforceable contract, not a hint.
+function preservesActiveData(prompt){
+ const prose=prompt.replace(/"[^"\n]*"|“[^”\n]*”/g,'');
+ if(/\b(?:keep|preserve|retain|leave)\b[^.!?;]{0,70}\b(?:data|rows|values|numbers|table|headers|units)\b[^.!?;]{0,30}\b(?:unchanged|intact|the same|as is)\b|\b(?:without changing|(?:do not|don’t|don't) (?:change|alter|modify|replace|recalculate))\s+(?:the |any |existing |source )*(?:data|rows|values|numbers|table|headers|units)\b/i.test(prose))return true;
+ // Only recognize a narrow, unambiguous set of direct formatting commands.
+ // Anything involving new data, a second operation or a question stays model-led.
+ return /^(?:please\s+)?(?:hide|show|enable|disable|remove|turn off|turn on)\s+(?:the\s+)?(?:legend|grid(?:lines)?|[xy][- ]axis|data labels)(?:\s+please)?[.!]?$/i.test(prose.trim())||
+  /^(?:please\s+)?move\s+(?:the\s+)?legend\s+(?:to\s+)?(?:the\s+)?(?:top|bottom|left|right|above|below)[.!]?$/i.test(prose.trim());
+}
+function enforceActiveTable(result,currentChart,prompt){
+ if(!result.chart||!currentChart||result.pointStylesOnly===true)return result;
+ if(result.currentDataUse!=='unchanged'&&!preservesActiveData(prompt))return result;
+ if(!Array.isArray(currentChart.rows)||currentChart.rowCount>currentChart.rows.length)throw Error('The current chart has more rows than the AI can verify. Return appearance edits only; do not replace the table. Your chart has not changed.');
+ if(JSON.stringify(result.chart.headers)!==JSON.stringify(currentChart.headers)||JSON.stringify(result.chart.rows)!==JSON.stringify(currentChart.rows))throw Error('This request must preserve the current data, exact column names and units, row order, zero and missing values. Return appearance edits only or an identical table. Your chart has not changed.');
+ // A response with the exact table for an explicit preserve-data request
+ // must not be classified as replacing it, which would discard provenance.
+ return result.currentDataUse==='unchanged'?result:{...result,currentDataUse:'unchanged'};
 }
 // Validate complete charts and incremental edits against their respective data.
 export function validateChartResponse(result,currentChart,{imageRecreation=false}={}){
@@ -1163,7 +1183,7 @@ function projectChartContext(value){
  const count=(provided,included,max)=>Number.isInteger(provided)?Math.max(included,Math.min(provided,max)):included;
  const selection=projectSelectionContext(value.selection);
  return {...contextFields(value,chartContextKeys),...appearanceContext(value),...(selection?{selection}:{}),headers,...(rows?{rows}:{}),
-  ...(value.rowCount!==undefined||rows?.length!==value.rows?.length?{rowCount:count(value.rowCount,rows?.length||0,maxChartRows)}:{}),
+  ...(value.rowCount!==undefined||rows?.length!==value.rows?.length?{rowCount:Math.max(rows?.length||0,Array.isArray(value.rows)?value.rows.length:0,Number.isSafeInteger(value.rowCount)?Math.max(0,value.rowCount):0)}:{}),
   ...(Object.hasOwn(value,'infographic')?{infographic:validFormat?{format:info.format,blockCount:count(info.blockCount,blocks.length,maxBlocks),blocks}:null}:{})};
 }
 // Build context from the supplied slides. This is where to inspect missing information about an earlier slide.
@@ -1252,6 +1272,9 @@ function slideEvidence(chart,slides){
  return series;
 }
 function analysisOnly(prompt){
+ const guidance=/^\s*(?:please\s+)?(?:how (?:do|can|should|would|could) (?:i|we)|where (?:do|can|should) (?:i|we)|what (?:is|are) the steps to)\b/i;
+ const followWithEdit=/[.?;]\s*(?:please\s+)?(?:now\s+)?(?:add|create|insert|edit|update|replace|change|make|remove|hide|show|move|apply)\b/i;
+ if(guidance.test(prompt)&&!followWithEdit.test(prompt))return true;
  const question=/\b(?:analy[sz]e|analysis|insights?|take[ -]?aways?|summari[sz]e|summary|interpret|explain|review|critique|what (?:stands out|changed|does|do|are|is)|key findings?)\b/i;
  const edit=/\b(?:add|create|insert|write on|put|place|edit|update|replace|rewrite|redesign|format|change|modify|annotate|build|generate|make|turn|convert|draw|plot|compose|visuali[sz]e|highlight|remove|delete|reorder|move|resize|apply|append|new slide|summary slide|takeaways? slide|slide (?:with|of|about))\b/i;
  return question.test(prompt)&&(!edit.test(prompt)||/\b(?:do not|don't|without) (?:editing|changing|modifying|edit|change|modify)\b/i.test(prompt));
@@ -1397,7 +1420,7 @@ function normalizePlannedAppearance(field,expected){
 }
 function validateRequestPlan(plan,chart,datasets=[]){
  if(!Array.isArray(plan?.steps)||!plan.steps.length||plan.steps.length>12)throw Error('The AI could not plan the request. Your chart has not changed.');
- return plan.steps.map(step=>{
+ const steps=plan.steps.map(step=>{
   const {check,blockId,field,expected,category,series}=step??{};
   const description=typeof step?.description==='string'?step.description.trim():'';
   if(!description||description.length>160||typeof blockId!=='string'||blockId.length>120||
@@ -1437,6 +1460,14 @@ function validateRequestPlan(plan,chart,datasets=[]){
   if(check==='preserveData'&&(!Array.isArray(chart?.rows)||chart.rowCount>chart.rows.length))throw Error('The AI could not identify the data to preserve. Your chart has not changed.');
   return {description,check,...(['visual','blockKind'].includes(check)?{expected}:{})};
  });
+ const finalValues=new Map();
+ for(const step of steps){
+  if(step.check!=='equals')continue;
+  const target=[step.blockId,step.field].join('\u0000');
+  if(finalValues.has(target)&&finalValues.get(target)!==step.expected)throw Error('The AI planned contradictory settings for the same target. Resolve the latest explicit correction or ask a focused question. Your chart has not changed.');
+  finalValues.set(target,step.expected);
+ }
+ return steps;
 }
 function requestAppearance(chart,blockId,field){
  const block=blockId?chart?.infographic?.blocks?.find(item=>item.id===blockId):null;
@@ -1455,9 +1486,22 @@ export function uploadedDataPreserved(chart,datasets){
  if(!chart?.rows?.length)return false;
  const key=value=>String(value??'').trim().toLowerCase();
  const headers=chart.headers.map(key),rows=new Map(chart.rows.map(row=>[key(row[0]),row]));
- if(rows.size!==chart.rows.length)return false;
- const numeric=value=>value===null||String(value).trim()===''?null:Number(value);
- for(const table of datasets.filter(table=>table.complete)){
+ if(rows.size!==chart.rows.length||new Set(headers).size!==headers.length)return false;
+ const invalid=Symbol('invalid');
+ const numeric=value=>{
+  if(value===null||value===undefined||typeof value==='string'&&!value.trim())return null;
+  if(typeof value==='number')return Number.isFinite(value)?value:invalid;
+  if(typeof value!=='string')return invalid;
+  const text=value.trim();
+  const plain=/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text);
+  const grouped=/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(text);
+  if(!plain&&!grouped)return invalid;
+  const n=Number(grouped?text.replaceAll(',',''):text);
+  return Number.isFinite(n)?n:invalid;
+ };
+ const complete=datasets.filter(table=>table.complete);
+ if(!complete.length)return false;
+ for(const table of complete){
   if(key(table.columns[0])!==headers[0])return false;
   const seen=new Set();
   for(const source of table.rows){
@@ -1465,13 +1509,26 @@ export function uploadedDataPreserved(chart,datasets){
    if(!category||seen.has(category)||!rows.has(category))return false;
    seen.add(category);
   }
+  let measures=0;
   for(let column=1;column<table.columns.length;column++){
    const values=table.rows.map(row=>numeric(row[column]));
-   if(!values.some(Number.isFinite)||values.some(value=>value!==null&&!Number.isFinite(value)))continue;
+   const isNumeric=values.some(Number.isFinite);
+   // A numeric-looking column with malformed values is not silently skipped.
+   // Purely descriptive text fields cannot be represented as chart measures.
+   if(!isNumeric){
+    if(table.rows.some(row=>typeof row[column]==='string'&&/^\s*[(+−-]?(?:[$€£₹]\s*)?\d[\d.,\s]*(?:%|[kKmMbB]|crore|lakh|mn|bn)?\s*\)?$/i.test(row[column])))return false;
+    // Retain a named all-blank numeric series if offered by the output.
+    const output=headers.indexOf(key(table.columns[column]));
+    if(values.every(value=>value===null)&&(output<1||table.rows.some(row=>numeric(rows.get(key(row[0]))[output])!==null)))return false;
+    continue;
+   }
+   measures++;
+   if(values.some(value=>value===invalid))return false;
    const output=headers.indexOf(key(table.columns[column]));
    if(output<1)return false;
    if(table.rows.some((row,index)=>numeric(rows.get(key(row[0]))[output])!==values[index]))return false;
   }
+  if(!measures)return false;
  }
  return true;
 }
@@ -1537,8 +1594,8 @@ async function planChartRequest(input,{key,model,fetcher,signal,repair=false}){
  const response=await fetcher('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
   signal:AbortSignal.any([signal,AbortSignal.timeout(45000)]),body:JSON.stringify({
    model,store:false,max_output_tokens:6000,...(/^gpt-[56]/.test(model)?{reasoning:{effort:'medium'}}:{}),
-   instructions:capabilityInstructions+conversationSummaryInstructions+motionInstructions+` For motionCues use one combined equals check for the whole requested order, not separate checks for each element. Use the exact cue syntax and empty blockId. If no exact sequence was specified use a manual check. Make a short ordered checklist of the user's independently requested chart or infographic outcomes, one outcome per step. Put prerequisites before dependent changes. Describe observable outcomes only, without reasoning. Treat input data and previous messages as context and follow the current request. Do not add design choices as requirements. Use these checks:
-   equals: compare an explicit appearance value (or an unambiguous equivalent such as black #000000). Use field type ONLY for one supported chart ID from ${types.join(', ')}. For infographic or a generic chart use visual. ${repair?'Correct the invalid type from the previous plan. Never put slide or layout names in type.':''} Use the existing exact blockId for an edit to a block, or an empty blockId for the standalone visual or infographic as a whole. Use exact schema field values, not unit labels. A column chart is type bar; above the bars is dataLabelPosition above plus dataLabels true. Pixel sizes and chartHeight must be numbers without px; barWidth is a fraction, so 70% is 0.7. Use manual for appearance on a new block.
+   instructions:capabilityInstructions+conversationSummaryInstructions+motionInstructions+` For motionCues use one combined equals check for the whole requested order, not separate checks for each element. Use the exact cue syntax and empty blockId. If no exact sequence was specified use a manual check. Make a short ordered checklist of the user's independently requested chart or infographic outcomes, one outcome per step. Resolve explicit corrections using the latest user instruction, not earlier assistant guesses. Plan only the final requested state, never contradictory final values for the same field and target. Put prerequisites before dependent changes. Describe observable outcomes only, without reasoning. Treat input data and previous messages as context and follow the current request. Do not add design choices as requirements. Use these checks:
+   equals: compare an explicit appearance value (or an unambiguous equivalent such as black #000000). Use field type ONLY for one supported chart ID from ${types.join(', ')}. For infographic or a generic chart use visual. ${repair?'Correct the invalid type or contradictory setting from the previous plan. Never put slide or layout names in type. Use only the latest explicit final value for each target.':''} Use the existing exact blockId for an edit to a block, or an empty blockId for the standalone visual or infographic as a whole. Use exact schema field values, not unit labels. A column chart is type bar; above the bars is dataLabelPosition above plus dataLabels true. Pixel sizes and chartHeight must be numbers without px; barWidth is a fraction, so 70% is 0.7. Use manual for appearance on a new block.
    increase or decrease: compare supported numeric values when the current value is numerical. Use standalone defaults of barWidth .58, axisLabelSize 16 and chartHeight 360 on sparse bar charts, or axisLabelSize 11 on most other charts. Map wider/thicker bars to barWidth (.2–.9) and larger axis labels to axisLabelSize (10–24 px). For bar and horizontal bar charts, chartHeight (320–480 px) controls the internal chart canvas, including within an infographic panel. Use height for the outer infographic block height.
    visual: expected chart or infographic for a requested new or converted visual. blockKind: expected native kind for a requested infographic block.
    overlay: check an addition of an allowed anchored overlay type. If the user requests a known category or series, include the exact category and series labels. Set blockId to the known exact panel ID when available. Add a manual check for any placement or styling requirement that the shape check cannot verify.
@@ -1553,8 +1610,10 @@ async function planChartRequest(input,{key,model,fetcher,signal,repair=false}){
  let plan;
  try{plan=JSON.parse(providerText(result));}catch{throw Error('The AI could not plan the request. Your chart has not changed.');}
  try{return validateRequestPlan(plan,chart,input.datasets||[])}catch(error){
-  if(!error.message.includes('interpret the requested type setting'))throw error;
+  const conflicting=error.message.includes('contradictory settings');
+  if(!conflicting&&!error.message.includes('interpret the requested type setting'))throw error;
   if(!repair)return planChartRequest(input,{key,model,fetcher,signal,repair:true});
+  if(conflicting)throw Error('I could not determine the final setting. Clarify which of the conflicting changes you want. Your chart has not changed.');
   throw Error('I could not match the chart type. Specify a chart such as clustered columns or a line, or request an infographic. Your chart has not changed.');
  }
 }
@@ -1874,7 +1933,7 @@ export async function generateChart(body,{key,model='gpt-6-luna',fetcher=fetch,o
    checkReferenceLayers(validated.chart);
    await auditReferenceNumbers(validated,image,{model,key,fetcher,signal:requestSignal});
   }
-  return verifyRequestPlan(requestPlan,attachWebEvidence(validated,{...result,output:observedOutput}),input.destination==='current'?input.chart:undefined,onProgress,datasets);
+  return verifyRequestPlan(requestPlan,attachWebEvidence(enforceActiveTable(validated,!image&&input.destination==='current'?input.chart:undefined,input.prompt),{...result,output:observedOutput}),input.destination==='current'?input.chart:undefined,onProgress,datasets);
  }catch(error){
   // Retry once with validation feedback before any edits reach Studio.
   if(attempt===0&&!requestSignal.aborted){
