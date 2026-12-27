@@ -143,6 +143,27 @@ async function check() {
  const nativeSheetXml = await nativeExcelZip.file('xl/worksheets/sheet1.xml').async('string');
  assert(nativeSheetXml.includes('<v>32</v>'));
 
+ // A zero must remain a number in Edit Data. Blank cells should be
+ // reserved for missing observations, even after a workbook refresh.
+ for(const type of ['line','bar','bubble']){
+  const bubble=type==='bubble';
+  const project={...nativeProject,type,infographic:null,overlays:[],motion:'none',
+   headers:bubble?['X','Rate (%)','Size']:['Month','Rate (%)'],
+   rows:bubble?[['10',0,3],['20',12,0]]:[['Jan',12.5],['Feb',0],['Mar',null],['Apr',-3]]};
+  const file=await exporter.powerPoint([{...slides[0],project}],'Zero observations');
+  const zip=await context.JSZip.loadAsync(await file.arrayBuffer());
+  const book=Object.keys(zip.files).find(name=>name.endsWith('.xlsx'));
+  const workbook=await context.JSZip.loadAsync(await zip.file(book).async('uint8array'));
+  const sheet=await workbook.file('xl/worksheets/sheet1.xml').async('string');
+  if(bubble){
+   assert.match(sheet,/<c r="B2"><v>0<\/v>/);
+   assert.match(sheet,/<c r="C3"><v>0<\/v>/);
+  }else{
+   assert.match(sheet,/<c r="B3"><v>0<\/v>/);
+   assert.match(sheet,/<c r="B4"><v><\/v>/);
+  }
+ }
+
  // Export the credit visible in Studio as editable text. The saved project
  // may contain longer notes and URLs that are not part of the slide.
  const credit='Source: Quarterly filing';

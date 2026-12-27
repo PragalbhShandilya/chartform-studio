@@ -17,8 +17,11 @@ License text: LICENSE.pptxgenjs.txt
 Version: 4.0.1
 Source: https://registry.npmjs.org/pptxgenjs/-/pptxgenjs-4.0.1.tgz
 Distribution file: package/dist/pptxgen.bundle.js
-SHA-256: 4fb9eac5cfefb213e2d8743c2b7151025f31bfb3f834c73c12062916daa0f3f8
-The redistributed PptxGenJS bundle is unmodified and includes JSZip and its bundled notices.
+Original SHA-256: 4fb9eac5cfefb213e2d8743c2b7151025f31bfb3f834c73c12062916daa0f3f8
+Patched SHA-256: d48eef67c52a1cffbd43c83296447145645759b075e185ae4cd8c3d528dee965
+Chartform patch for embedded Excel workbooks in PptxGenJS 4.0.1
+Use nullish fallback (??) in the two values[t] and one sizes[t] worksheet cell expressions so numeric zeros survive editing.
+The bundle includes JSZip and its bundled notices.
 
 jsPDF -- https://github.com/parallax/jsPDF
 Copyright (c) 2010-2025 James Hall, (c) 2015-2025 yWorks GmbH

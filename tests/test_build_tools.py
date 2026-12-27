@@ -31,6 +31,7 @@ class VersionAssetsTests(unittest.TestCase):
             (root / "infographics.js").write_bytes(infographics)
             (root / "datasets-worker.js").write_bytes(worker)
             for name in VERSIONED_ASSETS:
+                (root / name).parent.mkdir(exist_ok=True)
                 (root / name).write_bytes(b"// Bytes to hash\r\n")
             (root / "studio-recovery.js").write_bytes(recovery)
 
