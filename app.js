@@ -4850,7 +4850,7 @@ let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
 // The worker replies later. A request ID connects each reply to the caller even if a second import finishes first.
 function datasetRequest(action,payload){
  if(!datasetWorker){
-  datasetWorker=new Worker('./datasets-worker.js?v=8a7672fa429a');
+  datasetWorker=new Worker('./datasets-worker.js?v=44827adedc97');
   datasetWorker.onmessage=({data})=>{
    const pending=datasetRequests.get(data.id);
    if(!pending)return;
