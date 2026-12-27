@@ -81,9 +81,42 @@ const MetricFormulas=(()=>{
   if(vector(ast))throw Error('Use SUM or another aggregation around column values.');
   return {ast,references:[...references].map(([index,name])=>({index,name}))};
  }
+ // Optional explicit unit/period declarations for decision-grade formulas.
+ // Unit names are opaque, exact labels; there is no implicit conversion.
+ function dimensions(plan,declarations,{percent=false}={}){
+  if(!Array.isArray(declarations)||declarations.length>8)throw Error('Formula units need an explicit column declaration list.');
+  const units=new Map();
+  for(const item of declarations){
+   if(!item||typeof item.column!=='string'||!item.column.trim()||typeof item.unit!=='string'||typeof item.period!=='string'||item.unit.length>100||item.period.length>100||item.unit!==item.unit.trim()||item.period!==item.period.trim()||units.has(item.column))throw Error('Formula unit declarations must be unique and explicit.');
+   units.set(item.column,item);
+  }
+  const periods=new Set(),byIndex=new Map();
+  for(const ref of plan.references){
+   const field=units.get(ref.name);if(!field)throw Error('Confirm the unit and period of '+ref.name+'.');
+   if(field.period)periods.add(field.period);
+   byIndex.set(ref.index,new Map(field.unit?[[field.unit,1]]:[]));
+  }
+  if(periods.size>1)throw Error('Formula columns use different reporting periods. Align the periods first.');
+  const same=(a,b)=>a.size===b.size&&[...a].every(([key,value])=>b.get(key)===value);
+  const combine=(a,b,sign)=>{const result=new Map(a);for(const [key,value] of b){const next=(result.get(key)||0)+sign*value;if(next)result.set(key,next);else result.delete(key)}return result};
+  function visit(ast){
+   if(ast.type==='number')return new Map();
+   if(ast.type==='column')return byIndex.get(ast.index);
+   if(ast.type==='unary')return visit(ast.child);
+   if(ast.type==='function'){const child=visit(ast.child);return ast.name==='COUNT'?new Map([['count',1]]):child;}
+   const a=visit(ast.left),b=visit(ast.right);
+   if(ast.op==='+'||ast.op==='-'){if(!same(a,b))throw Error('Cannot add or subtract incompatible formula units.');return a;}
+   return combine(a,b,ast.op==='*'?1:-1);
+  }
+  const result=visit(plan.ast),unit=[...result].sort(([a],[b])=>a.localeCompare(b)).map(([name,power])=>({name,power}));
+  if(percent&&!(unit.length===0||unit.length===1&&unit[0].name==='%'&&unit[0].power===1))throw Error('A percentage formula must be dimensionless or explicitly use percent units.');
+  return {unit,period:[...periods][0]??null};
+ }
  // Floating-point addition can lose small contributions beside very large values. Preserve the rounding correction while accumulating.
  function stableSum(values){let sum=0,correction=0;for(const value of values){const next=sum+value;correction+=Math.abs(sum)>=Math.abs(value)?sum-next+value:value-next+sum;sum=next;}const result=sum+correction;return finite(result)?result:null;}
- function calculate(plan,rows,{completeRows=true}={}){
+ function calculate(plan,rows,{completeRows=true,formulaUnits,percent=false}={}){
+  const dimensional=formulaUnits===undefined?null:dimensions(plan,formulaUnits,{percent});
+  const invalidRows=new Set();
   const mask=rows.map(row=>plan.references.every(ref=>finite(row?.[ref.index]))),used=mask.filter(Boolean).length;
   const arithmetic=(op,a,b)=>{if(!finite(a)||!finite(b)||op==='/'&&b===0)return null;const value=op==='+'?a+b:op==='-'?a-b:op==='*'?a*b:a/b;return finite(value)?value:null;};
   const map=(value,fn)=>Array.isArray(value)?value.map(fn):fn(value);
@@ -91,7 +124,7 @@ const MetricFormulas=(()=>{
    if(ast.type==='number')return ast.value;
    if(ast.type==='column')return rows.map((row,i)=>(!completeRows||mask[i])&&finite(row?.[ast.index])?row[ast.index]:null);
    if(ast.type==='unary')return map(run(ast.child),value=>finite(value)?ast.op==='-'?-value:value:null);
-   if(ast.type==='binary'){const a=run(ast.left),b=run(ast.right);return Array.isArray(a)||Array.isArray(b)?rows.map((_,i)=>arithmetic(ast.op,Array.isArray(a)?a[i]:a,Array.isArray(b)?b[i]:b)):arithmetic(ast.op,a,b);}
+   if(ast.type==='binary'){const a=run(ast.left),b=run(ast.right);return Array.isArray(a)||Array.isArray(b)?rows.map((_,i)=>{const left=Array.isArray(a)?a[i]:a,right=Array.isArray(b)?b[i]:b,value=arithmetic(ast.op,left,right);if(finite(left)&&finite(right)&&value===null)invalidRows.add(i);return value}):arithmetic(ast.op,a,b);}
    const raw=run(ast.child);if(ast.name==='ABS')return map(raw,value=>finite(value)?Math.abs(value):null);
    const ordered=Array.isArray(raw)?raw:[raw],values=ordered.filter(finite);
    if(ast.name==='COUNT')return values.length;if(ast.name==='FIRST')return finite(ordered[0])?ordered[0]:null;if(ast.name==='LAST')return finite(ordered.at(-1))?ordered.at(-1):null;if(ast.name==='PREVIOUS')return finite(ordered.at(-2))?ordered.at(-2):null;if(!values.length)return null;
@@ -111,7 +144,10 @@ const MetricFormulas=(()=>{
   const hasBase=ast.type==='binary'&&ast.op==='/'&&ast.right.type==='function'&&ast.right.name==='SUM'&&ast.right.child.type==='column';
   const base=hasBase?run(ast.right):undefined;
   const value=hasBase?arithmetic('/',run(ast.left),base):run(ast);
-  return {value:finite(value)?value:null,base,used,total:rows.length,references:plan.references,completeRows};
+  // A declared-unit formula cannot silently exclude invalid intermediate
+  // arithmetic from one cohort while another aggregation uses those rows.
+  if(dimensional&&invalidRows.size)throw Error('Invalid arithmetic in '+invalidRows.size+' source row(s), such as division by zero or overflow. Review those rows.');
+  return {value:finite(value)?value:null,base,used,total:rows.length,references:plan.references,completeRows,invalidRows:invalidRows.size,...(dimensional?{dimensions:dimensional}:{})};
  }
  // Compute the parsed expression with supplied values and handle invalid results.
  function evaluate(source,project,options){try{return {...calculate(compile(source,project.headers),project.rows,options),error:null};}catch(error){return {value:null,used:0,total:project.rows.length,references:[],error:error.message};}}
@@ -124,7 +160,7 @@ const MetricFormulas=(()=>{
    return replace(closed&&(decimals===undefined||decimals<=8)?formula.trim():null,decimals,token);
   });
  }
- return {compile,calculate,evaluate,reference,mapTextBindings};
+ return {compile,calculate,evaluate,dimensions,reference,mapTextBindings};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=MetricFormulas;
 
@@ -256,7 +292,7 @@ const InfographicStudio=(()=>{
    const rotation=Number.isFinite(b.rotation)?{rotation:clamp(b.rotation,-180,180,0)}:{};
    const fit=b.kind==='text'&&(b.autoSize||b.autoRotate)?{autoSize:b.autoSize===true,autoRotate:b.autoRotate===true,
     textMaxWidth:clamp(b.textMaxWidth,24,780,width),textMaxHeight:clamp(b.textMaxHeight,10,height-40,h)}:{};
-   return {...fit,...(b.locked===true?{locked:true}:{}),...(Array.isArray(b.localTable?.headers)&&Array.isArray(b.localTable?.rows)&&b.localTable.rows.every(Array.isArray)?{localTable:{headers:b.localTable.headers,rows:b.localTable.rows}}:{}),...(/^group-[a-f0-9-]{36}$/.test(b.groupId)?{groupId:b.groupId,subgroups:Array.isArray(b.subgroups)?b.subgroups.filter(id=>/^group-[a-f0-9-]{36}$/.test(id)).slice(0,15):[]}:{}),...frameOptions(b),...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
+   return {...fit,...(b.locked===true?{locked:true}:{}),...(Array.isArray(b.localTable?.headers)&&Array.isArray(b.localTable?.rows)&&b.localTable.rows.every(Array.isArray)?{localTable:{headers:b.localTable.headers,rows:b.localTable.rows}}:{}),...(/^group-[a-f0-9-]{36}$/.test(b.groupId)?{groupId:b.groupId,subgroups:Array.isArray(b.subgroups)?b.subgroups.filter(id=>/^group-[a-f0-9-]{36}$/.test(id)).slice(0,15):[]}:{}),...frameOptions(b),...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),...(Object.hasOwn(b,'formulaUnits')?{formulaUnits:Array.isArray(b.formulaUnits)?b.formulaUnits.slice(0,9).map(item=>item&&typeof item==='object'?{column:typeof item.column==='string'&&item.column.length<=1000?item.column:null,unit:typeof item.unit==='string'?item.unit.slice(0,101):null,period:typeof item.period==='string'?item.period.slice(0,101):null}:null):null}:{}),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
   });
   return {format,blocks};
  }
@@ -271,9 +307,10 @@ const InfographicStudio=(()=>{
  }
  function orderedAggregate(values,stat){if(['last','change','growth'].includes(stat)&&(!Number.isFinite(values.at(-1))||stat!=='last'&&!Number.isFinite(values[0])))return null;return aggregate(values.filter(Number.isFinite),stat);}
  // Evaluate a bound measure from live rows so edits propagate into the displayed number.
+ function formulaOptions(block){return {completeRows:block.completeRows!==false,...(Object.hasOwn(block,'formulaUnits')?{formulaUnits:block.formulaUnits,percent:block.metricFormat==='percent'}:{})};}
  function metric(project,block,rowIndex=null){
   const rows=rowIndex===null?project.rows:[project.rows[rowIndex]],operation=operations.includes(block.operation)?block.operation:'value',column=Math.max(1,block.series),secondary=Math.max(1,block.secondarySeries||2);
-  if(operation==='formula')return formulas?.evaluate(block.formula,{...project,rows},{completeRows:block.completeRows!==false}).value??null;
+  if(operation==='formula')return formulas?.evaluate(block.formula,{...project,rows},formulaOptions(block)).value??null;
   if(operation==='value')return orderedAggregate(rows.map(row=>row?.[column]),block.stat);
   const pairs=rows.map(row=>[row?.[column],row?.[secondary]]).filter(pair=>pair.every(Number.isFinite));
   if(operation==='ratio'||operation==='percentage'){
@@ -283,8 +320,8 @@ const InfographicStudio=(()=>{
   }
   const values=rows.map(row=>Number.isFinite(row?.[column])&&Number.isFinite(row?.[secondary])?(operation==='difference'?row[column]-row[secondary]:row[column]+row[secondary]):null);if(values.some(v=>v!==null&&!Number.isFinite(v)))return null;return orderedAggregate(values,block.stat);
  }
- function metricNotes(project){
-  const notes=[],seen=new Set();for(const b of project.infographic?.blocks||[]){if(b.kind!=='metric')continue;if(b.operation==='formula'){const result=formulas?.evaluate(b.formula,project,{completeRows:b.completeRows!==false});if(result?.error)notes.push((b.title||'Metric')+' needs a valid formula: '+result.error);else if(result&&result.used<result.total)notes.push((b.title||'Metric')+(b.completeRows!==false?' uses '+result.used+' of '+result.total+' rows complete across '+result.references.map(r=>r.name).join(', ')+'.':' calculates each column from its available values.'));continue;}const two=b.operation&&b.operation!=='value',columns=two?[Math.max(1,b.series),b.secondarySeries||2]:[Math.max(1,b.series)],complete=row=>columns.every(c=>Number.isFinite(row?.[c])),used=project.rows.filter(complete).length,total=project.rows.length,names=columns.map(c=>project.headers[c]||'missing column').join(' and ');let note='';
+ function metricNotes(hostProject){
+  const notes=[],seen=new Set();for(const b of hostProject.infographic?.blocks||[]){if(b.kind!=='metric')continue;const project=b.localTable?{...hostProject,...b.localTable}:hostProject;if(b.operation==='formula'){const result=formulas?.evaluate(b.formula,project,formulaOptions(b));if(result?.error)notes.push((b.title||'Metric')+' needs a valid formula: '+result.error);else if(result?.invalidRows)notes.push((b.title||'Metric')+' has '+result.invalidRows+' rows with invalid intermediate arithmetic; affected values are excluded.');if(!result?.error&&result&&result.used<result.total)notes.push((b.title||'Metric')+(b.completeRows!==false?' uses '+result.used+' of '+result.total+' rows complete across '+result.references.map(r=>r.name).join(', ')+'.':' calculates each column from its available values.'));continue;}const two=b.operation&&b.operation!=='value',columns=two?[Math.max(1,b.series),b.secondarySeries||2]:[Math.max(1,b.series)],complete=row=>columns.every(c=>Number.isFinite(row?.[c])),used=project.rows.filter(complete).length,total=project.rows.length,names=columns.map(c=>project.headers[c]||'missing column').join(' and ');let note='';
    if(['last','change','growth'].includes(b.stat)&&!['ratio','percentage'].includes(b.operation)&&(!complete(project.rows.at(-1))||b.stat!=='last'&&!complete(project.rows[0])))note=(b.title||'Metric')+' is unavailable because an endpoint is missing '+names+'.';
    else if(used<total){const key=columns.join(':');if(seen.has(key))continue;seen.add(key);note=(b.title||'Metric')+' uses '+used+' of '+total+' rows with '+names+' values.';}
    if(note)notes.push(note);
@@ -395,7 +432,7 @@ const InfographicStudio=(()=>{
  }
  function metricDisplay(project,block,rowIndex=null){
   const scope=rowIndex===null?project:{...project,rows:project.rows.slice(rowIndex,rowIndex+1)};
-  const result=block.operation==='formula'?formulas.evaluate(block.formula,scope,{completeRows:block.completeRows}):null;
+  const result=block.operation==='formula'?formulas.evaluate(block.formula,scope,formulaOptions(block)):null;
   const value=result?number(result.value,block.metricFormat==='signed',project.decimals)+(result.value!==null&&block.metricFormat==='percent'?'%':''):metricText(project,block,rowIndex);
   const recovery=block.id==='weighted-recovery';
   const showBase=result?.base!==undefined&&block.completeRows&&(recovery||block.metricFormat==='percent'&&/^rate-[1-3]$/.test(block.id));
@@ -1248,7 +1285,7 @@ const InfographicStudio=(()=>{
    }
    const hitTarget=editable&&b.transparentBackground?'<rect'+bounds+' fill="none" pointer-events="all"/>':'';
    const turn=b.rotation?' transform="rotate('+b.rotation+' '+(b.x+b.width/2)+' '+(b.y+b.height/2)+')"':'';
-   let content='<g class="info-block"'+turn+' data-info-id="'+b.id+'" data-info-kind="'+b.kind+'" tabindex="0" role="group" aria-label="'+esc(description||b.title||b.kind)+'">'+(description?'<title>'+esc(description)+'</title>':'')+hitTarget+backdrop+body+border;
+   let content='<g class="info-block"'+turn+(b.localTable?' data-info-local-table="true"':'')+' data-info-id="'+b.id+'" data-info-kind="'+b.kind+'" tabindex="0" role="group" aria-label="'+esc(description||b.title||b.kind)+'">'+(description?'<title>'+esc(description)+'</title>':'')+hitTarget+backdrop+body+border;
    if(editable)content+='<rect class="info-frame" data-info-drag="'+b.id+'" x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" rx="10" pointer-events="none"/><g class="info-handle" data-info-drag="'+b.id+'" style="cursor:grab"><rect x="'+b.x+'" y="'+b.y+'" width="24" height="18" rx="4" fill="#a4b6ec"/><text x="'+(b.x+5)+'" y="'+(b.y+13)+'" fill="#111" font-size="12">⠿</text></g>'+frameGrips(b.x,b.y,b.width,b.height,b.id);
    if(editable&&b.kind==='chart'){
     content+='<g class="info-handle info-edit-chart" data-info-edit-chart="'+b.id+'" tabindex="0" role="button" aria-label="Edit chart and bars" style="cursor:pointer"><rect x="'+(b.x+b.width-114)+'" y="'+(b.y+6)+'" width="106" height="24" rx="5" fill="#2a3245" stroke="#8da9dd"/><text x="'+(b.x+b.width-61)+'" y="'+(b.y+22)+'" text-anchor="middle" font-size="12" fill="#fff">Edit chart</text></g>';
@@ -1271,7 +1308,7 @@ const InfographicStudio=(()=>{
  }
  function bindFilterControls(root,onSelect){
   let lastMark=null,selected=null;
-  const marks=root.querySelectorAll('.markpoint[data-chart-row]');
+  const marks=Array.from(root.querySelectorAll('.markpoint[data-chart-row]')).filter(mark=>!mark.closest?.('[data-info-local-table]'));
   const select=index=>{
    selected=index===selected?null:index;
    for(const mark of marks)if(mark.getAttribute('role')==='button'){
@@ -1284,7 +1321,7 @@ const InfographicStudio=(()=>{
    const reset=event.target.closest('[data-info-reset]');
    const mark=event.target.closest('.markpoint[data-chart-row]');
    const escape=event.type==='keydown'&&event.key==='Escape';
-   if(!escape&&!reset&&!mark)return;
+   if(!escape&&!reset&&(!mark||mark.closest?.('[data-info-local-table]')))return;
    if(event.type==='keydown'){
     if(!escape&&!['Enter',' '].includes(event.key))return;
     event.preventDefault();
@@ -1301,8 +1338,9 @@ const InfographicStudio=(()=>{
   root.addEventListener('keydown',activate);
  }
  function updateFilter(root,rows,index,display){
-  for(const mark of root.querySelectorAll('.markpoint[data-chart-row]'))mark.classList.toggle('info-muted',index!==null&&Number(mark.dataset.chartRow)!==index);
+  for(const mark of root.querySelectorAll('.markpoint[data-chart-row]'))if(!mark.closest?.('[data-info-local-table]'))mark.classList.toggle('info-muted',index!==null&&Number(mark.dataset.chartRow)!==index);
   for(const node of root.querySelectorAll('[data-info-kpi]')){
+   if(node.closest?.('[data-info-local-table]'))continue;
    const selected=index===null?null:display(node.dataset.infoKpi,index);
    node.textContent=index===null?node.dataset.fullValue:selected?.value??'—';
    if(!node.parentElement)continue;
@@ -1819,7 +1857,7 @@ const InfographicStudio=(()=>{
  }
  // Include only the interaction code needed by standalone interactive exports.
  function exportRuntime(project){
-  const doc=normalize(project.infographic),metrics=Object.fromEntries(doc.blocks.filter(b=>b.kind==='metric').map(b=>[b.id,project.rows.map((_,i)=>metricDisplay(project,b,i))]));
+  const doc=normalize(project.infographic),metrics=Object.fromEntries(doc.blocks.filter(b=>b.kind==='metric'&&!b.localTable).map(b=>[b.id,project.rows.map((_,i)=>metricDisplay(project,b,i))]));
   const runtime=function(rows,metrics,bindControls,update){
    const root=document.querySelector('svg[data-infographic]');
    if(root)bindControls(root,index=>update(root,rows,index,(id,rowIndex)=>metrics[id]?.[rowIndex]));
@@ -4850,7 +4888,7 @@ let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
 // The worker replies later. A request ID connects each reply to the caller even if a second import finishes first.
 function datasetRequest(action,payload){
  if(!datasetWorker){
-  datasetWorker=new Worker('./datasets-worker.js?v=44827adedc97');
+  datasetWorker=new Worker('./datasets-worker.js?v=b4c32e3a654e');
   datasetWorker.onmessage=({data})=>{
    const pending=datasetRequests.get(data.id);
    if(!pending)return;
