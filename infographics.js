@@ -939,8 +939,8 @@ const InfographicStudio=(()=>{
     // to another chart is not a missing observation in this panel. Preserve
     // genuine blanks, time-series gaps and the original editor row numbers.
     let order=chartColors.chartCategoryOrder({rows:project.rows,categoryOrder:b.chartOptions?.categoryOrder});
-    if(columns.length&&['pie','donut','horizontal','bar','funnel','treemap'].includes(b.chartType)){
-     const siblings=new Set(doc.blocks.filter(other=>other.kind==='chart'&&other.id!==b.id)
+    if(!b.localTable&&columns.length&&['pie','donut','horizontal','bar','funnel','treemap'].includes(b.chartType)){
+     const siblings=new Set(doc.blocks.filter(other=>other.kind==='chart'&&other.id!==b.id&&!other.localTable)
       .flatMap(other=>panelColumns(project,other)).filter(c=>!columns.includes(c)&&
        !order.some((r,i)=>Number.isFinite(project.rows[r][c])&&mini.rows[i].slice(1).some(Number.isFinite))));
      const keep=order.map((_,i)=>i).filter(i=>mini.rows[i].slice(1).some(Number.isFinite)||

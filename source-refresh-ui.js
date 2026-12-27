@@ -6,7 +6,7 @@
  if(!button||!dialog)return;
  const select=byId('refreshSourceTable'),key=byId('refreshSourceKey'),bind=byId('refreshMetricMappings');
  const status=byId('refreshStatus'),preview=byId('refreshPreview'),apply=byId('applySourceRefresh'),review=byId('previewSourceRefresh'),consent=byId('refreshConfirm');
- let tables=[],openedChart=null,plan=null,sourceRef=null,generation=0;
+ let tables=[],openedChart=null,refreshTable=null,panelId=null,plan=null,sourceRef=null,generation=0;
  function setStatus(text){status.textContent=text}
  function invalidate(){
   generation++;plan=null;sourceRef=null;preview.hidden=true;preview.replaceChildren();consent.checked=false;consent.disabled=true;apply.disabled=true;
@@ -31,7 +31,7 @@
   const source=table();
   options(key,source?source.columns.map((name,i)=>[name,String(i)]):[],'Choose source key');
   if(!source||!openedChart)return;
-  for(const [index,name] of openedChart.headers.entries()){
+  for(const [index,name] of refreshTable.headers.entries()){
    if(!index)continue;
    const row=makeElement('fieldset',undefined,{'data-refresh-metric':String(index)});
    row.append(makeElement('legend',name));
@@ -45,20 +45,26 @@
    bind.append(row);
   }
  }
- function open(){
-  invalidate();openedChart=state;
+ function panel(){return panelId?state.infographic?.blocks.find(b=>b.id===panelId):null;}
+ function open(id=null){
+  invalidate();openedChart=state;panelId=typeof id==='string'?id:null;const selected=panel();refreshTable=selected?.localTable||state;
+  if(panelId&&(!SourceRefresh.canRefreshPanel(selected)||selected.locked)){notice('Choose an unlocked independent category chart panel.');return;}
+  if(panelId&&hasFormulaDrafts()){notice('Apply or discard the existing formula draft first.');return;}
   if(hasWorkingDataDraft()){notice('Apply or discard spreadsheet edits before refreshing chart data.');return;}
   tables=datasetChartTables().filter(item=>!item.pending);
   options(select,tables.map((t,i)=>[t.name+' · '+t.count+' rows',String(i)]),'Choose a loaded CSV or Excel table');
-  byId('refreshChartKey').textContent=state.headers[0];
+  byId('refreshChartKey').textContent=refreshTable.headers[0];
+  byId('sourceRefreshTitle').textContent=panelId?'Refresh panel data':'Refresh chart data';
+  byId('refreshPanelScope').hidden=!panelId;
   byId('refreshMissing').value='reject';byId('refreshAdded').value='reject';
   mappingControls();review.disabled=!tables.length;
   setStatus(tables.length?'Choose a source table, then map its key and metrics.':'Add a CSV or Excel file in Datasets first, then return here.');
   dialog.showModal();
  }
- button.addEventListener('click',open);
+ button.addEventListener('click',()=>open());
+ const panelButton=byId('openPanelSourceRefresh');if(panelButton)panelButton.addEventListener('click',()=>open(byId('infoBlockSelect').value));
  byId('closeSourceRefresh').addEventListener('click',()=>dialog.close());
- dialog.addEventListener('close',()=>{invalidate();openedChart=null;tables=[];bind.replaceChildren();});
+ dialog.addEventListener('close',()=>{invalidate();openedChart=null;refreshTable=null;panelId=null;tables=[];bind.replaceChildren();});
  select.addEventListener('change',()=>{mappingControls();setStatus('Map source fields.');});
  for(const control of [key,bind,byId('refreshMissing'),byId('refreshAdded')])control.addEventListener('input',()=>{invalidate();setStatus('Preview the updated mapping.');});
  consent.addEventListener('change',()=>{apply.disabled=!plan?.changed||!consent.checked});
@@ -104,7 +110,7 @@
     if(input===null)continue;
     if(input===keyIndex||indices.has(input))throw Error('Each source metric must use a unique non-key column.');
     indices.add(input);
-    const chart=openedChart.headers[Number(fieldset.dataset.refreshMetric)],name=source.columns[input],unit=get('chartUnit').value.trim()||null,period=get('chartPeriod').value.trim()||null;
+    const chart=refreshTable.headers[Number(fieldset.dataset.refreshMetric)],name=source.columns[input],unit=get('chartUnit').value.trim()||null,period=get('chartPeriod').value.trim()||null;
     mappings.push({chart,source:name,unit,period});
     columnMeta[name]={unit:get('sourceUnit').value.trim()||null,period:get('sourcePeriod').value.trim()||null};
    }
@@ -122,7 +128,9 @@
      rows.push(row);
     }
    }
-   plan=SourceRefresh.preview(openedChart,{headers:source.columns,rows,columnMeta},{chartKey:openedChart.headers[0],sourceKey:source.columns[keyIndex],metrics:mappings,missing,added});
+   const incoming={headers:source.columns,rows,columnMeta},options={chartKey:refreshTable.headers[0],sourceKey:source.columns[keyIndex],metrics:mappings,missing,added};
+   if(panelId&&byId('infoBlockSelect').value!==panelId)throw Error('Selected panel changed. Reopen refresh.');
+   plan=panelId?SourceRefresh.previewPanel(openedChart,panelId,incoming,options):SourceRefresh.preview(openedChart,incoming,options);
    sourceRef=source;
    showPlan(plan);setStatus(plan.changed?'Review every change and confirm before applying.':'Nothing needs updating.');
   }catch(error){if(version===generation)setStatus(error.message);}
@@ -131,10 +139,11 @@
  apply.addEventListener('click',()=>{
   try{
    if(!consent.checked||!plan?.changed||!sourceRef||!available(sourceRef)||state!==openedChart||hasWorkingDataDraft())throw Error('Chart, source or pending edits changed. Reopen refresh and preview again.');
-   const patch=SourceRefresh.apply(state,plan);
-   const before=state;update(patch);
+   const before=state;
+   if(panelId){if(byId('infoBlockSelect').value!==panelId||hasFormulaDrafts())throw Error('Selected panel or draft changed. Reopen refresh.');changeInfoBlock(panelId,SourceRefresh.applyPanel(state,plan));}
+   else update(SourceRefresh.apply(state,plan));
    if(state===before)throw Error('Chart update was blocked. Unlock editing and preview again.');
-   dialog.close();notice('Chart data refreshed. Undo restores the previous values and styles.');
+   const message=panelId?'Panel data refreshed. Shared data is unchanged.':'Chart data refreshed. Undo restores the previous values and styles.';dialog.close();notice(message);
   }catch(error){invalidate();setStatus(error.message);}
  });
 })();

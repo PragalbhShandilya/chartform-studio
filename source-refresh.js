@@ -1,7 +1,7 @@
 // Local-only chart refresh. Explicit stable key and metric bindings; no fetching,
 // normalization, aggregation, sorting, or mutation of the current project.
 const SourceRefresh=(()=>{
- const issued=new WeakMap();
+ const issued=new WeakMap(),panelIssued=new WeakMap();
  const clone=value=>JSON.parse(JSON.stringify(value));
  const own=(value,key)=>Object.prototype.hasOwnProperty.call(value,key);
  const fail=message=>{throw new Error(message)};
@@ -128,6 +128,46 @@ const SourceRefresh=(()=>{
   if(!issued.has(plan)||issued.get(plan)!==JSON.stringify(project))fail('Refresh preview is invalid or the chart changed. Preview again.');
   return clone(plan.changes);
  }
- return {preview,apply};
+ // Limit panel refresh to already-independent categorical charts. A shared
+ // worksheet is not implicitly detached and specialized chart schemas are
+ // not guessed. Keep existing row order so every authored mark stays mapped.
+ const panelTypes=new Set(['line','step','area','combo','bar','horizontal','stacked','lollipop','pie','donut','radar','radarFilled','treemap','funnel','normalized']);
+ function canRefreshPanel(block){return block?.kind==='chart'&&!!block.localTable&&panelTypes.has(block.chartType)&&!block.chartOptions?.divergingProfile;}
+ function previewPanel(host,id,source,options){
+  const block=host.infographic?.blocks.find(item=>item.id===id);
+  if(!canRefreshPanel(block))fail('Choose an independent category chart panel.');
+  if(block.locked)fail('Unlock the panel before refreshing.');
+  const table=block.localTable;
+  const plan=preview(table,source,options);
+  let patch={};
+  if(plan.changed){
+   const layout=typeof chartPanelData==='function'?{chartPanelData,chartCategoryOrder}:require('./category-layout.js');
+   const scope={...host,...table,categoryOrder:[]};
+   const selected=block.chartSeries?.filter(i=>i>0&&i<table.headers.length);
+   const columns=selected?.length?selected:block.series?[Math.min(table.headers.length-1,Math.max(1,block.series))]:[];
+   const current=layout.chartPanelData(scope,block,columns);
+   // Capture already-rendered series / point style rather than allow new
+   // local categories to accidentally inherit host worksheet indices.
+   const opts=clone(block.chartOptions||{});
+   const slots=table.rows.map((_,i)=>current.categoryColorSlots?.[i]??i);
+   const used=new Set(slots);let next=0;
+   while(slots.length<plan.changes.rows.length){while(used.has(next))next++;slots.push(next);used.add(next++)}
+   Object.assign(opts,{color:current.color,seriesColors:clone(current.seriesColors),pointColors:clone(current.pointColors),categoryColorSlots:slots});
+   if(opts.dataBases?.length){
+    const changed=new Set(plan.diff.filter(item=>item.cells.length).map(item=>item.key));
+    const order=layout.chartCategoryOrder({rows:table.rows,categoryOrder:opts.categoryOrder});
+    opts.dataBases=plan.changes.rows.map((_,i)=>i<order.length&&!changed.has(table.rows[order[i]][0])?opts.dataBases[i]??null:null);
+   }
+   patch={localTable:{...clone(table),rows:clone(plan.changes.rows)},chartOptions:opts};
+  }
+  const panelPlan=freeze({...plan,blockId:id,panelChanges:patch,warnings:[...plan.warnings,...(plan.changed&&block.chartOptions?.dataBases?.length?['Changed or newly appended panel rows have blank unverified contributing bases.']:[]),'Only this independent panel is refreshed; the slide’s shared table and other panels stay unchanged.']});
+  panelIssued.set(panelPlan,JSON.stringify(host));
+  return panelPlan;
+ }
+ function applyPanel(host,plan){
+  if(!panelIssued.has(plan)||panelIssued.get(plan)!==JSON.stringify(host))fail('Panel refresh preview is invalid or the slide changed. Preview again.');
+  return clone(plan.panelChanges);
+ }
+ return {preview,apply,canRefreshPanel,previewPanel,applyPanel};
 })();
 if(typeof module!=='undefined')module.exports=SourceRefresh;

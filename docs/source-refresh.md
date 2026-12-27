@@ -20,3 +20,9 @@ The renderer and native export are unchanged: a browser regression verifies both
 Run standalone regression with `node tests/source-refresh.cjs`.
 
 Optional real browser workflow: `PLAYWRIGHT_MODULE=/path/to/playwright CHROME_EXECUTABLE=/path/to/chrome node tests/source-refresh-browser.cjs`. Requires an already installed Chromium and Playwright; it uses isolated sessions, synthetic files, loopback static server only, and discards the temporary exported PPTX. Desktop and mobile-width browser layouts are covered.
+
+## Refresh an independent infographic panel
+
+When a chart panel already has an independent local table (for example, an imported or copied chart), select it in **Layout → Selected block** and choose **Refresh panel from dataset**. It uses the same local table picker, explicit matching key and metric/unit/period declarations, missing/new row policy, preview and confirmation. Existing local categories stay in the same order and new rows are appended only by choice. The slide's shared data, source credits, sibling panels and chart style remain unchanged. Existing local point colours and series styling are retained, and changed row bases are blanked until verified. The full local chart editor does not claim the host sheet's source evidence.
+
+This is deliberately restricted to existing independent categorical chart panels, not shared worksheet panels, specialized numeric-X/scatter/bubble/OHLC/distribution schemas, or custom diverging profiles. It is not automatic external workbook integration or a new table conversion feature. Confirm metric units/periods on each refresh; no source filename is automatically added to the published chart. Blank selected metrics remain blank, zero is zero. Local panel marks do not cross-filter the shared table. Optional real-browser test: `PLAYWRIGHT_MODULE=/path/to/playwright CHROME_EXECUTABLE=/path/to/chrome node tests/panel-refresh-browser.cjs`.

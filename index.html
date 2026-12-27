@@ -537,9 +537,9 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=ac98dd6629b5" defer></script><script src="./motion-build.js?v=63e703d6570b" defer></script><script src="./statistics.js?v=e58c13617ce9" defer></script><script src="./deck-export.js?v=de9c6c1c2a98" data-pptx-src="./vendor/pptxgen.bundle.js?v=d48eef67c52a" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=9553f2a35ee0" defer></script><script src="./studio-library.js?v=961a84e5dd8d" defer></script><script src="./studio-arrange.js?v=6a5e24947066" defer></script><script src="./deck-review.js?v=7e443f8a700f" defer></script><script src="./pptx-import.js?v=d14822130902" defer></script><script src="./deck-preflight.js?v=b1ce21436568" defer></script><script src="./deck-preflight-ui.js?v=94a4b8488122" defer></script><dialog id="sourceRefreshDialog" aria-labelledby="sourceRefreshTitle">
+<script src="./category-layout.js?v=ac98dd6629b5" defer></script><script src="./motion-build.js?v=63e703d6570b" defer></script><script src="./statistics.js?v=e58c13617ce9" defer></script><script src="./deck-export.js?v=de9c6c1c2a98" data-pptx-src="./vendor/pptxgen.bundle.js?v=d48eef67c52a" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./source-refresh.js?v=8bf4cb8b33fa" defer></script><script src="./app.js?v=9553f2a35ee0" defer></script><script src="./studio-library.js?v=961a84e5dd8d" defer></script><script src="./studio-arrange.js?v=6a5e24947066" defer></script><script src="./deck-review.js?v=7e443f8a700f" defer></script><script src="./pptx-import.js?v=d14822130902" defer></script><script src="./deck-preflight.js?v=b1ce21436568" defer></script><script src="./deck-preflight-ui.js?v=94a4b8488122" defer></script><dialog id="sourceRefreshDialog" aria-labelledby="sourceRefreshTitle">
 <div class="refresh-header"><h2 id="sourceRefreshTitle">Refresh chart data</h2><button type="button" id="closeSourceRefresh">Close</button></div>
-<p>Match an uploaded CSV or Excel table to the chart by its category key. Existing styles and chart order stay in place.</p>
+<p id="refreshPanelScope" hidden>This refresh updates only the selected independent panel, never the shared slide data.</p><p>Match an uploaded CSV or Excel table to the chart by its category key. Existing styles and chart order stay in place.</p>
 <div class="refresh-fields"><label>Source table<select id="refreshSourceTable"></select></label><label>Source key<select id="refreshSourceKey"></select></label></div>
 <p>Chart key: <strong id="refreshChartKey"></strong>. Key matches are exact; renamed keys appear as missing and new.</p>
 <div id="refreshMetricMappings"></div>
@@ -551,7 +551,7 @@
 <button type="button" id="applySourceRefresh" class="primary" disabled>Apply refresh</button>
 </dialog>
 <link rel="stylesheet" href="./source-refresh-ui.css?v=107c4c35baa1">
-<script src="./source-refresh.js?v=8bf4cb8b33fa" defer></script><link rel="stylesheet" href="./formula-units-ui.css?v=b163c72f9d66"><script src="./formula-units-ui.js?v=ea4f53686d5f" defer></script><script src="./source-refresh-ui.js?v=38ea585b9e67" defer></script>
+<link rel="stylesheet" href="./formula-units-ui.css?v=b163c72f9d66"><script src="./formula-units-ui.js?v=ea4f53686d5f" defer></script><script src="./source-refresh-ui.js?v=38ea585b9e67" defer></script>
 <dialog id="speakerDialog" aria-label="Speaker notes">
 <header><strong>Speaker notes</strong><button aria-label="Close notes" onclick="this.closest('dialog').close()">×</button></header>
 <p>Private to this browser. Hidden from the audience and exports.</p>

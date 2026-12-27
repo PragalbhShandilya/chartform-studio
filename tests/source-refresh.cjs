@@ -100,3 +100,34 @@ assert.doesNotMatch(markup,/<title>West · Sales: 0<\/title>/);
 assert.ok(context.undo());
 assert.equal(context.state,oldState);
 console.log('Actual Studio update/undo and combo SVG rendering passed.');
+
+// Refresh an existing independent panel without mixing any host observation,
+// other panel, or inherited host data into its local chart.
+const local={id:'local',kind:'chart',chartType:'bar',title:'Local sales',series:0,localTable:{headers:['Region','Sales','Margin'],rows:project.rows},chartOptions:{pointColors:{'0:0':'#abc123'},categoryColorSlots:[4,2,7],categoryOrder:[2,0,1],dataBases:[0,10,5],markers:[{index:1,note:'North'}]}};
+const sibling={id:'sibling',kind:'metric',title:'Shared metric',series:1};
+const host={...project,headers:['Country','Population'],rows:[['A',999],['B',888]],infographic:{format:'landscape',blocks:[local,sibling]}};
+const originalHost=JSON.stringify(host);
+const panelPlan=Refresh.previewPanel(host,'local',source,{...binding,missing:'blank',added:'append'});
+const patchPanel=Refresh.applyPanel(host,panelPlan);
+assert.deepEqual(patchPanel.localTable.rows,plan.changes.rows);
+assert.deepEqual(patchPanel.localTable.headers,local.localTable.headers);
+assert.deepEqual(patchPanel.chartOptions.pointColors,local.chartOptions.pointColors);
+assert.deepEqual(patchPanel.chartOptions.categoryColorSlots,[4,2,7,0]);
+assert.deepEqual(patchPanel.chartOptions.categoryOrder,[2,0,1]);
+assert.deepEqual(patchPanel.chartOptions.dataBases,[0,null,null,null]);
+assert.deepEqual(patchPanel.chartOptions.markers,local.chartOptions.markers);
+assert.equal(JSON.stringify(host),originalHost);
+assert.throws(()=>Refresh.applyPanel({...host,title:'Edited'},panelPlan),/invalid or the slide changed/);
+assert.throws(()=>Refresh.previewPanel(host,'sibling',source,binding),/independent category/);
+assert.throws(()=>Refresh.previewPanel({...host,infographic:{blocks:[{...local,locked:true}]}},'local',source,binding),/Unlock/);
+assert.throws(()=>Refresh.previewPanel({...host,infographic:{blocks:[{...local,chartType:'scatter'}]}},'local',source,binding),/independent category/);
+const independent={...host,infographic:{...host.infographic,blocks:[{...local,...patchPanel},sibling]}};
+const saved=JSON.parse(JSON.stringify(independent));
+saved.infographic=InfographicStudio.normalize(saved.infographic);
+assert.deepEqual(saved.infographic.blocks[0].localTable.rows,patchPanel.localTable.rows);
+assert.deepEqual(saved.rows,host.rows);
+const independentMarkup=InfographicStudio.render({...initial,...saved},chart=>context.svg(-1,chart,false,null,true));
+for(const term of ['North · Sales: 120','South · Sales: 0','East · Sales: -25'])assert.ok(independentMarkup.includes(term),term);
+assert.doesNotMatch(independentMarkup,/West · Sales: 0/);
+assert.match(independentMarkup,/data-info-local-table="true" data-info-id="local"/);
+console.log('Independent panel refresh preserves host, local appearance, row order, values, provenance and roundtrip SVG.');
