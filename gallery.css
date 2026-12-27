@@ -653,3 +653,169 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
  #studioView .studio-brand-bar nav > button{grid-column:span 3;width:100%;justify-content:center}
  #homeView #introForm #introPrompt::placeholder{font-size:13px}
 }
+
+/* Workspace refinement: quiet chrome, a consistent control scale and an
+   explicit review hierarchy. Never apply these tokens to user SVG artwork. */
+:is(#studioView,#aiView,#meetingRevisions){
+ --ui-panel:#171820;--ui-control:#21222c;--ui-line:#41434e;
+ --ui-text:#f3f2fa;--ui-muted:#c4c4d2;--ui-focus:#d8ccff;
+}
+#studioView > main > .fcp-project-toolbar{
+ background:#15161e;border-bottom-color:#2d2d3a;
+}
+#studioView .fcp-project-toolbar button:not(.primary,.output-action):not(:disabled){
+ background:#21222b;border-color:#3a3b48;
+}
+#studioView .fcp-project-toolbar button:not(.primary,.output-action):not(:disabled):hover{background:#30313c;border-color:#696c7e}
+#studioView .fcp-project-toolbar :is(#undo,#redo):not(:disabled){background:transparent;border-color:transparent}
+#studioView .fcp-project-toolbar :is(#undo,#redo):not(:disabled):hover{background:#30313c;border-color:transparent}
+#studioView .fcp-project-toolbar #projectName{
+ background:#1b1c24;border-color:#6a6d80;color:var(--ui-text);
+}
+#studioView #slideRibbon #slideCommands{
+ border-color:#30313d;background:#171820;
+}
+#studioView #slideRibbon [role=tab]{color:var(--ui-muted)}
+#studioView #slideRibbon [role=tab][aria-selected=true]{
+ color:var(--ui-text);border-color:var(--ui-focus)
+}
+#studioView #slideCommands .tool-cluster:after{
+ color:#b8b8ca;font-size:11px;
+}
+#studioView #slideRibbon #slideCommands button:not(:disabled):is(:hover,:focus-visible){
+ background:#2c2d3a;
+}
+#studioView .slide-rail-toolbar button:not(:disabled){border-color:var(--ui-line);color:var(--ui-text)}
+#studioView .slide-list button>span{font-weight:550}
+#studioView #floatingPromptForm{
+ border-color:#444653;background:#1b1c24;box-shadow:0 6px 22px #0006;
+}
+#studioView #floatingPrompt{
+ border-color:transparent;background:transparent;color:var(--ui-text)
+}
+#studioView #floatingPrompt:focus{border-color:var(--ui-focus)}
+#studioView #floatingPromptForm :is(#openChat,#floatingSend){
+ min-width:32px;min-height:32px;border-radius:9px
+}
+/* Explicit 2px focus on interactive chrome, not the data chart or artwork. */
+#studioView :is(.studio-brand-bar,.fcp-project-toolbar,#slideRibbon,#slideNav,.slide-rail-toolbar,.floating-composer,.right-dock,.action-popover) :is(button,a,input:not([type=range]),select,summary):focus-visible,
+#aiView :is(.home-top,.ai-workspace-tools,#aiForm,.ai-result-actions,.ai-share-actions) :is(button,a,input,textarea,select,summary):focus-visible{
+ outline:2px solid var(--ui-focus);outline-offset:2px
+}
+#studioView #slideCommands button:focus-visible,#studioView #slideRibbon [role=tab]:focus-visible{outline-offset:-2px}
+#aiView #aiForm :is(#aiUpload,#aiStop):not([hidden]),#aiView #aiForm #aiSend:not([hidden]){width:44px;height:44px;min-width:44px;min-height:44px;border-radius:12px}
+#aiView #aiForm #aiOutputMode{
+ min-height:36px;color:#e0ddeb;line-height:1.35;font-weight:550;
+}
+#aiView #aiForm .ai-connection-note{
+ background:#1b202b;border:1px solid #44475a;border-left:3px solid #bca9f3;
+ color:#d3d4df;line-height:1.5;padding:12px 13px;border-radius:10px;
+}
+#aiView #aiForm .ai-connection-note a{
+ color:#e1d6ff;text-underline-offset:3px;font-weight:600;
+}
+
+/* Meeting review is a two-step, consequential workflow. Keep its primary
+   action discoverable, make each edit a generous clickable row, and give
+   the single scroll surface enough space for focused edits above the footer.
+   :modal increases specificity over deck-review's generated inline rules. */
+#meetingRevisions:modal{
+ --review-pad:clamp(14px,2vw,24px);
+ width:min(748px,calc(100vw - 24px));max-height:calc(100dvh - 28px);
+ padding:var(--review-pad);border-color:var(--ui-line);background:var(--ui-panel);
+ color:var(--ui-text);scroll-padding-block:12px 86px;
+ overscroll-behavior:contain;
+}
+#meetingRevisions:modal header{gap:10px;margin-bottom:12px}
+#meetingRevisions:modal h2{font-size:20px;font-weight:650;letter-spacing:-.025em}
+#meetingRevisions:modal :is(p,small){color:var(--ui-muted);line-height:1.5}
+#meetingRevisions:modal .mrSample{
+ background:#252637;border-color:#464760;padding:10px 12px;margin:0 0 10px;
+}
+#meetingRevisions:modal .mrSample span{color:#dfddec;font-size:13px}
+#meetingRevisions:modal .mrSample a{color:#e5dcff}
+#meetingRevisions:modal textarea{
+ display:block;min-height:140px;max-height:32dvh;line-height:1.55;
+ background:#11121b;border-color:#6a6d80;
+}
+#meetingRevisions:modal input[type=file]{
+ min-height:40px;margin-bottom:8px;background:#1b1c26;border-color:#454653;
+}
+#meetingRevisions:modal input[type=file]::file-selector-button{min-height:30px}
+#meetingRevisions:modal button{min-height:40px;border-color:#515361;background:#262733;color:var(--ui-text)}
+#meetingRevisions:modal header [data-close]{width:36px;min-width:36px;min-height:36px;padding:0;font-size:18px}
+#meetingRevisions:modal button:not(:disabled):hover{border-color:#bdaeed;background:#353647}
+#meetingRevisions:modal .mrPrimary{background:#e6deff;color:#17131d;border-color:#e6deff;font-weight:650}
+#meetingRevisions:modal .mrPrimary:not(:disabled):hover{background:#f2edff;color:#17131d}
+#meetingRevisions:modal .mrRow{margin:10px 0 8px;gap:8px}
+#meetingRevisions:modal .mrResults{max-height:none;overflow:visible;gap:10px}
+#meetingRevisions:modal article{
+ background:#20212b;border-color:#40424f;padding:10px 12px;border-radius:12px;
+}
+#meetingRevisions:modal article>label:first-child{
+ min-height:32px;font-size:14px;line-height:1.4;margin-bottom:2px;color:var(--ui-text);
+}
+#meetingRevisions:modal article .mrEdit{
+ min-height:34px;align-items:center;gap:10px;margin:2px 0;padding:6px 8px 6px 12px;
+ border-radius:8px;line-height:1.42;color:#e4e3ee;cursor:pointer;
+}
+#meetingRevisions:modal article .mrEdit:has(input:checked){background:#292b39}
+#meetingRevisions:modal article .mrEdit:hover{background:#303243}
+#meetingRevisions:modal article input[type=checkbox]{
+ width:18px;height:18px;min-width:18px;accent-color:#cfbdff;cursor:pointer;
+}
+#meetingRevisions:modal article label:focus-within{outline:2px solid var(--ui-focus);outline-offset:1px}
+#meetingRevisions:modal :is(button,a,textarea,input):focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
+#meetingRevisions:modal article input:focus-visible{outline-offset:1px}
+#meetingRevisions:modal :is(button,a,textarea,input){scroll-margin-block:10px}
+#meetingRevisions:modal footer{
+ position:sticky;bottom:calc(-1 * var(--review-pad));
+ z-index:2;margin:12px calc(-1 * var(--review-pad)) calc(-1 * var(--review-pad));
+ padding:12px var(--review-pad);border-top:1px solid #454653;
+ background:var(--ui-panel);box-shadow:0 -8px 24px #0809124d;
+}
+@media(max-width:560px){
+ #meetingRevisions:modal{
+  --review-pad:12px;width:calc(100vw - 16px);max-width:none;
+  max-height:calc(100dvh - 16px);border-radius:14px;
+  scroll-padding-bottom:90px;
+ }
+ #meetingRevisions:modal header{margin-bottom:10px}
+ #meetingRevisions:modal h2{font-size:18px}
+ #meetingRevisions:modal .mrSample{padding:8px 10px;margin-bottom:8px;flex-wrap:wrap}
+ #meetingRevisions:modal textarea{font-size:16px;min-height:92px;max-height:24dvh;padding:10px}
+ #meetingRevisions:modal button{min-height:44px}
+ #meetingRevisions:modal article{padding:8px}
+ #meetingRevisions:modal article .mrEdit{min-height:40px;padding:8px 6px 8px 10px}
+ #meetingRevisions:modal footer{display:grid;grid-template-columns:minmax(72px,.7fr) minmax(0,1.3fr);gap:8px;padding-block:10px}
+ #meetingRevisions:modal footer button{flex:1;min-width:0;padding:7px 8px}
+ #studioView .studio-brand-bar{padding:4px 12px;gap:4px}
+ #studioView .studio-brand-bar nav{
+  display:flex;flex-wrap:wrap;
+  align-items:center;justify-content:space-between;gap:4px;flex-basis:100%;width:100%;
+ }
+ #studioView .studio-brand-bar nav>a{
+  grid-column:auto;justify-content:center;min-height:32px;font-size:11px;
+  white-space:nowrap;flex:0 0 auto;padding-inline:1px;
+ }
+ #studioView .studio-brand-bar nav>button{
+  grid-column:auto;width:auto;min-height:34px;padding:5px 7px;white-space:nowrap;flex:0 0 auto;
+ }
+ #studioView>main>.fcp-project-toolbar{padding:6px 8px;gap:5px}
+ #studioView #slideRibbon #slideCommands{min-height:70px;padding-block:4px}
+ #studioView #slideRibbon #slideCommands button{min-height:46px}
+ #studioView #slideCommands .tool-cluster{min-height:58px;padding-bottom:13px}
+ #studioView #slideRibbon .scroll-tools{height:68px}
+ #studioView #slideNav{padding-block:1px}
+ #studioView:not(.full-data):not(.viewer-focused) .slide-rail{min-height:76px}
+ #studioView .slide-rail-toolbar{flex-basis:86px}
+ #studioView .slide-list button{flex-basis:78px;width:78px;max-width:78px}
+ #studioView:not(.full-data):not(.viewer-focused) .stage{padding-top:8px;padding-inline:10px}
+ #aiView #aiForm .ai-connection-note{padding:10px 11px}
+}
+@media(forced-colors:active){
+ #meetingRevisions:modal article label:focus-within,
+ #meetingRevisions:modal :is(button,a,textarea,input):focus-visible,
+ #studioView :is(.studio-brand-bar,.fcp-project-toolbar,#slideRibbon,#slideNav,.slide-rail-toolbar,.floating-composer,.right-dock,.action-popover) :is(button,a,input,select,summary):focus-visible,
+ #aiView :is(.home-top,.ai-workspace-tools,#aiForm,.ai-result-actions,.ai-share-actions) :is(button,a,input,textarea,select,summary):focus-visible{outline-color:Highlight}
+}
