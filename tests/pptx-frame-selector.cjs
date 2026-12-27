@@ -23,13 +23,17 @@ async function main(){
  const g=new c.PptxGenJS();g.layout='LAYOUT_WIDE';
  const slide=g.addSlide();slide.addText('Quarterly data',{x:.4,y:.15,w:12,h:.5,fontSize:24});
  const chartOptions={y:1.2,w:5.8,h:4.6,showTitle:true,title:'Quarterly data',barDir:'col',barGrouping:'clustered',valAxisMinVal:0,valAxisMaxVal:100};
- for(const [x,values] of [[.4,[20,0,null]],[6.6,[90,80,70]]])slide.addChart('bar',[{name:'Revenue',labels:['Q1','Q2','Q3'],values}],{...chartOptions,x});
+ for(const [x,values] of [[6.6,[20,0,null]],[.4,[90,80,70]]])slide.addChart('bar',[{name:'Revenue',labels:['Q1','Q2','Q3'],values}],{...chartOptions,x});
  const sibling=g.addSlide();sibling.addText('Unrelated artwork',{x:.4,y:.2,w:10,h:.5});sibling.addImage({data:'data:image/png;base64,'+png,x:1,y:2,w:1,h:1});
- const original=new Uint8Array(await g.write({outputType:'uint8array',compression:true})),snapshot=Buffer.from(original),file=asFile(original);
- const report=await Import.inspect(file);assert.match(report.slides[0].error,/exactly one/);
+ const generated=new Uint8Array(await g.write({outputType:'uint8array',compression:true})),initialCatalog=await Revision.listChartFrames(asFile(generated),1);
+ // Deliberately make both chart/shape names identical, while document
+ // order is right-then-left on the actual slide.
+ const original=await mutate(generated,async z=>{let xml=await z.file(initialCatalog.frames[0].identity.slidePart).async('string');for(const frame of initialCatalog.frames){const needle='name="'+frame.frameName+'"';assert(xml.includes(needle));xml=xml.replace(needle,'name="Identical frame"');}z.file(initialCatalog.frames[0].identity.slidePart,xml)}),snapshot=Buffer.from(original),file=asFile(original);
+ const report=await Import.inspect(file);assert.match(report.slides[0].error,/exactly one/);assert.equal(report.slides[0].nativeFrameCount,2);assert.equal(report.slides[1].nativeFrameCount,0);
  await assert.rejects(()=>Revision.preview(file,1),/not supported/);
  const catalog=await Revision.listChartFrames(file,1);assert.equal(catalog.frames.length,2);assert(catalog.frames.every(f=>f.supported));
- const [a,b]=catalog.frames;assert.equal(a.chartTitle,b.chartTitle);assert.deepEqual(a.series,b.series);
+ const [a,b]=catalog.frames;assert.equal(a.chartTitle,b.chartTitle);assert.equal(a.frameName,b.frameName);assert.deepEqual(a.series,b.series);
+ assert.equal(a.geometry.x,Math.round(6.6*914400));assert.equal(b.geometry.x,Math.round(.4*914400));assert.equal(a.geometry.w,Math.round(5.8*914400));assert.equal(a.geometry.h,Math.round(4.6*914400));assert.equal(a.placement.x,a.geometry.x/a.geometry.slideWidth);assert.equal(a.placement.width,a.geometry.w/a.geometry.slideWidth);assert.ok(a.placement.x>b.placement.x,'Right frame first in document order');
  assert.notEqual(a.identity.frameId,b.identity.frameId);assert.notEqual(a.identity.chartRelId,b.identity.chartRelId);assert.notEqual(a.identity.chartPart,b.identity.chartPart);assert.notEqual(a.identity.workbookPart,b.identity.workbookPart);
  const pa=await Revision.previewFrame(file,a.identity),pb=await Revision.previewFrame(file,b.identity);
  assert.deepEqual(pa.series[0].values,[20,0,null]);assert.deepEqual(pb.series[0].values,[90,80,70]);
@@ -49,6 +53,17 @@ async function main(){
  await assert.rejects(()=>Revision.revise(file,{identity:b.identity,change:{kind:'title',target:{kind:'slide',shapeId:'2',text:'Quarterly data',supported:true},value:'Wrong target'}},{JSZip:Zip}),/ambiguous/);
  const relPath=part=>{const pieces=part.split('/'),leaf=pieces.pop();return [...pieces,'_rels',leaf+'.rels'].join('/')};
  const hash=async bytes=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
+ // If the identical human-visible frames lose reliable placement, both
+ // catalog and a forged direct selector must refuse the ambiguous target.
+ const xAttr='x="'+a.geometry.x+'"',yAttr='y="'+a.geometry.y+'"';
+ const positionMutation=async transform=>mutate(original,async z=>{const path=a.identity.slidePart,xml=await z.file(path).async('string');assert(xml.includes(xAttr));z.file(path,transform(xml))});
+ const missing=await positionMutation(xml=>xml.replace(xAttr,''));
+ const missingCatalog=await Revision.listChartFrames(asFile(missing),1);assert.equal(missingCatalog.frames[0].placement,null);assert(missingCatalog.frames.every(f=>!f.supported&&/Indistinguishable/.test(f.reason)));
+ await assert.rejects(async()=>Revision.previewFrame(asFile(missing),{...a.identity,sha256:await hash(missing)}),/Indistinguishable/);
+ const coincident=await positionMutation(xml=>xml.replace(xAttr,'x="'+b.geometry.x+'"'));
+ const coincidentCatalog=await Revision.listChartFrames(asFile(coincident),1);assert(coincidentCatalog.frames.every(f=>!f.supported&&/Indistinguishable/.test(f.reason)));assert.deepEqual(coincidentCatalog.frames[0].placement,coincidentCatalog.frames[1].placement);
+ const offslide=await positionMutation(xml=>xml.replace(xAttr,'x="'+a.geometry.slideWidth+'"'));
+ const offCatalog=await Revision.listChartFrames(asFile(offslide),1);assert.equal(offCatalog.frames[0].placement,null);assert(offCatalog.frames.every(f=>!f.supported));
  const changeRel=async (part,from,to)=>mutate(original,async z=>{const rel=relPath(part),xml=await z.file(rel).async('string'),a=from.split('/').pop(),b=to.split('/').pop();assert(xml.includes(a));z.file(rel,xml.replace(a,b));});
  const sharedBook=await changeRel(b.identity.chartPart,b.identity.workbookPart,a.identity.workbookPart),bookCatalog=await Revision.listChartFrames(asFile(sharedBook),1);assert(bookCatalog.frames.every(f=>!f.supported&&/shared/.test(f.reason)));
  await assert.rejects(async()=>Revision.previewFrame(asFile(sharedBook),{...a.identity,sha256:await hash(sharedBook)}),/workbook is shared/);
@@ -60,7 +75,7 @@ async function main(){
  mixedSlide.addChart('bar',[{name:'Revenue',labels:['Q1','Q2'],values:[2,3]}],{...chartOptions,x:.4});
  mixedSlide.addChart('pie',[{name:'Other',labels:['A','B'],values:[4,6]}],{x:6.6,y:1.2,w:5.8,h:4.6,showTitle:true,title:'Unsupported sibling'});
  const mixedBytes=new Uint8Array(await mixed.write({outputType:'uint8array',compression:true})),mixedFile=asFile(mixedBytes),mixedCatalog=await Revision.listChartFrames(mixedFile,1);
- assert(mixedCatalog.frames[0].supported);assert.equal(mixedCatalog.frames[1].supported,false);assert.match(mixedCatalog.frames[1].reason,/Unsupported chart type/);
+ assert(mixedCatalog.frames[0].supported);assert.equal(mixedCatalog.frames[1].supported,false);assert.ok(mixedCatalog.frames[1].placement);assert.match(mixedCatalog.frames[1].reason,/Unsupported chart type/);
  const mixedPlan=await Revision.previewFrame(mixedFile,mixedCatalog.frames[0].identity),selected=mixedPlan.series[0];
  const mixedResult=await Revision.revise(mixedFile,{identity:mixedPlan.identity,change:{kind:'seriesValues',seriesId:selected.id,seriesName:selected.name,formula:selected.formula,edits:[{rowIndex:0,expected:2,value:1}]}},{JSZip:Zip});
  const changedMixed=new Uint8Array(await mixedResult.file.arrayBuffer());

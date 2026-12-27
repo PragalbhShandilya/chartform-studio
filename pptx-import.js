@@ -173,7 +173,8 @@
   const root=await zip.xml(path),tree=child(child(root,'cSld'),'spTree');if(root.localName!=='sld'||!tree)fail('Invalid slide');
   const objects=kids(tree).filter(n=>!['nvGrpSpPr','grpSpPr','extLst'].includes(n.localName));
   const chartFrames=objects.filter(n=>n.localName==='graphicFrame'&&all(n,'chart').length===1);
-  const frame=unique(chartFrames,'Requires exactly one native editable chart on the slide');
+  if(chartFrames.length!==1){const error=Error('Requires exactly one native editable chart on the slide');error.nativeFrameCount=chartFrames.length;throw error}
+  const frame=chartFrames[0];
   const unsupported=objects.filter(n=>n!==frame&&n.localName!=='sp');if(unsupported.length)fail('Contains unsupported objects: '+[...new Set(unsupported.map(n=>n.localName))].join(', '));
   const rels=await relationships(zip,path),chartPath=related(rels,path,rid(all(frame,'chart')[0]),'chart');
   const {project,warnings}=await chartProject(zip,chartPath,budget);const chartBox=dimensions(frame),headings=[],footers=[];
@@ -209,7 +210,7 @@
   const slides=[];const seen=new Set(),budget={remaining:24*MiB};
   for(const [i,id] of ids.entries()){
    const slidePath=related(links,path,rid(id),'slide');if(seen.has(slidePath))fail('Duplicate slide relationship');seen.add(slidePath);
-   try{slides.push(await inspectSlide(zip,slidePath,i+1,budget))}catch(error){slides.push({index:i+1,error:String(error.message||error).slice(0,300)})}
+   try{slides.push(await inspectSlide(zip,slidePath,i+1,budget))}catch(error){slides.push({index:i+1,error:String(error.message||error).slice(0,300),...(Number.isSafeInteger(error.nativeFrameCount)?{nativeFrameCount:error.nativeFrameCount}:{})})}
   }
   return {name:file.name.slice(0,200),slides};
  }

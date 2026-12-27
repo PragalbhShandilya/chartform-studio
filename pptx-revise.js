@@ -49,11 +49,28 @@
   if(!/^ppt\/slides\/[^/]+\.xml$/i.test(slidePart))fail('Unexpected slide part');
   const slideRoot=await zip.xml(slidePart),tree=child(child(slideRoot,'cSld'),'spTree');
   if(slideRoot.localName!=='sld'||!tree)fail('Invalid slide');
-  return {bytes,zip,slideNumber,slidePart,slideRoot,tree,sha256:await digest(bytes),slideRelations:await readRelations(zip,slidePart)};
+  return {bytes,zip,slideNumber,slidePart,slideRoot,tree,presentation,sha256:await digest(bytes),slideRelations:await readRelations(zip,slidePart)};
  }
  // An explicit native frame is identified by its stable nonvisual ID and
  // exact chart relationship and part, never by frame order or a fuzzy title.
  function nativeFrames(context){return kids(context.tree,'graphicFrame').filter(frame=>all(frame,'chart').length);}
+ // Read the actual top-level frame transform, not document order or an
+ // inferred position. Missing, duplicate, rotated/flipped, off-slide or
+ // non-integral coordinates cannot serve as a physical selector.
+ function verifiedPlacement(context,frame){
+  const pNS='http://schemas.openxmlformats.org/presentationml/2006/main',aNS='http://schemas.openxmlformats.org/drawingml/2006/main';
+  const direct=(node,name,namespace)=>{const matches=kids(node,name);return matches.length===1&&matches[0].namespaceURI===namespace?matches[0]:null};
+  const integer=(node,key)=>{const raw=attr(node,key);return typeof raw==='string'&&/^[-+]?\d+$/.test(raw)&&Number.isSafeInteger(Number(raw))?Number(raw):null};
+  const transform=direct(frame,'xfrm',pNS),size=direct(context.presentation,'sldSz',pNS);
+  if(frame.namespaceURI!==pNS||!transform||!size)return {placement:null,geometry:null};
+  if((attr(transform,'rot')!=null&&integer(transform,'rot')!==0)||['flipH','flipV'].some(key=>attr(transform,key)!=null&&!['0','false'].includes(attr(transform,key))))return {placement:null,geometry:null};
+  const off=direct(transform,'off',aNS),ext=direct(transform,'ext',aNS);
+  if(!off||!ext||kids(transform).length!==2||kids(off).length||kids(ext).length)return {placement:null,geometry:null};
+  const x=integer(off,'x'),y=integer(off,'y'),w=integer(ext,'cx'),h=integer(ext,'cy'),slideWidth=integer(size,'cx'),slideHeight=integer(size,'cy');
+  if([x,y,w,h,slideWidth,slideHeight].some(value=>value===null)||x<0||y<0||w<=0||h<=0||slideWidth<=0||slideHeight<=0||x>slideWidth-w||y>slideHeight-h)return {placement:null,geometry:null};
+  return {placement:{x:x/slideWidth,y:y/slideHeight,width:w/slideWidth,height:h/slideHeight},geometry:{x,y,w,h,slideWidth,slideHeight}};
+ }
+ const positionKey=placement=>placement&&[placement.x,placement.y,placement.width,placement.height].map(value=>(value*100).toFixed(1)).join('/');
  async function frameParts(context,frame,explicit=false){
   const {zip,slidePart,slideRoot,slideRelations}=context;
   const chartNode=one(all(frame,'chart'),'Selected frame has ambiguous chart references'),nv=child(child(frame,'nvGraphicFramePr'),'cNvPr'),frameId=attr(nv,'id'),chartRelId=relID(chartNode);
@@ -66,7 +83,7 @@
   const workbookPart=resolved(await readRelations(zip,chartPart),chartPart,relID(one(kids(chartRoot,'externalData'),'Selected chart has no unique workbook')),'package');
   if(!/^ppt\/embeddings\/[^/]+\.xlsx$/i.test(workbookPart))fail('Unexpected embedded workbook part');
   const identity={sha256:context.sha256,slideNumber:context.slideNumber,slidePart,frameId,chartPart,workbookPart,...(explicit?{chartRelId}:{})};
-  return {frame,frameName:attr(nv,'name')||'',chartRoot,group,identity};
+  return {frame,frameName:(attr(nv,'name')||'').slice(0,180),chartRoot,group,identity};
  }
  async function explicitFrame(context,selector){
   if(selector.sha256!==context.sha256||selector.slideNumber!==context.slideNumber||selector.slidePart!==context.slidePart||typeof selector.chartRelId!=='string')fail('Selected presentation/frame identity changed since preview');
@@ -74,27 +91,44 @@
   const frame=one(frames.filter(node=>attr(child(child(node,'nvGraphicFramePr'),'cNvPr'),'id')===selector.frameId),'Selected native chart frame is missing or ambiguous');
   const parts=await frameParts(context,frame,true);
   if(!sameFields(selector,parts.identity))fail('Selected presentation/frame identity changed since preview');
-  await verifyExclusivePart(context.zip,parts.identity.chartPart,context.slidePart,'Native chart');
-  await verifyExclusivePart(context.zip,parts.identity.workbookPart,parts.identity.chartPart,'Embedded workbook');
-  return parts;
+  const item=one((await frameCatalog(context)).filter(item=>item.descriptor.frameId===selector.frameId),'Selected native chart frame is ambiguous');
+  if(!item.descriptor.supported)fail(item.descriptor.reason);
+  return {...parts,project:item.project,warnings:item.warnings};
  }
- // This discovery method does not broaden the existing one-chart-per-slide
- // import. It exposes only explicit, verified native chart frame identities.
- async function listChartFrames(file,slideNumber){
-  const context=await slideContext(file,slideNumber),frames=nativeFrames(context);
-  if(frames.length>12)fail('Choose a slide with at most 12 top-level native chart frames');
+ async function frameCatalog(context){
+  const frames=nativeFrames(context);if(frames.length>12)fail('Choose a slide with at most 12 top-level native chart frames');
   const budget={remaining:24*MiB},results=[];
   for(const [index,frame] of frames.entries()){
-   const frameId=attr(child(child(frame,'nvGraphicFramePr'),'cNvPr'),'id');
+   const nv=child(child(frame,'nvGraphicFramePr'),'cNvPr'),frameId=attr(nv,'id'),frameName=(attr(nv,'name')||'').slice(0,180);
+   const location=verifiedPlacement(context,frame);
    try{
     const parts=await frameParts(context,frame,true);
     await verifyExclusivePart(context.zip,parts.identity.chartPart,context.slidePart,'Native chart');
     await verifyExclusivePart(context.zip,parts.identity.workbookPart,parts.identity.chartPart,'Embedded workbook');
-    const {project}=await importer.chartProject(context.zip,parts.identity.chartPart,budget);
-    results.push({index:index+1,frameName:parts.frameName,chartTitle:project.title,series:project.headers.slice(1),identity:parts.identity,supported:true});
-   }catch(error){results.push({index:index+1,frameId,supported:false,reason:String(error.message||error).slice(0,300)})}
+    const {project,warnings}=await importer.chartProject(context.zip,parts.identity.chartPart,budget);
+    results.push({descriptor:{index:index+1,frameId,frameName,chartTitle:project.title,series:project.headers.slice(1),...location,identity:parts.identity,supported:true},project,warnings});
+   }catch(error){results.push({descriptor:{index:index+1,frameId,frameName,...location,supported:false,reason:String(error.message||error).slice(0,300)}})}
   }
-  return {slideNumber,sha256:context.sha256,frames:results};
+  const groups=new Map();
+  for(const item of results.filter(item=>item.descriptor.supported)){
+   const {frameName,chartTitle,series}=item.descriptor,key=JSON.stringify([frameName,chartTitle,series]);
+   if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);
+  }
+  // Identical human-visible descriptions require distinct verified physical
+  // placement at the selector's 0.1%-of-slide display precision.
+  for(const group of groups.values())if(group.length>1){
+   const positions=group.map(item=>positionKey(item.descriptor.placement));
+   if(positions.includes(null)||new Set(positions).size!==positions.length)for(const item of group){
+    item.descriptor={...item.descriptor,supported:false,reason:'Indistinguishable chart frames: verified distinct physical placement is required'};delete item.descriptor.identity;
+   }
+  }
+  return results;
+ }
+ // This discovery method does not broaden the existing one-chart-per-slide
+ // import. It exposes only explicit, verified native chart frame identities.
+ async function listChartFrames(file,slideNumber){
+  const context=await slideContext(file,slideNumber);
+  return {slideNumber,sha256:context.sha256,frames:(await frameCatalog(context)).map(item=>item.descriptor)};
  }
  function explicitChartTitle(chartRoot){
   const title=child(child(chartRoot,'chart'),'title'),texts=all(title,'t');
@@ -107,7 +141,7 @@
   let slide=inspection.slides.find(s=>s.index===slideNumber),parts;
   if(selector){
    parts=await explicitFrame(context,selector);
-   const {project,warnings}=await importer.chartProject(zip,parts.identity.chartPart,{remaining:24*MiB});
+   const {project,warnings}=parts;
    // Do not infer a slide-wide heading/source from another chart. Only the
    // selected native chart title and mapped values are eligible in this mode.
    slide={index:slideNumber,title:project.title,project,warnings};
