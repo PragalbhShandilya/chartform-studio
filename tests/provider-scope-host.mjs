@@ -39,6 +39,17 @@ try{
  assert.equal(captures[0].store,false);
  const stream=await invoke({...scoped,stream:true});assert.match(stream,/event: done/);assert.match(stream,/Synthetic workbook chart/);assert.doesNotMatch(stream,/event: error/);
  assert.ok(!captures[1].tools.some(tool=>tool.type==='web_search'));
+ // Independently reproduced cases: deny research before recognizing the
+ // public benchmark/official-figures terms, and treat inline private data as
+ // private despite the absence of a structured uploaded dataset.
+ for(const prompt of ['Chart forecast.xlsx without a public benchmark','Chart forecast.xlsx but avoid official figures']){
+  const result=await invoke({...scoped,prompt});assert.equal(result.dataOrigin,'provided');
+  assert.ok(!captures.at(-1).tools.some(tool=>tool.type==='web_search'));assert.equal(captures.at(-1).include,undefined);
+ }
+ const inlinePrivate={prompt:'Chart these confidential internal values: Q1 24, Q2 31.',destination:'new',chart:null,slides:[],conversation:[]};
+ reply={...provided,datasetReferences:[]};assert.equal((await invoke(inlinePrivate)).dataOrigin,'provided');
+ assert.equal(captures.at(-1).tools,undefined);assert.equal(captures.at(-1).include,undefined);reply=provided;
+
  const before=captures.length;const metadata=await invoke({...scoped,prompt:'List columns in forecast.xlsx without reading values'});
  assert.match(metadata.message,/Quarter, Revenue/);assert.equal(captures.length,before);
  reply={...provided,dataOrigin:'mixed',sources:publicResult.sources,rowSources:publicResult.rowSources};observed=[evidence];
@@ -48,12 +59,15 @@ try{
  // Same actual bridge file that Python starts, in a fresh process with only a
  // test provider key; an injected mock fetch makes external calls impossible.
  const bridge=(payload,expectCall)=>{
-  const code=`import assert from 'node:assert/strict';globalThis.fetch=async(url,opts)=>{assert.equal(url,'https://api.openai.com/v1/responses');assert.equal(${expectCall},true,'Unexpected provider call');const body=JSON.parse(opts.body),input=JSON.parse(body.input);assert.ok(!body.tools.some(t=>t.type==='web_search'));assert.equal(body.include,undefined);assert.deepEqual(input.datasets,${JSON.stringify([dataset])});return new Response(${JSON.stringify(JSON.stringify(response(provided)))})};`;
+  const expectedDatasets=payload.datasets,fixture=expectedDatasets?provided:{...provided,datasetReferences:[]};
+  const code=`import assert from 'node:assert/strict';globalThis.fetch=async(url,opts)=>{assert.equal(url,'https://api.openai.com/v1/responses');assert.equal(${expectCall},true,'Unexpected provider call');const body=JSON.parse(opts.body),input=JSON.parse(body.input);assert.ok(!body.tools?.some(t=>t.type==='web_search'));assert.equal(body.include,undefined);assert.deepEqual(input.datasets,${JSON.stringify(expectedDatasets)});return new Response(${JSON.stringify(JSON.stringify(response(fixture)))})};`;
   const preload='data:text/javascript,'+encodeURIComponent(code);
   const run=spawnSync(process.execPath,['--import',preload,'scripts/ai_bridge.mjs'],{encoding:'utf8',input:JSON.stringify(payload),env:{OPENAI_API_KEY:'test-only',OPENAI_MODEL:'test-model',PATH:process.env.PATH}});
   assert.equal(run.status,0);assert.equal(run.stderr,'');const output=JSON.parse(run.stdout.trim().split('\n').at(-1));assert.equal(output.event,'done');return output.data;
  };
  assert.equal(bridge(scoped,true).dataOrigin,'provided');
+ for(const prompt of ['Chart forecast.xlsx without a public benchmark','Chart forecast.xlsx but avoid official figures'])assert.equal(bridge({...scoped,prompt},true).dataOrigin,'provided');
+ assert.equal(bridge(inlinePrivate,true).dataOrigin,'provided');
  assert.match(bridge({...scoped,prompt:'List columns in forecast.xlsx without reading values'},false).message,/Quarter, Revenue/);
  console.log('PASS: production bundled Worker and Node bridge: exact scoped model payload, streaming/nonstreaming, metadata stays local, unapproved evidence denied, explicit mixed and public-only tools, no network.');
 }finally{globalThis.fetch=originalFetch;rmSync(tmp,{recursive:true,force:true})}
