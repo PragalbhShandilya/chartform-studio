@@ -1778,17 +1778,35 @@ async function mapMeetingNotes(body,{key,model,fetcher,onProgress,signal}){
 // research is requested; a supplied-only or explicit no-web scope overrides
 // that permission. Deliberately mixed research still has provider-side query
 // construction, which must not be represented as a verified isolation guarantee.
+// The same research targets are used for affirmations and exclusions. A
+// negated or incidental mention of a benchmark is not research permission.
+const publicResearchTarget=String.raw`(?:(?:public|external|published|official|outside|third[- ]party)\s+(?:benchmarks?|data(?:sets?)?|sources?|research|figures|statistics|economic indicators?|market data|numbers|information)|(?:web|internet|online)(?:\s+(?:search(?:es)?|research|data|sources?|benchmark|lookup|figures|statistics))?|World Bank|Statistics Canada|Eurostat|IMF|OECD|Bureau of Labor Statistics|Reserve Bank of India|MoSPI|SEC filings)`;
+const denyResearch=new RegExp(String.raw`\b(?:do\s+not|don['’]t|never|without|no(?:\s+need\s+to)?|avoid|exclude|skip|omit|ignore|not(?!\s+only))\s+(?:(?:use|using|search|searching|browse|browsing|access|accessing|look up|looking up|look at|looking at|research|researching|retrieve|retrieving|include|including|consult|consulting|compare with|comparing with|reference|referencing|rely on|relying on|want|need|adding|add|bring in|fetch|fetching)\s+)*(?:(?:a|an|any|the|additional|other|new|separate)\s+)*${publicResearchTarget}\b`,'i');
+const trailingResearchDenial=new RegExp(String.raw`\b${publicResearchTarget}\s+(?:(?:is|are|should be|must be)\s+)?(?:not\s+(?:needed|required|allowed|wanted|permitted)|excluded|forbidden|prohibited|unnecessary)\b`,'i');
+// Require an actual source/research action or comparison relation when a
+// request already contains private context. Merely naming a public subject,
+// or a workbook called “public benchmark.xlsx”, does not qualify.
+const affirmativeResearch=new RegExp(String.raw`\b(?:use|using|with|from|against|versus|vs\.?|according to|based on|compare with|compare against|search|research|browse|look up|find|retrieve|verify|fetch|check|include|add|consult|reference)\s+(?:(?:a|an|the|some|additional|current|latest|new|separate)\s+)*${publicResearchTarget}\b(?!\s*\.(?:xlsx?|csv|pptx|docx|txt|md)\b)`,'i');
+const affirmativePublicURL=/\b(?:use|using|with|from|against|according to|based on|research|retrieve|verify|fetch|check|include|consult)\s+https?:\/\/\S+/i;
+const deniedPublicURL=/\b(?:do\s+not|don['’]t|never|without|avoid|exclude|ignore|skip|omit)\s+(?:(?:use|using|access|accessing|read|reading|fetch|fetching|consult|consulting|include|including|reference|referencing)\s+)?https?:\/\/\S+/i;
+const privateLiteralContext=/\b(?:(?:private|confidential|proprietary|internal|sensitive|non[- ]public|customer|client|employee|personal|uploaded|attached|supplied|provided|pasted|copied|my|this|these)\s+){1,5}(?:values?|numbers?|figures?|records?|data(?:sets?)?|table|chart|spreadsheet|details?|measurements?|metrics?|results?|forecasts?|budgets?|plans?|financials)\b/i;
 function providerToolScope(body,chart,slides,datasets,image){
  const prompt=body.prompt;
- const noWeb=/\b(?:do\s+not|don['’]t|never|without|no|avoid)\s+(?:(?:use|using|search|searching|browse|browsing|access|accessing|look up|looking up|research|researching|retrieve|retrieving|include|including|consult|consulting)\s+)?(?:any\s+|the\s+)?(?:web(?:\s+search(?:es)?)?|internet|online(?:\s+research)?|external(?:\s+(?:data|sources?|research))?|outside\s+(?:data|sources?)|public\s+(?:data|sources?|research))\b/i.test(prompt)||/\b(?:offline|local[- ]only|no online research|no outside sources)\b/i.test(prompt);
+ // A negated research/comparison verb can precede a named private file,
+ // e.g. “do not compare forecast.xlsx against a public benchmark”. Look
+ // within that clause, not across later independent instructions.
+ const negatedAction=prompt.split(/[.!?;](?=\s|$)|\n|\b(?:but|instead|however)\b/gi).some(clause=>
+  /\b(?:do\s+not|don['’]t|never|without|no\s+need\s+to|avoid|exclude|skip|omit|ignore)\s+(?:use|using|compare|comparing|benchmark|benchmarking|combine|combining|supplement|supplementing|join|joining|research|researching|include|including|add|adding|retrieve|retrieving|reference|referencing|fetch|fetching|look up|looking up|consider|considering)\b/i.test(clause)&&
+  (affirmativeResearch.test(clause)||affirmativePublicURL.test(clause)));
+ const noWeb=denyResearch.test(prompt)||trailingResearchDenial.test(prompt)||deniedPublicURL.test(prompt)||negatedAction||/\b(?:offline|local[- ]only|no outside sources)\b/i.test(prompt);
  const onlySource=/\b(?:use|using|from|with|based on|read|consider|refer to)\s+only\b/i.test(prompt)&&Boolean(datasets.length||body.reports?.length||chart)||
   /\bonly\s+(?:(?:the|these)\s+)?(?:uploaded|attached|supplied|provided|pasted|selected|current|existing|local|my|this)?\s*(?:values?|numbers?|figures?|data(?:sets?)?|files?|spreadsheets?|workbooks?|tables?|reports?|documents?|chart|slides?)\b/i.test(prompt)||
   /\b(?:uploaded|attached|supplied|provided|pasted|selected|current|existing|local)\s+(?:values?|numbers?|figures?|data(?:sets?)?|table|chart)\s+only\b/i.test(prompt)||
   /\bonly\s+["“']?[\w./\\-]+\.(?:xlsx?|csv|pptx|docx|txt|md)\b/i.test(prompt)||
   /\b[\w./\\-]+\.(?:xlsx?|csv|pptx|docx|txt|md)\s+only\b/i.test(prompt);
  const metadata=metadataOnlyRequest(prompt);
- const privateContext=Boolean(chart||slides.length||datasets.length||body.reports?.length||body.deckPart||body.conversation?.length||body.conversationSummary?.length||/\b(?:uploaded|attached|supplied|provided|pasted|my|this)\s+(?:values?|numbers?|figures?|data(?:sets?)?|table|chart)\b/i.test(prompt));
- const explicitResearch=/\b(?:web|internet|online)\s+(?:search|research|data|sources?|benchmark|lookup|figures|statistics)\b|\b(?:search|research|browse|look up|find|retrieve|verify|fetch|check)\s+(?:the\s+)?(?:web|internet|online|public\s+(?:data|sources?|figures|benchmark)|published\s+(?:data|figures|statistics))\b|\b(?:public|external|published|official)\s+(?:benchmark|data|sources?|research|figures|statistics|dataset|economic indicators?|market data)\b|\b(?:World Bank|Statistics Canada|Eurostat|IMF|OECD|Bureau of Labor Statistics|Reserve Bank of India|MoSPI|SEC filings)\b|https?:\/\/\S+/i.test(prompt);
+ const privateContext=Boolean(chart||slides.length||datasets.length||body.reports?.length||body.deckPart||body.conversation?.length||body.conversationSummary?.length||privateLiteralContext.test(prompt));
+ const explicitResearch=affirmativeResearch.test(prompt)||affirmativePublicURL.test(prompt);
  return {web:!image&&!body.meetingRevision&&!noWeb&&!onlySource&&!metadata&&(!privateContext||explicitResearch),code:!image&&!body.meetingRevision&&!metadata&&datasets.some(table=>table.complete&&table.rows.length)};
 }
 function metadataOnlyRequest(prompt){

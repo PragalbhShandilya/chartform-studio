@@ -1209,7 +1209,13 @@ console.log('Transcript mapping provider boundary passed (mock only).');
   if(request.text.format.name==='chartform_request_plan')return mockProviderJSON({steps:[planStep('Use the selected table','manual')]});
   return new Response(JSON.stringify({status:'completed',output:[...observed,...providerPayload(reply).output]}));
  }});
- for(const prompt of ['Use only forecast.xlsx to chart revenue','Chart revenue from forecast.xlsx','Use forecast.xlsx without web search','Use forecast.xlsx and do not use the web']){
+ for(const prompt of ['Use only forecast.xlsx to chart revenue','Chart revenue from forecast.xlsx','Use forecast.xlsx without web search','Use forecast.xlsx and do not use the web',
+  'Chart forecast.xlsx without a public benchmark','Chart forecast.xlsx but avoid official figures',
+  'Chart forecast.xlsx without including any additional external benchmark','Use forecast.xlsx; no need to search the web',
+  'Chart forecast.xlsx, do not rely on an official benchmark','Use forecast.xlsx but the public benchmark is not needed',
+  'Chart forecast.xlsx without using World Bank','Use forecast.xlsx with public benchmark.xlsx',
+  'Do not compare forecast.xlsx against a public benchmark','Chart forecast.xlsx without comparing to official figures',
+  'Use forecast.xlsx but avoid combining it with a public benchmark']){
   captures=[];const result=await invoke(prompt);
   assert.equal(result.dataOrigin,'provided');assert.ok(captures.length);
   for(const request of captures){assert.ok(!request.tools?.some(tool=>tool.type==='web_search'));assert.equal(request.include,undefined);}
@@ -1232,6 +1238,20 @@ console.log('Transcript mapping provider boundary passed (mock only).');
  let metadataCalls=0;
  const metadata=await generateChart({prompt:'List columns in forecast.xlsx without reading values',...base,chart:{...chart,title:'ACTIVE_PRIVATE'},slides:[{id:'slide-1',number:1,active:false,...chart,title:'SIBLING_PRIVATE'}],conversation:[{role:'user',message:'HISTORY_PRIVATE'}]},{key:'test-only',fetcher:async()=>{metadataCalls++;throw Error('metadata should stay local')}});
  assert.equal(metadataCalls,0);assert.match(metadata.message,/forecast.xlsx · North: Quarter, Revenue/);assert.doesNotMatch(metadata.message,/ACTIVE_PRIVATE|SIBLING_PRIVATE|HISTORY_PRIVATE|Q1|Q2|24|31/);assert.equal(metadata.chart,null);
+ for(const prompt of ['Chart these confidential internal values: Q1 24, Q2 31.','Chart these proprietary figures: Q1 24, Q2 31','Chart my sensitive client data: Q1 24, Q2 31','Chart these pasted numbers: Q1 24, Q2 31']){
+  const result=await generateChart({prompt},{key:'test-only',fetcher:async(_url,{body})=>{
+   const request=JSON.parse(body);assert.equal(request.tools,undefined,prompt);assert.equal(request.include,undefined);
+   return mockProviderJSON({message:'Created',chart,dataOrigin:'provided',currentDataUse:'none',sources:[],rowSources:[]});
+  }});assert.equal(result.chart.rows[1][1],31);
+ }
+ // Explicit affirmative mixed research remains available, including a
+ // public publisher name. A negative constraint always wins over positives.
+ captures=[];
+ await invoke('Chart forecast.xlsx against official figures',{}, {...provided,dataOrigin:'mixed',sources:webResult.sources,rowSources:webResult.rowSources},evidence.output);
+ assert.ok(captures.at(-1).tools.some(tool=>tool.type==='web_search'));
+ captures=[];
+ await invoke('Chart forecast.xlsx with a public benchmark; do not use external sources');
+ assert.ok(!captures.at(-1).tools.some(tool=>tool.type==='web_search'));
  const inline=await generateChart({prompt:'Plot the supplied values only: Q1 24, Q2 31'},{key:'test-only',fetcher:async(_url,{body})=>{
   const request=JSON.parse(body);assert.equal(request.tools,undefined);assert.equal(request.include,undefined);return mockProviderJSON({message:'Created',chart,dataOrigin:'provided',currentDataUse:'none',sources:[],rowSources:[]});
  }});assert.equal(inline.chart.rows[1][1],31);
