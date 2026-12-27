@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const source=fs.readFileSync('app.js','utf8');
 const layout=require('../category-layout.js');
 const code=source.slice(source.indexOf('async function interpret('),source.indexOf('async function worldBankChart('));
-const context={chartTypeNames:'line|bar',chartTypeFor:type=>type,indicators:[[/unemployment/i,'test']],countries:[[/Canada/i,'CAN','Canada']],worldBankChart:async()=>({connector:'World Bank'}),AbortSignal,Date};
+const context={chartTypeNames:'line|bar',chartTypeFor:type=>type.toLowerCase(),indicators:[[/unemployment/i,'test']],countries:[[/Canada/i,'CAN','Canada']],worldBankChart:async()=>({connector:'World Bank'}),AbortSignal,Date};
 vm.createContext(context);vm.runInContext(code,context);
 (async()=>{
  for(const request of ['Chart Canada unemployment in 2020 using Statistics Canada','Chart Canada unemployment in 2020','Chart Canada monthly unemployment in 2020 using World Bank','Chart Canada unemployment in 2020, not World Bank','What was Canada unemployment in 2020 according to the World Bank?','What is the sum: North 15, South 28'])await assert.rejects(()=>context.interpret(request),/source-aware/);
@@ -13,7 +13,7 @@ vm.createContext(context);vm.runInContext(code,context);
  const updates=[];
  const responses=[];
  const workflow={
-  ...context,state:project,editingInfoChart:false,chatHistory:[],olderAIConversation:[],draft:true,
+  ...context,state:project,structuredClone,chartNumber:String,aiHasResult:true,editingInfoChart:false,chatHistory:[],olderAIConversation:[],draft:true,
   TextEncoder,...layout,InfographicStudio:{panelColumns:(_,block)=>block.chartSeries||[]},activeSlide:0,slideDeck:[{}],currentSlideProject:()=>workflow.state,
   $:()=>({value:'infographic'}),hasFormulaDrafts:()=>workflow.draft,hasWorkingDataDraft:()=>false,
   parseDatasetPrompt:()=>null,datasetChartTables:()=>[],mergeInfographicAssets:infographic=>infographic,location:{hostname:'example.com'},
@@ -52,6 +52,22 @@ vm.createContext(context);vm.runInContext(code,context);
  await workflow.assistant('Bar chart: North 15, South 28');
  assert.equal(workflow.state.infographic,null,'Single-chart creation clears a previous blank infographic');
  assert.equal(workflow.state.rows[1][1],28);
+
+ // These go through the same local entry point as the AI composer.
+ // No provider reply is queued, so a hosted fallback fails the test.
+ await workflow.assistant('Chart revenue: North $1,200.50, South -$850');
+ assert.deepEqual(JSON.parse(JSON.stringify(workflow.state.rows)),[['North',1200.5],['South',-850]]);
+ assert.equal(workflow.state.headers[1],'revenue ($)');
+ assert.equal(workflow.state.yTitle,'$');
+ await workflow.assistant('Line chart: Jan 12.5%, Feb 0%, Mar -3%');
+ assert.equal(workflow.state.rows[0][1],12.5);
+ assert.equal(workflow.state.rows[2][1],-3);
+ assert.equal(workflow.state.yTitle,'%');
+ assert.equal(workflow.state.type,'line');
+ assert.equal((await context.interpret('Chart sales: East 1,250; West 2,000')).rows[1][1],2000);
+ for(const prompt of ['Chart sales: East $10, West €20','Chart sales: East 10%, West 20','Chart sales: East 12,34, West 20']){
+  await assert.rejects(()=>context.interpret(prompt),/source-aware/);
+ }
 
  const originalLink={title:'Original publisher',url:'https://example.com/original'};
  const retrievedAt='2026-11-30T12:00:00.000Z';
@@ -190,6 +206,21 @@ vm.createContext(context);vm.runInContext(code,context);
  for(const prompt of ['Hide the legend; Show data labels','Summarize this chart','Turn this into an infographic']){
   assert.match(await workflow.assistant(prompt),/Create or open a chart first/);
   assert.equal(workflow.state,blankChart);
+ }
+
+ // The Studio welcome slide uses a dollar-millions readout. A new local
+ // chart must never inherit its units, even when started from the AI page.
+ workflow.initial={...workflow.initial,readout:null,columnDepth:false,showYAxis:true};
+ workflow.freshStudioProject=()=>({...workflow.initial,readout:{enabled:true,prefix:'$',suffix:'M'},columnDepth:true,showYAxis:false});
+ for(const hash of ['#ai','#studio']){
+  workflow.location.hash=hash;
+  workflow.state={...workflow.freshStudioProject(),projectName:'Planning'};
+  await workflow.assistant('Line chart: Jan 12.5%, Feb 0%, Mar -3%');
+  assert.equal(workflow.state.readout,null);
+  assert.equal(workflow.state.showYAxis,true);
+  assert.equal(workflow.state.columnDepth,false);
+  assert.equal(workflow.state.yTitle,'%');
+  assert.equal(workflow.state.projectName,'Planning');
  }
 
  console.log('Public routing passed: explicit publisher and frequency are preserved; local supplied values, text-only replies, explicit creation and edits still work.');

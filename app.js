@@ -4749,10 +4749,28 @@ async function interpret(prompt,signal,progress=()=>{}){
  const given=prompt.match(/^(.+?):\s*(.+)$/s);
  const visualLabel=given&&new RegExp('^(?:(?:'+chartTypeNames+') )?(?:chart|graph|infographic)$','i').test(given[1].trim());
  if(given&&(visualRequest||visualLabel)){
-  const rows=given[2].split(/[,;\n]/).map(p=>p.trim().match(/^(.+?)\s+([-+]?\d+(?:\.\d+)?)$/));
-  if(rows.length&&rows.every(Boolean)){
+  // A comma inside a grouped amount belongs to that value. Match complete
+  // label/value pairs so malformed grouping cannot silently drop digits.
+  const pair=/([^,;\n]*?[^,;\s])[ \t]+([+-]?)([$€£₹¥][ \t]*)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?([ \t]*%)?[ \t]*(?:[,;\n]\s*|$)/y;
+  const input=given[2].trim(),rows=[];
+  let unit,offset=0;
+  while(offset<input.length){
+   const match=pair.exec(input);
+   if(!match)break;
+   const [,label,sign,currency,whole,fraction='',percent='']=match;
+   const value=Number(sign+whole.replaceAll(',','')+fraction);
+   const symbol=(currency||percent).trim();
+   if(!label.trim()||!Number.isFinite(value)||(currency&&percent)||(unit!==undefined&&unit!==symbol))break;
+   unit=symbol;
+   rows.push([label.trim(),value]);
+   offset=pair.lastIndex;
+  }
+  if(rows.length&&offset===input.length&&!/[,;]$/.test(input)){
    const name=given[1].replace(new RegExp('^(?:make |create |generate )?(?:a |an )?(?:(?:'+chartTypeNames+') )?chart(?: (?:of|for))?','i'),'').trim()||'Values';
-   return {title:name[0].toUpperCase()+name.slice(1),subtitle:'Values supplied in prompt',type:type||'bar',headers:['Category',name],rows:rows.map(r=>[r[1],Number(r[2])]),source:'User-provided data',link:''};
+   // Keep percentages in the supplied scale (12% is 12 on the axis).
+   const measure=unit?name+' ('+unit+')':name;
+   return {title:name[0].toUpperCase()+name.slice(1),subtitle:unit?measure:'Values supplied in prompt',type:type||'bar',
+    headers:['Category',measure],rows,yTitle:unit,source:'User-provided data',link:''};
   }
  }
  // Only bypass open-ended research when the requested source and annual scope match this connector.
@@ -6240,7 +6258,10 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
  if(state!==before)throw Error('The chart changed while the request was running. Review your edits and try again.');
  progress('Building the chart');
  progress('Formatting the chart');
- const patch={xTitle:'',yTitle:'',...chart,infographic:null,...(decimals===undefined?{}:{decimals})};
+ // Start a first chart with neutral axes and readouts. The welcome
+ // slide's dollar-millions caption would mislabel unrelated values.
+ const defaults=hasAIChart()?{}:{...structuredClone(initial),projectName:state.projectName};
+ const patch={...defaults,xTitle:'',yTitle:'',...chart,infographic:null,...(decimals===undefined?{}:{decimals})};
  if(layout&&progress.preview){
   patch.infographic=InfographicStudio.resultLayout(layout,{...state,...patch});
   if(state.readout?.enabled)patch.readout={...state.readout,enabled:false};
