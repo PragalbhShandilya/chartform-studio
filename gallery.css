@@ -663,10 +663,10 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 #studioView > main > .fcp-project-toolbar{
  background:#15161e;border-bottom-color:#2d2d3a;
 }
-#studioView .fcp-project-toolbar button:not(.primary,.output-action):not(:disabled){
+#studioView .fcp-project-toolbar :is(.toolbar-left,.toolbar-right)>button:not(.primary,.output-action):not(:disabled){
  background:#21222b;border-color:#3a3b48;
 }
-#studioView .fcp-project-toolbar button:not(.primary,.output-action):not(:disabled):hover{background:#30313c;border-color:#696c7e}
+#studioView .fcp-project-toolbar :is(.toolbar-left,.toolbar-right)>button:not(.primary,.output-action):not(:disabled):hover{background:#30313c;border-color:#696c7e}
 #studioView .fcp-project-toolbar :is(#undo,#redo):not(:disabled){background:transparent;border-color:transparent}
 #studioView .fcp-project-toolbar :is(#undo,#redo):not(:disabled):hover{background:#30313c;border-color:transparent}
 #studioView .fcp-project-toolbar #projectName{
