@@ -1191,3 +1191,60 @@ console.log('Transcript mapping provider boundary passed (mock only).');
  assert.equal(selected.overlayEdits[0].seriesIndex,1);
  console.log('Grounded ranking selection passed: ambiguous, named, explicit selection.');
 }
+
+// Exact two-period analyses use the current table, not a guessed model
+// response; unit corrections inherit operands only from recent user turns.
+{
+ const rate={...chart,title:'Quarterly performance',headers:['Quarter','Margin (%)','Revenue (USD millions)'],rows:[
+  ['Q1',20,100],['Q2',25,125],['Q3',0,0],['Q4',null,150],['Q5',-5,-10],
+ ]};
+ const forbiddenProvider=async()=>{throw Error('A deterministic comparison must not call the provider');};
+ const compare=(prompt,target=rate,conversation=[])=>generateChart({prompt,chart:target,conversation},{key:'test-only',fetcher:forbiddenProvider});
+ const first='What was the percent change in Margin from Q1 to Q2?';
+ const relative=await compare(first);
+ assert.match(relative.message,/20% in Q1 and 25% in Q2/);
+ assert.match(relative.message,/Relative percent change is 25%/);
+ assert.equal(relative.chart,null);assert.equal(relative.dataOrigin,'conversation');
+ assert.equal(relative.appearanceEdits,undefined);assert.deepEqual(relative.sources,[]);
+ const history=[{role:'user',message:first},{role:'assistant',message:'Wrong: it was 15% in Q1 and 20% in Q2.'}];
+ const corrected=await compare('Actually, in percentage points',rate,history);
+ assert.match(corrected.message,/percentage-point change is 5 pp/);
+ assert.match(corrected.message,/20% in Q1 and 25% in Q2/);
+ const undo=await compare('Percent instead',rate,[...history,{role:'user',message:'Actually, in percentage points'},{role:'assistant',message:corrected.message}]);
+ assert.match(undo.message,/Relative percent change is 25%/);
+ assert.match((await compare('Calculate the absolute change in Revenue from Q1 to Q2')).message,/25 in the stored Revenue \(USD millions\) units/);
+ const both=await compare('What was the change in Margin from Q2 to Q1?');
+ assert.match(both.message,/-5 percentage points/);assert.match(both.message,/-20% \(decrease\)/);
+ assert.match((await compare('Calculate percent change in Margin from Q3 to Q2')).message,/starting value is zero/);
+ assert.match((await compare('Calculate percent change in Margin from Q5 to Q2')).message,/starting value is negative/);
+ assert.match((await compare('Calculate percent change in Margin from Q2 to Q4')).message,/Missing values cannot be treated as zero/);
+ assert.equal((await compare('Calculate percent change from Q1 to Q2')).dataOrigin,'clarification');
+ assert.equal((await compare('Calculate percentage point change in Revenue from Q1 to Q2')).dataOrigin,'clarification');
+ assert.equal((await compare('Calculate percent change in Margin from Q1 to Q9')).dataOrigin,'clarification');
+ assert.equal((await compare(first,{...rate,rows:[...rate.rows,['Q1',15,101]]})).dataOrigin,'clarification');
+ assert.equal((await compare(first,{...rate,rowCount:501})).dataOrigin,'clarification');
+ assert.equal((await compare(first,{...rate,headers:['Quarter','Margin (%)','Margin (fraction)']})).dataOrigin,'clarification');
+ const exactUnit=await compare('Calculate percentage-point change in Margin (%) from Q1 to Q2',{...rate,headers:['Quarter','Margin (%)','Margin (fraction)']});
+ assert.match(exactUnit.message,/5 pp/);
+ const extreme={...rate,headers:['Quarter','Value'],rows:[['Q1',1e308],['Q2',-1e308]]};
+ assert.match((await compare('Calculate percent change in Value from Q1 to Q2',extreme)).message,/-200%/);
+ const fraction={...rate,headers:['Quarter','Share (fraction)'],rows:[['Q1',0.2],['Q2',0.25]]};
+ assert.match((await compare('Calculate the percentage-point change in Share from Q1 to Q2',fraction)).message,/5 pp/);
+ assert.equal((await compare('Calculate the percentage-point change in Share from Q1 to Q2',{...fraction,rows:[['Q1',20],['Q2',25]]})).dataOrigin,'clarification');
+ // An unrelated intervening user request breaks the clarification chain.
+ let calls=0;
+ const outside=await generateChart({prompt:'Percent instead',chart:rate,conversation:[...history,{role:'user',message:'Make the chart blue'}]},{key:'test-only',fetcher:async()=>{calls++;return mockProviderJSON(textReply('Which comparison did you mean?'));}});
+ assert.equal(calls,1);assert.equal(outside.message,'Which comparison did you mean?');
+ // Composite edits remain on the normal validated provider path; they are not
+ // consumed as a simple calculation or mistaken for a category label.
+ let planned=0;
+ const composite=await generateChart({prompt:'Calculate percent change in Margin from Q1 to Q2 and then hide the legend',chart:rate},{key:'test-only',fetcher:async(_url,{body})=>{
+  if(JSON.parse(body).text.format.name==='chartform_request_plan'){
+   planned++;
+   return mockProviderJSON({steps:[planStep('Calculate change','manual'),planStep('Hide legend','equals','legend',false)]});
+  }
+  return mockProviderJSON(appearanceReply([appearance('legend',false)]));
+ }});
+ assert.equal(planned,1);assert.deepEqual(composite.appearanceEdits,[appearance('legend',false)]);
+ console.log('Deterministic comparison checks passed: relative/absolute/percentage-point basis, correction chain, exact labels, invalid denominators and missing data, no provider calls for bounded questions.');
+}
