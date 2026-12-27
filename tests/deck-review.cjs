@@ -102,3 +102,66 @@ assert.throws(()=>mapUnassigned(transcript,eligible,[{index:0,slideNumbers:[1]},
 console.log('Transcript mapping transfers only original notes to validated slide numbers.');
 assert.equal(proposeMeeting('Slide 1: Replace "FY25" with "{{hoverValue}}"',originals).records[0].changes.length,0);
 assert.equal(proposeMeeting('Slide 1: Title: Broken {{',originals).records[0].changes.length,0);
+
+// Do not carry the previous slide number through a blank or a new heading.
+// Explicitly numbered and contiguous shorthand commands are still supported.
+const {parseMeeting,selectRevision}=require('../deck-review.js');
+const meetingDeck=[{...structuredClone(base),grid:true},{...structuredClone(base),title:'Revenue bridge',grid:true}];
+for(const separator of ['\n\n','\n']){
+ const scoped=proposeMeeting('Slide 1: Title: Market overview for Q4'+separator+'Revenue bridge\nHide grid',meetingDeck);
+ assert.equal(scoped.records[0].after.title,'Market overview for Q4');
+ assert.equal(scoped.records[0].after.grid,true);
+ assert.equal(scoped.records[1].after.grid,true);
+ assert.deepEqual(scoped.unmapped.map(n=>n.line),['Revenue bridge','Hide grid']);
+ assert.ok(scoped.unmapped.every(n=>n.canMap));
+}
+const explicit=proposeMeeting('Slide 1: Title: Market overview for Q4\nHide grid\n\n## Slide 2\n- Hide grid',meetingDeck);
+assert.equal(explicit.records[0].after.grid,false);
+assert.equal(explicit.records[1].after.grid,false);
+assert.equal(explicit.unmapped.length,0);
+assert.deepEqual(parseMeeting('All slides\nHide grid',meetingDeck).groups,[['Hide grid'],['Hide grid']]);
+const oneSlide=proposeMeeting('Title: First\n\nRevenue bridge\nHide grid',[meetingDeck[0]]);
+assert.equal(oneSlide.records[0].after.title,'First');assert.equal(oneSlide.records[0].after.grid,true);
+assert.deepEqual(oneSlide.unmapped.map(n=>n.line),['Revenue bridge','Hide grid']);
+assert.equal(proposeMeeting('\nTitle: First\nHide grid',[meetingDeck[0]]).records[0].after.grid,false);
+const missingScope=proposeMeeting('Slide 9: Title: Bad\nHide grid\n\nSlide 2: Hide grid',meetingDeck);
+assert.equal(missingScope.unmapped.length,2);assert.ok(missingScope.unmapped.every(n=>!n.canMap));assert.equal(missingScope.records[1].after.grid,false);
+
+// Edits are final values, not a replay of dependent commands. No-op changes
+// and repeated replacements do not produce false proposals or warnings.
+const repeats=proposeMeeting('Slide 1: Title: New\nTitle: New\nTitle: FY25 sales\nReplace "FY25" with "FY26"\nReplace "FY25" with "FY26"',meetingDeck);
+assert.equal(repeats.records[0].pending.length,0);
+assert.equal(repeats.records[0].changes.length,2); // title + unlocked overlay
+assert.ok(repeats.records[0].changes.every(c=>c.before.includes('FY25')&&c.after.includes('FY26')));
+const original=meetingDeck[0],manualLegend={...original,legendPositions:{Revenue:{x:120,y:30,size:14}}};
+const reverted=proposeMeeting('Slide 1: Title: Temporary\nTitle: FY25 sales\nMove legend to bottom\nMove legend to top',[manualLegend]);
+assert.equal(reverted.records[0].changes.length,0);
+assert.deepEqual(reverted.records[0].after,manualLegend);
+const reviewed=proposeMeeting('Slide 1: Replace "FY25" with "FY26"\nMove legend to bottom\nHide grid',[manualLegend]).records[0];
+const onlyTitle=selectRevision(reviewed,new Set(reviewed.changes.filter(c=>c.path.join('.')==='title').map(c=>c.id)));
+assert.equal(onlyTitle.after.title,'FY26 sales');
+assert.deepEqual(onlyTitle.after.overlays,original.overlays);
+assert.deepEqual(onlyTitle.after.legendPositions,manualLegend.legendPositions);
+assert.equal(onlyTitle.after.legendPosition,'top');
+assert.equal(onlyTitle.after.grid,true);
+assert.deepEqual(onlyTitle.after.rows,original.rows);
+assert.deepEqual(onlyTitle.after.sourceLinks,original.sourceLinks);
+const onlyLegend=selectRevision(reviewed,new Set(reviewed.changes.filter(c=>c.path.join('.')==='legendPosition').map(c=>c.id)));
+assert.equal(onlyLegend.after.legendPosition,'bottom');
+assert.deepEqual(onlyLegend.after.legendPositions,{Revenue:{size:14}}); // paired side effect
+assert.equal(onlyLegend.after.title,original.title);
+const chained=proposeMeeting('Slide 1: Replace "FY25" with "FY26"\nReplace "FY26" with "FY27"',[manualLegend]).records[0];
+assert.equal(chained.changes.length,2);
+const onlyOverlay=selectRevision(chained,new Set(chained.changes.filter(c=>c.path[0]==='overlays').map(c=>c.id)));
+assert.equal(onlyOverlay.after.title,original.title);
+assert.equal(onlyOverlay.after.overlays[0].text,'FY27 {{hoverValue}}');
+assert.deepEqual(onlyOverlay.after.overlays[1],original.overlays[1]);
+
+const aiBase=proposeMeeting('Slide 1: Title: Explicit title\nSlide 1: Make the legend clearer',meetingDeck).records[0];
+assert.throws(()=>interpretMeetingResult(aiBase,{chart:null,currentDataUse:'unchanged',appearanceEdits:[{blockId:'',field:'title',value:'Contradiction'}]}),/conflicts with an explicit/);
+const aiSelection=interpretMeetingResult(aiBase,{chart:null,currentDataUse:'unchanged',appearanceEdits:[{blockId:'',field:'legendPosition',value:'bottom'}]});
+assert.equal(aiSelection.changes.filter(c=>c.origin==='ai').length,1);
+assert.equal(aiSelection.changes.filter(c=>c.origin==='explicit').length,1);
+const localOnly=selectRevision(aiSelection,new Set(aiSelection.changes.filter(c=>c.origin==='explicit').map(c=>c.id)));
+assert.equal(localOnly.after.title,'Explicit title');assert.equal(localOnly.after.legendPosition,'top');
+console.log('Meeting review safety passed: blank/new headings never inherit slide scope, explicit shorthand survives, no-op chains collapse, individual final-field selection and AI conflicts are protected.');

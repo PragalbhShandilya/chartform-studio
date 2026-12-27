@@ -7,17 +7,18 @@
  const limits={xTitle:90,yTitle:48,secondaryTitle:48};
  function fields(slide){
   const out=[];
-  function add(owner,key,label,limit=limits[key]||Infinity,locked=owner?.locked){
-   if(typeof owner?.[key]==='string'&&owner[key])out.push({owner,key,label,limit,locked});
+  function add(owner,key,label,limit=limits[key]||Infinity,locked=owner?.locked,path=[key]){
+   if(typeof owner?.[key]==='string'&&owner[key])out.push({owner,key,label,limit,locked,path});
   }
   for(const [key,label] of Object.entries(labels))add(slide,key,label);
-  for(const block of slide.infographic?.blocks||[]){
-   add(block,'title','Panel title',180);
-   if(block.kind==='text')add(block,'body','Text',2000);
-   if(block.kind==='chart')for(const key of ['subtitle','xTitle','yTitle','secondaryTitle'])add(block.chartOptions,key,labels[key],limits[key],block.locked);
+  for(const [i,block] of (slide.infographic?.blocks||[]).entries()){
+   const path=['infographic','blocks',i],name=block.title||'Panel '+(i+1);
+   add(block,'title','Panel title · '+name,180,block.locked,[...path,'title']);
+   if(block.kind==='text')add(block,'body','Text · '+name,2000,block.locked,[...path,'body']);
+   if(block.kind==='chart')for(const key of ['subtitle','xTitle','yTitle','secondaryTitle'])add(block.chartOptions,key,labels[key]+' · '+name,limits[key],block.locked,[...path,'chartOptions',key]);
   }
-  for(const item of slide.overlays||[])if(item.type==='text')add(item,'text','Text box',100);
-  for(const item of Object.values(slide.readout?.boxes||{}))add(item,'text','Live caption');
+  for(const [i,item] of (slide.overlays||[]).entries())if(item.type==='text')add(item,'text','Text box '+(i+1),100,item.locked,['overlays',i,'text']);
+  for(const [key,item] of Object.entries(slide.readout?.boxes||{}))add(item,'text','Live caption · '+key,Infinity,item.locked,['readout','boxes',key,'text']);
   return out;
  }
  function pattern(query,exact){
@@ -25,14 +26,14 @@
  }
  function scan(project,re,replacement,write=false){
   const hits=[];
-  for(const {owner,key,label,limit,locked} of fields(project)){
+  for(const {owner,key,label,limit,locked,path} of fields(project)){
    const value=owner[key]; let count=0;
    const text=value.split(/(\{\{[\s\S]*?\}\})/g).map((part,i)=>i%2?part:part.replace(re,match=>{
     count++;return replacement??match;
    })).join('');
    if(!count)continue;
    const reason=locked?'Locked':text.length>limit?'Too long':'';
-   hits.push({label,value,count,reason,changed:!reason&&text!==value});
+   hits.push({label,value,text,count,reason,path,changed:!reason&&text!==value});
    if(write&&!reason&&replacement!==undefined)owner[key]=text;
   }
   return hits;
@@ -119,25 +120,30 @@
   if(blockId&&!block)throw Error('Target panel not found.');
   if(block?.locked)throw Error('Target panel is locked.');
   if(block&&['image','shape'].includes(block.kind))throw Error('Image or shape requires manual review.');
-  let owner=project,key=field,limit;
+  let owner=project,key=field,limit,path=[field];
   if(block){
-   if(field==='title'){owner=block;limit=180}
-   else if(block.kind==='chart'&&chartFields.includes(field))owner=block.chartOptions??(block.chartOptions={});
-   else if(block.kind==='text'&&textFields.includes(field)){owner=block;if(field==='background')key='fill'}
+   const base=['infographic','blocks',project.infographic.blocks.indexOf(block)];
+   if(field==='title'){owner=block;limit=180;path=[...base,field]}
+   else if(block.kind==='chart'&&chartFields.includes(field)){owner=block.chartOptions??(block.chartOptions={});path=[...base,'chartOptions',field]}
+   else if(block.kind==='text'&&textFields.includes(field)){owner=block;if(field==='background')key='fill';path=[...base,key]}
    else throw Error('Property does not apply to this panel.');
   }else{
    if(!['title','subtitle','titleFontSize','subtitleFontSize','background'].includes(field)&&(!chartFields.includes(field)||project.infographic))throw Error('Choose an applicable chart or text panel.');
    if(['titleFontSize','subtitleFontSize'].includes(field)){
     const heading=field==='titleFontSize'?'title':'subtitle';
-    project.textStyles??={};owner=project.textStyles[heading]??(project.textStyles[heading]={});key='fontSize';
+    project.textStyles??={};owner=project.textStyles[heading]??(project.textStyles[heading]={});key='fontSize';path=['textStyles',heading,key];
    }
   }
   const next=validRevision(field,value,limit),old=owner[key];
   if(Object.hasOwn(textLimits,field)&&(!equal(bind(old),bind(next))||braceCount(old)!==braceCount(next)))throw Error('Live bindings must remain unchanged.');
   if(next===old)return null;
-  if(field==='legendPosition'&&owner.legendPositions)owner.legendPositions=Object.fromEntries(Object.entries(owner.legendPositions).map(([id,{x,y,...rest}])=>[id,rest]));
+  const sidePaths=[];
+  if(field==='legendPosition'&&owner.legendPositions){
+   owner.legendPositions=Object.fromEntries(Object.entries(owner.legendPositions).map(([id,{x,y,...rest}])=>[id,rest]));
+   sidePaths.push([...path.slice(0,-1),'legendPositions']);
+  }
   owner[key]=next;
-  return {label:(block?(block.title||block.kind)+' · ':'')+(labels[field]||({color:'Chart colour',background:'Background',legend:'Legend',legendPosition:'Legend position',grid:'Gridlines',gridHorizontal:'Horizontal gridlines',gridVertical:'Vertical gridlines',dataLabels:'Data labels',showXAxis:'Horizontal axis',showYAxis:'Vertical axis',titleFontSize:'Title font size',subtitleFontSize:'Subtitle font size',fontSize:'Font size',fontWeight:'Font weight',textAlign:'Text alignment',body:'Text',italic:'Italic',underline:'Underline'})[field]||field),before:old,after:next};
+  return {label:(block?(block.title||block.kind)+' · ':'')+(labels[field]||({color:'Chart colour',background:'Background',legend:'Legend',legendPosition:'Legend position',grid:'Gridlines',gridHorizontal:'Horizontal gridlines',gridVertical:'Vertical gridlines',dataLabels:'Data labels',showXAxis:'Horizontal axis',showYAxis:'Vertical axis',titleFontSize:'Title font size',subtitleFontSize:'Subtitle font size',fontSize:'Font size',fontWeight:'Font weight',textAlign:'Text alignment',body:'Text',italic:'Italic',underline:'Underline'})[field]||field),before:old,after:next,path,sidePaths};
  }
  function localDirective(line){
   let m;
@@ -158,18 +164,28 @@
  function parseMeeting(text,projects){
   if(typeof text!=='string'||!text.trim()||text.length>24000)throw Error('Enter 1–24,000 characters of notes.');
   const groups=projects.map(()=>[]),unmapped=[];
-  let targets=projects.length===1?[0]:[],invalidScope=false;
-  const lines=text.split(/\r?\n/).map(l=>l.trim().replace(/^[-*•]\s+/,'')).filter(Boolean);
-  if(lines.length>150)throw Error('Use up to 150 note lines.');
+  let targets=projects.length===1?[0]:[],invalidScope=false,started=false;
+  // Keep paragraph boundaries. Only contiguous,
+  // recognizable shorthand inherits the previous explicit slide target.
+  // An unlabelled heading or natural-language sentence cannot silently
+  // carry that old target into a new topic.
+  const lines=text.split(/\r?\n/).map(l=>l.trim().replace(/^[-*•]\s+/,'').replace(/^#{1,6}\s+/,''));
+  if(lines.filter(Boolean).length>150)throw Error('Use up to 150 note lines.');
+  function resetScope(){targets=projects.length===1&&!started?[0]:[];invalidScope=false}
   for(let line of lines){
-   const m=line.match(/^(?:slide\s*#?(\d+)|(all slides|every slide))\s*(?::|—|–|-)\s*(.*)$/i),heading=line.match(/^slide\s*#?(\d+)\s*$/i);
-   if(m||heading){
-    const n=Number((m||heading)[1]);
-    targets=m?.[2]?projects.map((_,i)=>i):Number.isInteger(n)&&n>=1&&n<=projects.length?[n-1]:[];
+   if(!line){resetScope();continue}
+   started=true;
+   const m=line.match(/^(?:slide\s*#?(\d+)|(all slides|every slide))\s*(?::|—|–|-)\s*(.*)$/i),heading=line.match(/^(?:slide\s*#?(\d+)|(all slides|every slide))\s*$/i);
+   const explicit=m||heading;
+   if(explicit){
+    const n=Number(explicit[1]);
+    targets=explicit[2]?projects.map((_,i)=>i):Number.isInteger(n)&&n>=1&&n<=projects.length?[n-1]:[];
     invalidScope=!targets.length;
     line=m?.[3]||'';
-    if(invalidScope&&!line)unmapped.push({line:(m||heading)[0],reason:'Slide number not found',canMap:false});
+    if(invalidScope&&!line)unmapped.push({line:explicit[0],reason:'Slide number not found',canMap:false});
     if(!line)continue;
+   }else if(targets.length&&!localDirective(line)){
+    targets=[];invalidScope=false;
    }
    if(!targets.length){unmapped.push({line,reason:invalidScope?'Slide number not found':'No slide specified',canMap:!invalidScope});continue}
    for(const i of targets)groups[i].push(line);
@@ -177,29 +193,68 @@
   if(groups.reduce((n,lines)=>n+lines.length,0)>240)throw Error('Split this review into smaller batches (up to 240 slide instructions).');
   return {groups,unmapped};
  }
+ // Every review item represents a final value at one existing editable
+ // field. Chained commands collapse to the net change from the original,
+ // so individual selection never replays dependent text substitutions.
+ const pathValue=(project,path)=>path.reduce((owner,key)=>owner?.[key],project);
+ const pathId=path=>JSON.stringify(path);
+ function setPath(project,path,value){
+  if(!path.length||path.some(key=>['__proto__','prototype','constructor'].includes(String(key))))throw Error('Invalid review field.');
+  let owner=project;
+  for(const key of path.slice(0,-1)){
+   if(owner[key]==null)owner[key]={};
+   owner=owner[key];
+  }
+  const key=path.at(-1);
+  if(value===undefined)delete owner[key];else owner[key]=structuredClone(value);
+ }
+ function selectRevision(record,ids){
+  const changes=record.changes.filter(change=>ids.has(change.id)),after=structuredClone(record.before);
+  for(const change of changes){
+   setPath(after,change.path,change.after);
+   for(const path of change.sidePaths||[])setPath(after,path,pathValue(record.after,path));
+  }
+  return {...record,after,changes};
+ }
+ function netRevisions(before,after,candidates){
+  const byPath=new Map();
+  for(const candidate of candidates){
+   const id=pathId(candidate.path),old=byPath.get(id),sidePaths=new Map();
+   for(const path of [...(old?.sidePaths||[]),...(candidate.sidePaths||[])])sidePaths.set(pathId(path),path);
+   byPath.set(id,{...candidate,id,sidePaths:[...sidePaths.values()]});
+  }
+  const changes=[...byPath.values()].map(change=>({...change,before:pathValue(before,change.path),after:pathValue(after,change.path)})).filter(change=>!equal(change.before,change.after));
+  // Drop incidental changes attached to net-zero edits (e.g. a legend
+  // moved back to its original position) and any temporary containers.
+  return selectRevision({before,after,changes},new Set(changes.map(change=>change.id)));
+ }
  function proposeMeeting(text,projects){
   const {groups,unmapped}=parseMeeting(text,projects);
   const records=projects.map((before,index)=>{
    let after=structuredClone(before);
-   const changes=[],pending=[];
+   const candidates=[],pending=[],successfulReplacements=new Set();
    for(const line of groups[index]){
     const d=localDirective(line);
     try{
      if(!d)throw Error('Needs interpretation');
-     const candidate=structuredClone(after);
-     let change;
+     const candidate=structuredClone(after),changes=[];
      if('find' in d){
       if(braceCount(d.find)||braceCount(d.replacement))throw Error('Live bindings must remain unchanged.');
-      const re=pattern(d.find,true),hits=scan(candidate,re,d.replacement);
+      const signature=JSON.stringify(d),re=pattern(d.find,true),hits=scan(candidate,re,d.replacement);
+      if(!hits.length&&successfulReplacements.has(signature))continue;
       if(!hits.length)throw Error('Text not found');
       if(hits.some(hit=>hit.reason))throw Error('Protected or oversized text');
       scan(candidate,re,d.replacement,true);
-      if(hits.some(hit=>hit.changed))change={label:'Replace text ('+hits.reduce((n,h)=>n+h.count,0)+')',before:d.find,after:d.replacement};
-     }else change=editAppearance(candidate,d);
-     if(change){after=candidate;changes.push(change)}
+      for(const hit of hits.filter(hit=>hit.changed))changes.push({label:hit.label,before:hit.value,after:hit.text,path:hit.path,sidePaths:[]});
+      successfulReplacements.add(signature);
+     }else{
+      const change=editAppearance(candidate,d);
+      if(change)changes.push(change);
+     }
+     if(changes.length){after=candidate;candidates.push(...changes.map(change=>({...change,origin:'explicit'})))}
     }catch(error){pending.push({line,reason:error.message,canInterpret:!d})}
    }
-   return {index,before,after,changes,pending};
+   return {...netRevisions(before,after,candidates),index,pending};
   });
   return {records,unmapped};
  }
@@ -214,12 +269,15 @@
    if(seen.has(key))throw Error('Conflicting revisions.');
    seen.add(key);
    const change=editAppearance(candidate,edit);
-   if(change)changes.push(change);
+   if(change){
+    if(record.changes.some(existing=>equal(existing.path,change.path)))throw Error('AI proposal conflicts with an explicit reviewed change.');
+    changes.push({...change,origin:'ai'});
+   }
   }
   if(!changes.length)throw Error('No changes to review.');
   // Keep the unresolved lines visible: the model cannot prove each was
   // addressed, and the user must inspect the proposed before/after values.
-  return {...record,after:candidate,changes:[...record.changes,...changes],pending:record.pending.map(p=>p.canInterpret?{...p,reason:'AI suggestion below — verify',canInterpret:false}:p),interpretation:typeof result.message==='string'?result.message.slice(0,400):''};
+  return {...record,...netRevisions(record.before,candidate,[...record.changes,...changes]),pending:record.pending.map(p=>p.canInterpret?{...p,reason:'AI suggestion below — verify',canInterpret:false}:p),interpretation:typeof result.message==='string'?result.message.slice(0,400):''};
  }
 
  // Use the exact original note lines; model output may nominate slide
@@ -268,14 +326,14 @@
   '#meetingRevisions h2{font-size:19px;margin:0;line-height:1.3}#meetingRevisions textarea{width:100%;min-height:140px;max-height:34vh;resize:vertical;box-sizing:border-box;padding:12px;color:#f4f4f7;background:#111115;border:1px solid #404046;border-radius:10px;font:inherit;font-size:13px}'+
   '#meetingRevisions button{min-height:36px;margin:0;border:1px solid #46464e;border-radius:9px;padding:7px 13px;font:inherit;font-size:13px;color:#eee;background:#2a2a31}#meetingRevisions button:hover:not(:disabled){border-color:#c2b4ff}#meetingRevisions .mrPrimary{background:#e6deff;color:#17131d}#meetingRevisions button:disabled{opacity:.45}'+
   '#meetingRevisions input[type=file]{width:100%;margin-bottom:8px;font-size:13px;color:#dbdbe0}#meetingRevisions small,#meetingRevisions p{display:block;font-size:13px;line-height:1.45;color:#bdbbc8;margin:8px 0}#meetingRevisions .mrResults{display:grid;gap:8px;max-height:35vh;overflow:auto}'+
-  '#meetingRevisions article{padding:12px;background:#24242a;border:1px solid #383840;border-radius:10px;overflow-wrap:anywhere}#meetingRevisions article label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;margin-bottom:8px}#meetingRevisions article input[type=checkbox]{width:auto;margin:0}#meetingRevisions article div{font-size:13px;line-height:1.5;margin:5px 0}#meetingRevisions .mrPending{color:#e5c497}#meetingRevisions footer{margin:15px 0 0;justify-content:flex-end}#meetingRevisions [hidden]{display:none!important}</style>'+
+  '#meetingRevisions article{padding:12px;background:#24242a;border:1px solid #383840;border-radius:10px;overflow-wrap:anywhere}#meetingRevisions article label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;margin-bottom:8px}#meetingRevisions article input[type=checkbox]{width:auto;margin:0;flex:0 0 auto}#meetingRevisions article .mrEdit{align-items:flex-start;font-weight:400;padding-left:12px;margin:6px 0;gap:8px}#meetingRevisions .mrEdit span{min-width:0;overflow-wrap:anywhere}#meetingRevisions article div{font-size:13px;line-height:1.5;margin:5px 0}#meetingRevisions .mrPending{color:#e5c497}#meetingRevisions footer{position:sticky;bottom:0;margin:15px 0 -9px;padding:10px 0 9px;justify-content:flex-end;background:#19191d;border-top:1px solid #383840}#meetingRevisions [hidden]{display:none!important}</style>'+
   '<header><h2>Meeting revisions</h2><button data-close style="margin-left:auto" aria-label="Close">×</button></header>'+
-  '<p>Upload or paste notes. Use slide numbers (or “All slides”) for exact changes; AI can map unassigned notes.</p>'+
+  '<p>Upload or paste notes. Number each slide; blank lines or unnumbered headings end a slide’s group. AI can map unassigned notes.</p>'+
   '<input type="file" accept=".txt,.md,.docx,text/plain,text/markdown" aria-label="Upload meeting notes">'+
   '<textarea aria-label="Meeting notes" maxlength="24000" placeholder="Slide 1: Title: Market overview&#10;Slide 2: Move legend to bottom&#10;All slides: Replace &quot;FY25&quot; with &quot;FY26&quot;"></textarea>'+
   '<div class="mrRow"><button data-review>Review changes</button><button data-ai hidden>Interpret remaining notes with AI</button><button data-undo hidden>Undo last revisions</button></div>'+
   '<small data-disclosure hidden></small><small role="status"></small><div class="mrResults"></div>'+
-  '<footer><button data-close-bottom>Cancel</button><button data-apply class="mrPrimary" disabled>Apply selected slides</button></footer>';
+  '<footer><button data-close-bottom>Cancel</button><button data-apply class="mrPrimary" disabled>Apply selected edits</button></footer>';
   document.body.append(dialog);
   const box=dialog,notes=box.querySelector('textarea'),file=box.querySelector('input[type=file]'),list=box.querySelector('.mrResults'),status=box.querySelector('[role=status]');
   const apply=box.querySelector('[data-apply]'),review=box.querySelector('[data-review]'),ai=box.querySelector('[data-ai]'),disclosure=box.querySelector('[data-disclosure]'),undoButton=box.querySelector('[data-undo]');
@@ -286,37 +344,62 @@
    controller?.abort();controller=null;plan=null;snapshot=null;lastError='';selected.clear();list.replaceChildren();apply.disabled=true;review.disabled=false;ai.hidden=disclosure.hidden=true;status.textContent='';syncUndo();
   }
   function text(parent,label,value,klass=''){const node=document.createElement('div');node.className=klass;node.textContent=label+value;parent.append(node)}
+  function choiceKey(record,change){return record.index+'|'+change.id}
+  const displayValue=value=>typeof value==='boolean'?(value?'On':'Off'):String(value??'—');
+  function syncSelection(){
+   if(!plan)return;
+   let count=0,chosen=0;
+   for(const record of plan.records){
+    const edits=record.changes,ids=edits.map(change=>choiceKey(record,change)),selectedCount=ids.filter(id=>selected.has(id)).length;
+    count+=edits.length;chosen+=selectedCount;
+    const master=list.querySelector('[data-slide-index="'+record.index+'"]');
+    if(master){master.checked=edits.length>0&&selectedCount===edits.length;master.indeterminate=selectedCount>0&&selectedCount<edits.length}
+   }
+   const unresolved=plan.records.reduce((n,r)=>n+r.pending.length,plan.unmapped.length);
+   status.textContent=chosen+' of '+count+(count===1?' edit':' edits')+' selected · '+unresolved+(unresolved===1?' note':' notes')+' to review'+(lastError?' · '+lastError:'');
+   apply.disabled=!chosen||!!controller;
+  }
   function draw(){
    list.replaceChildren();if(!plan)return;
+   const valid=new Set(plan.records.flatMap(record=>record.changes.map(change=>choiceKey(record,change))));
+   selected=new Set([...selected].filter(id=>valid.has(id)));
    for(const record of plan.records){
     if(!record.changes.length&&!record.pending.length)continue;
     const card=document.createElement('article'),label=document.createElement('label'),check=document.createElement('input');
-    check.type='checkbox';check.checked=selected.has(record.index);check.disabled=!record.changes.length||!!controller;
+    check.type='checkbox';check.dataset.slideIndex=record.index;check.disabled=!record.changes.length||!!controller;
     label.append(check,document.createTextNode('Slide '+(record.index+1)+' · '+(record.before.title||'Untitled')));
-    check.onchange=()=>{if(check.checked)selected.add(record.index);else selected.delete(record.index);apply.disabled=!selected.size||!!controller};
+    check.onchange=()=>{
+     for(const change of record.changes){const id=choiceKey(record,change);if(check.checked)selected.add(id);else selected.delete(id)}
+     for(const control of card.querySelectorAll('[data-edit-index]'))control.checked=check.checked;
+     syncSelection();
+    };
     card.append(label);
-    for(const change of record.changes)text(card,change.label+': ',String(change.before??'—')+' → '+String(change.after??'—'));
+    for(const [i,change] of record.changes.entries()){
+     const editLabel=document.createElement('label'),control=document.createElement('input'),copy=document.createElement('span'),id=choiceKey(record,change);
+     editLabel.className='mrEdit';control.type='checkbox';control.dataset.editIndex=i;control.checked=selected.has(id);control.disabled=!!controller;
+     copy.textContent=(change.origin==='ai'?'AI · ':'')+change.label+': '+displayValue(change.before)+' → '+displayValue(change.after);
+     control.onchange=()=>{if(control.checked)selected.add(id);else selected.delete(id);syncSelection()};
+     editLabel.append(control,copy);card.append(editLabel);
+    }
     for(const pending of record.pending)text(card,'Needs review: ',pending.line+' · '+pending.reason,'mrPending');
     if(record.interpretation)text(card,'AI suggestion: ',record.interpretation);
     list.append(card);
    }
    if(plan.unmapped.length){
     const card=document.createElement('article');text(card,'Unassigned notes: ','Enter slide numbers or use AI mapping.','mrPending');
-    for(const item of plan.unmapped)text(card,'• ',item.line,'mrPending');
+    for(const item of plan.unmapped)text(card,'• ',item.line+' · '+item.reason,'mrPending');
     list.append(card);
    }
-   const count=plan.records.reduce((n,r)=>n+r.changes.length,0),unresolved=plan.records.reduce((n,r)=>n+r.pending.length,plan.unmapped.length);
-   status.textContent=count+' proposed change'+(count===1?'':'s')+' · '+unresolved+(unresolved===1?' note':' notes')+' to review'+(lastError?' · '+lastError:'');
    const pending=plan.records.filter(r=>r.pending.some(p=>p.canInterpret));
    const unassigned=plan.unmapped.filter(n=>n.canMap);
    ai.hidden=disclosure.hidden=(!pending.length&&!unassigned.length)||location.hostname.endsWith('github.io');
    ai.disabled=!!controller||pending.length>6||unassigned.length>50||unassigned.some(n=>n.line.length>1200)||unassigned.map(n=>n.line).join('\n').length>12000;
-   disclosure.textContent=ai.disabled&&!controller?'Review up to six AI-targeted slides or 50 short unassigned notes per batch.':'AI sends slide labels, unresolved notes and targeted slide text/appearance to the configured provider. No table values or web research.';
-   review.disabled=!!controller;apply.disabled=!selected.size||!!controller;syncUndo();
+   disclosure.textContent=ai.disabled&&!controller?'Review up to six AI-targeted slides or 50 short unassigned notes per batch.':'AI sends slide labels, unresolved notes and targeted slide text/appearance to the configured provider. No table values or web research. AI edits start unselected.';
+   review.disabled=!!controller;syncSelection();syncUndo();
   }
   function reviewNotes(){
    if(!prepareSlideChange())return;
-   try{snapshot=structuredClone(deckSnapshot());lastError='';plan=proposeMeeting(notes.value,snapshot);selected=new Set(plan.records.filter(r=>r.changes.length).map(r=>r.index));draw()}
+   try{snapshot=structuredClone(deckSnapshot());lastError='';plan=proposeMeeting(notes.value,snapshot);selected=new Set(plan.records.flatMap(record=>record.changes.map(change=>choiceKey(record,change))));draw()}
    catch(error){invalidate();status.textContent=error.message}
   }
   notes.oninput=()=>{uploadId++;invalidate()};
@@ -327,7 +410,7 @@
     if(!/\.(txt|md|docx)$/i.test(chosen.name))throw Error('Choose TXT, MD or DOCX.');
     const sections=await readReport(chosen);
     if(!box.open||id!==uploadId)return;
-    const value=sections.map(item=>item.text).join('\n');
+    const value=sections.map(item=>item.text).join('\n\n');
     if(value.length>24000)throw Error('Use a note excerpt up to 24,000 characters.');
     notes.value=value;invalidate();reviewNotes();
    }catch(error){if(id===uploadId)status.textContent=error.message}
@@ -359,7 +442,7 @@
       const result=await requestChartResult({prompt:'Propose only incremental text or formatting appearance edits for the current slide from the following meeting notes. No web research, data changes, new charts, shapes or overlays. If ambiguous, ask for clarification. Notes:\n'+brief,chart,slides:[],destination:'current',outputMode:'slide',meetingRevision:true},request.signal,()=>{});
       request.signal.throwIfAborted();
       if(!sameDeck(snapshot))throw Error('Deck changed. Review again.');
-      const interpreted=interpretMeetingResult(record,result);plan.records[record.index]=interpreted;selected.add(record.index);
+      const interpreted=interpretMeetingResult(record,result);plan.records[record.index]=interpreted;
      }catch(error){
       if(request.signal.aborted)throw error;
       record.pending.forEach(p=>{if(p.canInterpret)p.reason=error.message.slice(0,180)});
@@ -371,7 +454,7 @@
   apply.onclick=()=>{
    if(!plan||!selected.size||!prepareSlideChange())return;
    if(!sameDeck(snapshot)){status.textContent='Deck changed. Review again.';apply.disabled=true;return}
-   const records=plan.records.filter(r=>selected.has(r.index)&&r.changes.length);
+   const records=plan.records.map(record=>selectRevision(record,new Set(record.changes.filter(change=>selected.has(choiceKey(record,change))).map(change=>change.id)))).filter(record=>record.changes.length);
    try{
     const count=applyRevisionDeck(records),expected=structuredClone(deckSnapshot());
     lastMeetingBatch={expected,records:records.map(r=>({index:r.index,before:expected[r.index],after:r.before}))};
@@ -388,7 +471,7 @@
   syncUndo();box.showModal();notes.focus();
  }
 
- if(typeof document==='undefined'){module.exports={pattern,scan,issues,replaceSlides,parseMeeting,proposeMeeting,interpretMeetingResult,editAppearance,applyRevisionDeck,mapUnassigned};return}
+ if(typeof document==='undefined'){module.exports={pattern,scan,issues,replaceSlides,parseMeeting,proposeMeeting,interpretMeetingResult,editAppearance,applyRevisionDeck,mapUnassigned,selectRevision};return}
  let dialog;
  function open(mode='find'){
   if(!prepareSlideChange())return;
