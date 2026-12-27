@@ -50,7 +50,7 @@ try{
  assert.match(await reviewText(),/Synthetic Forecast.xlsx · North/);assert.match(await reviewText(),/Previous chat/);assert.doesNotMatch(await reviewText(),/SECRET_|SYNTHETIC_PROMPT_PRIVATE|77331|98765/);
  await escape();assert.match(await result(),/cancelled/);assert.equal(sent.length,0);assert.equal(await modal(),false);
  await start(payload);await waitModal();await click('Send to AI');assert.equal(await result(),'Synthetic acknowledgement');assert.equal(sent[0],JSON.stringify({...payload,stream:true}));
- await start(payload);await waitModal();await click('Exclude deck & previous chat');await waitModal();assert.equal(sent.length,1);assert.doesNotMatch(await reviewText(),/Previous chat ·|sibling slide/);
+ await start(payload);await waitModal();await click('Exclude existing slides & previous chat');await waitModal();assert.equal(sent.length,1);assert.doesNotMatch(await reviewText(),/Previous chat ·|sibling slide/);
  await click('Send to AI');assert.equal(await result(),'Synthetic acknowledgement');
  const narrowed=JSON.parse(sent[1]);assert.deepEqual(narrowed.chart,payload.chart);assert.deepEqual(narrowed.datasets,payload.datasets);assert.deepEqual(narrowed.slides,[]);assert.deepEqual(narrowed.conversation,[]);assert.equal(narrowed.conversationSummary,undefined);assert.doesNotMatch(sent[1],/SECRET_SIBLING|SECRET_HISTORY|SECRET_OLDER/);
  await start(payload);await waitModal();await evaluate('window.testRequest.abort()');assert.match(await result(),/abort/i);assert.equal(sent.length,2);assert.equal(await modal(),false);

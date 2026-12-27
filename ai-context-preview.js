@@ -153,7 +153,7 @@
   const summary=make('p',manifest.destination);const body=make('ul');for(const item of manifest.included)body.append(make('li',item));
   const omitted=make('details');omitted.append(make('summary','Not included'));const list=make('ul');for(const item of manifest.omitted)list.append(make('li',item));omitted.append(list);
   const controls=make('div',null,'cfScopeControls'),cancel=make('button','Cancel'),send=make('button','Send to AI','cfScopeSend');cancel.type=send.type='button';controls.append(cancel);
-  const narrow=manifest.canNarrow?make('button','Exclude deck & previous chat'):null;
+  const narrow=manifest.canNarrow?make('button','Exclude existing slides & previous chat'):null;
   if(narrow){narrow.type='button';controls.append(narrow);}
   controls.append(send);dialog.append(title,summary,body,omitted,controls);doc.body.append(dialog);
   return new Promise((resolve,reject)=>{
