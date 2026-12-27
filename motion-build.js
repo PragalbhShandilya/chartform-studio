@@ -67,9 +67,10 @@ function chartBuildPlan(project,includeExtras=false){
   }
   else if(block.kind==='chart'&&block.animateChart&&chartBuildTypes.includes(block.chartType)){
    const infographic=typeof InfographicStudio!=='undefined'?InfographicStudio:require('./infographics.js');
-   const columns=infographic.panelColumns(project,block);
+   const panelProject=block.localTable?{...project,...block.localTable,categoryOrder:[]}:project;
+   const columns=infographic.panelColumns(panelProject,block);
    const panelData=typeof chartPanelData==='function'?chartPanelData:require('./category-layout.js').chartPanelData;
-   const nested=chartBuildPlan({...project,...block.chartOptions,...panelData(project,block,columns),infographic:null,type:block.chartType,
+   const nested=chartBuildPlan({...panelProject,...block.chartOptions,...panelData(panelProject,block,columns),infographic:null,type:block.chartType,
     motionElements:{},motionElementOrder:[]});
    for(const track of nested.tracks)add('panel:'+block.id+':'+track.key,(block.title||'Chart')+' · '+track.name,track.kind);
   }else add('block:'+block.id,block.title||block.kind,'block');

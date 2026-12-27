@@ -143,6 +143,85 @@ async function check() {
  const nativeSheetXml = await nativeExcelZip.file('xl/worksheets/sheet1.xml').async('string');
  assert(nativeSheetXml.includes('<v>32</v>'));
 
+
+ // Chartform line markers are opt-in; native scatter remains marker-only.
+ for (const points of [false,true]) {
+   const project={...nativeProject,type:'line',points,infographic:null,overlays:[]};
+   const blob=await exporter.powerPoint([{...slides[0],project}],'Line markers');
+   const zip=await context.JSZip.loadAsync(await blob.arrayBuffer());
+   const name=Object.keys(zip.files).find(n=>/^ppt\/charts\/chart\d+\.xml$/.test(n));
+   const xml=await zip.file(name).async('string');
+   assert.match(xml,new RegExp('<c:symbol val="'+(points?'circle':'none')+'"/>'));
+ }
+ const shapeProject={...nativeProject,motion:'none',overlays:[],infographic:{blocks:[
+   {id:'rounded',kind:'shape',shapeType:'rectangle',x:30,y:40,width:70,height:45,fill:'#00AAFF'},
+   {id:'square',kind:'shape',shapeType:'rectangle',cornerRadius:0,x:150,y:40,width:70,height:45,fill:'#00AAFF'},
+   {id:'ellipse',kind:'shape',shapeType:'ellipse',cornerRadius:14,x:260,y:40,width:70,height:45,fill:'#00AAFF'}
+ ]}};
+ const shapes=await exporter.powerPoint([{...slides[0],project:shapeProject}],'Native shape corners');
+ const shapeZip=await context.JSZip.loadAsync(await shapes.arrayBuffer());
+ const shapeXml=await shapeZip.file('ppt/slides/slide1.xml').async('string');
+ assert.match(shapeXml,/<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 44444"\/>/);
+ assert.match(shapeXml,/<a:prstGeom prst="rect">/);
+ assert.match(shapeXml,/<a:prstGeom prst="ellipse">/);
+
+ // A delayed custom path must start at its first waypoint before any
+ // click; the edit-mode shape stays at the authored final coordinates.
+ context.chartBuildPlan=()=>({tracks:[
+  {key:"block:rounded",effect:"path",enabled:true,step:2,route:[[0,-100,0],[.5,-40,-60],[1,0,0]]},
+  {key:"block:square",effect:"path",enabled:true,step:3,route:[[0,0,0],[1,50,10]]}
+ ]});
+ try{
+  const project={...shapeProject,motion:"build",motionTrigger:"click"};
+  const blob=await exporter.powerPoint([{...slides[0],project}],"Path preposition");
+  const zip=await context.JSZip.loadAsync(await blob.arrayBuffer());
+  const xml=await zip.file("ppt/slides/slide1.xml").async("string");
+  const motions=[...xml.matchAll(/<p:animMotion[^>]*path="([^"]+)"[^>]*>(.*?)<\/p:animMotion>/gs)];
+  assert.equal(motions.length,3);
+  const [intro,curved,stationary]=motions;
+  assert.match(intro[1],/^M 0 0 L -0\.\d+ 0\.000000 E$/);
+  assert.match(intro[2],/dur="1"/);
+  assert.equal(intro[1].split(" L ")[1].split(" E")[0],curved[1].split(" L ")[0].slice(2));
+  assert.equal(intro[2].match(/spid="(\d+)"/)[1],curved[2].match(/spid="(\d+)"/)[1]);
+  assert.match(stationary[1],/^M 0\.000000 0\.000000 L/);
+  assert.equal((xml.match(/nodeType="clickEffect"/g)||[]).length,2);
+  const ids=[...xml.matchAll(/<p:cTn id="(\d+)"/g)].map(m=>m[1]);
+  assert.equal(new Set(ids).size,ids.length);
+ }finally{delete context.chartBuildPlan;}
+
+ // Every native panel must keep its own rendered axis domain, not the
+ // whole slide's first plot or the vendor's auto-selected bounds.
+ const axes=[
+   {id:'rev',domain:'0,40',xDomain:'Infinity,-Infinity',chartType:'bar',series:1},
+   {id:'margin',domain:'0,20',xDomain:'Infinity,-Infinity',chartType:'line',series:2},
+   {id:'xy',domain:'0,60',xDomain:'10,90',chartType:'scatter',series:1,localTable:{headers:['X','Y'],rows:[[10,12],[90,40]]}},
+   {id:'bubble',domain:'0,40',xDomain:'10,90',chartType:'bubble',chartSeries:[1,2],localTable:{headers:['X','Y','Size'],rows:[[10,12,4],[90,40,11]]}}
+ ];
+ context.DOMParser=class{
+   parseFromString(){
+    return {documentElement:{getAttribute:()=>null},querySelectorAll:selector=>selector==='[data-info-id]'?axes.map(a=>({
+     getAttribute:key=>key==='data-info-id'?a.id:null,
+     querySelector:selector=>selector==='svg[data-domain]'?{getAttribute:key=>key==='data-domain'?a.domain:key==='data-x-domain'?a.xDomain:null}:null
+    })):[]};
+   }
+ };
+ try{
+   const project={...nativeProject,motion:'none',headers:['Quarter','Sales','Margin'],rows:[['Q1',18,12],['Q2',32,17]],overlays:[],infographic:{blocks:axes.map((a,i)=>({...a,kind:'chart',x:30+i*255,y:80,width:235,height:230}))}};
+   const blob=await exporter.powerPoint([{...slides[0],project}],'Scoped axis ranges');
+   const zip=await context.JSZip.loadAsync(await blob.arrayBuffer());
+   const chartNames=Object.keys(zip.files).filter(n=>/^ppt\/charts\/chart\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/chart(\d+)/)[1])-Number(b.match(/chart(\d+)/)[1]));
+   assert.equal(chartNames.length,4);
+   for(const [i,name] of chartNames.entries()){
+     const chart=await zip.file(name).async('string');
+     // PowerPoint clips bubbles touching a fixed domain, unlike Studio.
+     // Keep its native automatic padding unless bounds were expressly set.
+     if(i===3){assert.doesNotMatch(chart,/<c:(?:min|max) val="(?:0|10|40|90)"\/>/);continue;}
+     const expected=[40,20,60][i];
+     assert.match(chart,new RegExp('<c:max val="'+expected+'"/>'));
+     assert.match(chart,/<c:min val="0"\/>/);
+     if(i===2){assert.match(chart,/<c:max val="90"\/>/);assert.match(chart,/<c:min val="10"\/>/);}
+   }
+ }finally{delete context.DOMParser;}
  for (const type of ['scatter', 'bubble']) {
    const project = { ...nativeProject, type, infographic: null, overlays: [], headers: ['X', 'Y', 'Size'], rows: [['10', 12, 4], ['90', 40, 11]] };
    if (type === 'scatter') {
@@ -158,6 +237,13 @@ async function check() {
 
    if (type === 'scatter') {
      assert(sheetXml.includes('<v>90</v>'));
+     const chartFile=Object.keys(zip.files).find(n=>/^ppt\/charts\/chart\d+\.xml$/.test(n));
+     const scatter=await zip.file(chartFile).async("string");
+     assert.match(scatter,/<c:scatterStyle val="marker"\/>/);
+     const series=scatter.match(/<c:ser>[\s\S]*?<\/c:ser>/)[0];
+     assert.match(series,/<c:spPr>[\s\S]*?<a:ln><a:noFill\/><\/a:ln>[\s\S]*?<\/c:spPr>/);
+     assert.match(series,/<c:marker>[\s\S]*?<c:symbol val="circle"\/>[\s\S]*?<a:ln w="[0-9]+"[\s\S]*?<\/c:marker>/);
+
    } else {
      assert(sheetXml.includes('<v>11</v>'));
    }

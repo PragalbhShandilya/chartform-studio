@@ -135,10 +135,32 @@
     catAxisLineShow:false,valGridLine:grid,catAxisMajorTickMark:'none',valAxisMajorTickMark:'none',
     barDir:type==='horizontal'?'bar':'col',barGrouping:type==='normalized'?'percentStacked':type==='stacked'?'stacked':'clustered',
     gapSizePct:65,radarStyle:type==='radarFilled'?'filled':'marker',holeSize:Math.round((model.donutHoleRatio||.58)*100),
-    showMarker:!!model.points,showLine:true,lineSize:2.5
+    lineDataSymbol:kind==='scatter'||model.points?'circle':'none',showLine:true,lineSize:2.5
    };
    if (Number.isFinite(model.valueMin)) settings.valAxisMinVal=model.valueMin;
    if (Number.isFinite(model.valueMax)) settings.valAxisMaxVal=model.valueMax;
+   // Use the actual rendered domain for supported native axes, scoped
+   // to the corresponding chart panel. This also preserves explicit
+   // user bounds represented as strings in the project model.
+   const plot=b?rendered.get(b.id)?.querySelector('svg[data-domain]'):doc?.documentElement;
+   const domain=name=>{
+    const raw=plot?.getAttribute(name);
+    if(!raw)return null;
+    const parts=raw.split(',');
+    if(parts.length!==2||parts.some(v=>!v.trim()))return null;
+    const values=parts.map(Number);
+    return values.every(Number.isFinite)&&values[0]<values[1]?values:null;
+   };
+   // Bubble charts need native automatic padding to show complete circles
+   // at endpoint values; a hard Studio domain clips them in PowerPoint.
+   if(['bar','horizontal','stacked','line','area','scatter'].includes(type)){
+    const y=domain('data-domain');
+    if(y)[settings.valAxisMinVal,settings.valAxisMaxVal]=y;
+    if(kind==='scatter'){
+     const x=domain('data-x-domain');
+     if(x)[settings.catAxisMinVal,settings.catAxisMaxVal]=x;
+    }
+   }
    put(frame,title||source.title||type,o=>{
     if (kind==='combo') page.addChart([{type:'bar',data:series.slice(0,1)}, {type:'line',data:series.slice(1)}],{...settings,...o});
     else page.addChart(kind,series,{...settings,...o});
@@ -220,8 +242,11 @@
    }
    if (b.kind==='shape' && shapeTypes[b.shapeType]) {
     const line=b.shapeType==='line';
-    return shape(line?'line':b.cornerRadius?'roundRect':b.shapeType,frame,line?'none':fill,b.borderColor||b.stroke||b.color,
-     b.borderWidth??b.strokeWidth??(line?2:0),b.borderStyle||b.lineDash,{flipV:b.lineDirection==='up'});
+    // Match Studio's default 20px rectangle corner radius, explicit zero,
+    // and preserve true ellipses regardless of a stale corner setting.
+    const radius=b.shapeType==='rectangle'?Math.max(0,Math.min(w/2,h/2,b.cornerRadius??20)):0;
+    return shape(line?'line':radius?'roundRect':b.shapeType,frame,line?'none':fill,b.borderColor||b.stroke||b.color,
+     b.borderWidth??b.strokeWidth??(line?2:0),b.borderStyle||b.lineDash,{flipV:b.lineDirection==='up',...(radius?{rectRadius:radius*scale}:{})});
    }
    if (b.kind==='text') {
     const content = node ? Array.from(node.querySelectorAll('text')).map(t=>t.textContent).join('\n'):b.body;
@@ -389,14 +414,20 @@
   const tracks=plan?plan.tracks.filter(t=>t.enabled):root.children.map((c,i)=>({id:c.id,step:p.motion==='stagger'?i:0,effect:p.motion==='reveal'?'draw':'fade'}));
   const cues=new Map();
   let n=2,initial='';
-  for(const id of reveal) {
+  // Run the 1ms initialization in the existing automatic intro.
+  // Leave shape geometry intact in edit mode and preserve click order.
+  const prepositioned=new Set();
+  function preposition(id,point) {
+   if(prepositioned.has(id))return;
+   prepositioned.add(id);
    initial+='<p:par><p:cTn id="'+(++n)+'" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'+
     '<p:par><p:cTn id="'+(++n)+'" presetClass="path" presetID="0" presetSubtype="0" fill="hold" nodeType="withEffect">'+
-    '<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:animMotion origin="layout" path="M 0 0 L -1 0 E" pathEditMode="relative">'+
+    '<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:animMotion origin="layout" path="M 0 0 L '+point+' E" pathEditMode="relative">'+
     '<p:cBhvr><p:cTn id="'+(++n)+'" dur="1" fill="hold"/><p:tgtEl><p:spTgt spid="'+id+'"/></p:tgtEl>'+
     '<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr></p:animMotion>'+
     '</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>';
   }
+  for(const id of reveal)preposition(id,'-1 0');
   for(const track of tracks){
    let id=track.id||targets.get(track.key),sub='';
    if(!id && track.key){
@@ -425,7 +456,12 @@
      '<p:set><p:cBhvr><p:cTn id="'+(++n)+'" dur="1" fill="hold"><p:stCondLst><p:cond delay="'+duration+'"/></p:stCondLst></p:cTn>'+target+
      '<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set>';
    }else if(path){
-    const points=track.route.map(([,x,y],i)=>(i?'L ':'M ')+(x*scale/powerPointSize.width).toFixed(6)+' '+(y*scale/powerPointSize.height).toFixed(6)).join(' ');
+    const position=([,x,y])=>(x*scale/powerPointSize.width).toFixed(6)+' '+(y*scale/powerPointSize.height).toFixed(6);
+    const first=position(track.route[0]);
+    // PowerPoint otherwise waits at the authored end position until the
+    // motion cue starts, creating a visible jump to the first waypoint.
+    if(first.split(' ').some(value=>Number(value)!==0))preposition(id,first);
+    const points=track.route.map((waypoint,i)=>(i?'L ':'M ')+position(waypoint)).join(' ');
     action='<p:animMotion origin="layout" path="'+points+' E" pathEditMode="relative">'+behavior+
      '<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr></p:animMotion>';
    }else{
@@ -484,6 +520,16 @@
    for(const [index,meta] of pages){
     const name='ppt/slides/slide'+(index+1)+'.xml';
     archive.file(name,assembleSlide(await archive.file(name).async('string'),meta));
+   }
+   // PptxGenJS defaults XY scatter to connected lines, while Studio uses
+   // isolated markers. Correct only native scatter chart parts; leave the
+   // marker outlines, caches, embedded workbook and other chart types intact.
+   for(const name of Object.keys(archive.files).filter(n=>/^ppt\/charts\/chart\d+\.xml$/.test(n))){
+    const part=await archive.file(name).async('string');
+    const updated=part.replace(/<c:scatterChart>[\s\S]*?<\/c:scatterChart>/g,chart=>chart
+     .replace('<c:scatterStyle val="lineMarker"/>','<c:scatterStyle val="marker"/>')
+     .replace(/<c:ser>[\s\S]*?<\/c:ser>/g,ser=>ser.replace(/<c:spPr>[\s\S]*?<\/c:spPr>/,props=>props.replace(/<a:ln\b[^>]*>[\s\S]*?<\/a:ln>/,'<a:ln><a:noFill/></a:ln>'))));
+    if(updated!==part)archive.file(name,updated);
    }
    file=await archive.generateAsync({type:'uint8array',compression:'DEFLATE'});
   }

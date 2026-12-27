@@ -3441,3 +3441,21 @@ body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-
 #sheet td[data-copy-edges]:is(.selected-cell)::before{border-color:transparent}
 #sheet tr:has(td.selected-cell)>th:first-child{background:#1e4b3e;color:#b2f8d6}
 @media(forced-colors:active){#sheet td.selected-cell::before,#sheet td.cut-cell::after{border-color:Highlight}}
+
+
+/* UI polish: keep paired exports equal and give compact screens a full-width canvas. */
+@media (max-width: 520px) {
+ #exports .export-format-groups > section > .stack:not(:has(> .export-option-hint)) > :last-child { grid-column: auto; }
+ #exports .export-format-groups > section > .stack > :is(button,a.export-download) { min-height:48px; padding:10px 8px; }
+}
+@media (max-width: 560px) {
+ #studioView:not(.full-data):not(.viewer-focused) .layout { grid-template-columns:minmax(0,1fr); grid-template-areas:"slides" "canvas" "tools"; gap:8px; align-items:start; }
+ #studioView:not(.full-data):not(.viewer-focused) .slide-rail { flex-direction:row; align-items:stretch; max-height:none; min-height:88px; border-radius:var(--radius); }
+ #studioView .slide-rail-toolbar { flex:0 0 90px; display:flex; align-items:center; border-bottom:0; border-right:1px solid var(--border); padding:6px; }
+ #studioView .slide-rail-toolbar button { width:100%; min-height:40px; white-space:normal; }
+ #studioView .slide-list { flex-direction:row; overflow-x:auto; overflow-y:hidden; align-items:stretch; gap:6px; padding:6px; }
+ #studioView .slide-list button { flex:0 0 94px; width:94px; max-width:94px; }
+ #studioView:not(.full-data):not(.viewer-focused) .monitor { grid-area:canvas; min-width:0; }
+ #studioView:not(.full-data) .canvas { width:100%; }
+ #studioView .floating-composer { width:min(540px,calc(100% - 24px)); gap:6px; }
+}

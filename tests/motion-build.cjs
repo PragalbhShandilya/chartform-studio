@@ -84,3 +84,14 @@ assert.deepEqual(plan({...bridge,waterfallOpening:'',infographic:{blocks:[bridge
  assert.notDeepEqual(motionOffset(arc,.25),[20,-15]);
  assert.deepEqual(motionOffset(arc,.5),[40,-30]);
 }
+
+// Animated panel marks must use each panel local table, not the slide host table.
+{
+ const project={type:"bar",motion:"build",headers:["Host","Amount"],rows:[["H",1]],
+  infographic:{blocks:[{id:"local",kind:"chart",chartType:"bar",animateChart:true,series:1,
+    localTable:{headers:["Category","Value"],rows:[["A",10],["B",20],["C",30]]}},
+    {id:"shared",kind:"chart",chartType:"bar",animateChart:true,series:1}]}};
+ assert.deepEqual(plan(project).tracks.map(t=>t.key),[
+  "panel:local:bar:0:0","panel:local:bar:1:0","panel:local:bar:2:0","panel:shared:bar:0:0"]);
+ assert.equal(plan(project).steps,4);
+}
