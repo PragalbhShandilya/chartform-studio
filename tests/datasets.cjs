@@ -8,6 +8,31 @@ function worker(){
 async function load(send,path,text){await send('load',{path,file:{name:path,size:text.length,text:async()=>text}})}
 (async()=>{
  const send=worker();
+ // Paginate the same order, then change the query, direction and file.
+ // Ties retain source order and blanks stay last in both directions.
+ const path='pages.csv';
+ const page=request=>send('view',{path,request});
+ const records=Array.from({length:405},(_,i)=>'Item '+i+','+(i%2?'East':'West')+','+(i%5));
+ await load(send,path,['Name,Region,Amount',...records,'Empty,West,'].join('\n'));
+ const filtered={search:' West ',sortColumn:2};
+ const firstPage=await page(filtered);
+ const secondPage=await page({...filtered,start:200});
+ assert.equal(firstPage.count,204);
+ assert.equal(firstPage.total,406);
+ assert.equal(secondPage.rows.length,4);
+ const expected=Array.from({length:203},(_,i)=>i*2).sort((a,b)=>a%5-b%5).map(i=>i+1);
+ assert.deepEqual(firstPage.rowNumbers.concat(secondPage.rowNumbers),[...expected,406]);
+ assert.deepEqual(await page(filtered),firstPage);
+ assert.deepEqual((await page({...filtered,sortDescending:true,start:200})).rowNumbers,[381,391,401,406]);
+ assert.equal((await page({...filtered,search:'East'})).count,202);
+ assert.equal((await page({sortColumn:0})).rows[3][0],'Item 2');
+ assert.equal((await page({start:400})).rowNumbers[0],401);
+ assert.deepEqual((await page({search:'missing'})).rows,[]);
+ await page(filtered);
+ await load(send,path,'Name,Region,Amount\nNew,West,2\nOther,West,10');
+ assert.deepEqual((await page(filtered)).rowNumbers,[1,2]);
+ await send('remove',{path});
+ await assert.rejects(()=>page(filtered),/unavailable/);
  await load(send,'sales.csv','Customer ID,Sales\nC1,100\nC1,\nC2,50\nC2,150\nC3,200\nC4,80\nC5,90');
  await load(send,'regions.csv','Customer ID,Region\nC1,North\nC2,South\nC3,North\nC5,');
  const ai=await send('aiContext',{request:{tables:[{path:'sales.csv',table:0},{path:'regions.csv',table:0}]}});

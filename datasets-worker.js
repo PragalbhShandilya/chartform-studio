@@ -232,6 +232,58 @@ function runQuery({ operation, measure, group, join, compare, limit, tableSource
  return { headers: [group, ...results.map(result => result.name)], rows, sources, sourceTables, unmatched, omitted: categories.length - rows.length, audit };
 }
 
+// Convert each sort value once. Keep the original text for mixed columns
+// where a number compared with a label uses locale-aware natural order.
+function sortViewRows(rows, indices, column, descending) {
+ const direction = descending ? -1 : 1;
+ const numbers = new Float64Array(rows.length);
+ for (const index of indices) {
+  const value = asText(rows[index][column]);
+  numbers[index] = value ? Number(value) : NaN;
+ }
+ indices.sort((a, b) => {
+  if (Number.isFinite(numbers[a]) && Number.isFinite(numbers[b])) {
+   return (numbers[a] - numbers[b]) * direction || a - b;
+  }
+  const left = asText(rows[a][column]), right = asText(rows[b][column]);
+  if (!left || !right) return left ? -1 : right ? 1 : a - b;
+  return rowOrder.compare(left, right) * direction || a - b;
+ });
+}
+
+// Uploaded tables are immutable. Retain only the last filtered/sorted order
+// across page changes, bounded to 250,000 integer positions (1 MB).
+let lastView = null;
+function viewOrder(table, search, column, descending) {
+ if (lastView?.table === table && lastView.search === search &&
+     lastView.column === column && lastView.descending === descending) {
+  return lastView.indices;
+ }
+ const indices = [];
+ table.rows.forEach((row, index) => {
+  if (!search || row.some(value => String(value ?? '').toLocaleLowerCase().includes(search))) indices.push(index);
+ });
+ if (column !== null) sortViewRows(table.rows, indices, column, descending);
+ lastView = {table, search, column, descending, indices: Uint32Array.from(indices)};
+ return lastView.indices;
+}
+
+function viewPage(table, request) {
+ const start = Math.max(0, request.start || 0);
+ const search = String(request.search ?? '').trim().toLocaleLowerCase();
+ const column = request.sortColumn;
+ const sorted = Number.isInteger(column) && column >= 0 && column < table.columns.length;
+ const total = table.rows.length;
+ // Natural order needs no index, even when opening the last page.
+ if (!search && !sorted) {
+  const rows = table.rows.slice(start, start + 200);
+  return {columns:table.columns, rows, rowNumbers:rows.map((_, i) => start + i + 1), count:total, total};
+ }
+ const order = viewOrder(table, search, sorted ? column : null, Boolean(request.sortDescending));
+ const page = Array.from(order.subarray(start, start + 200));
+ return {columns:table.columns, rows:page.map(i => table.rows[i]), rowNumbers:page.map(i => i + 1), count:order.length, total};
+}
+
 self.onmessage = async ({ data }) => {
  const { id, action, path, file, request } = data;
  try {
@@ -242,30 +294,16 @@ self.onmessage = async ({ data }) => {
    const next = [...files.entries()].filter(([key]) => key !== path).flatMap(([, value]) => value).concat(tables);
    const cells = next.reduce((sum, table) => sum + table.rows.length * table.columns.length, 0);
    if (cells > maxCells) throw Error('The dataset bin is full (4 million loaded cells). Remove a file first.');
+   if (lastView?.table.source === path) lastView = null;
    files.set(path, tables);
    result = { tables: tables.map(({ name, columns, rows,notices,dateCount }) => ({ name, columns, count: rows.length,notices:notices||[],dateCount:dateCount||0 })), skipped: tables.skipped };
   } else if (action === 'remove') {
+   if (lastView?.table.source === path) lastView = null;
    files.delete(path);
   } else if (action === 'view') {
    const table=files.get(path)?.[request.table || 0];
    if(!table)throw Error('This dataset is unavailable.');
-   const start=Math.max(0,request.start || 0);
-   const search=String(request.search??'').trim().toLocaleLowerCase();
-   const records=table.rows.map((row,index)=>({row,index}));
-   const matches=search?records.filter(({row})=>row.some(value=>String(value??'').toLocaleLowerCase().includes(search))):records;
-   const column=request.sortColumn;
-   if(Number.isInteger(column)&&column>=0&&column<table.columns.length){
-    const direction=request.sortDescending?-1:1;
-    matches.sort((a,b)=>{
-     const left=asText(a.row[column]),right=asText(b.row[column]);
-     if(!left||!right)return left? -1:right?1:a.index-b.index;
-     const numeric=Number.isFinite(Number(left))&&Number.isFinite(Number(right));
-     const order=numeric?Number(left)-Number(right):rowOrder.compare(left,right);
-     return order*direction||a.index-b.index;
-    });
-   }
-   const page=matches.slice(start,start+200);
-   result={columns:table.columns,rows:page.map(item=>item.row),rowNumbers:page.map(item=>item.index+1),count:matches.length,total:table.rows.length};
+   result = viewPage(table, request);
   } else if (action === 'aiContext') {
    const selected=Array.isArray(request.tables)?request.tables.slice(0,6):[];
    const bytes=value=>new TextEncoder().encode(JSON.stringify(value)).length;
