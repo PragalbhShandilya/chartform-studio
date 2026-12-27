@@ -74,16 +74,32 @@
   const labels=model.rows.map(row=>clean(row[0])),round=['pie','donut'].includes(type);
   let series=model.headers.slice(1).map((name,i)=>({name:clean(name),labels,values:model.rows.map(row=>Number.isFinite(row[i+1])?row[i+1]:null)}));
   if(round)series=series.slice(0,1);
-  let notice='';
+  const notices=[];
+  if(round){const values=series[0]?.values||[];if(values.some(v=>v<0)||!values.some(v=>v>0))return skip('Pie or donut requires nonnegative values and a positive total');if(values.includes(null))notices.push('Shares are of recorded values; missing-category notice is not reproduced in the native chart')}
+  if(type==='normalized'){
+   if(model.rows.some(row=>row.slice(1).some(v=>v<0)))return skip('Negative components require drawing fallback in 100% stacked charts');
+   if(model.rows.some(row=>row.slice(1).includes(null)))notices.push('Partial composition indicator is not reproduced; source blanks remain in the workbook');
+   if(model.rows.some(row=>!row.slice(1).some(v=>v>0)))notices.push('Categories without a positive total may render differently in PowerPoint');
+  }
+  // Native labels are independently configured; never substitute a raw
+  // value for a percentage share just because the library defaults to it.
+  const content=model.dataLabelContent||'value',wantsShare=['share','categoryShare'].includes(content),enabled=!!model.dataLabels;
+  const supportsRich=['bar','horizontal','stacked','normalized','line','area','combo','pie','donut'].includes(type);
+  let show=enabled;
+  if(enabled&&type==='normalized'&&wantsShare){show=false;notices.push('100% stacked share labels are omitted in native PowerPoint (raw data and percent axis retained); use PDF for exact share labels')}
+  if(enabled&&!supportsRich&&content!=='value'){show=false;notices.push('Requested native label content is unsupported; labels omitted. Use PDF for exact labels')}
+  const percent=show&&wantsShare&&round;
+  const decimals=Number.isInteger(model.decimals)&&model.decimals>=0&&model.decimals<=8?model.decimals:2;
+  const labelPlan={showVal:show&&content!=='category'&&!percent,showCatName:show&&['category','categoryValue','categoryShare'].includes(content),showSerName:show&&content==='seriesValue',showPercent:percent,format:(percent?'0':'#,##0')+(decimals?'.'+'#'.repeat(decimals):'')+(percent?'%':''),hiddenPoints:round?(series[0]?.values||[]).flatMap((v,i)=>v>0?[]:[i]):[],verify:supportsRich&&show};
   if(kind==='scatter'||kind==='bubble'){
    const bubble=kind==='bubble';if(series.length<(bubble?2:1))return skip('Insufficient numeric plot series');
    const numeric=model.rows.every(row=>String(row[0]??'').trim()!==''&&Number.isFinite(Number(row[0])));
    if(bubble&&!numeric)return skip('Bubble chart requires numeric horizontal coordinates');
-   if(!numeric)notice='Native scatter uses numeric category positions, not category text';
+   if(!numeric)notices.push('Native scatter uses numeric category positions, not category text');
    const x={name:clean(model.headers[0]),values:model.rows.map((row,i)=>numeric?Number(row[0]):i+1)};
    series=bubble?[x,{...series[0],sizes:series[1].values}]:[x,...series];
   }
-  return {type,kind,model,labels,series,round,options,notice};
+  return {type,kind,model,labels,series,round,options,labelPlan,notice:notices.join(' · ')};
  }
  function exportReview(slides){
   const result={nativeCharts:0,nativeTables:0,drawingVisuals:0,metricCards:0,formulaCards:0,liveText:0,items:[]};
@@ -135,7 +151,7 @@
   }
   function chart(source,b,frame) {
    const plan=nativeChartPlan(source,b);if(plan.reason)return false;
-   const {type,kind,model,labels,series,round,options}=plan;
+   const {type,kind,model,labels,series,round,options,labelPlan}=plan;
    const palette = ['749BFF','76E7C0','FFAA65','CC9AFF','E96F92'];
    const single = round || (kind==='bar' && series.length===1);
    const colors = (single?labels:series).map((_,i)=>{
@@ -152,7 +168,7 @@
     chartColors:colors,chartArea:{fill:{color:bg}},showTitle:!!title,title,titleColor:color,titleBold:true,
     titleFontSize:pt(Math.min(18,b?.fontSize||16)),titleFontFace:'Arial',
     showLegend:(b?typeof options.legend==='boolean'?options.legend:series.length>1||round:!!model.legend),legendPos:({top:'t',bottom:'b',left:'l',right:'r'})[model.legendPosition]||'b',legendFontSize:axis,legendColor:color,
-    showCatName:false,showValue:!!model.dataLabels,dataLabelColor:color,dataLabelFormatCode:'General',
+    showCatName:labelPlan.showCatName,showLabel:labelPlan.showCatName,showValue:labelPlan.showVal,showSerName:labelPlan.showSerName,showPercent:labelPlan.showPercent,dataLabelColor:color,dataLabelFormatCode:labelPlan.format,
     dataLabelFormatBold:false,dataLabelFormatFontSize:axis,catAxisLabelColor:color,valAxisLabelColor:color,
     catAxisLabelFontSize:axis,valAxisLabelFontSize:axis,catAxisLineColor:color,valAxisLineShow:false,
     catAxisHidden:model.showXAxis===false,valAxisHidden:model.showYAxis===false,
@@ -166,6 +182,9 @@
    };
    if (Number.isFinite(model.valueMin)) settings.valAxisMinVal=model.valueMin;
    if (Number.isFinite(model.valueMax)) settings.valAxisMaxVal=model.valueMax;
+   // 100%-stacked OOXML stores the proportion axis in [0,1], not [0,100].
+   // Keep original input values in the embedded workbook and format the axis.
+   if(type==='normalized')Object.assign(settings,{valAxisMinVal:0,valAxisMaxVal:1,valAxisMajorUnit:.2,valAxisLabelFormatCode:'0%'});
    // Use the actual rendered domain for supported native axes, scoped
    // to the corresponding chart panel. This also preserves explicit
    // user bounds represented as strings in the project model.
@@ -224,7 +243,7 @@
    put(frame,title||source.title||type,o=>{
     if(comboGroups)page.addChart(comboGroups,{...settings,...comboAxes,...o});
     else page.addChart(kind==='combo'?'bar':kind,series,{...settings,...o});
-   },{chart:true,dualAxis:!!comboAxes,...(['bar','horizontal','line','combo'].includes(type)?{categoryHeader:clean(model.headers[0])}:{})});
+   },{chart:true,dualAxis:!!comboAxes,labelPlan,...(['bar','horizontal','line','combo','stacked','normalized'].includes(type)?{categoryHeader:clean(model.headers[0])}:{})});
    return true;
   }
 
@@ -617,8 +636,29 @@
     }
     return xml;
    }
+   function verifyLabelXML(xml,plan){
+    let count=0;
+    const keys=['showVal','showCatName','showSerName','showPercent'];
+    const clear=block=>block.replace(/<c:(showVal|showCatName|showSerName|showPercent) val="[01]"\s*\/>/g,(_,k)=>'<c:'+k+' val="0"/>');
+    xml=xml.replace(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g,block=>{
+     count++;const flags=new Set();
+     block=block.replace(/<c:(showVal|showCatName|showSerName|showPercent) val="[01]"\s*\/>/g,(_,key)=>{flags.add(key);return '<c:'+key+' val="'+(plan[key]?1:0)+'"/>'});
+     if(plan.verify&&!keys.every(key=>flags.has(key)))throw exportLabelError();
+     block=block.replace(/(<c:numFmt\b[^>]*formatCode=")[^"]*(")/g,(_,left,right)=>left+plan.format+right);
+     // Combined category/series + value labels should match the Studio's
+     // visible middle-dot separator, rather than Excel's default newline.
+     block=block.replace(/<c:separator>[\s\S]*?<\/c:separator>/g,'');
+     if((plan.showCatName||plan.showSerName)&&(plan.showVal||plan.showPercent))block=block.replace(/(<c:showBubbleSize val="[01]"\s*\/>)/g,'$1<c:separator> · </c:separator>');
+     // Zero/missing pie inputs do not draw slices in Studio. Suppress their
+     // per-point labels while leaving the original zero/blank workbook cells.
+     if(plan.hiddenPoints.length)block=block.replace(/<c:dLbl>[\s\S]*?<\/c:dLbl>/g,item=>{const index=Number(item.match(/<c:idx val="(\d+)"/)?.[1]);return plan.hiddenPoints.includes(index)?clear(item):item});
+     return block;
+    });
+    if(plan.verify&&!count)throw exportLabelError();return xml;
+   }
+   function exportLabelError(){return Object.assign(new Error('Could not verify native PowerPoint data-label content. Export PDF or SVG to preserve appearance.'),{code:'NATIVE_LABEL_EXPORT'})}
    async function categoryHeaders(slideName,slideXML,meta){
-    const charts=meta.items.filter(item=>item.chart);if(!charts.some(item=>item.categoryHeader||item.dualAxis))return;
+    const charts=meta.items.filter(item=>item.chart);if(!charts.some(item=>item.categoryHeader||item.dualAxis||item.labelPlan))return;
     // Only our pinned PptxGenJS's generated XML is inspected here, not an
     // uploaded document. Match complete tags and relationship IDs without
     // needing a browser DOM in the native archive unit tests.
@@ -628,9 +668,9 @@
     const chartEls=slideXML.match(/<c:chart\b[^>]*>/g)||[];if(chartEls.length!==charts.length)throw Error('Could not match generated charts to workbooks');
     const escapeXML=value=>value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[ch]);
     for(const [i,item] of charts.entries()){
-     if(!item.categoryHeader&&!item.dualAxis)continue;
+     if(!item.categoryHeader&&!item.dualAxis&&!item.labelPlan)continue;
      const chartName=await related(slideName,attribute(chartEls[i],'r:id'),'chart');let chartXML=await archive.file(chartName).async('string');
-     if(item.dualAxis){chartXML=verifyDualAxisXML(chartXML);archive.file(chartName,chartXML)}
+     if(item.dualAxis)chartXML=verifyDualAxisXML(chartXML);if(item.labelPlan)chartXML=verifyLabelXML(chartXML,item.labelPlan);archive.file(chartName,chartXML);
      if(!item.categoryHeader)continue;
      const external=chartXML.match(/<c:externalData\b[^>]*>/)?.[0];if(!external)throw Error('Missing generated chart workbook');
      const workbookName=await related(chartName,attribute(external,'r:id'),'package');

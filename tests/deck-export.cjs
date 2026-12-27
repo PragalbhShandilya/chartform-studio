@@ -194,6 +194,31 @@ async function check() {
  await assert.rejects(()=>exporter.powerPoint([{...slides[0],project:unbounded,svg:'<svg width="820" height="480"></svg>'}],'Unresolved combo'),/independent combo axis/);
  console.log('Dual-axis native workbook and axis relationship regression passed.');
 
+ // Native label semantics must match the source—not silently turn a share
+ // into a raw count, omit category text, or undo the user's label-off choice.
+ const sourceCode=readFileSync(join(root,'app.js'),'utf8'),labelCode=sourceCode.slice(sourceCode.indexOf('function chartDataLabelText('),sourceCode.indexOf('function dataLabelLayer('));
+ const labelContext=createContext({chartNumber:(v,p)=>new Intl.NumberFormat('en',{maximumFractionDigits:p.decimals}).format(v)});runInContext(labelCode,labelContext);
+ const pieData={type:'pie',title:'Revenue mix',headers:['Region','Revenue'],rows:[['North',20],['South',60],['Zero',0],['Missing',null]],background:'#131923',color:'#5566cc',legend:true,decimals:0,dataLabels:true,dataLabelContent:'categoryShare',motion:'none',overlays:[]};
+ assert.equal(labelContext.chartDataLabelText(pieData,{value:20,category:'North',series:0,share:25}),'North · 25%');assert.equal(labelContext.chartDataLabelText(pieData,{value:60,category:'South',series:0,share:75}),'South · 75%');
+ async function nativeLabelFixture(project){const blob=await exporter.powerPoint([{...slides[0],project}],project.title),zip=await context.JSZip.loadAsync(await blob.arrayBuffer()),chart=await zip.file(Object.keys(zip.files).find(n=>/^ppt\/charts\/chart\d+\.xml$/.test(n))).async('string'),book=await context.JSZip.loadAsync(await zip.file(Object.keys(zip.files).find(n=>n.endsWith('.xlsx'))).async('uint8array')),sheet=await book.file('xl/worksheets/sheet1.xml').async('string');return {chart,sheet}}
+ const flags=(block,key)=>[...block.matchAll(new RegExp('<c:'+key+' val="([01])"','g'))].map(m=>m[1]);
+ const expectFlags=(block,values)=>{for(const [key,value] of Object.entries(values)){const actual=flags(block,key);assert(actual.length&&actual.every(v=>v===String(value)),key+' flags: '+actual)}};
+ const pie=await nativeLabelFixture(pieData);const pieLabels=pie.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/)[0];const pointLabels=pieLabels.match(/<c:dLbl>[\s\S]*?<\/c:dLbl>/g);
+ assert.equal(pointLabels.length,4);for(const item of pointLabels.slice(0,2))expectFlags(item,{showVal:0,showCatName:1,showSerName:0,showPercent:1});for(const item of pointLabels.slice(2))expectFlags(item,{showVal:0,showCatName:0,showSerName:0,showPercent:0});
+ const groupOnly=pieLabels.replace(/<c:dLbl>[\s\S]*?<\/c:dLbl>/g,'');expectFlags(groupOnly,{showVal:0,showCatName:1,showSerName:0,showPercent:1});assert.match(groupOnly,/<c:numFmt formatCode="0%"/);assert.match(groupOnly,/<c:separator> · <\/c:separator>/);
+ for(const [cell,value] of [['B2',20],['B3',60],['B4',0]])assert.match(pie.sheet,new RegExp('<c r="'+cell+'"><v>'+value+'<\\/v>'));assert.match(pie.sheet,/<c r="B5"><v><\/v>/);
+ const donut=await nativeLabelFixture({...pieData,type:'donut',dataLabels:false});expectFlags(donut.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/)[0],{showVal:0,showCatName:0,showSerName:0,showPercent:0});
+ const barLabels=await nativeLabelFixture({...pieData,type:'bar',dataLabelContent:'categoryValue',decimals:2});for(const group of barLabels.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g)){expectFlags(group,{showVal:1,showCatName:1,showSerName:0,showPercent:0});assert.match(group,/<c:numFmt formatCode="#,##0\.##"/);assert.match(group,/<c:separator> · <\/c:separator>/)}
+ const seriesLabels=await nativeLabelFixture({...pieData,type:'line',dataLabelContent:'seriesValue'});for(const group of seriesLabels.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g))expectFlags(group,{showVal:1,showCatName:0,showSerName:1,showPercent:0});
+ const normalizedData={...pieData,type:'normalized',title:'Recorded value shares',headers:['Region','Revenue','Plan'],rows:[['North',20,60],['South',30,70]],dataLabelContent:'share'};
+ assert.equal(labelContext.chartDataLabelText(normalizedData,{value:20,category:'North',series:0,share:25}),'25%');
+ const normalized=await nativeLabelFixture(normalizedData),normAxis=normalized.chart.match(/<c:valAx>[\s\S]*?<\/c:valAx>/)[0];assert.match(normalized.chart,/<c:grouping val="percentStacked"/);assert.match(normAxis,/<c:max val="1"/);assert.match(normAxis,/<c:min val="0"/);assert.match(normAxis,/<c:numFmt formatCode="0%"/);assert.match(normAxis,/<c:majorUnit val="0.2"/);for(const group of normalized.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g))expectFlags(group,{showVal:0,showCatName:0,showSerName:0,showPercent:0});
+ assert.match(normalized.sheet,/<c r="A1" t="inlineStr"><is><t xml:space="preserve">Region/);assert.match(normalized.sheet,/<c r="B2"><v>20<\/v>/);assert.match(normalized.sheet,/<c r="C2"><v>60<\/v>/);assert.match(exporter.exportReview([{project:normalizedData}]).items[0].reason,/share labels are omitted/);
+ const normRaw=await nativeLabelFixture({...normalizedData,dataLabelContent:'value'});for(const group of normRaw.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g))expectFlags(group,{showVal:1,showCatName:0,showSerName:0,showPercent:0});
+ const badPie=exporter.exportReview([{project:{...pieData,rows:[['North',-20],['South',60]]}}]);assert.equal(badPie.nativeCharts,0);assert.equal(badPie.drawingVisuals,1);assert.match(badPie.items[0].reason,/nonnegative/);
+ const partial=exporter.exportReview([{project:{...normalizedData,rows:[['North',20,null],['South',30,70]]}}]);assert.match(partial.items[0].reason,/source blanks remain/);
+ console.log('Native data-label fidelity passed: actual source share 25/75%, pie category/percent flags, donut label-off, bar category/value, line series/value, normalized percent axis and honest share-label omission; exact raw workbook values.');
+
  // Export the credit visible in Studio as editable text. The saved project
  // may contain longer notes and URLs that are not part of the slide.
  const credit='Source: Quarterly filing';

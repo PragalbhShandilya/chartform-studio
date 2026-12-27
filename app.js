@@ -9906,7 +9906,7 @@ function refreshExportPreview(){
   const summary=[fidelity.nativeCharts+' native chart'+(fidelity.nativeCharts===1?'':'s')];if(fidelity.nativeTables)summary.push(fidelity.nativeTables+' editable table'+(fidelity.nativeTables===1?'':'s'));if(fidelity.drawingVisuals)summary.push(fidelity.drawingVisuals+' drawing-only visual'+(fidelity.drawingVisuals===1?'':'s'));if(fidelity.metricCards)summary.push(fidelity.metricCards+' metric snapshot'+(fidelity.metricCards===1?'':'s'));if(fidelity.liveText)summary.push(fidelity.liveText+' live-text snapshot'+(fidelity.liveText===1?'':'s'));
   $('deckExportHint').textContent=summary.join(' · ')+'. Custom visuals and motion may differ.';
   const items=$('exportFidelityItems');items.replaceChildren();for(const item of fidelity.items){const row=document.createElement('li');row.textContent='Slide '+item.slide+' · '+item.title+': '+item.reason;items.append(row)}
-  $('exportFidelity').hidden=!fidelity.items.length;$('exportFidelity').open=false;$('exportFidelitySummary').textContent='PowerPoint fidelity details ('+fidelity.items.length+')';
+  $('exportFidelity').hidden=!fidelity.items.length;$('exportFidelity').open=fidelity.items.some(item=>/labels (?:are )?omitted|missing-category notice|partial composition indicator/i.test(item.reason));$('exportFidelitySummary').textContent='PowerPoint fidelity details ('+fidelity.items.length+')';
   $('metricAuditOptions').hidden=!fidelity.formulaCards;$('metricAuditExport').textContent='Metric audit workbook (.xlsx) · '+fidelity.formulaCards;
  }
 
@@ -9978,7 +9978,7 @@ for(const button of deckExportButtons)button.onclick=async()=>{
   download(file,file.type,format,title);
   status.textContent=label+' download started.';
  }catch(error){
-  status.textContent=error?.code==='DUAL_AXIS_EXPORT'?error.message:'Could not export '+label+'. Try again.';
+  status.textContent=['DUAL_AXIS_EXPORT','NATIVE_LABEL_EXPORT'].includes(error?.code)?error.message:'Could not export '+label+'. Try again.';
  }finally{
   deckExportButtons.forEach(item=>item.disabled=false);
  }
