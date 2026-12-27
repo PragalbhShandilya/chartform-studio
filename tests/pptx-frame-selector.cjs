@@ -98,6 +98,14 @@ async function main(){
  await assert.rejects(()=>Revision.revise(asFile(alteredCache),{...cp([{rowIndex:0,expected:4,value:1}]),identity:ap.identity},{JSZip:Zip}),/every existing value/);
  const customLabels=await mutate(mixedBytes,async z=>{z.file(circularPlan.identity.chartPart,circularXml.replace('<c:dLbl>','<c:dLbl><c:tx><c:rich><a:p><a:r><a:t>static</a:t></a:r></a:p></c:rich></c:tx>'))});
  assert(!(await Revision.listChartFrames(asFile(customLabels),1)).frames[1].supported);
+ // A second same-parent label collection can conceal static text from a
+ // first-child parser. Both duplicate and unexpected label structures fail.
+ for(const hidden of [
+  '<c:dLbls><c:dLbl><c:idx val="0"/><c:tx><c:rich><a:p><a:r><a:t>25%</a:t></a:r></a:p></c:rich></c:tx></c:dLbl></c:dLbls>',
+  '<c:dLbls><c:showPercent val="1"/></c:dLbls>',
+  '<c:unexpected/>'
+ ]){const duplicate=await mutate(mixedBytes,async z=>{z.file(circularPlan.identity.chartPart,circularXml.replace('</c:dLbls>','</c:dLbls>'+hidden))});const found=await Revision.listChartFrames(asFile(duplicate),1);assert(!found.frames[1].supported,JSON.stringify(found.frames));await assert.rejects(async()=>Revision.revise(asFile(duplicate),{...cp([{rowIndex:0,expected:4,value:1}]),identity:{...circularPlan.identity,sha256:await hash(duplicate)}},{JSZip:Zip}),/circular chart structure|labels/)}
+
  const ccat=await Revision.listChartFrames(asFile(cbytes),1);assert.deepEqual((await Revision.previewFrame(asFile(cbytes),ccat.frames[1].identity)).series[0].values,[0,6]);
  await bytesIdenticalExcept(await read(await zip(mixedBytes),circularPlan.identity.workbookPart),await read(await zip(cbytes),circularPlan.identity.workbookPart),edit.changedWorkbookParts);
  const bad3d=await mutate(mixedBytes,async z=>{const path=circularPlan.identity.chartPart,xml=await z.file(path).async('string');z.file(path,xml.replaceAll('doughnutChart','pie3DChart'))});

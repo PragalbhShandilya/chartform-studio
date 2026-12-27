@@ -140,7 +140,16 @@
   if(!/\.xlsx$/i.test(workbookPath))fail('Embedded workbook must be XLSX');
   const workbook=await readWorkbook(await zip.part(workbookPath,8*MiB),budget);
   const series=kids(group,'ser');if(!series.length||series.length>8)fail('One to eight data series supported');
-  if(circular&&(series.length!==1||all(root,'extLst').length||all(root,'pivotSource').length))fail('Circular revisions require one ordinary native series with no extension data or pivot source');
+  if(circular){
+   if(series.length!==1||all(root,'extLst').length||all(root,'pivotSource').length)fail('Circular revisions require one ordinary native series with no extension data or pivot source');
+   const chartNS='http://schemas.openxmlformats.org/drawingml/2006/chart';
+   const strictChildren=(node,allowed,repeat=[])=>{const seen=new Set();for(const n of kids(node)){if(n.namespaceURI!==chartNS||!allowed.includes(n.localName)||seen.has(n.localName)&&!repeat.includes(n.localName))fail('Unsupported or duplicate circular chart structure');seen.add(n.localName)}};
+   strictChildren(group,['varyColors','ser','dLbls','firstSliceAng',...(type==='donut'?['holeSize']:[])]);
+   strictChildren(series[0],['idx','order','tx','spPr','explosion','dPt','dLbls','cat','val'],['dPt']);
+   const labels=[...kids(group,'dLbls'),...kids(series[0],'dLbls')],fields=['numFmt','spPr','txPr','showLegendKey','showVal','showCatName','showSerName','showPercent','showBubbleSize','showLeaderLines','dLblPos','separator','delete'];
+   if(all(root,'dLbls').length!==labels.length)fail('Unsupported nested circular chart labels');
+   for(const label of labels){strictChildren(label,['dLbl',...fields],['dLbl']);for(const point of kids(label,'dLbl'))strictChildren(point,['idx',...fields]);if(all(label,'dLbl').length!==kids(label,'dLbl').length)fail('Unsupported nested circular chart labels')}
+  }
   let labels=null,categoryHeader='';const names=[],columns=[],colors={},pointColors={},warnings=[];
   for(const [i,ser] of series.entries()){
    if(child(ser,'trendline')||child(ser,'errBars')||child(ser,'smooth')&&bool(ser,'smooth'))fail('Trendlines, error bars and smoothed lines are not supported');
