@@ -14,6 +14,16 @@
  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const sameFields=(a,b)=>a&&b&&Object.keys(a).length===Object.keys(b).length&&Object.keys(b).every(k=>a[k]===b[k]);
  const finite=value=>typeof value==='number'&&Number.isFinite(value);
+ // Excel's stored number range excludes IEEE-754 subnormals. This editor also
+ // retains its narrower upper magnitude guard (1e100) and 15 significant digits.
+ const minNormal=2.2250738585072014e-308,maxMagnitude=1e100;
+ const validNativeNumber=value=>finite(value)&&(value===0||Math.abs(value)>=minNormal)&&Math.abs(value)<=maxMagnitude&&Number(value.toPrecision(15))===value;
+ function parseNumericEdit(raw){
+  if(typeof raw!=='string'||raw.length>400||!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw))fail('Enter an exact finite decimal or exponent value.');
+  const value=Number(raw),significant=raw.split(/[eE]/)[0].replace(/[^0-9]/g,'').replace(/^0+|0+$/g,'');
+  if(significant.length>15||significant.length&&value===0||!validNativeNumber(value))fail('Use exact finite values within 15 significant digits and the supported normal range (or zero).');
+  return value===0?0:value;
+ }
  const safeText=value=>typeof value==='string'&&value.trim()===value&&value.length>=1&&value.length<=150&&!/[\u0000-\u001f\ufffe\uffff]/.test(value);
  const xmlEscape=text=>text.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[ch]);
  async function digest(bytes){if(!globalThis.crypto?.subtle)fail('Secure SHA-256 is unavailable');return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('')}
@@ -136,7 +146,7 @@
   }else{
    const series=one(target.series.filter(s=>s.id===change.seriesId&&s.name===change.seriesName&&s.formula===change.formula),'Selected series identity changed');
    const edits=change.edits;if(!Array.isArray(edits)||!edits.length||edits.length>500||edits.some(e=>!e||typeof e!=='object')||new Set(edits.map(e=>e.rowIndex)).size!==edits.length)fail('Select unique existing numeric values');
-   for(const edit of edits){if(!Number.isInteger(edit?.rowIndex)||edit.rowIndex<0||edit.rowIndex>=series.values.length||!finite(edit.expected)||!finite(edit.value)||edit.value===edit.expected||series.values[edit.rowIndex]!==edit.expected)fail('Selected input must be an existing finite value matching the preview (blank cells cannot be changed)');if(Math.abs(edit.value)>1e100||Number(edit.value.toPrecision(15))!==edit.value||Number(edit.expected.toPrecision(15))!==edit.expected)fail('Edited values must fit Excel’s 15 significant digits and supported range');if(finite(expected.valueMin)&&edit.value<expected.valueMin||finite(expected.valueMax)&&edit.value>expected.valueMax)fail('Edited value would exceed the existing explicit axis bounds');}
+   for(const edit of edits){if(!Number.isInteger(edit?.rowIndex)||edit.rowIndex<0||edit.rowIndex>=series.values.length||!finite(edit.expected)||!finite(edit.value)||edit.value===edit.expected||series.values[edit.rowIndex]!==edit.expected)fail('Selected input must be an existing finite value matching the preview (blank cells cannot be changed)');if(!validNativeNumber(edit.value)||!validNativeNumber(edit.expected))fail('Edited values must fit Excel’s 15 significant digits and supported range');if(finite(expected.valueMin)&&edit.value<expected.valueMin||finite(expected.valueMax)&&edit.value>expected.valueMax)fail('Edited value would exceed the existing explicit axis bounds');}
    await verifyExclusivePart(target.zip,identity.chartPart,identity.slidePart,'Native chart');await verifyExclusivePart(target.zip,identity.workbookPart,identity.chartPart,'Embedded workbook');verifyExclusiveCells(target,series,edits);
    const originalWorkbook=await target.zip.part(identity.workbookPart,workbookLimit),book=archiveBound(originalWorkbook,workbookLimit),sheet=await workbookSheet(book,series.formula),worksheet=decoder.decode(await book.part(sheet.path,workbookLimit));
    const patchedSheet=encoder.encode(patchSheetValues(worksheet,sheet.cells,edits)),patchedBook=await rewriteArchive(originalWorkbook,new Map([[sheet.path,patchedSheet]]),Zip),afterBook=archiveBound(patchedBook,workbookLimit);
@@ -168,9 +178,9 @@
    if(!matched)error(line,'Unresolved instruction. Use the shown exact Title or Series directive format; nothing was staged.');
    if(Number(matched[1])!==plan.identity.slideNumber)error(line,'Directive must name the selected slide '+plan.identity.slideNumber+'.');
    if(title){if(change)error(line,'Stage one title OR one series at a time.');const next=JSON.parse(title[2]);if(!plan.title?.supported||!safeText(next)||/[\x7f\ud800-\udfff]/u.test(next)||next===plan.title.text)error(line,'Enter a different supported title, 1–150 characters without control characters.');change={kind:'title',target:plan.title,value:next};report.push({line,before:plan.title.text,after:next});continue}
-   const name=JSON.parse(value[2]),category=JSON.parse(value[3]),next=Number(value[4]);const significant=value[4].split(/[eE]/)[0].replace(/[^0-9]/g,'').replace(/^0+|0+$/g,'');if(significant.length>15||significant.length&&next===0)error(line,'Use exact finite numeric input within 15 significant digits and supported range.');
+   const name=JSON.parse(value[2]),category=JSON.parse(value[3]);let next;try{next=parseNumericEdit(value[4])}catch(e){error(line,e.message)}
    const matches=plan.series.filter(s=>s.name===name);if(matches.length!==1)error(line,'Series name not found uniquely (case-sensitive).');const series=matches[0],rows=series.categories.map((c,i)=>c===category?i:-1).filter(i=>i>=0);if(rows.length!==1)error(line,'Category not found uniquely (case-sensitive).');const rowIndex=rows[0],expected=series.values[rowIndex];
-   if(!finite(expected)||!finite(next)||Math.abs(next)>1e100||Number(next.toPrecision(15))!==next||Number(expected.toPrecision(15))!==expected)error(line,'Existing finite values only, within 15 significant digits; blank cells cannot be changed.');
+   if(!validNativeNumber(expected)||!validNativeNumber(next))error(line,'Existing finite values only, within 15 significant digits; blank cells cannot be changed.');
    if(expected===next)error(line,'Value already matches; remove this no-op.');
    const bounds=plan.axisBounds||{};if(finite(bounds.min)&&next<bounds.min||finite(bounds.max)&&next>bounds.max)error(line,'Value exceeds the existing explicit axis bounds.');
    if(!change)change={kind:'seriesValues',seriesId:series.id,seriesName:series.name,formula:series.formula,edits:[]};
@@ -180,5 +190,5 @@
   }
   return {identity:plan.identity,change,report};
  }
- const api={preview,revise,stageNotes};if(common)module.exports=api;else globalThis.PptxRevision=api;
+ const api={preview,revise,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
 })();
