@@ -4142,7 +4142,9 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
   extraMotion(chartHeading(state,'title','font-size="27" font-weight="750"',editable),'heading:title')+
   extraMotion(chartHeading(state,'subtitle','fill="'+muted+'" font-size="14"',editable),'heading:subtitle');
 
- const buildPlan=extrasPlan||state._globalBuildPlan||preparedBuildPlan||chartBuildPlan(state);
+ // A static chart has no per-element build wrappers. Avoid allocating and
+ // sorting thousands of animation tracks on every non-build render.
+ const buildPlan=extrasPlan||state._globalBuildPlan||preparedBuildPlan||(state.motion==='build'?chartBuildPlan(state):null);
  const motion=(animated||progress!==null)&&['build','reveal','fade','stagger'].includes(state.motion)&&!(state.motion==='build'&&!buildPlan.steps)?state.motion:'';
  const duration=Math.max(.1,Math.min(12,Number(state.motionDuration)||1.5));
  const key=motionKey(state);
@@ -11196,16 +11198,18 @@ function setMotionPosition(value){
  $('motionScrub').value=value;
  $('motionPosition').value=Math.round(value)+'%';
  const clickBuild=state.motion==='build'&&state.motionTrigger==='click';
- const plan=motionRequest!==null&&motionSurface?.build||chartBuildPlan(state);
+ // Non-build controls never consume the cue list.
+ const plan=state.motion==='build'?(motionRequest!==null&&motionSurface?.build||chartBuildPlan(state)):null;
  $('previousBuildElement').hidden=!motionPresentation;
  $('previousBuildElement').disabled=value<=0;
  $('nextBuildElement').hidden=!motionPresentation;
  $('nextBuildElement').disabled=motionRequest!==null||value>=100;
- const units=plan.tracks.find(t=>t.enabled)?.units;
- const completed=units?plan.tracks.filter(t=>t.enabled&&t.start+1<=value*units/100+1e-7).length:
-  Math.min(plan.steps,Math.floor(value*plan.steps/100+1e-7));
- if(state.motion==='build')renderBuildCue($('buildStepStatus'),plan,completed,state.motionSequence==='together',motionPresentation);
- else if($('buildStepStatus').textContent)$('buildStepStatus').replaceChildren();
+ if(plan){
+  const units=plan.tracks.find(t=>t.enabled)?.units;
+  const completed=units?plan.tracks.filter(t=>t.enabled&&t.start+1<=value*units/100+1e-7).length:
+   Math.min(plan.steps,Math.floor(value*plan.steps/100+1e-7));
+  renderBuildCue($('buildStepStatus'),plan,completed,state.motionSequence==='together',motionPresentation);
+ }else if($('buildStepStatus').textContent)$('buildStepStatus').replaceChildren();
  $('finishMotion').disabled=value===100&&motionRequest===null&&!motionPresentation;
  $('finishMotion').textContent=motionPresentation?'Exit presentation':'Show full chart';
  $('playMotion').textContent=motionRequest!==null?'Ⅱ Pause animation':clickBuild?(motionPresentation?'Restart presentation':'Start presentation'):
