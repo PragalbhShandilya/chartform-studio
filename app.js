@@ -16103,6 +16103,7 @@ function paintSlideGroup(){
   Review(){
    button('Find & replace',()=>DeckReview.open('find'));
    button('Check layout',()=>DeckReview.open('layout'));
+   button('Meeting revisions',()=>DeckReview.meeting());
 
   }
  };
@@ -16117,6 +16118,7 @@ function paintSlideGroup(){
   'Hide slide':'M3 3l18 18M6 5h15v13M3 8v11h15',
   'Find & replace':'M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
   'Check layout':'M2 4h20v16H2zM2 9h20M9 14l3 3 5-5',
+  'Meeting revisions':'M3 3h18v14H9l-5 4v-4H3zM7 7h10M7 11h7',
   Undo:'M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3',Redo:'M16 4l5 5-5 5M21 9H10a6 6 0 0 0 0 12h3',
   Copy:'M8 8h12v13H8zM4 16H3V3h12v2',Paste:'M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6m-6 4h4',
   Duplicate:'M7 7h14v14H7zM3 16V3h13M10 14h8m-4-4v8',
@@ -16199,7 +16201,7 @@ function paintSlideGroup(){
   Arrange:['Group','Ungroup','Parent group','Bring to front','Send to back','Lock / unlock','Match size','Align & distribute'],
   Animations:['Play','Timing','Effects','Slide entrance'],
   'Slide Show':['From beginning','From current slide','Speaker notes','Hide slide'],
-  Review:['Find & replace','Check layout']
+  Review:['Find & replace','Check layout','Meeting revisions']
  };
  function matchTools(){
   results.replaceChildren();

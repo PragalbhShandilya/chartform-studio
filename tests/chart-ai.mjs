@@ -1037,3 +1037,40 @@ for(const name of ['Clustered Columns','grouped_column_chart','invalid layout'])
  }});
  assert.equal(created.chart.title,chart.title);
 }
+
+// An explicit meeting revision must not expose recent table rows, web tools,
+// research metadata or other slides to the provider. Its result is a draft.
+let meetingRequest;
+const meetingResult=await generateChart({meetingRevision:true,prompt:'Propose appearance changes: make the title clearer',chart,slides:[{id:'slide-1'}],destination:'current',datasets:[{name:'private'}]},{
+ key:'test-only',fetcher:async(_url,options)=>{
+  meetingRequest=JSON.parse(options.body);
+  return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({
+   message:'Title proposal',chart:null,dataOrigin:'provided',currentDataUse:'unchanged',sources:[],rowSources:[],appearanceEdits:[{blockId:'',field:'title',value:'Updated title'}]
+  })}]}]}));
+ }
+});
+assert.deepEqual(JSON.parse(meetingRequest.input).chart.rows,[]);
+assert.deepEqual(JSON.parse(meetingRequest.input).slides,[]);
+assert.equal(JSON.parse(meetingRequest.input).datasets,undefined);
+assert.equal(meetingRequest.tools,undefined);
+assert.equal(meetingRequest.include,undefined);
+assert.equal(meetingResult.appearanceEdits[0].value,'Updated title');
+assert.equal(meetingResult.chart,null);
+await assert.rejects(()=>generateChart({meetingRevision:true,prompt:'Create a new chart',chart},{
+ key:'test-only',fetcher:async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({message:'New chart',chart})}]}]}))
+}),/appearance-only/);
+console.log('Meeting proposal provider boundary passed (mock only).');
+let mappingRequest;
+const mappingPayload={meetingMapping:true,prompt:'Map notes',meetingNotes:['Forecast title needs work'],meetingSlides:[{number:1,title:'Sales',panels:[]},{number:2,title:'Forecast',panels:[]}]};
+const mapped=await generateChart(mappingPayload,{
+ key:'test-only',fetcher:async(_url,options)=>{
+  mappingRequest=JSON.parse(options.body);
+  return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({assignments:[{index:0,slideNumbers:[2]}]})}]}]}));
+ }
+});
+assert.equal(mappingRequest.tools,undefined);
+assert.equal(mappingRequest.store,false);
+assert.deepEqual(JSON.parse(mappingRequest.input),{notes:mappingPayload.meetingNotes,slides:mappingPayload.meetingSlides});
+assert.deepEqual(mapped.meetingAssignments,[{index:0,slideNumbers:[2]}]);
+await assert.rejects(()=>generateChart(mappingPayload,{key:'test-only',fetcher:async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({assignments:[{index:0,slideNumbers:[9]}]})}]}]}))}),/Invalid meeting slide target/);
+console.log('Transcript mapping provider boundary passed (mock only).');
