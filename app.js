@@ -7438,6 +7438,29 @@ for(const id of ['projectActions','insertActions','sheetStructure']){
   if(event.target.closest('button'))popover.hidePopover();
  },true);
 }
+// Keep Canvas view attached to its button, unlike a viewport-corner
+// dialog. Clamp both edges so it also works beside a narrow mobile toolbar.
+function anchoredPanelPosition(anchor,w,h,vw,vh){
+ const margin=12,gap=8;
+ const below=vh-anchor.bottom-margin,above=anchor.top-margin;
+ const top=below>=h+gap||below>=above?anchor.bottom+gap:anchor.top-h-gap;
+ return {left:Math.max(margin,Math.min(vw-w-margin,anchor.right-w)),
+  top:Math.max(margin,Math.min(vh-h-margin,top))};
+}
+function placeCanvasView(){
+ const popover=$('canvasViewOptions');
+ if(!popover.matches(':popover-open'))return;
+ const position=anchoredPanelPosition($('viewOptionsButton').getBoundingClientRect(),popover.offsetWidth,popover.offsetHeight,window.innerWidth,window.innerHeight);
+ popover.style.left=position.left+'px';popover.style.top=position.top+'px';
+}
+let canvasViewPlacementFrame=0;
+function scheduleCanvasViewPlacement(){
+ if(canvasViewPlacementFrame||!$('canvasViewOptions').matches(':popover-open'))return;
+ canvasViewPlacementFrame=requestAnimationFrame(()=>{canvasViewPlacementFrame=0;placeCanvasView()});
+}
+$('canvasViewOptions').addEventListener('toggle',scheduleCanvasViewPlacement);
+window.addEventListener('resize',scheduleCanvasViewPlacement,{passive:true});
+window.addEventListener('scroll',scheduleCanvasViewPlacement,{passive:true});
 $('openSavedProjects').onclick=openSavedProjects;
 if($('aiOpenProject'))$('aiOpenProject').onclick=openSavedProjects;
 $('closeSavedProjects').onclick=()=>$('savedProjectsDialog').close();
@@ -10932,6 +10955,12 @@ function fitNewSurface(){
  if(!box||box!==fittedViewBox)fitChartCanvas();
  else refreshMultipleSelection();
 }
+// Compact laptops need the full chart and its composer in view without
+// sacrificing the minimum usable width of portrait/canvas-heavy slides.
+function compactCanvasFit(width,ratio,viewportHeight,stageTop,paddingY){
+ const usableHeight=Math.max(180,viewportHeight-stageTop-paddingY-64);
+ return Math.min(width,Math.max(320,usableHeight*ratio));
+}
 function fitChartCanvas(){
  if(fittingChartCanvas)return;
  const root=chartExplorer.querySelector(':scope>svg'),stage=$('stage'),layout=$('studioView').querySelector('.layout');
@@ -10956,7 +10985,9 @@ function fitChartCanvas(){
   }else layout.style.removeProperty('height');
   const width=Math.max(100,stage.clientWidth-paddingX);
   const height=Math.max(100,stage.clientHeight-paddingY);
-  const fit=desktop?Math.min(width,height*ratio):width;
+  const compact=!desktop&&window.matchMedia('(min-width:561px) and (max-width:1100px)').matches&&!$('studioView').classList.contains('full-data');
+  const fit=desktop?Math.min(width,height*ratio):compact?
+   compactCanvasFit(width,ratio,window.innerHeight,stage.getBoundingClientRect().top+window.scrollY,paddingY):width;
   chartExplorer.style.width=fit*Number($('zoom').value)/100+'px';
   chartExplorer.style.maxWidth='none';
   refreshMultipleSelection();
@@ -10992,6 +11023,14 @@ $('canvasBackground').oninput=event=>update({background:event.target.value});
 $('canvasTransparent').onchange=event=>update({transparentBackground:event.target.checked});
 const chartSizeObserver=new ResizeObserver(fitChartCanvas);
 chartSizeObserver.observe($('stage'));
+// A height-only resize can change the compact fit without changing the stage
+// width. Coalesce it to one frame, preserving explicit zoom selection.
+let canvasViewportFrame=0;
+window.addEventListener('resize',()=>{
+ if(canvasViewportFrame)return;
+ canvasViewportFrame=requestAnimationFrame(()=>{canvasViewportFrame=0;fitChartCanvas()});
+},{passive:true});
+
 
 $('webPick').onclick=()=>{selectStudioSection('data');$('urlForm').closest('details').open=true;$('url').focus()};
 function renderComparison(){

@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict');
+const vm=require('node:vm'),{readFileSync}=require('node:fs');
+const source=readFileSync(require.resolve('../app.js'),'utf8');
+const extract=name=>{
+ const start=source.indexOf('function '+name+'('),end=source.indexOf('\n}',start)+2;
+ assert.ok(start>=0&&end>start,'layout helper is present');
+ return vm.runInNewContext(source.slice(start,end)+'; '+name);
+};
+const compact=extract('compactCanvasFit'),anchor=extract('anchoredPanelPosition');
+const ratio=820/480,width=790,height=768,top=289,padding=96;
+const fit=compact(width,ratio,height,top,padding);
+assert.ok(fit<width&&fit>500);
+assert.ok(fit/ratio+top+padding+64<=height+.01,'short laptop shows chart and composer');
+assert.equal(compact(520,ratio,1024,289,96),520,'tall tablets still use the full canvas width');
+assert.equal(compact(260,ratio,600,289,96),260,'no horizontal overflow in narrow spaces');
+assert.equal(compact(700,820/1060,650,289,96),320,'portrait slides retain a usable editing width');
+const plain=value=>JSON.parse(JSON.stringify(value));
+assert.deepEqual(plain(anchor({left:180,right:220,top:140,bottom:180},300,180,390,844)),{left:12,top:188});
+assert.deepEqual(plain(anchor({left:1160,right:1210,top:60,bottom:98},300,220,1440,900)),{left:910,top:106});
+assert.deepEqual(plain(anchor({left:320,right:360,top:700,bottom:738},300,220,390,844)),{left:60,top:472});
+assert.deepEqual(plain(anchor({left:1,right:40,top:22,bottom:52},296,225,320,300)),{left:12,top:60});
+console.log('Studio responsive fit and anchored View options pass compact, tall, narrow and near-edge fixtures.');

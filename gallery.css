@@ -572,3 +572,84 @@ dialog :is(.dialog-close,button[aria-label^="Close"]):not([hidden]){display:inli
 #studioView .monitor{position:relative}
 #studioView .monitor #status:not(:empty){position:absolute;top:4px;left:8px;z-index:4;max-width:calc(50% - 84px);border-radius:8px;background:#21212b;color:#e3e2ee;font-size:12px;line-height:18px;padding:6px 10px;overflow-wrap:anywhere;pointer-events:none}
 @media(max-width:720px){#studioView .monitor #status:not(:empty){position:fixed;top:auto;bottom:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;z-index:55}}
+
+
+/* Responsive workspace polish: keep the chart and active controls in view. */
+#studioView #motionFrame #buildStepStatus{flex:0 1 auto;min-width:0}
+#studioView #motionFrame #motionScrub{flex:1 1 120px;min-width:64px;max-width:420px}
+#studioView #motionFrame #finishMotion{flex:0 0 auto;margin-left:auto}
+#canvasViewOptions{position:fixed;inset:auto;margin:0;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}
+#canvasViewOptions h2{font-size:16px;line-height:1.3;margin-bottom:14px}
+#canvasViewOptions .monitor-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px 12px}
+#canvasViewOptions .monitor-tools label{font-size:12px;min-height:30px;align-items:center;margin:0}
+#canvasViewOptions #focusViewer{grid-column:1/-1;width:100%}
+#canvasViewOptions label.canvas-background{grid-column:1/-1;justify-content:space-between}
+#canvasViewOptions label.canvas-background:has(#canvasTransparent){flex-direction:row-reverse}
+#canvasViewOptions .fit-label{grid-column:1;display:flex}
+#canvasViewOptions #zoom{grid-column:2;width:100%;min-height:38px;min-width:92px}
+#canvasViewOptions .workspace-panel-toggles button{flex:1 1 0;justify-content:center}
+
+dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.comparison-header,.dataset-view-header) h2{font-size:17px;font-weight:650;line-height:1.25}
+#addSlidesStatus:empty{display:none}
+#addSlidesDialog .actions{margin-top:4px}
+@media(max-width:1100px){
+ /* Keep the compact inspector visible without scrolling past the chart. */
+ #studioView:not(.inspector-collapsed):not(.viewer-focused):not(.full-data) .layout>.right-dock{
+  display:block;position:fixed;inset:auto 12px 12px auto;width:min(340px,calc(100vw - 24px));height:auto;
+  max-height:min(66dvh,560px);z-index:45;overflow:auto;overscroll-behavior:contain;
+  background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:0 16px 50px #000a;
+ }
+ #studioView .right-dock>.settings{min-height:0;border:0;border-radius:0;overflow:visible}
+ #studioView .right-dock .panel-caption{position:sticky;top:0;z-index:2;background:#181820;border-bottom:1px solid var(--border);min-height:44px;padding:8px 14px}
+ #studioView .right-dock .pad{padding:13px 14px 15px}
+ #studioView .right-dock .settings label:not(.inline){margin-bottom:12px}
+}
+@media(min-width:981px) and (max-width:1100px){
+ #studioView:not(.inspector-collapsed):not(.viewer-focused):not(.full-data) .layout{
+  grid-template-columns:clamp(120px,13vw,150px) minmax(0,1fr) minmax(220px,25vw);grid-template-areas:"slides canvas tools";align-items:start;gap:10px
+ }
+ #studioView:not(.inspector-collapsed):not(.viewer-focused):not(.full-data) .layout>.right-dock{
+  position:relative;inset:auto;width:auto;max-height:min(66dvh,560px);z-index:auto;box-shadow:none;border-radius:var(--radius)
+ }
+}
+@media(max-width:560px){
+ #studioView:not(.inspector-collapsed):not(.viewer-focused):not(.full-data) .layout>.right-dock{
+  inset:auto 10px max(10px,env(safe-area-inset-bottom)) 10px;width:auto;max-height:58dvh;
+ }
+ #studioView .right-dock .settings input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),#studioView .right-dock .settings select{min-height:42px;font-size:16px}
+ #studioView .right-dock .panel-caption{padding:10px 14px}
+ #studioView .right-dock .panel-caption button[aria-label="Close tools"]{width:36px;min-height:36px}
+ dialog:is(#addSlidesDialog,#newProjectDialog,#speakerDialog,#aiUploadDialog) :is(select,input[type=text],input[type=number],textarea){min-height:42px;font-size:16px}
+ #studioView #motionFrame #finishMotion{margin-left:auto}
+}
+/* An empty AI canvas has no second pane; centre it independently of the
+   desktop history rail. Keep the history control at the upper edge on phones. */
+#aiView.ai-empty .ai-workspace{padding-inline:clamp(16px,5vw,82px)}
+@media(max-width:560px){
+ #aiView.ai-empty .ai-workspace{position:relative;padding:16px 16px 20px}
+ #aiView.ai-empty .ai-workspace-tools{position:absolute;inset:12px auto auto 16px;width:auto;padding:0;margin:0;flex-direction:row;z-index:2}
+ #aiView.ai-empty .ai-conversation{padding-bottom:6dvh}
+}
+/* Retain the AI entry in the phone homepage nav instead of hiding it. */
+@media(max-width:440px){
+ #homeView .home-top .studio-nav a[href="#ai"]{display:inline-flex}
+ #homeView .home-top .studio-nav{gap:8px}
+ #homeView .home-top .studio-nav a:not(.studio-link){font-size:12px}
+ #homeView .home-top .studio-nav a.studio-link{padding-inline:10px;font-size:12px}
+}
+@media(max-width:350px){
+ #homeView > header.home-top{height:auto;min-height:68px;flex-wrap:wrap;padding-block:9px;gap:7px 10px}
+ #homeView .home-top .studio-nav{flex-basis:100%;justify-content:space-between}
+}
+@media(max-width:440px){
+ #aiView > .home-top .studio-nav{flex-basis:100%;justify-content:space-between;flex-wrap:nowrap;gap:5px}
+}
+@media(max-width:350px){
+ #aiView > .home-top .studio-nav :is(a,button){font-size:11px}
+ #aiView > .home-top .studio-nav :is(#aiOpenProject,.studio-link){padding-inline:8px}
+ #templatesView > .home-top .studio-nav{flex-basis:100%;justify-content:space-between}
+ #studioView .studio-brand-bar nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px 7px;width:100%}
+ #studioView .studio-brand-bar nav > a{grid-column:span 2;justify-content:center;white-space:nowrap;font-size:12px}
+ #studioView .studio-brand-bar nav > button{grid-column:span 3;width:100%;justify-content:center}
+ #homeView #introForm #introPrompt::placeholder{font-size:13px}
+}

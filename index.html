@@ -4,7 +4,7 @@
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=e04dba512baa">
 <link rel="stylesheet" href="./home.css?v=0a784bd888f8">
-<link rel="stylesheet" href="./gallery.css?v=f5c52fe6e74c">
+<link rel="stylesheet" href="./gallery.css?v=b5897ff4d3d2">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
 <!-- Dataset dialogs are outside the routed views so the same table viewer can serve several entry points. -->
@@ -536,7 +536,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=63e703d6570b" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=a52c7020975d" data-pptx-src="./vendor/pptxgen.bundle.js?v=d48eef67c52a" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=6429a14ede88" defer></script><script src="./studio-library.js?v=c3e15bb3a40a" defer></script><script src="./studio-arrange.js?v=6a5e24947066" defer></script><script src="./deck-review.js?v=21060598ba2f" defer></script><dialog id="speakerDialog" aria-label="Speaker notes">
+<script src="./category-layout.js?v=2eeea57d7b0c" defer></script><script src="./motion-build.js?v=63e703d6570b" defer></script><script src="./statistics.js?v=c4b55495e65a" defer></script><script src="./deck-export.js?v=a52c7020975d" data-pptx-src="./vendor/pptxgen.bundle.js?v=d48eef67c52a" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./app.js?v=4ef2741c0d39" defer></script><script src="./studio-library.js?v=c3e15bb3a40a" defer></script><script src="./studio-arrange.js?v=6a5e24947066" defer></script><script src="./deck-review.js?v=21060598ba2f" defer></script><dialog id="speakerDialog" aria-label="Speaker notes">
 <header><strong>Speaker notes</strong><button aria-label="Close notes" onclick="this.closest('dialog').close()">×</button></header>
 <p>Private to this browser. Hidden from the audience and exports.</p>
 <textarea id="speakerText" aria-label="Notes for this slide" rows="8" maxlength="20000"></textarea>
