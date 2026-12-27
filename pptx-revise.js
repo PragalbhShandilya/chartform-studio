@@ -314,16 +314,16 @@
    if((attr(transform,'rot')!=null&&number(transform,'rot')!==0)||['flipH','flipV'].some(key=>attr(transform,key)!=null&&!['0','false'].includes(attr(transform,key)))||kids(transform).length!==2)return null;
    const off=exact(transform,'off',aNS),ext=exact(transform,'ext',aNS),left=number(off,'x'),top=number(off,'y'),w=number(ext,'cx'),h=number(ext,'cy'),sw=number(size,'cx'),sh=number(size,'cy');
    if(kids(off).length||kids(ext).length||[left,top,w,h,sw,sh].some(v=>v===null)||left<0||top<0||w<=0||h<=0||sw<=0||sh<=0||left>sw-w||top>sh-h)return null;
-   return {x:left/sw,y:top/sh,width:w/sw,height:h/sh};
+   return {placement:{x:left/sw,y:top/sh,width:w/sw,height:h/sh},edges:{left,top,right:left+w,bottom:top+h}};
   }catch{return null}};
-  const xml=decoder.decode(await x.zip.part(x.slidePart,outerLimit)),results=[];
+  const xml=decoder.decode(await x.zip.part(x.slidePart,outerLimit)),results=[],rects=new Map();
   for(const [index,ph] of placeholders.entries()){
    const desc={index:index+1,placement:null};
    try{
     if(ph.namespaceURI!==pNS||kids(ph).length)fail('Unsupported native body placeholder');
     const shape=one(kids(x.tree,'sp').filter(s=>all(s,'ph').includes(ph)),'Body must be a top-level shape');
     if(shape.namespaceURI!==pNS)fail('Unsupported native body shape namespace');
-    desc.placement=position(shape);
+    const loc=position(shape);desc.placement=loc?.placement??null;if(loc)rects.set(desc.index,loc.edges);
     const nv=exact(shape,'nvSpPr',pNS),nvpr=exact(nv,'nvPr',pNS),nvshape=exact(nv,'cNvPr',pNS),shapeId=attr(nvshape,'id'),shapeNumber=number(nvshape,'id');
     desc.shapeId=shapeId;desc.shapeName=(attr(nvshape,'name')||'').slice(0,180);
     if(exact(nvpr,'ph',pNS)!==ph||shapeNumber===null||shapeNumber<1||shapeNumber>0xffffffff||all(x.slideRoot,'cNvPr').filter(n=>attr(n,'id')===shapeId).length!==1||attr(nvshape,'hidden')!=null&&!['0','false'].includes(attr(nvshape,'hidden')))fail('Body placeholder or shape identity is ambiguous');
@@ -338,8 +338,9 @@
   }
   // Even when the body text is different, multiple placeholders require
   // actual separated placement and cannot be selected by order or name.
-  if(results.length>1&&(results.some(r=>!r.placement)||results.some((r,i)=>results.slice(i+1).some(s=>['x','y','width','height'].every(k=>Math.abs(r.placement[k]-s.placement[k])<.03))))){
-   for(const r of results){r.supported=false;r.reason='Multiple native body placeholders require distinct verified physical placement';delete r.identity;delete r.target;}
+  const overlaps=(r,s)=>{const a=rects.get(r.index),b=rects.get(s.index);return Math.min(a.right,b.right)>Math.max(a.left,b.left)&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)};
+  if(results.length>1&&(results.some(r=>!r.placement)||results.some((r,i)=>results.slice(i+1).some(s=>overlaps(r,s)||['x','y','width','height'].every(k=>Math.abs(r.placement[k]-s.placement[k])<.03))))){
+   for(const r of results){r.supported=false;r.reason='Multiple native body placeholders require distinct, non-overlapping verified physical placement';delete r.identity;delete r.target;}
   }
   return {...x,xml,bodies:results};
  }

@@ -44,8 +44,13 @@ async function main(){
  await assert.rejects(()=>Revision.revise(file,proposal('Wrong route'),{JSZip:Zip}),/title or series-value/);
  const rightX='x="'+Math.round(6.6*914400)+'"',leftX='x="'+Math.round(.4*914400)+'"';
  const reusedPlaceholder=await mutate(original,async z=>z.file(plan.identity.slidePart,beforeXml.replace('idx="101"','idx="100"')));await assert.rejects(()=>Revision.listSlideBodies(asFile(reusedPlaceholder),1),/distinct explicit placeholder indexes/);
+ // Exact integer EMU edge contact is allowed, but any positive-area
+ // overlap is refused even if the normalized delta clears 3%.
+ const touching=await mutate(original,async z=>z.file(plan.identity.slidePart,beforeXml.replace(rightX,'x="'+Math.round((.4+5.8)*914400)+'"')));assert((await Revision.listSlideBodies(asFile(touching),1)).bodies.every(b=>b.supported));
  const variants=[
   [xml=>xml.replace(rightX,leftX),/placement/],
+  [xml=>xml.replace(rightX,'x="'+Math.round(1.05*914400)+'"'),/non-overlapping/],
+  [xml=>xml.replace(rightX,'x="'+(Math.round((.4+5.8)*914400)-1)+'"'),/non-overlapping/],
   [xml=>xml.replace(rightX,''),/placement/],
   [xml=>xml.replace('<a:t>Left résumé</a:t>','<a:t>Right narrative</a:t>'),/duplicated/],
   [xml=>xml.replace('<a:t>Left résumé</a:t>','<a:t>Left</a:t></a:r><a:r><a:t> résumé</a:t>'),/native body/i],
