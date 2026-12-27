@@ -16,7 +16,7 @@ vm.createContext(context);vm.runInContext(code,context);
   ...context,state:project,structuredClone,chartNumber:String,aiHasResult:true,editingInfoChart:false,chatHistory:[],olderAIConversation:[],draft:true,
   TextEncoder,...layout,InfographicStudio:{panelColumns:(_,block)=>block.chartSeries||[]},activeSlide:0,slideDeck:[{}],currentSlideProject:()=>workflow.state,
   $:()=>({value:'infographic'}),hasFormulaDrafts:()=>workflow.draft,hasWorkingDataDraft:()=>false,
-  parseDatasetPrompt:()=>null,datasetChartTables:()=>[],mergeInfographicAssets:infographic=>infographic,location:{hostname:'example.com'},
+  parseDatasetPrompt:()=>null,datasetChartTables:()=>[],datasetFiles:new Map(),waitForDatasetImports:async()=>{},mergeInfographicAssets:infographic=>infographic,location:{hostname:'example.com'},
   fetch:async(_url,options)=>{
    const {prompt}=JSON.parse(options.body);
    const reply=responses.shift();
@@ -26,7 +26,7 @@ vm.createContext(context);vm.runInContext(code,context);
   undoStack:[],applyState:next=>{updates.push(next);workflow.state=next;}
  };
  vm.createContext(workflow);
- vm.runInContext(source.slice(source.indexOf('function sameTableEntries('),source.indexOf('function chartHistoryHint('))+source.match(/function unquoteColumn[^\n]+/)[0]+'\n'+code+source.slice(source.indexOf('function requestedDecimalPlaces('),source.indexOf('const docks=')),workflow);
+ vm.runInContext(source.slice(source.indexOf('function sameTableEntries('),source.indexOf('function chartHistoryHint('))+source.match(/function unquoteColumn[^\n]+/)[0]+'\n'+code+source.slice(source.indexOf('function uploadedSourcePrompt('),source.indexOf('function enqueueDatasets('))+source.slice(source.indexOf('function requestedDecimalPlaces('),source.indexOf('const docks=')),workflow);
  for(const [prompt,message] of [['Hi','Hi!'],['What is a bar chart?','A bar chart compares categories.']]){
   responses.push({prompt,result:{message,chart:null,dataOrigin:'conversation'}});
   assert.equal(await workflow.assistant(prompt),message);

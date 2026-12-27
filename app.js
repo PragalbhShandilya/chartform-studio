@@ -5217,12 +5217,229 @@ async function readReport(file){
  if(JSON.stringify(sections).length>24000)throw Error('Use a shorter excerpt of this report (24,000 characters including layout).');
  return sections;
 }
+// Select uploaded file data before reading worker rows or building the hosted
+// request. The presence of other uploads is not permission to include them.
+function uploadedSourcePrompt(prompt){
+ const retry=/^(?:please[ ,]+)?(?:retry|try(?: it| that)? again|run(?: it| that)? again)(?: now| please)?[.!?]*$/i;
+ if(!retry.test(prompt.trim()))return prompt;
+ return (typeof chatHistory!=='undefined'?chatHistory:[]).filter(entry=>entry.role==='user'&&!retry.test(entry.message.trim())).at(-1)?.message||prompt;
+}
+function uploadedScopeInventory(){
+ return [...datasetFiles].flatMap(([path,entry])=>{
+  const extension=path.split('.').at(-1).toLowerCase();
+  const kind=/^(?:xlsx?|csv)$/.test(extension)?'data':/^(?:pptx|docx|txt|md)$/.test(extension)?'report':null;
+  if(!kind)return [];
+  return [{path,extension,kind,pending:Boolean(entry.pending),failed:Boolean(entry.importFailed),
+   tables:(entry.tables||[]).map((table,index)=>({path,index,name:table.name})),report:entry.report}];
+ });
+}
+function resolveUploadedScope(request,files){
+ const norm=value=>String(value??'').toLowerCase();
+ const basename=path=>path.split(/[\\/]/).at(-1);
+ // Actual public URLs are public research references, not uploaded files.
+ const prose=norm(request.replace(/https?:\/\/[^\s<>"'“”]+/gi,match=>' '.repeat(match.length)));
+ if(/^\s*(?:please\s+)?(?:how (?:do|can|should|would|could) (?:i|we)|where (?:do|can|should) (?:i|we)|what (?:is|are) the steps to)\b/.test(prose)&&
+  !/[.?;]\s*(?:please\s+)?(?:now\s+)?(?:use|read|analyze|compare|chart|create|update|refresh)\b/.test(prose))return {datasets:[],reports:[]};
+ const attached=char=>Boolean(char&&/[\p{L}\p{N}_/\\-]/u.test(char));
+ const boundary=(start,end)=>!attached(prose[start-1])&&!attached(prose[end])&&
+  !(prose[start-1]==='.'&&attached(prose[start-2]))&&!(prose[end]==='.'&&attached(prose[end+1]));
+ const find=alias=>{
+  const value=norm(alias);
+  if(!value)return [];
+  const out=[];
+  for(let index=prose.indexOf(value);index>=0;index=prose.indexOf(value,index+value.length)){
+   if(boundary(index,index+value.length))out.push({start:index,end:index+value.length});
+  }
+  return out;
+ };
+ const lastIndex=(text,pattern)=>[...text.matchAll(pattern)].at(-1)?.index??-1;
+ const isExcluded=where=>{
+  const before=prose.slice(0,where.start);
+  const negative=lastIndex(before,/\b(?:except(?:\s+for)?|excluding|exclude|without|ignore|other\s+than|do\s+not\s+(?:use|include|read)|don['’]t\s+(?:use|include|read)|not(?!\s+only)\s*)\b/g);
+  const positive=lastIndex(before,/\b(?:use|using|include|from|with|join|compare|select|read|reference|load|based on)\b/g);
+  // "do not use" includes a positive verb inside the negative cue.
+  const negClause=negative>=0?before.slice(negative):'';
+  return negative>=0&&(negative>positive||/^(?:do not|don['’]t)\s+(?:use|include|read)\b/.test(negClause)&&
+   !/\b(?:but|instead|then)\b/.test(negClause));
+ };
+ const fileAliases=new Map();
+ for(const file of files)for(const alias of new Set([norm(file.path),norm(basename(file.path))])){
+  if(!fileAliases.has(alias))fileAliases.set(alias,[]);
+  fileAliases.get(alias).push(file);
+ }
+ const fileRefs=[];
+ for(const [alias,options] of fileAliases)for(const where of find(alias))fileRefs.push({...where,alias,options});
+ fileRefs.sort((a,b)=>a.start-b.start||(b.end-b.start)-(a.end-a.start));
+ const accepted=[];
+ for(const ref of fileRefs){
+  if(accepted.some(other=>other.start<=ref.start&&other.end>=ref.end))continue;
+  if(ref.options.length!==1)throw Error('That upload name matches more than one file. Use the full folder and file name.');
+  accepted.push({...ref,file:ref.options[0],excluded:isExcluded(ref)});
+ }
+ // Unknown named files must never trigger the generic all-files fallback.
+ const namedFilePattern=/[\p{L}\p{N}_./\\-]+?\.(?:xlsx|xls|csv|pptx|docx|txt|md)(?=$|[\s"'“”‘’),;:!?]|\.(?:\s|$))/giu;
+ for(const token of prose.matchAll(namedFilePattern)){
+  const end=token.index+token[0].length;
+  if(!accepted.some(ref=>ref.end===end&&ref.start<=token.index))throw Error('I could not match a named upload. Upload it first or specify the exact file name.');
+ }
+ const positiveFiles=new Set(accepted.filter(ref=>!ref.excluded).map(ref=>ref.file.path));
+ const excludedFiles=new Set(accepted.filter(ref=>ref.excluded).map(ref=>ref.file.path));
+ const tableMatches=[];
+ // A worksheet name is only a reference with an explicit sheet/table cue,
+ // quotation, or a direct source command, not an incidental word in prose.
+ const sheetCue=where=>{
+  const before=prose.slice(Math.max(0,where.start-75),where.start),after=prose.slice(where.end,where.end+30);
+  return /\b(?:sheets?|worksheets?|tables?|tabs?|use|using|from|join|compare|with|select|read|exclude|except|ignore|not)\s+(?:(?:the|only|named)\s+)*["'“‘]?\s*$/.test(before)||
+   /^\s*["'”’]?\s*(?:sheets?|worksheets?|tables?|tabs?)\b/.test(after)||
+   /["'“‘]$/.test(before)&&/^["'”’]/.test(after);
+ };
+ const tableAliases=new Map();
+ for(const file of files.filter(file=>file.kind==='data'))for(const table of file.tables){
+  const split=table.name.lastIndexOf(' · ');
+  const names=split>=0?[{name:table.name,full:true},{name:table.name.slice(split+3),full:false}]:
+   table.name!==file.path?[{name:table.name,full:false}]:[];
+  for(const {name,full} of names){
+   const alias=norm(name);
+   if(!alias)continue;
+   if(!tableAliases.has(alias))tableAliases.set(alias,[]);
+   tableAliases.get(alias).push({file,table,full});
+  }
+ }
+ for(const [alias,options] of tableAliases)for(const where of find(alias)){
+  let matches=options.filter(option=>option.full||sheetCue(where));
+  if(!matches.length)continue;
+  if(matches.length>1){
+   const named=matches.filter(option=>positiveFiles.has(option.file.path));
+   if(named.length)matches=named;
+  }
+  if(matches.length!==1)throw Error('That worksheet name matches multiple uploads. Name the workbook and worksheet.');
+  tableMatches.push({...where,...matches[0],excluded:isExcluded(where)});
+ }
+ const scopedTables=new Map(),excludedTables=new Set();
+ for(const match of tableMatches){
+  if(match.excluded){excludedTables.add(JSON.stringify([match.file.path,match.table.index]));continue;}
+  positiveFiles.add(match.file.path);
+  if(!scopedTables.has(match.file.path))scopedTables.set(match.file.path,new Set());
+  scopedTables.get(match.file.path).add(match.table.index);
+ }
+ // A named workbook plus an explicitly named worksheet must not fall back
+ // to all its sheets when the requested worksheet is missing.
+ // Explicit worksheet lists narrow a workbook, even if a later
+ // sheet is unavailable. Never assume the user meant the entire workbook.
+ const sheetSelector=/\b(?:sheets?|worksheets?|tabs?)\s+(?:named\s+)?/g;
+ for(const m of prose.matchAll(sheetSelector)){
+  if(accepted.some(ref=>ref.start<=m.index&&ref.end>m.index))continue;
+  const start=m.index+m[0].length,before=prose.slice(Math.max(0,m.index-50),m.index),tail=prose.slice(start);
+  if(/^(?:to|and|with|in|from|of|for|using|is|are|that|where|than|above|below|data|values|content|numbers|into|as|by)(?:\b|$)/.test(tail)||!tail.trim())continue;
+  // "all sheets" and "both sheets" are governed by explicit selection above.
+  if(/\b(?:all|both)\s+(?:(?:the|uploaded|attached|current|available)\s+)*$/.test(before))continue;
+  const scopeEnd=prose.slice(start).search(/[.!?;\n]|\b(?:for|using|with|from|to|into|then|and\s+(?:make|create|build|chart|plot|update|refresh|show|hide|change))\b/);
+  const end=scopeEnd<0?prose.length:start+scopeEnd;
+  let cursor=start,listFound=false;
+  while(cursor<end){
+   const prefix=prose.slice(cursor,end).match(/^\s*["'“‘]?\s*/)[0];
+   cursor+=prefix.length;
+   const matches=[...tableAliases.entries()].flatMap(([alias,options])=>{
+    if(!prose.startsWith(alias,cursor)||!boundary(cursor,cursor+alias.length))return [];
+    return options.map(option=>({...option,alias}));
+   }).sort((a,b)=>b.alias.length-a.alias.length);
+   const longest=matches.filter(option=>option.alias.length===matches[0]?.alias.length);
+   const named=longest.filter(option=>positiveFiles.has(option.file.path));
+   const scoped=named.length?named:longest;
+   if(scoped.length!==1)throw Error(scoped.length?'That worksheet name matches multiple uploads. Name the workbook and worksheet.':'I could not match the requested worksheet. Use the exact worksheet name.');
+   const [chosen]=scoped,position={start:cursor,end:cursor+chosen.alias.length};
+   const excluded=isExcluded(position);
+   if(excluded)excludedTables.add(JSON.stringify([chosen.file.path,chosen.table.index]));
+   else{
+    positiveFiles.add(chosen.file.path);
+    if(!scopedTables.has(chosen.file.path))scopedTables.set(chosen.file.path,new Set());
+    scopedTables.get(chosen.file.path).add(chosen.table.index);
+   }
+   if(!tableMatches.some(ref=>ref.start===position.start&&ref.end===position.end))tableMatches.push({...position,...chosen,excluded});
+   listFound=true;
+   cursor=position.end;
+   const after=prose.slice(cursor,end).match(/^\s*["'”’]?\s*(?:,\s*(?:and\s+)?|and\s+)/);
+   if(!after)break;
+   cursor+=after[0].length;
+  }
+  if(!listFound)throw Error('I could not match the requested worksheet. Use the exact worksheet name.');
+ }
+ if(/\b(?:first|last|next|previous|selected|active|\d+(?:st|nd|rd|th))\s+(?:worksheet|sheet|tab)\b/.test(prose))throw Error('Name the exact worksheet rather than an ordinal or selection before using it with AI.');
+ const allKinds=new Set(),allRules=[];
+ for(const match of prose.matchAll(/\b(all|both)\s+(?:(?:of\s+)?(?:the|my|these|uploaded|attached|current|available|other|selected)\s+)*(?:(csv|excel|xlsx?|powerpoint|pptx?|word|docx?)\s+)?(data\s*sets?|tables?|sheets?|csvs?|files?|spreadsheets?|workbooks?|reports?|documents?|sources?)\b/gi)){
+  const [,amount,qualifier,noun]=match,qual=norm(qualifier),subject=norm(noun);
+  if(subject.startsWith('source')&&!/uploaded|attached|my|these/.test(match[0]))continue;
+  let kinds;
+  if(/^(?:csv|excel|xlsx?|data|table|sheet|spreadsheet|workbook)/.test(qual||subject))kinds=['data'];
+  else if(/^(?:powerpoint|pptx?|word|docx?|report|document)/.test(qual||subject))kinds=['report'];
+  else kinds=['data','report'];
+  kinds.forEach(kind=>allKinds.add(kind));
+  const extensions=!qual?[]:/^(?:excel|xlsx?)$/.test(qual)?['xlsx','xls']:/^(?:powerpoint|pptx?)$/.test(qual)?['pptx']:/^(?:word|docx?)$/.test(qual)?['docx']:[qual];
+  allRules.push({amount,kinds,extensions,subject});
+ }
+ const onlyBefore=ref=>!ref.excluded&&/\bonly\s+(?:(?:the|uploaded|attached|sheet|worksheet)\s+)*["'“‘]?\s*$/.test(prose.slice(Math.max(0,ref.start-70),ref.start));
+ const allRefs=[...accepted,...tableMatches];
+ const onlyNamed=allRefs.some(ref=>onlyBefore(ref)||!ref.excluded&&/^\s+only\b/.test(prose.slice(ref.end)));
+ if(onlyNamed&&allKinds.size)throw Error('The source selection says both “only” and “all”. Specify the exact files to include.');
+ // A later "only forecast.xlsx" is a scope replacement for earlier data
+ // mentions, not an addition. Separate named report layout references remain.
+ for(const kind of ['data','report']){
+  const refs=allRefs.filter(ref=>ref.file.kind===kind&&!ref.excluded).sort((a,b)=>a.start-b.start);
+  const anchor=refs.filter(onlyBefore).at(-1);
+  if(!anchor)continue;
+  const p=prose.slice(anchor.end).search(/[.!?;](?=\s|$)|\n/);
+  const end=p<0?prose.length:anchor.end+p;
+  const allowed=new Set([anchor.file.path,...refs.filter(ref=>ref.start>=anchor.start&&ref.start<end).map(ref=>ref.file.path)]);
+  if(refs.some(ref=>ref.start>=end&&!allowed.has(ref.file.path)))throw Error('The request restricts uploads with “only” and then names a different source. Clarify which file(s) to use.');
+  for(const ref of refs)if(!allowed.has(ref.file.path))positiveFiles.delete(ref.file.path);
+ }
+ // A broad request with an unresolved exclusion is not permission to read
+ // every file. Require a recognizable file or worksheet after the exclusion.
+ if(allRules.length){
+  for(const cue of prose.matchAll(/\b(?:except(?:\s+for)?|excluding|exclude|ignore|other\s+than)\s+/g)){
+   if(![...accepted,...tableMatches].some(ref=>ref.excluded&&ref.start>=cue.index+cue[0].length))throw Error('I could not identify the upload or worksheet to exclude. Name it before including all files.');
+  }
+ }
+ for(const rule of allRules){
+  const candidates=files.filter(file=>rule.kinds.includes(file.kind)&&!excludedFiles.has(file.path)&&(!rule.extensions.length||rule.extensions.includes(file.extension)));
+  const count=/^(?:sheets?|tables?)$/.test(rule.subject)?candidates.reduce((sum,file)=>sum+file.tables.length,0):candidates.length;
+  if(rule.amount==='both'&&count!==2)throw Error('The request says both, but the matching uploads do not identify exactly two files or worksheets. Name the two sources.');
+  for(const file of candidates)positiveFiles.add(file.path);
+ }
+ const genericData=/\b(?:uploaded|attached|my|these|the)\s+(?:(?:csv|excel)\s+)?(?:data\s*sets?|tables?|sheets?|csvs?|spreadsheets?|workbooks?)\b|\b(?:use|using|from|join|combine|read)\s+(?:the\s+)?(?:uploaded|attached)\s+data\b/i.test(prose);
+ const genericReport=/\b(?:uploaded|attached|my|these|prior|previous|reference|last year['’]s)\s+(?:reports?|decks?|documents?|powerpoint|pptx?|word|docx?)\b/i.test(prose);
+ const genericAny=/\b(?:uploaded|attached|my|these)\s+files?\b/i.test(prose);
+ const hasKind=kind=>files.some(file=>file.kind===kind&&positiveFiles.has(file.path));
+ const selectUnique=options=>{
+  if(options.length>1)throw Error('Several uploads match. Name the file or worksheet to use, or explicitly request all matching files.');
+  if(options.length===1)positiveFiles.add(options[0].path);
+ };
+ const notExcluded=file=>!excludedFiles.has(file.path);
+ if(genericAny&&!positiveFiles.size&&!allKinds.size)selectUnique(files.filter(notExcluded));
+ else {
+  if(genericData&&!hasKind('data')&&!allKinds.has('data'))selectUnique(files.filter(file=>notExcluded(file)&&file.kind==='data'));
+  if(genericReport&&!hasKind('report')&&!allKinds.has('report'))selectUnique(files.filter(file=>notExcluded(file)&&file.kind==='report'));
+ }
+ // "Exclude X" without identifying inputs cannot authorize every other upload.
+ if(!positiveFiles.size&&excludedFiles.size)throw Error('Name the uploads to include after excluding the referenced file.');
+ const selected=files.filter(file=>positiveFiles.has(file.path)&&!excludedFiles.has(file.path));
+ const datasets=[],reports=[];
+ for(const file of selected){
+  if(file.pending||file.failed)throw Error('A selected upload is not ready or could not be read. Check the file list before generating.');
+  if(file.kind==='report'){
+   if(!file.report)throw Error('A selected reference could not be read. Upload it again.');
+   reports.push({name:file.path,sections:file.report});
+   continue;
+  }
+  const indices=scopedTables.get(file.path);
+  const tabs=file.tables.filter(table=>(!indices||indices.has(table.index))&&!excludedTables.has(JSON.stringify([file.path,table.index])));
+  if(!tabs.length)throw Error('No selected worksheet is available. Name the workbook and worksheet.');
+  datasets.push(...tabs);
+ }
+ return {datasets,reports};
+}
 function reportContext(prompt){
- const candidates=[...datasetFiles].filter(([,v])=>v.report||v.importFailed);
- const named=candidates.filter(([path,v])=>v.report&&prompt.toLowerCase().includes(path.toLowerCase()));
- const selected=named.length?named:/\b(?:reference|prior report|previous (?:cycle|report|deck)|last year.s report|pptx?|docx?|word|reports?|powerpoint|attached (?:files|documents)|uploaded (?:files|documents))\b/i.test(prompt)?candidates.filter(([path])=>/\.(pptx|docx|txt|md)$/i.test(path)):[];
- if(selected.some(([,v])=>v.importFailed))throw Error('A reference could not be read. Check the file list before generating.');
- const reports=selected.map(([name,v])=>({name,sections:v.report}));
+ const {reports}=resolveUploadedScope(uploadedSourcePrompt(prompt),uploadedScopeInventory());
  if(JSON.stringify(reports).length>32000)throw Error('Name a smaller set of reference documents in your request.');
  return reports;
 }
@@ -5832,28 +6049,25 @@ function isBlankAIConversation(){
  return typeof location!=='undefined'&&location.hash==='#ai'&&!hasAIChart();
 }
 async function aiUploadedDatasetContext(prompt,signal,progress){
- const retry=/^(?:please[ ,]+)?(?:retry|try(?: it| that)? again|run(?: it| that)? again)(?: now| please)?[.!?]*$/i.test(prompt.trim());
- const previous=retry?chatHistory.filter(entry=>entry.role==='user'&&entry.message!==prompt).at(-1)?.message:'';
- const request=previous||prompt;
- const lower=request.toLowerCase();
- const named=tables=>tables.filter(table=>table.name?.length>3&&lower.includes(table.name.toLowerCase()));
- const referencesUploads=/\b(?:uploaded|attached|datasets?|csvs?|excel|files?|spreadsheets?|workbooks?)\b/i.test(request)
-  ||named(datasetChartTables()).length;
- if(!referencesUploads)return [];
- await waitForDatasetImports(signal,progress);
+ const request=uploadedSourcePrompt(prompt);
+ // Resolve selection again after asynchronous imports finish, so worksheet
+ // names refer to the final file state, not a stale pending table.
+ const inventory=uploadedScopeInventory();
+ const localRequest=request.replace(/https?:\/\/[^\s<>"'“”]+/gi,'');
+ const likelyUpload=/\b(?:uploaded|attached|datasets?|csvs?|excel|xlsx?|files?|spreadsheets?|workbooks?|worksheets?|sheets?|reports?|pptx?|docx?|powerpoint|documents?)\b/i.test(localRequest)
+  ||inventory.some(file=>localRequest.toLowerCase().includes(file.path.toLowerCase())||file.tables.some(table=>localRequest.toLowerCase().includes(table.name.toLowerCase())));
+ if(likelyUpload)await waitForDatasetImports(signal,progress);
  signal?.throwIfAborted();
- const available=datasetChartTables(),explicit=named(available);
- // “All charts” describes the output. Only expand a named selection
- // when the user actually asks for all data sources.
- const includeAll=/\b(?:all|both)\s+(?:(?:of\s+)?(?:the|my|these|uploaded|attached|selected|current|available|other|csv|excel)\s+)*(?:data\s*sets?|tables?|csvs?|files?|sheets?|spreadsheets?|workbooks?|sources?)\b/i.test(request);
- const tables=explicit.length&&!includeAll?explicit:available;
+ const {datasets:tables}=resolveUploadedScope(request,uploadedScopeInventory());
  if(!tables.length)return [];
  if(tables.length>6)throw Error('This request can reference up to six uploaded tables. Name the tables you need, or remove unused files or sheets.');
  progress('Reading uploaded datasets');
  const context=await datasetRequest('aiContext',{request:{tables:tables.map(table=>({path:table.path,table:table.index})),maxBytes:90000}});
  signal?.throwIfAborted();
+ if(!Array.isArray(context)||context.length!==tables.length||context.some((item,index)=>item?.name!==tables[index].name.slice(0,240)))throw Error('The selected uploads changed before reading. Verify the file selection and retry.');
  return context;
 }
+
 function compactAIConversation(previous,older=[]){
  const encoder=new TextEncoder(),size=entry=>encoder.encode(JSON.stringify(entry)).length+1;
  const excerpts=(Array.isArray(previous)?previous:[]).concat(older)
@@ -6740,7 +6954,7 @@ async function generateAIDeck(prompt,plan,signal,progress){
  const before=state,blank=isBlankAIConversation(),projects=[];
  await waitForDatasetImports(signal,progress);
  const reports=reportContext(prompt);
- const datasets=await aiUploadedDatasetContext(prompt+(reports.length?' uploaded spreadsheets':''),signal,progress);
+ const datasets=await aiUploadedDatasetContext(prompt,signal,progress);
  const reference=reports.find(r=>/\.pptx$/i.test(r.name))||reports[0];
  const count=plan.count||(reference?.sections.length>1?reference.sections.length:3);
  if(count+(blank?0:slideDeck.length)>maxProjectSlides)throw Error('There is room for '+(maxProjectSlides-(blank?0:slideDeck.length))+' new slides.');
