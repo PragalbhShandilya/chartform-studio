@@ -17,7 +17,8 @@ const context={...layout,InfographicStudio,state:second,slideDeck:deck,activeSli
  $:()=>({value:'new-chart'}),currentSlideProject:()=>context.state,requireAppliedChartDrafts(){},update(changes){context.state={...context.state,...changes}},
  addProjectSlides(projects){deck.push(...projects.map(project=>({project})));context.state=projects[0];}};
 vm.createContext(context);vm.runInContext(
- source.slice(source.indexOf('function sameTableEntries('),source.indexOf('function update('))+code+
+ source.slice(source.indexOf('function sameTableEntries('),source.indexOf('function update('))+
+ source.slice(source.indexOf('function uploadedSourcePrompt('),source.indexOf('function enqueueDatasets('))+code+
  source.slice(source.indexOf('function aiChartSourceChanges('),source.indexOf('async function hostedChartAssistant(')),
  context
 );

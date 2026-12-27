@@ -5254,12 +5254,12 @@ function resolveUploadedScope(request,files){
  };
  const lastIndex=(text,pattern)=>[...text.matchAll(pattern)].at(-1)?.index??-1;
  const isExcluded=where=>{
-  const before=prose.slice(0,where.start);
-  const negative=lastIndex(before,/\b(?:except(?:\s+for)?|excluding|exclude|without|ignore|other\s+than|do\s+not\s+(?:use|include|read)|don['’]t\s+(?:use|include|read)|not(?!\s+only)\s*)\b/g);
+  const before=prose.slice(0,where.start).split(/[.!?;](?=\s|$)|\n|\b(?:but|instead|then|actually)\b/g).at(-1);
+  const negative=lastIndex(before,/\b(?:except(?:\s+for)?|excluding|exclude|without|ignore|other\s+than|(?:do\s+not|don['’]t|never)\s+(?:use|include|read|send|share|access|load|reference)|avoid|not(?!\s+only)\s*)\b/g);
   const positive=lastIndex(before,/\b(?:use|using|include|from|with|join|compare|select|read|reference|load|based on)\b/g);
   // "do not use" includes a positive verb inside the negative cue.
   const negClause=negative>=0?before.slice(negative):'';
-  return negative>=0&&(negative>positive||/^(?:do not|don['’]t)\s+(?:use|include|read)\b/.test(negClause)&&
+  return negative>=0&&(negative>positive||/^(?:(?:do not|don['’]t|never)\s+(?:use|include|read|send|share|access|load|reference))\b/.test(negClause)&&
    !/\b(?:but|instead|then)\b/.test(negClause));
  };
  const fileAliases=new Map();
@@ -5367,6 +5367,7 @@ function resolveUploadedScope(request,files){
  if(/\b(?:first|last|next|previous|selected|active|\d+(?:st|nd|rd|th))\s+(?:worksheet|sheet|tab)\b/.test(prose))throw Error('Name the exact worksheet rather than an ordinal or selection before using it with AI.');
  const allKinds=new Set(),allRules=[];
  for(const match of prose.matchAll(/\b(all|both)\s+(?:(?:of\s+)?(?:the|my|these|uploaded|attached|current|available|other|selected)\s+)*(?:(csv|excel|xlsx?|powerpoint|pptx?|word|docx?)\s+)?(data\s*sets?|tables?|sheets?|csvs?|files?|spreadsheets?|workbooks?|reports?|documents?|sources?)\b/gi)){
+  if(isExcluded({start:match.index,end:match.index+match[0].length}))continue;
   const [,amount,qualifier,noun]=match,qual=norm(qualifier),subject=norm(noun);
   if(subject.startsWith('source')&&!/uploaded|attached|my|these/.test(match[0]))continue;
   let kinds;
@@ -5406,9 +5407,21 @@ function resolveUploadedScope(request,files){
   if(rule.amount==='both'&&count!==2)throw Error('The request says both, but the matching uploads do not identify exactly two files or worksheets. Name the two sources.');
   for(const file of candidates)positiveFiles.add(file.path);
  }
- const genericData=/\b(?:uploaded|attached|my|these|the)\s+(?:(?:csv|excel)\s+)?(?:data\s*sets?|tables?|sheets?|csvs?|spreadsheets?|workbooks?)\b|\b(?:use|using|from|join|combine|read)\s+(?:the\s+)?(?:uploaded|attached)\s+data\b/i.test(prose);
- const genericReport=/\b(?:uploaded|attached|my|these|prior|previous|reference|last year['’]s)\s+(?:reports?|decks?|documents?|powerpoint|pptx?|word|docx?)\b/i.test(prose);
- const genericAny=/\b(?:uploaded|attached|my|these)\s+files?\b/i.test(prose);
+ const affirmative=pattern=>[...prose.matchAll(pattern)].some(match=>!isExcluded({start:match.index,end:match.index+match[0].length}));
+ const genericData=affirmative(/\b(?:uploaded|attached|my|these|the)\s+(?:(?:csv|excel)\s+)?(?:data\s*sets?|tables?|sheets?|csvs?|spreadsheets?|workbooks?)\b|\b(?:use|using|from|join|combine|read)\s+(?:the\s+)?(?:uploaded|attached)\s+data\b/gi);
+ const genericReport=affirmative(/\b(?:uploaded|attached|my|these|prior|previous|reference|last year['’]s)\s+(?:reports?|decks?|documents?|powerpoint|pptx?|word|docx?)\b/gi);
+ const genericAny=affirmative(/\b(?:uploaded|attached|my|these)\s+files?\b/gi);
+ // A blanket denial of a source kind overrides all earlier broad matches.
+ // “Do not use all” only denies broad selection; a separately named source
+ // remains usable. Contradictory named positive and blanket negative scopes
+ // are unsafe to interpret automatically.
+ const deniedKinds=new Set();
+ for(const match of prose.matchAll(/\b(?:do\s+not|don['’]t|never|avoid)\s+(?:use|include|read|send|share|access|load|reference|using|including|reading|sending|sharing|accessing|loading|referencing)\s+(?:(?:any|the|my|uploaded|attached|these)\s+)*(data\s*sets?|spreadsheets?|workbooks?|reports?|documents?|decks?|csvs?|files?)\b/g)){
+  const noun=match[1];
+  if(/^files?/.test(noun)){deniedKinds.add('data');deniedKinds.add('report');}
+  else deniedKinds.add(/^(?:reports?|documents?|decks?)/.test(noun)?'report':'data');
+ }
+ if(accepted.some(ref=>!ref.excluded&&deniedKinds.has(ref.file.kind)))throw Error('The request both names an upload and forbids its source kind. Clarify which file is permitted.');
  const hasKind=kind=>files.some(file=>file.kind===kind&&positiveFiles.has(file.path));
  const selectUnique=options=>{
   if(options.length>1)throw Error('Several uploads match. Name the file or worksheet to use, or explicitly request all matching files.');
@@ -5422,7 +5435,7 @@ function resolveUploadedScope(request,files){
  }
  // "Exclude X" without identifying inputs cannot authorize every other upload.
  if(!positiveFiles.size&&excludedFiles.size)throw Error('Name the uploads to include after excluding the referenced file.');
- const selected=files.filter(file=>positiveFiles.has(file.path)&&!excludedFiles.has(file.path));
+ const selected=files.filter(file=>positiveFiles.has(file.path)&&!excludedFiles.has(file.path)&&!deniedKinds.has(file.kind));
  const datasets=[],reports=[];
  for(const file of selected){
   if(file.pending||file.failed)throw Error('A selected upload is not ready or could not be read. Check the file list before generating.');
@@ -5438,8 +5451,28 @@ function resolveUploadedScope(request,files){
  }
  return {datasets,reports};
 }
+// Metadata requests must not expose cell contents, even if the workbook is small.
+function metadataOnlyUploadRequest(prompt){
+ const request=uploadedSourcePrompt(prompt).replace(/https?:\/\/[^\s<>"'“”]+/gi,'');
+ return /\b(?:without|do not|don['’]t|never)\s+(?:read(?:ing)?|send(?:ing)?|include|includ(?:ing)?|use|us(?:ing)?|share|shar(?:ing)?|access(?:ing)?)\s+(?:any |the |actual |cell |row |data )*(?:values?|rows?|cells?|contents?|records?)\b/i.test(request)||
+  /^\s*(?:please\s+)?(?:list|show|identify|what are)\s+(?:the\s+)?(?:column names?|columns?|headers?|schema)\b/i.test(request)&&! /\b(?:then|also|and (?:chart|plot|calculate|analy[sz]e|summari[sz]e|compare|show values))\b/i.test(request);
+}
+function isolateUploadedAIContext(prompt,newSlide,datasets,reports){
+ const request=uploadedSourcePrompt(prompt);
+ const scoped=datasets.length||reports.length||metadataOnlyUploadRequest(request)||
+  /\b(?:exclude|ignore|without|do not|don['’]t|never)\b[^.!?;]{0,90}\b(?:uploads?|uploaded|attached|reports?|spreadsheets?|workbooks?|datasets?|history|conversation)\b/i.test(request);
+ const fresh=newSlide&&/\b(?:brand new|from scratch|start fresh)\b/i.test(request);
+ if(!scoped&&!fresh)return null;
+ const active=/\b(?:edit|update|refresh|replace|change|add to|format|modify|use|compare with|keep)\s+(?:the\s+)?(?:current|active|this|existing)\s+(?:chart|slide|visual|infographic)\b/i.test(request);
+ const specificallyOther=/\b(?:slides?\s*#?\d+|other slides?|previous slide|earlier slide|entire deck|whole deck|all slides?|earlier conversation|chat history)\b/i.test(request);
+ const restricted=/\bonly\b|\b(?:without|do not|don['’]t|never)\b/i.test(request)||metadataOnlyUploadRequest(request);
+ if(active&&restricted&&!newSlide&&!fresh)throw Error('This request limits data access but also names the current visual. Specify whether the current chart data may be included.');
+ if(specificallyOther&&!active)throw Error('This request mixes selected uploads with other project or conversation context. Specify which context may be included.');
+ return {prompt:request,active:Boolean(active&&!restricted&&!fresh&&!newSlide)};
+}
 function reportContext(prompt){
  const {reports}=resolveUploadedScope(uploadedSourcePrompt(prompt),uploadedScopeInventory());
+ if(reports.length&&metadataOnlyUploadRequest(prompt))throw Error('Report content is not included in metadata-only requests. Name a workbook or spreadsheet for a column listing.');
  if(JSON.stringify(reports).length>32000)throw Error('Name a smaller set of reference documents in your request.');
  return reports;
 }
@@ -6062,10 +6095,11 @@ async function aiUploadedDatasetContext(prompt,signal,progress){
  if(!tables.length)return [];
  if(tables.length>6)throw Error('This request can reference up to six uploaded tables. Name the tables you need, or remove unused files or sheets.');
  progress('Reading uploaded datasets');
- const context=await datasetRequest('aiContext',{request:{tables:tables.map(table=>({path:table.path,table:table.index})),maxBytes:90000}});
+ const metadataOnly=metadataOnlyUploadRequest(request);
+ const context=await datasetRequest('aiContext',{request:{tables:tables.map(table=>({path:table.path,table:table.index})),maxBytes:90000,metadataOnly}});
  signal?.throwIfAborted();
  if(!Array.isArray(context)||context.length!==tables.length||context.some((item,index)=>item?.name!==tables[index].name.slice(0,240)))throw Error('The selected uploads changed before reading. Verify the file selection and retry.');
- return context;
+ return metadataOnly?context.map(({id,name,columns,rowCount})=>({id,name,columns,rowCount,rows:[],complete:false})):context;
 }
 
 function compactAIConversation(previous,older=[]){
@@ -6096,8 +6130,15 @@ function compactAIConversation(previous,older=[]){
 }
 // This is the browser side of the AI contract. Follow the matching fields into generateChart in scripts/chart-ai.mjs.
 // Try a blank chat and a follow-up separately. Only the latter should inherit an existing visual.
-function aiRequestPayload(prompt,newSlide,datasets=[]){
+function aiRequestPayload(prompt,newSlide,datasets=[],reports=[]){
  const outputMode=preferredAIFormat();
+ const isolated=isolateUploadedAIContext(prompt,newSlide,datasets,reports);
+ if(isolated){
+  const scoped={prompt:isolated.prompt,outputMode,destination:newSlide||!isolated.active?'new':'current',chart:isolated.active?aiContextChart(state):null,conversation:[],slides:[],...(datasets.length?{datasets}:{}),...(reports.length?{reports}:{})};
+  if(new TextEncoder().encode(JSON.stringify(scoped)).length>155000)throw Error('The selected context is too large. Choose a smaller chart or dataset before sending it to AI.');
+  return scoped;
+ }
+
  const history=chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length);
  let recentStart=Math.max(0,history.length-24),budget=18000;
  const conversation=[];
@@ -6973,7 +7014,7 @@ async function generateAIDeck(prompt,plan,signal,progress){
   const outputMode='slide';
   const focus=brief||(reference?.sections[i]?'Follow reference section '+(i+1):i===0?'Executive overview':i===count-1?'Trend and key takeaway':'Comparison '+i);
   const task='Create one '+'landscape slide with editable elements suited to its purpose'+' for this part only: '+focus+'. '+prefix.replace(/\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten)[ -]+slides?\b/gi,'')+(/dark|black background/i.test(prompt)?' Use a dark background.':'');
-  const payload=aiRequestPayload(prompt,true,datasets);
+  const payload=aiRequestPayload(prompt,true,datasets,reports);
   payload.prompt=task.slice(0,6000);payload.outputMode=outputMode;
   payload.deckPart={number:i+1,total:count,brief:prompt,prior:projects.map(p=>p.title),first:projects.length?{headers:projects[0].headers,rows:projects[0].rows.slice(0,60)}:null};
   if(reports.length)payload.reports=reports;
@@ -7016,11 +7057,8 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace for public research or open-ended requests. Pasted values, spreadsheet commands and supported edits work here.');
  progress('Processing request');
  const datasets=await aiUploadedDatasetContext(prompt,signal,progress);
- const payload=aiRequestPayload(prompt,newSlide,datasets);
- if(typeof reportContext==='function'&&typeof datasetFiles!=='undefined'){
-  const reports=reportContext(prompt);
-  if(reports.length)payload.reports=reports;
- }
+ const reports=typeof reportContext==='function'&&typeof datasetFiles!=='undefined'?reportContext(prompt):[];
+ const payload=aiRequestPayload(prompt,newSlide,datasets,reports);
  async function commitAIEdit(patch,create,verification){
   if(progress.preview&&!create){
    const candidate={...state,...patch};
