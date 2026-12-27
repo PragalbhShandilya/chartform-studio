@@ -294,6 +294,70 @@
   if(!sameFields(after.identity,{...identity,sha256})||after.title.text!==change.value)fail('Revised slide title did not match expected identity and text');
   return {file:blob,sha256,changedParts:[identity.slidePart],changedWorkbookParts:[],verifiedUnchangedParts:verified,verifiedUnchangedWorkbookParts:0};
  }
+ // Chart-free single-paragraph narrative body placeholders only. This
+ // deliberately excludes generic textboxes, rich runs and bullet inheritance.
+ const safeBodyText=value=>typeof value==='string'&&value.trim()===value&&value.length>=1&&value.length<=250&&!Array.from(value).some(ch=>{const n=ch.codePointAt(0);return n<32||n===0x2028||n===0x2029||n===0xfffe||n===0xffff||n>=0xd800&&n<=0xdfff});
+ async function inspectSlideBodies(file,slideNumber){
+  const x=await slideContext(file,slideNumber),pNS='http://schemas.openxmlformats.org/presentationml/2006/main',aNS='http://schemas.openxmlformats.org/drawingml/2006/main',rNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const exact=(node,name,ns)=>{const items=kids(node,name);if(items.length!==1||items[0].namespaceURI!==ns)fail('Missing or ambiguous native body structure: '+name);return items[0]};
+  const strict=(node,allowed)=>{const seen=new Set();for(const n of kids(node)){if(n.namespaceURI!==aNS||!allowed.includes(n.localName)||seen.has(n.localName))fail('Complex native body text structure is unsupported');seen.add(n.localName)}};
+  if(x.presentation.namespaceURI!==pNS||x.slideRoot.namespaceURI!==pNS||exact(exact(x.slideRoot,'cSld',pNS),'spTree',pNS)!==x.tree||x.slideRelationship?.type!==rNS+'/slide')fail('Unsupported native slide relationship or structure');
+  const manifestId=kids(exact(x.presentation,'sldIdLst',pNS),'sldId')[x.slideNumber-1];
+  if(manifestId?.namespaceURI!==pNS||Array.from(manifestId.attributes||[]).filter(a=>a.localName==='id'&&a.namespaceURI===rNS&&a.value===x.slideRelId).length!==1)fail('Unsupported native slide relationship identity');
+  if(all(x.slideRoot,'chart').length||all(x.slideRoot,'graphicData').some(n=>/chart/i.test(attr(n,'uri')||''))||[...x.slideRelations.values()].some(r=>['chart','chartex'].includes(r.type.split('/').at(-1).toLowerCase())))fail('Body-only revision requires a chart-free slide');
+  const placeholders=all(x.slideRoot,'ph').filter(n=>attr(n,'type')==='body');
+  if(!placeholders.length||placeholders.length>12)fail('Requires one to twelve explicit native body placeholders');
+  const placeholderIds=placeholders.map(ph=>attr(ph,'idx'));if(placeholders.length>1&&(placeholderIds.some(id=>id==null||!/^\d+$/.test(id)||!Number.isSafeInteger(Number(id))||Number(id)>0xffffffff)||new Set(placeholderIds.map(Number)).size!==placeholders.length))fail('Multiple native body placeholders require distinct explicit placeholder indexes');
+  const number=(node,key)=>{const raw=attr(node,key),v=Number(raw);return raw!=null&&Number.isSafeInteger(v)&&String(v)===raw?v:null};
+  const position=shape=>{try{
+   const transform=exact(exact(shape,'spPr',pNS),'xfrm',aNS),size=exact(x.presentation,'sldSz',pNS);
+   if((attr(transform,'rot')!=null&&number(transform,'rot')!==0)||['flipH','flipV'].some(key=>attr(transform,key)!=null&&!['0','false'].includes(attr(transform,key)))||kids(transform).length!==2)return null;
+   const off=exact(transform,'off',aNS),ext=exact(transform,'ext',aNS),left=number(off,'x'),top=number(off,'y'),w=number(ext,'cx'),h=number(ext,'cy'),sw=number(size,'cx'),sh=number(size,'cy');
+   if(kids(off).length||kids(ext).length||[left,top,w,h,sw,sh].some(v=>v===null)||left<0||top<0||w<=0||h<=0||sw<=0||sh<=0||left>sw-w||top>sh-h)return null;
+   return {x:left/sw,y:top/sh,width:w/sw,height:h/sh};
+  }catch{return null}};
+  const xml=decoder.decode(await x.zip.part(x.slidePart,outerLimit)),results=[];
+  for(const [index,ph] of placeholders.entries()){
+   const desc={index:index+1,placement:null};
+   try{
+    if(ph.namespaceURI!==pNS||kids(ph).length)fail('Unsupported native body placeholder');
+    const shape=one(kids(x.tree,'sp').filter(s=>all(s,'ph').includes(ph)),'Body must be a top-level shape');
+    if(shape.namespaceURI!==pNS)fail('Unsupported native body shape namespace');
+    desc.placement=position(shape);
+    const nv=exact(shape,'nvSpPr',pNS),nvpr=exact(nv,'nvPr',pNS),nvshape=exact(nv,'cNvPr',pNS),shapeId=attr(nvshape,'id'),shapeNumber=number(nvshape,'id');
+    desc.shapeId=shapeId;desc.shapeName=(attr(nvshape,'name')||'').slice(0,180);
+    if(exact(nvpr,'ph',pNS)!==ph||shapeNumber===null||shapeNumber<1||shapeNumber>0xffffffff||all(x.slideRoot,'cNvPr').filter(n=>attr(n,'id')===shapeId).length!==1||attr(nvshape,'hidden')!=null&&!['0','false'].includes(attr(nvshape,'hidden')))fail('Body placeholder or shape identity is ambiguous');
+    const body=exact(shape,'txBody',pNS),para=exact(body,'p',aNS),props=exact(para,'pPr',aNS),run=exact(para,'r',aNS),textNode=exact(run,'t',aNS),noBullet=exact(props,'buNone',aNS);
+    strict(body,['bodyPr','lstStyle','p']);strict(para,['pPr','r','endParaRPr']);strict(run,['rPr','t']);
+    if(kids(noBullet).length||['buNone','buChar','buAutoNum','buBlip','buClr','buClrTx','buFont','buFontTx','buSzPct','buSzPts','buSzTx'].some(name=>all(props,name).some(n=>n!==noBullet))||attr(props,'lvl')!=null&&attr(props,'lvl')!=='0')fail('Body requires an explicitly unbulleted simple paragraph');
+    if(kids(textNode).length||all(body,'t').length!==1||['fld','br','hlinkClick','hlinkMouseOver'].some(n=>all(shape,n).length)||!safeBodyText(textNode.textContent))fail('Body requires a single bounded text run without fields, breaks or links');
+    if(all(x.slideRoot,'txBody').some(n=>n!==body&&all(n,'t').map(t=>t.textContent).join('').trim()===textNode.textContent))fail('Body text is duplicated elsewhere on the slide');
+    const target={kind:'body',shapeId,paragraphIndex:0,text:textNode.textContent,supported:true},identity={kind:'slideBody',sha256:x.sha256,slideNumber:x.slideNumber,slidePart:x.slidePart,slideRelId:x.slideRelId,shapeId,placeholderType:'body',paragraphIndex:0};
+    patchTitleXML(xml,{...target,kind:'slide'},target.text);results.push({...desc,text:target.text,identity,supported:true,target});
+   }catch(error){results.push({...desc,supported:false,reason:String(error.message||error).slice(0,300)})}
+  }
+  // Even when the body text is different, multiple placeholders require
+  // actual separated placement and cannot be selected by order or name.
+  if(results.length>1&&(results.some(r=>!r.placement)||results.some((r,i)=>results.slice(i+1).some(s=>['x','y','width','height'].every(k=>Math.abs(r.placement[k]-s.placement[k])<.03))))){
+   for(const r of results){r.supported=false;r.reason='Multiple native body placeholders require distinct verified physical placement';delete r.identity;delete r.target;}
+  }
+  return {...x,xml,bodies:results};
+ }
+ async function listSlideBodies(file,slideNumber){const x=await inspectSlideBodies(file,slideNumber);return {slideNumber,sha256:x.sha256,bodies:x.bodies.map(({target,...descriptor})=>descriptor)}}
+ async function bodySelection(file,identity){if(identity?.kind!=='slideBody')fail('Choose an explicit native body identity');const x=await inspectSlideBodies(file,identity.slideNumber),descriptor=one(x.bodies.filter(b=>b.shapeId===identity.shapeId),'Selected body placeholder is missing or ambiguous');if(!descriptor.supported)fail(descriptor.reason);if(!sameFields(identity,descriptor.identity))fail('Selected body identity changed since preview');return {...x,descriptor}}
+ async function previewSlideBody(file,identity){const {descriptor}=await bodySelection(file,identity);return {identity:descriptor.identity,body:descriptor.target,placement:descriptor.placement,series:[]}}
+ async function reviseSlideBody(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
+  if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');
+  const identity=proposal?.identity,change=proposal?.change;if(change?.kind!=='body')fail('Choose exactly one previewed native body paragraph');
+  const target=await bodySelection(file,identity),body=target.descriptor.target;
+  if(!sameFields(change.target,body)||!safeBodyText(change.value)||change.value===body.text)fail('Body is stale, unchanged or invalid');
+  const patched=encoder.encode(patchTitleXML(target.xml,{...body,kind:'slide'},change.value)),changes=new Map([[identity.slidePart,patched]]);
+  const updated=await rewriteArchive(target.bytes,changes,Zip),afterZip=archiveBound(updated,outerLimit),verified=await compareParts(target.zip,afterZip,new Set(changes.keys()),outerLimit);
+  if(!identical(await afterZip.part(identity.slidePart,outerLimit),patched))fail('Selected slide XML changed unexpectedly');
+  const blob=new Blob([updated],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}),modified=new File([blob],file.name,{type:blob.type}),sha256=await digest(updated),after=await bodySelection(modified,{...identity,sha256});
+  if(after.descriptor.target.text!==change.value||!eq(after.descriptor.placement,target.descriptor.placement))fail('Revised body did not match expected identity and text');
+  return {file:blob,sha256,changedParts:[identity.slidePart],changedWorkbookParts:[],verifiedUnchangedParts:verified,verifiedUnchangedWorkbookParts:0};
+ }
  async function revise(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
   if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');const identity=proposal?.identity,change=proposal?.change;
   if(!identity||!change||!['title','seriesValues'].includes(change.kind))fail('Choose exactly one previewed title or series-value revision');
@@ -354,5 +418,5 @@
   }
   return {identity:plan.identity,change,report};
  }
- const api={preview,previewFrame,listChartFrames,revise,previewSlideTitle,reviseSlideTitle,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
+ const api={preview,previewFrame,listChartFrames,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
 })();
