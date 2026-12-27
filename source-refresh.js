@@ -1,7 +1,7 @@
 // Local-only chart refresh. Explicit stable key and metric bindings; no fetching,
 // normalization, aggregation, sorting, or mutation of the current project.
 const SourceRefresh=(()=>{
- const issued=new WeakMap(),panelIssued=new WeakMap();
+ const issued=new WeakMap(),panelIssued=new WeakMap(),detachIssued=new WeakMap();
  const clone=value=>JSON.parse(JSON.stringify(value));
  const own=(value,key)=>Object.prototype.hasOwnProperty.call(value,key);
  const fail=message=>{throw new Error(message)};
@@ -158,7 +158,8 @@ const SourceRefresh=(()=>{
     const order=layout.chartCategoryOrder({rows:table.rows,categoryOrder:opts.categoryOrder});
     opts.dataBases=plan.changes.rows.map((_,i)=>i<order.length&&!changed.has(table.rows[order[i]][0])?opts.dataBases[i]??null:null);
    }
-   patch={localTable:{...clone(table),rows:clone(plan.changes.rows)},chartOptions:opts};
+   const evidence=Object.fromEntries(['sourceLinks','sourceRows','sourceRetrievedAt','sourceNote','webDataEdited'].filter(key=>own(table,key)).map(key=>[key,clone(plan.changes[key])]));
+   patch={localTable:{...clone(table),...evidence,rows:clone(plan.changes.rows)},chartOptions:opts};
   }
   const panelPlan=freeze({...plan,blockId:id,panelChanges:patch,warnings:[...plan.warnings,...(plan.changed&&block.chartOptions?.dataBases?.length?['Changed or newly appended panel rows have blank unverified contributing bases.']:[]),'Only this independent panel is refreshed; the slide’s shared table and other panels stay unchanged.']});
   panelIssued.set(panelPlan,JSON.stringify(host));
@@ -168,6 +169,52 @@ const SourceRefresh=(()=>{
   if(!panelIssued.has(plan)||panelIssued.get(plan)!==JSON.stringify(host))fail('Panel refresh preview is invalid or the slide changed. Preview again.');
   return clone(plan.panelChanges);
  }
- return {preview,apply,canRefreshPanel,previewPanel,applyPanel};
+ // Deliberate detachment is fail-closed: only an unchanged fully-rendered
+ // slide may be converted. The renderer callback is the existing Studio SVG
+ // engine, not an approximation of the panel's visible geometry.
+ function canDetachPanel(host,block){
+  return block?.kind==='chart'&&!block.localTable&&!block.locked&&panelTypes.has(block.chartType)&&!block.chartOptions?.divergingProfile&&!block.animateChart&&host.motion!=='build';
+ }
+ function sourceEvidence(host,all){
+  const valid=link=>{try{const parsed=new URL(link?.url);return ['https:','http:'].includes(parsed.protocol)&&!parsed.username&&!parsed.password&&typeof link.title==='string';}catch{return false}};
+  const links=(host.sourceLinks||[]).filter(valid).map(({title,url})=>({title,url}));
+  if(links.length!==(host.sourceLinks||[]).length||links.length>12||links.some(item=>item.title.length>2000||item.url.length>4000)||['source','sourceNote','sourceRetrievedAt','link'].some(key=>typeof host[key]==='string'&&host[key].length>2000))fail('Review the slide’s source references before detaching.');
+  const urls=new Set(links.map(link=>link.url));
+  const aligned=Array.isArray(host.sourceRows)&&host.sourceRows.length===host.rows.length&&host.sourceRows.every(row=>Array.isArray(row)&&row.every(url=>typeof url==='string'&&urls.has(url)));
+  const exact=all&&!host.webDataEdited&&aligned;
+  const result={source:host.source||'Copied chart data',sourceLinks:links,sourceRows:exact?clone(host.sourceRows):[],sourceRetrievedAt:host.sourceRetrievedAt||'',sourceNote:host.sourceNote||'',link:links.some(item=>item.url===host.link)?host.link:'',webDataEdited:!!(host.webDataEdited||links.length&&!exact)};
+  const warning=!links.length?'No published citations on this shared chart; copied local values only.':!exact?'The original citations are retained as references; row-level evidence does not establish every selected metric.':'Source references and verified row evidence are retained.';
+  return {result,warning};
+ }
+ function previewDetach(host,id,render){
+  const block=host.infographic?.blocks.find(item=>item.id===id);
+  if(!canDetachPanel(host,block))fail('Choose an unlocked shared category chart without an active build.');
+  table(host,'Chart');if(!host.rows.length||host.rows.length>500)fail('Detach requires 1–500 chart rows.');
+  const selected=block.chartSeries?.filter(i=>i>0&&i<host.headers.length);
+  const columns=selected?.length?selected:block.series?[Math.min(host.headers.length-1,Math.max(1,block.series))]:[];
+  const mapping=columns.length?columns:host.headers.slice(1).map((_,i)=>i+1);
+  const layout=typeof chartPanelData==='function'?{chartPanelData,chartCategoryOrder}:require('./category-layout.js');
+  const current=layout.chartPanelData(host,block,columns);
+  const headers=[host.headers[0],...mapping.map(i=>host.headers[i])];
+  if(new Set(headers).size!==headers.length)fail('Use unique visible column names before detaching.');
+  const rows=host.rows.map(row=>[row[0],...mapping.map(i=>row[i])]);
+  indexRows(rows,0,'Chart');
+  rows.forEach((row,i)=>row.slice(1).forEach((value,j)=>validateMetric(value,'Chart row '+(i+1)+' / '+headers[j+1])));
+  const all=mapping.length===host.headers.length-1;
+  const {result:evidence,warning}=sourceEvidence(host,all);
+  const opts={...clone(block.chartOptions||{}),color:current.color,seriesColors:clone(current.seriesColors),pointColors:clone(current.pointColors),categoryColorSlots:clone(current.categoryColorSlots)};
+  const blockChanges={localTable:{headers,rows,...evidence},chartOptions:opts,chartSeries:columns.length?mapping.map((_,i)=>i+1):[],series:0};
+  const next={...host,infographic:{...host.infographic,blocks:host.infographic.blocks.map(item=>item.id===id?{...item,...blockChanges}:item)}};
+  if(typeof render!=='function')fail('A verified render comparison is required before detaching.');
+  const comparable=markup=>markup.replaceAll(' data-info-local-table="true"','');
+  if(comparable(render(host))!==comparable(render(next)))fail('Detaching would change this slide’s rendered appearance (for example, shared-series exclusions or bound styles). Keep the shared panel or simplify its bindings first.');
+  const plan=freeze({blockId:id,blockChanges:clone(blockChanges),headers:clone(headers),rows:rows.length,warnings:[warning,'Only the selected chart gets an independent copy. No shared values, other panels or styles change.']});
+  detachIssued.set(plan,JSON.stringify(host));return plan;
+ }
+ function applyDetach(host,plan){
+  if(!detachIssued.has(plan)||detachIssued.get(plan)!==JSON.stringify(host))fail('Detach preview is invalid or the slide changed. Preview again.');
+  return clone(plan.blockChanges);
+ }
+ return {preview,apply,canRefreshPanel,previewPanel,applyPanel,canDetachPanel,previewDetach,applyDetach};
 })();
 if(typeof module!=='undefined')module.exports=SourceRefresh;

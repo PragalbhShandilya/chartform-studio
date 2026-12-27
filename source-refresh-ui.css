@@ -12,3 +12,7 @@
 #refreshPreview td,#refreshPreview th{overflow-wrap:anywhere;text-align:left}
 #refreshStatus{min-height:1.4em}
 @media(max-width:520px){#sourceRefreshDialog .refresh-fields,#sourceRefreshDialog fieldset{grid-template-columns:minmax(0,1fr)}#sourceRefreshDialog{padding:14px}}
+
+#detachPanelDialog{width:min(470px,calc(100vw - 30px));box-sizing:border-box;max-height:90dvh;overflow:auto}
+#detachPanelDialog .refresh-confirm{display:flex;gap:8px;align-items:flex-start;margin:12px 0}
+#detachPanelDialog .refresh-confirm input{width:auto;flex-shrink:0;margin-top:4px}

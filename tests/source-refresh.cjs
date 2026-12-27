@@ -131,3 +131,40 @@ for(const term of ['North · Sales: 120','South · Sales: 0','East · Sales: -25
 assert.doesNotMatch(independentMarkup,/West · Sales: 0/);
 assert.match(independentMarkup,/data-info-local-table="true" data-info-id="local"/);
 console.log('Independent panel refresh preserves host, local appearance, row order, values, provenance and roundtrip SVG.');
+
+// Detach exactly the mapped series, without changing shared chart geometry,
+// local evidence, other panels, or the source table. The real SVG renderer
+// must agree; a future renderer change that alters the slide fails closed.
+const publication={title:'Synthetic source',url:'https://example.invalid/source'};
+const sharedBlock={id:'shared-chart',kind:'chart',chartType:'combo',title:'Current margin',chartSeries:[1,2],series:0,x:32,y:32,width:430,height:250,chartOptions:{color:'#123456',seriesColors:{1:'#654321'},pointColors:{'0:0':'#abcdef'},categoryColorSlots:[4,2,7],comboSecondaryAxis:true}};
+const detachHost={...initial,headers:['Region','Sales','Margin','Unrelated'],rows:[['North',100,10,999],['West',40,null,888],['South',0,-5,777]],source:'Published example',sourceLinks:[publication],sourceRows:Array.from({length:3},()=>[publication.url]),sourceRetrievedAt:'2026-12-01',sourceNote:'Synthetic published source',infographic:{format:'landscape',blocks:[sharedBlock,{id:'other-metric',kind:'metric',series:3,title:'Unrelated total',stat:'sum'}]}};
+const renderDetach=model=>InfographicStudio.render(model,chart=>context.svg(-1,chart,false,null,true));
+const beforeDetach=JSON.stringify(detachHost);
+const detachPlan=Refresh.previewDetach(detachHost,'shared-chart',renderDetach);
+const detached=Refresh.applyDetach(detachHost,detachPlan);
+assert.deepEqual(detached.localTable.headers,['Region','Sales','Margin']);
+assert.deepEqual(detached.localTable.rows,[['North',100,10],['West',40,null],['South',0,-5]]);
+assert.deepEqual(detached.localTable.sourceLinks,[publication]);
+assert.deepEqual(detached.localTable.sourceRows,[]);
+assert.equal(detached.localTable.webDataEdited,true);
+assert.deepEqual(detached.chartSeries,[1,2]);
+assert.deepEqual(detached.chartOptions.pointColors,sharedBlock.chartOptions.pointColors);
+assert.equal(JSON.stringify(detachHost),beforeDetach);
+assert.throws(()=>Refresh.applyDetach({...detachHost,title:'Other'},detachPlan),/slide changed/);
+assert.throws(()=>Refresh.previewDetach(detachHost,'shared-chart',()=>Math.random().toString()),/rendered appearance/);
+const afterDetach={...detachHost,infographic:{...detachHost.infographic,blocks:[{...sharedBlock,...detached},detachHost.infographic.blocks[1]]}};
+afterDetach.infographic=InfographicStudio.normalize(afterDetach.infographic);
+assert.deepEqual(afterDetach.infographic.blocks[0].localTable.sourceLinks,[publication]);
+assert.deepEqual(afterDetach.rows,detachHost.rows);
+const allHost={...detachHost,headers:['Region','Sales','Margin'],rows:detachHost.rows.map(row=>row.slice(0,3)),infographic:{format:'landscape',blocks:[sharedBlock]}};
+const allPlan=Refresh.previewDetach(allHost,'shared-chart',renderDetach);
+assert.deepEqual(allPlan.blockChanges.localTable.sourceRows,allHost.sourceRows);
+assert.equal(allPlan.blockChanges.localTable.webDataEdited,false);
+assert.throws(()=>Refresh.previewDetach({...detachHost,motion:'build'},'shared-chart',renderDetach),/active build/);
+const unrelatedRows={...detachHost,headers:['Region','Sales','Unrelated'],rows:[['A',10,null],['B',null,20]],infographic:{format:'landscape',blocks:[{...sharedBlock,chartType:'bar',chartSeries:[1],chartOptions:{}},{...sharedBlock,id:'second-chart',chartType:'bar',chartSeries:[2],chartOptions:{},x:480}]}};
+assert.throws(()=>Refresh.previewDetach(unrelatedRows,'shared-chart',renderDetach),/rendered appearance/);
+const later=Refresh.previewPanel({...afterDetach,infographic:{...afterDetach.infographic,blocks:[{...afterDetach.infographic.blocks[0],localTable:{...allPlan.blockChanges.localTable}},afterDetach.infographic.blocks[1]]}},'shared-chart',source,{...binding,missing:'blank',added:'append'});
+assert.deepEqual(later.panelChanges.localTable.sourceLinks,[publication]);
+assert.deepEqual(later.panelChanges.localTable.sourceRows,[]);
+assert.equal(later.panelChanges.localTable.webDataEdited,true);
+console.log('Shared panel detachment proves exact render equality, selected columns, local citations and safe failure for changed geometry.');

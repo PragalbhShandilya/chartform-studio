@@ -146,4 +146,37 @@
    const message=panelId?'Panel data refreshed. Shared data is unchanged.':'Chart data refreshed. Undo restores the previous values and styles.';dialog.close();notice(message);
   }catch(error){invalidate();setStatus(error.message);}
  });
+ // Preview detachment separately; no source table is loaded or modified.
+ const detachButton=byId('detachSharedPanel');
+ if(detachButton){
+  const modal=document.createElement('dialog');modal.id='detachPanelDialog';modal.setAttribute('aria-labelledby','detachPanelHeading');
+  modal.innerHTML='<h2 id="detachPanelHeading">Detach this chart?</h2><p id="detachPanelStatus" role="status"></p><ul id="detachPanelDetails"></ul><label class="refresh-confirm"><input id="confirmDetachPanel" type="checkbox">Create an independent copy. Future shared-sheet edits will not update this chart.</label><div class="data-actions"><button id="applyDetachPanel" type="button" class="primary" disabled>Detach panel</button><button id="cancelDetachPanel" type="button">Cancel</button></div>';
+  document.body.append(modal);
+  const message=byId('detachPanelStatus'),details=byId('detachPanelDetails'),confirm=byId('confirmDetachPanel'),save=byId('applyDetachPanel');
+  let detachPlan=null,detachBefore=null;
+  detachButton.addEventListener('click',()=>{
+   detachPlan=null;detachBefore=state;details.replaceChildren();confirm.checked=false;confirm.disabled=true;save.disabled=true;
+   try{
+    if(hasWorkingDataDraft()||hasFormulaDrafts())throw Error('Apply or discard pending chart edits first.');
+    detachPlan=SourceRefresh.previewDetach(state,byId('infoBlockSelect').value,project=>svg(-1,project,false,null,true));
+    message.textContent='The current slide renders identically after detachment.';
+    details.append(makeElement('li',detachPlan.rows+' categories · '+detachPlan.headers.slice(1).join(', ')));
+    for(const warning of detachPlan.warnings)details.append(makeElement('li',warning));
+    confirm.disabled=false;
+   }catch(error){message.textContent=error.message;}
+   modal.showModal();
+  });
+  confirm.addEventListener('change',()=>save.disabled=!confirm.checked||!detachPlan);
+  byId('cancelDetachPanel').addEventListener('click',()=>modal.close());
+  save.addEventListener('click',()=>{
+   try{
+    if(!detachPlan||!confirm.checked||state!==detachBefore||byId('infoBlockSelect').value!==detachPlan.blockId||hasWorkingDataDraft()||hasFormulaDrafts())throw Error('Slide or selection changed. Preview detachment again.');
+    const patch=SourceRefresh.applyDetach(state,detachPlan),before=state;
+    changeInfoBlock(detachPlan.blockId,patch);
+    if(state===before)throw Error('Panel is locked. Unlock it and preview again.');
+    modal.close();notice('Panel detached. Future shared data edits will not change this chart.');
+   }catch(error){message.textContent=error.message;save.disabled=true;}
+  });
+  modal.addEventListener('close',()=>{detachPlan=null;detachBefore=null;confirm.checked=false;save.disabled=true;});
+ }
 })();
