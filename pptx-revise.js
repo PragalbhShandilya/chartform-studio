@@ -49,7 +49,7 @@
   if(!/^ppt\/slides\/[^/]+\.xml$/i.test(slidePart))fail('Unexpected slide part');
   const slideRoot=await zip.xml(slidePart),tree=child(child(slideRoot,'cSld'),'spTree');
   if(slideRoot.localName!=='sld'||!tree)fail('Invalid slide');
-  return {bytes,zip,slideNumber,slidePart,slideRoot,tree,presentation,sha256:await digest(bytes),slideRelations:await readRelations(zip,slidePart)};
+  return {bytes,zip,slideNumber,slidePart,slideRelId:relID(ids[slideNumber-1]),slideRelationship:manifestRels.get(relID(ids[slideNumber-1])),slideRoot,tree,presentation,sha256:await digest(bytes),slideRelations:await readRelations(zip,slidePart)};
  }
  // An explicit native frame is identified by its stable nonvisual ID and
  // exact chart relationship and part, never by frame order or a fuzzy title.
@@ -251,6 +251,49 @@
  function identical(a,b){if(a.byteLength!==b.byteLength)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true}
  async function compareParts(before,after,changed,limit){const original=[...before.entries.keys()].sort(),next=[...after.entries.keys()].sort();if(!eq(original,next))fail('Package part list changed unexpectedly');let verified=0;for(const name of original){if(changed.has(name))continue;const [a,b]=await Promise.all([before.part(name,limit),after.part(name,limit)]);if(!identical(a,b))fail('An unrelated package part changed: '+name);verified++}return verified}
  async function rewriteArchive(bytes,changes,Zip){const writable=await Zip.loadAsync(bytes);for(const [path,value] of changes){if(!writable.file(path))fail('Selected package part disappeared');writable.file(path,value,{createFolders:false})}return writable.generateAsync({type:'uint8array',compression:'DEFLATE'})}
+ // Standalone semantic-title editing deliberately does not import, guess a
+ // title from font size, reuse chart data, or expand ordinary chart revision.
+ async function inspectSlideTitle(file,slideNumber){
+  const x=await slideContext(file,slideNumber),pNS='http://schemas.openxmlformats.org/presentationml/2006/main',aNS='http://schemas.openxmlformats.org/drawingml/2006/main',rNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const direct=(node,name,ns)=>{const items=kids(node,name);if(items.length!==1||items[0].namespaceURI!==ns)fail('Missing or ambiguous native title structure: '+name);return items[0]};
+  const strict=(node,allowed)=>{const seen=new Set();for(const n of kids(node)){if(n.namespaceURI!==aNS||!allowed.includes(n.localName)||seen.has(n.localName))fail('Complex native title text structure is unsupported');seen.add(n.localName)}};
+  if(x.presentation.namespaceURI!==pNS||x.slideRoot.namespaceURI!==pNS||direct(direct(x.slideRoot,'cSld',pNS),'spTree',pNS)!==x.tree||x.slideRelationship?.type!==rNS+'/slide')fail('Unsupported native slide relationship or structure');
+  const manifestIds=kids(direct(x.presentation,'sldIdLst',pNS),'sldId'),manifestId=manifestIds[x.slideNumber-1];
+  if(manifestId?.namespaceURI!==pNS||Array.from(manifestId.attributes||[]).filter(a=>a.localName==='id'&&a.namespaceURI===rNS&&a.value===x.slideRelId).length!==1)fail('Unsupported native slide relationship identity');
+  if(all(x.slideRoot,'chart').length||all(x.slideRoot,'graphicData').some(n=>/chart/i.test(attr(n,'uri')||''))||[...x.slideRelations.values()].some(r=>['chart','chartex'].includes(r.type.split('/').at(-1).toLowerCase())))fail('Title-only revision requires a chart-free slide');
+  const placeholders=all(x.slideRoot,'ph').filter(n=>['title','ctrTitle'].includes(attr(n,'type')));
+  const ph=one(placeholders,'Requires exactly one explicit native title placeholder');
+  if(ph.namespaceURI!==pNS||kids(ph).length)fail('Unsupported native title placeholder');
+  const candidate=kids(x.tree,'sp').filter(shape=>all(shape,'ph').includes(ph));
+  const shape=one(candidate,'Native title must be a top-level shape');
+  if(shape.namespaceURI!==pNS)fail('Unsupported native title shape namespace');
+  const nv=direct(shape,'nvSpPr',pNS),nvpr=direct(nv,'nvPr',pNS),nvshape=direct(nv,'cNvPr',pNS),shapeId=attr(nvshape,'id');
+  if(direct(nvpr,'ph',pNS)!==ph||!shapeId||!Number.isSafeInteger(Number(shapeId))||Number(shapeId)<1||Number(shapeId)>0xffffffff||String(Number(shapeId))!==shapeId||all(x.slideRoot,'cNvPr').filter(n=>attr(n,'id')===shapeId).length!==1||attr(nvshape,'hidden')!=null&&!['0','false'].includes(attr(nvshape,'hidden')))fail('Title placeholder or shape identity is ambiguous');
+  const body=direct(shape,'txBody',pNS),paragraph=direct(body,'p',aNS),run=direct(paragraph,'r',aNS),textNode=direct(run,'t',aNS);
+  strict(body,['bodyPr','lstStyle','p']);strict(paragraph,['pPr','r','endParaRPr']);strict(run,['rPr','t']);
+  if(kids(textNode).length||all(body,'t').length!==1||['fld','br','hlinkClick','hlinkMouseOver'].some(n=>all(shape,n).length)||!safeText(textNode.textContent))fail('Title must be a single bounded text run without fields, breaks or links');
+  if(all(x.slideRoot,'txBody').some(n=>n!==body&&all(n,'t').map(t=>t.textContent).join('').trim()===textNode.textContent))fail('Title text is duplicated elsewhere on the slide');
+  const identity={kind:'slideTitle',sha256:x.sha256,slideNumber:x.slideNumber,slidePart:x.slidePart,slideRelId:x.slideRelId,shapeId,placeholderType:attr(ph,'type')};
+  const title={kind:'slide',shapeId,text:textNode.textContent,supported:true};
+  // Lexically verify patchable XML before offering a plan. Replacing the
+  // current value exercises the exact path without modifying the package.
+  const xml=decoder.decode(await x.zip.part(x.slidePart,outerLimit));patchTitleXML(xml,title,title.text);
+  return {...x,identity,title,xml};
+ }
+ async function previewSlideTitle(file,slideNumber){const x=await inspectSlideTitle(file,slideNumber);return {identity:x.identity,title:x.title,series:[]}}
+ async function reviseSlideTitle(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
+  if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');
+  const identity=proposal?.identity,change=proposal?.change;
+  if(identity?.kind!=='slideTitle'||change?.kind!=='title')fail('Choose exactly one previewed native slide title');
+  const target=await inspectSlideTitle(file,identity.slideNumber);
+  if(!sameFields(identity,target.identity)||!sameFields(change.target,target.title)||!safeText(change.value)||Array.from(change.value).some(ch=>ch.length===1&&ch.charCodeAt(0)>=0xd800&&ch.charCodeAt(0)<=0xdfff)||change.value===target.title.text)fail('Title is ambiguous, stale, unchanged or invalid');
+  const patched=encoder.encode(patchTitleXML(target.xml,target.title,change.value)),changes=new Map([[identity.slidePart,patched]]);
+  const updated=await rewriteArchive(target.bytes,changes,Zip),afterZip=archiveBound(updated,outerLimit),verified=await compareParts(target.zip,afterZip,new Set(changes.keys()),outerLimit);
+  if(!identical(await afterZip.part(identity.slidePart,outerLimit),patched))fail('Selected slide XML changed unexpectedly');
+  const blob=new Blob([updated],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}),modified=new File([blob],file.name,{type:blob.type}),sha256=await digest(updated),after=await inspectSlideTitle(modified,identity.slideNumber);
+  if(!sameFields(after.identity,{...identity,sha256})||after.title.text!==change.value)fail('Revised slide title did not match expected identity and text');
+  return {file:blob,sha256,changedParts:[identity.slidePart],changedWorkbookParts:[],verifiedUnchangedParts:verified,verifiedUnchangedWorkbookParts:0};
+ }
  async function revise(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
   if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');const identity=proposal?.identity,change=proposal?.change;
   if(!identity||!change||!['title','seriesValues'].includes(change.kind))fail('Choose exactly one previewed title or series-value revision');
@@ -311,5 +354,5 @@
   }
   return {identity:plan.identity,change,report};
  }
- const api={preview,previewFrame,listChartFrames,revise,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
+ const api={preview,previewFrame,listChartFrames,revise,previewSlideTitle,reviseSlideTitle,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
 })();
