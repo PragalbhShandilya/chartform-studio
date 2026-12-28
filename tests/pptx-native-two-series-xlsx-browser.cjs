@@ -52,6 +52,7 @@ const root=path.resolve(__dirname,'..');
    if(type==='bar'){original=f;target=t;review=r;staged=stagedReview;ids=candidates;originalHash=digest}
   }
   const refused=[];async function bad(label,fn,rx){try{await fn()}catch(e){ok(rx.test(e.message),label+' wrong refusal: '+e.message);refused.push(label);return}throw Error(label+' unexpectedly passed')}
+  const strictZip=await JSZip.loadAsync(await source.arrayBuffer()),strictPart='xl/worksheets/sheet1.xml',strictOriginal=await strictZip.file(strictPart).async('string'),strictXML=strictOriginal.replace('<c r="B2"','<c xmlns:q="urn:qa" q:s="99" r="B2"');ok(strictXML!==strictOriginal,'qualified style fixture');strictZip.file(strictPart,strictXML);const strictFile=xlsx(await strictZip.generateAsync({type:'uint8array',compression:'DEFLATE'})),strictSelection=await W.inspect(strictFile);await bad('qualified source cell style99',()=>api.preview(original,strictFile,{...target,selection:strictSelection.sheets[0]}),/cell identity|ambiguous workbook attribute/i);
   const map=(i,patch)=>({...target,mappings:target.mappings.map((m,j)=>i===j?{...m,...patch}:m)});
   ok(staged.reviewedProposalSHA256===await W.reviewFingerprint(review)&&review.targets.every(t=>t.sourceMapping.category.columnIndex===1&&t.sourceMapping.metric.numericMode==='general'),'full two series review binding missing');
   const legacyStage={...staged};delete legacyStage.reviewedProposalSHA256;await bad('legacy incomplete stage',()=>api.reviseBatch(original,source,target,review,legacyStage,{approveAll:true,JSZip}),/Final review changed/);

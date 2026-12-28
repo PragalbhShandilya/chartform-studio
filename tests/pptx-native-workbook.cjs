@@ -68,6 +68,44 @@ async function main(){
  const explicitFalse=asXlsx(await editXlsx(raw,'xl/worksheets/sheet1.xml',s=>s.replace('</worksheet>','<sheetFormatPr zeroHeight="0"/><sheetPr filterMode="false"/></worksheet>'))),falseSel=(await Workbook.inspect(explicitFalse)).sheets[0];assert.deepEqual((await Workbook.readSelected(explicitFalse,falseSel)).rows,table.rows);
  const a=await zip(deckBytes),b=await zip(newBytes);await bytesIdenticalExcept(await read(a,plan.identity.workbookPart),await read(b,plan.identity.workbookPart),['xl/worksheets/sheet1.xml']);
  const sheet='xl/worksheets/sheet1.xml';
+ // Exact shared source ambiguity guards (all local synthetic XML).
+ const strictSourceCases=[
+  ['qualified row hidden',sheet,s=>s.replace('<row r="3"','<row xmlns:q="urn:qa" q:hidden="1" r="3"')],
+  ['duplicate qualified row hidden',sheet,s=>s.replace('<row r="3"','<row xmlns:q="urn:qa" hidden="0" q:hidden="1" r="3"')],
+  ['case-only row Hidden',sheet,s=>s.replace('<row r="3"','<row Hidden="0" r="3"')],
+  ['zero-height row',sheet,s=>s.replace('<row r="3"','<row ht="0" customHeight="1" r="3"')],
+  ['invalid row height',sheet,s=>s.replace('<row r="3"','<row ht="-1" r="3"')],
+  ['collapsed row',sheet,s=>s.replace('<row r="3"','<row collapsed="1" r="3"')],
+  ['qualified row style',sheet,s=>s.replace('<row r="3"','<row xmlns:q="urn:qa" q:s="1" r="3"')],
+  ['qualified numeric cell style',sheet,s=>s.replace('<c r="B3"','<c xmlns:q="urn:qa" q:s="999" r="B3"')],
+  ['qualified numeric cell style99',sheet,s=>s.replace('<c r="B3"','<c xmlns:q="urn:qa" q:s="99" r="B3"')],
+  ['nested row and cell outside sheetData',sheet,s=>s.replace('</worksheet>','<sheetPr><row r="3"><c r="B3"><v>999</v></c></row></sheetPr></worksheet>')],
+  ['nested column outside cols',sheet,s=>s.replace('</worksheet>','<sheetPr><col min="1" max="1" hidden="1"/></sheetPr></worksheet>')],
+  ['nested sheet outside sheet list','xl/workbook.xml',s=>s.replace('</workbook>','<bookViews><sheet name="Other" sheetId="99" r:id="rId99"/></bookViews></workbook>')],
+  ['nested XF outside style list','xl/styles.xml',s=>s.replace('<fonts count="1"><font/>','<fonts count="1"><font><xf numFmtId="0"/></font>')],
+  ['qualified cell type',sheet,s=>s.replace('<c r="B3"','<c xmlns:q="urn:qa" q:t="b" r="B3"')],
+  ['qualified raw identity',sheet,s=>s.replace('<c r="B3"','<c xmlns:q="urn:qa" q:r="C3" r="B3"')],
+  ['qualified numeric leaf metadata',sheet,s=>s.replace('<v>7.0e0</v>','<v xmlns:q="urn:qa" q:meta="1">7.0e0</v>')],
+  ['nested numeric value metadata',sheet,s=>s.replace('<v>7.0e0</v>','<v><q:extra xmlns:q="urn:qa">7.0e0</q:extra></v>')],
+  ['qualified inline string metadata',sheet,s=>s.replace('<t>Mar</t>','<t xmlns:q="urn:qa" q:meta="0">Mar</t>')],
+  ['qualified default hidden rows',sheet,s=>s.replace('</worksheet>','<sheetFormatPr xmlns:q="urn:qa" q:zeroHeight="1"/></worksheet>')],
+  ['zero default row height',sheet,s=>s.replace('</worksheet>','<sheetFormatPr defaultRowHeight="0"/></worksheet>')],
+  ['qualified filtering',sheet,s=>s.replace('</worksheet>','<sheetPr xmlns:q="urn:qa" q:filterMode="1"/></worksheet>')],
+  ['qualified hidden column',sheet,s=>s.replace('</worksheet>','<cols><col xmlns:q="urn:qa" q:hidden="1" min="1" max="1"/></cols></worksheet>')],
+  ['overlapping columns',sheet,s=>s.replace('</worksheet>','<cols><col min="1" max="2"/><col min="2" max="3"/></cols></worksheet>')],
+  ['qualified column style',sheet,s=>s.replace('</worksheet>','<cols><col xmlns:q="urn:qa" q:style="1" min="1" max="1"/></cols></worksheet>')],
+  ['qualified shared string leaf','xl/sharedStrings.xml',s=>s.replace('<t>Feb</t>','<t xmlns:q="urn:qa" q:meta="1">Feb</t>')],
+  ['qualified General XF','xl/styles.xml',s=>s.replace('<xf numFmtId="0" fontId="0"','<xf xmlns:q="urn:qa" q:numFmtId="9" numFmtId="0" fontId="0"')],
+  ['case-only General XF','xl/styles.xml',s=>s.replace('<xf numFmtId="0" fontId="0"','<xf NumFmtId="9" numFmtId="0" fontId="0"')],
+  ['malformed General XF boolean','xl/styles.xml',s=>s.replace('xfId="0"/>','xfId="0" applyNumberFormat="maybe"/>')],
+  ['qualified source sheet state','xl/workbook.xml',s=>s.replace('<sheet name="Monthly data"','<sheet xmlns:q="urn:qa" q:state="veryHidden" name="Monthly data"')],
+  ['case-only state','xl/workbook.xml',s=>s.replace('<sheet name="Monthly data"','<sheet State="visible" name="Monthly data"')],
+  ['duplicate relationship ID qualifier','xl/workbook.xml',s=>s.replace('<sheet name="Monthly data"','<sheet xmlns:q="urn:qa" q:id="rId2" name="Monthly data"')],
+ ];
+ for(const [name,part,mutation] of strictSourceCases){const file=asXlsx(await editXlsx(raw,part,s=>{const next=mutation(s);assert.notEqual(next,s,name);return next}));const read=async()=>{const selected=(await Workbook.inspect(file)).sheets[0];return Workbook.readSelectedGeneral(file,selected)};await assert.rejects(read,undefined,name);if(['qualified row hidden','zero-height row','qualified numeric cell style','qualified source sheet state','qualified General XF'].includes(name)){const preview=async()=>Workbook.preview(plan,file,(await Workbook.inspect(file)).sheets[0],mapping);await assert.rejects(preview,undefined,name+' ordinary preview')}}
+ const ordinaryMetadata=asXlsx(await editXlsx(raw,sheet,s=>s.replace('<worksheet ','<worksheet xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" ').replace('<row r="3"','<row r="3" spans="1:2" ht="16.25" customHeight="1" hidden="0" x14ac:dyDescent="0.25"').replace('<t>Mar</t>','<t xml:space="preserve">Mar</t>').replace('</worksheet>','<sheetFormatPr baseColWidth="10" defaultRowHeight="16" defaultColWidth="9.5" x14ac:dyDescent="0.25"/><cols><col min="1" max="1" width="12.5" hidden="false" customWidth="1" style="0"/></cols></worksheet>'))),ordinarySel=(await Workbook.inspect(ordinaryMetadata)).sheets[0];assert.deepEqual((await Workbook.readSelectedGeneral(ordinaryMetadata,ordinarySel)).rows,table.rows);assert.deepEqual((await Workbook.readSelected(ordinaryMetadata,ordinarySel)).rows,table.rows);
+ await assert.rejects(()=>Workbook.inspect({name:'mutated.xlsx',size:raw.length+1,arrayBuffer:()=>Uint8Array.from(raw).buffer}),/byte size changed/);
+ console.log('Shared source strict physical/visibility/style guards PASS: '+strictSourceCases.length+' malformed variants, explicit ordinary Excel row/column flags retained');
  for(const [mutator,re] of [
   [s=>s.replace('<v>7.0e0</v>','<f>1+6</f><v>7</v>'),/Formula cells/],
   [s=>s.replace('7.0e0','7.000000000000001'),/15 significant/],
@@ -237,7 +275,7 @@ async function main(){
  for(const id of ['5','6','7','8','9','10','11','12','13','14','18','22','27','37','40','45','48','49','59','62','164','01','1e0','-1']){
   const f=id==='9'?asXlsx(styledSheet):await withFmt(id),sel=(await Workbook.inspect(f)).sheets[0];await assert.rejects(()=>Workbook.preview(plan,f,sel,mapping),/number style|General numeric/);
  }
- const rejectFormat=async(f,re=/Ambiguous applied|Ambiguous inherited|Custom number|Unsupported/)=>{const sel=(await Workbook.inspect(f)).sheets[0];await assert.rejects(()=>Workbook.preview(plan,f,sel,mapping),re)};
+ const rejectFormat=async(f,re=/Ambiguous applied|Ambiguous inherited|Ambiguous workbook number style|Custom number|Unsupported/)=>{const sel=(await Workbook.inspect(f)).sheets[0];await assert.rejects(()=>Workbook.preview(plan,f,sel,mapping),re)};
  for(const edit of [
   s=>s.replace(' applyNumberFormat="1"',''),
   s=>s.replace('applyNumberFormat="1"','applyNumberFormat="0"'),

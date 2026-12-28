@@ -12,7 +12,17 @@
  const fail=m=>{throw Error(m)},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const kids=(node,name)=>Array.from(node?.children||[]).filter(n=>!name||n.localName===name);
  const direct=(node,name,ns=S,optional=false)=>{const found=kids(node,name);if(optional&&!found.length)return null;if(found.length!==1||found[0].namespaceURI!==ns)fail('Missing or ambiguous '+name);return found[0]};
- const attr=(node,key)=>node?.getAttribute(key),unsigned=v=>typeof v==='string'&&/^(0|[1-9]\d*)$/.test(v)&&Number.isSafeInteger(Number(v));
+ const XMLNS='http://www.w3.org/2000/xmlns/',XML='http://www.w3.org/XML/1998/namespace',X14AC='http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac';
+ // Every interpreted attribute is an exact unqualified name. A case alias,
+ // qualified shadow or duplicate cannot silently become an absent/default flag.
+ function attr(node,key){if(!node)return undefined;const matches=Array.from(node.attributes||[]).filter(a=>a.namespaceURI!==XMLNS&&a.localName.toLowerCase()===key.toLowerCase());if(matches.length>1||matches.some(a=>a.namespaceURI!=null||a.localName!==key))fail('Malformed or ambiguous workbook attribute '+key);return matches.length?matches[0].value:null}
+ const unsigned=v=>typeof v==='string'&&/^(0|[1-9]\d*)$/.test(v)&&Number.isSafeInteger(Number(v));
+ const absentOrFalse=v=>v==null||['0','false'].includes(v),positive=v=>typeof v==='string'&&/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(v)&&Number.isFinite(Number(v))&&Number(v)>0;
+ const attrsOnly=(node,ordinary,extra=()=>false)=>Array.from(node.attributes||[]).every(a=>a.namespaceURI===XMLNS||a.namespaceURI==null&&ordinary.includes(a.localName)||extra(a));
+ const textSpace=a=>a.namespaceURI===XML&&a.localName==='space'&&['default','preserve'].includes(a.value);
+ const descent=a=>a.namespaceURI===X14AC&&a.localName==='dyDescent'&&(a.value==='0'||positive(a.value));
+ const childText=node=>node?.childNodes?Array.from(node.childNodes).filter(n=>n.nodeType===3||n.nodeType===4).map(n=>n.nodeValue||'').join(''):String(node?._text||'')+kids(node).map(n=>n._tail||'').join('');
+ function leaf(node,allowed=[],extra){return !kids(node).length&&attrsOnly(node,allowed,extra)}
  const hidden=node=>attr(node,'hidden')!==null&&!['0','false'].includes(attr(node,'hidden'));
  const plainLabel=v=>typeof v==='string'&&v.length>0&&v.length<=160&&v===v.trim()&&!/[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}]/u.test(v);
  const near=v=>v.normalize('NFKC').toLowerCase();
@@ -97,8 +107,8 @@
  const bookTypes={[sheetType]:/^xl\/worksheets\/sheet[1-9]\d*\.xml$/,[styleType]:/^xl\/styles\.xml$/,[stringType]:/^xl\/sharedStrings\.xml$/,[themeType]:/^xl\/theme\/theme[1-9]\d*\.xml$/};
  async function context(file){
   if(!Import||!Revision||!Source)fail('Local native source verifiers unavailable');
-  if(!file||typeof file.name!=='string'||!/\.xlsx$/i.test(file.name)||file.size<22||file.size>maxBytes)fail('Choose a standard values-only XLSX up to 2 MiB');
-  const bytes=new Uint8Array(await file.arrayBuffer());if(bytes.length>maxBytes)fail('XLSX exceeds 2 MiB');
+  if(!file||typeof file.name!=='string'||!/\.xlsx$/i.test(file.name)||!Number.isSafeInteger(file.size)||file.size<22||file.size>maxBytes||typeof file.arrayBuffer!=='function')fail('Choose a standard values-only XLSX up to 2 MiB');
+  const raw=await file.arrayBuffer();if(!(raw instanceof ArrayBuffer)||raw.byteLength!==file.size||raw.byteLength>maxBytes)fail('XLSX byte size changed');const bytes=new Uint8Array(raw);
   const zip=Import.archive(bytes,maxExpanded),names=new Set(zip.entries.keys());
   if(names.size>80||new Set([...names].map(n=>n.toLowerCase())).size!==names.size||[...zip.entries.values()].reduce((n,e)=>n+e.size,0)>maxExpanded)fail('Excessive or ambiguous workbook archive');
   if([...names].some(name=>!allowedPart(name)))fail('Unsupported workbook parts (macros, external links, formulas/calc chain, comments, tables, drawings or additional structures are not supported)');
@@ -111,9 +121,9 @@
   const props=direct(workbook,'workbookPr',S,true),date1904=attr(props,'date1904');
   if(date1904!==null&&date1904!==undefined&&!['0','false'].includes(date1904))fail('1904 date-system workbook is unsupported');
   const sheetList=direct(workbook,'sheets'),sheets=[],ids=new Set(),labels=new Set(),used=new Set();
-  if(!kids(sheetList).length||kids(sheetList).length>10)fail('Choose a workbook with 1–10 worksheets');
+  if(!kids(sheetList).length||kids(sheetList).length>10||workbook.getElementsByTagNameNS('*','sheet').length!==kids(sheetList).length||!attrsOnly(sheetList,[])||childText(sheetList).trim())fail('Choose a workbook with 1–10 ordinary worksheets');
   for(const sheet of kids(sheetList)){
-   rootCheck(sheet,'sheet',S);if(kids(sheet).length)fail('Malformed workbook sheet declaration');
+   rootCheck(sheet,'sheet',S);if(!leaf(sheet,['name','sheetId','state'],a=>a.namespaceURI===R&&a.localName==='id')||sheet.textContent.trim())fail('Malformed or ambiguous workbook sheet declaration');
    const name=attr(sheet,'name'),id=attr(sheet,'sheetId'),relationIds=Array.from(sheet.attributes||[]).filter(a=>a.localName==='id'&&a.namespaceURI===R),rid=relationIds[0]?.value,state=attr(sheet,'state')===null?'visible':attr(sheet,'state'),relation=links.get(rid);
    if(!plainLabel(name)||!unsigned(id)||id==='0'||ids.has(id)||labels.has(near(name))||relationIds.length!==1||used.has(rid)||relation?.type!==sheetType||!['visible','hidden','veryHidden'].includes(state))fail('Malformed or ambiguous workbook sheet identity');
    ids.add(id);labels.add(near(name));used.add(rid);sheets.push({sheetId:id,name,relationshipId:rid,part:relation.part,selectable:state==='visible',...(state==='visible'?{}:{reason:'Hidden worksheet cannot be selected'})});
@@ -125,8 +135,8 @@
   // Precision-as-displayed can have already rounded stored numeric data,
   // even if the selected cell currently uses General. Fail closed for all
   // selected numeric cells if the workbook setting is false or ambiguous.
-  const calc=direct(workbook,'calcPr',S,true),fullPrecision=attr(calc,'fullPrecision');
-  const numericPrecision=(!calc||!calc.textContent.trim()&&!kids(calc).length&&Array.from(calc.attributes||[]).every(a=>!a.namespaceURI||a.namespaceURI==='http://www.w3.org/2000/xmlns/'))&&(fullPrecision==null||['1','true'].includes(fullPrecision));
+  const calc=direct(workbook,'calcPr',S,true);let fullPrecision,precisionAttributeValid=true;try{fullPrecision=attr(calc,'fullPrecision')}catch{precisionAttributeValid=false}
+  const numericPrecision=precisionAttributeValid&&(!calc||!calc.textContent.trim()&&!kids(calc).length&&Array.from(calc.attributes||[]).every(a=>!a.namespaceURI||a.namespaceURI===XMLNS))&&(fullPrecision==null||['1','true'].includes(fullPrecision));
   return {zip,links,sheets,numericPrecision,sourceSHA256:await hash(bytes)};
  }
  async function inspect(file){const x=await context(file);return freeze({sourceSHA256:x.sourceSHA256,sheets:x.sheets.map(s=>({...s,sourceSHA256:x.sourceSHA256}))})}
@@ -147,9 +157,9 @@
   excelMetadata(node,'styleSheet');
   const formats=direct(node,'numFmts',S,true);if(formats&&(kids(formats).length||attr(formats,'count')!==null&&attr(formats,'count')!=='0'))fail('Custom number formats are unsupported');
   const baseNode=direct(node,'cellStyleXfs'),xfNode=direct(node,'cellXfs'),bases=kids(baseNode),xfs=kids(xfNode);
-  if([baseNode,xfNode].some(n=>attr(n,'count')!==null&&attr(n,'count')!==String(kids(n).length)))fail('Malformed workbook style counts');
-  if(!bases.length||bases.length>128||!xfs.length||xfs.length>128)fail('Excessive or missing workbook styles');
-  for(const xf of [...bases,...xfs]){rootCheck(xf,'xf',S);checkedChildren(xf,['alignment','protection']);if(!unsigned(attr(xf,'numFmtId')))fail('Ambiguous workbook number style')}
+  if([baseNode,xfNode].some(n=>!attrsOnly(n,['count'])||childText(n).trim()||attr(n,'count')!==null&&attr(n,'count')!==String(kids(n).length)))fail('Malformed workbook style counts');
+  if(!bases.length||bases.length>128||!xfs.length||xfs.length>128||node.getElementsByTagNameNS('*','xf').length!==bases.length+xfs.length||node.getElementsByTagNameNS('*','cellXfs').length!==1||node.getElementsByTagNameNS('*','cellStyleXfs').length!==1)fail('Excessive, missing or ambiguous workbook styles');
+  for(const xf of [...bases,...xfs]){rootCheck(xf,'xf',S);checkedChildren(xf,['alignment','protection']);if(!ordinaryFormat(xf)||!unsigned(attr(xf,'numFmtId'))||childText(xf).trim()||kids(xf).some(n=>n.textContent.trim()))fail('Ambiguous workbook number style')}
   return {bases,xfs};
  }
  const plainFormatAttrs=new Set(['numFmtId','fontId','fillId','borderId','xfId','applyNumberFormat','applyFont','applyFill','applyBorder','applyAlignment','applyProtection','pivotButton','quotePrefix']);
@@ -159,7 +169,8 @@
   const raw=attr(cell,'s');if(!style){if(raw!==null)fail('Cell style cannot be verified');return}
   if(raw!==null&&!unsigned(raw))fail('Invalid cell style');
   const xf=style.xfs[raw===null?0:Number(raw)],baseId=attr(xf,'xfId'),apply=attr(xf,'applyNumberFormat');
-  if(!xf||baseId!==null&&!unsigned(baseId)||!style.bases[baseId===null?0:Number(baseId)]||attr(style.bases[baseId===null?0:Number(baseId)],'numFmtId')!=='0'||apply!==null&&!['0','1','false','true'].includes(apply))fail('Ambiguous inherited cell number style');
+  const base=style.bases[baseId===null?0:Number(baseId)];
+  if(!xf||baseId!==null&&!unsigned(baseId)||!base||attr(base,'numFmtId')!=='0'||attr(base,'xfId')!==null||apply!==null&&!['0','1','false','true'].includes(apply)||!notTrue(attr(xf,'quotePrefix'))||!notTrue(attr(xf,'pivotButton'))||!notTrue(attr(base,'quotePrefix'))||!notTrue(attr(base,'pivotButton')))fail('Ambiguous inherited cell number style');
   const fmt=attr(xf,'numFmtId');
   if(fmt==='0')return '0';
   if(kind==='text'&&fmt==='49'&&['1','true'].includes(apply))return;
@@ -177,7 +188,7 @@
   fail('Only unambiguous General numeric cells, explicitly applied built-in plain number formats 1–4, and plain text cells are supported; dates, times, percent and custom styles are refused');
  }
  function plainString(node){
-  const t=direct(node,'t');if(kids(node).length!==1||kids(t).length)fail('Rich, phonetic or complex workbook strings are unsupported');
+  const t=direct(node,'t');if(kids(node).length!==1||!attrsOnly(node,[])||childText(node).trim()||!leaf(t,[],textSpace))fail('Rich, phonetic or complex workbook strings are unsupported');
   const value=t.textContent;
   if(typeof value!=='string'||!value.length||value.length>4096||/[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}]/u.test(value)||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(value)||/^\s*[=+@-]/.test(value))fail('Blank, oversized or formula-like workbook text is unsupported');
   return value;
@@ -208,24 +219,26 @@
   if(doc.getElementsByTagNameNS('*','mergeCells').length)fail('Merged worksheet cells are unsupported');
   checkedChildren(doc,['dimension','sheetViews','sheetFormatPr','cols','sheetData','pageMargins','pageSetup','printOptions','headerFooter','sheetPr']);
   const dimensionsDefault=direct(doc,'sheetFormatPr',S,true),sheetProps=direct(doc,'sheetPr',S,true);
-  const absentOrFalse=v=>v==null||['0','false'].includes(v);
-  if(!absentOrFalse(attr(dimensionsDefault,'zeroHeight'))||!absentOrFalse(attr(sheetProps,'filterMode')))fail('Hidden, filtered or ambiguously declared worksheet data is unsupported');
-  const columns=direct(doc,'cols',S,true);
-  for(const col of kids(columns)){rootCheck(col,'col',S);if(hidden(col)||attr(col,'width')!==null&&(!Number.isFinite(Number(attr(col,'width')))||Number(attr(col,'width'))<=0)||attr(col,'style')!==null&&attr(col,'style')!=='0')fail('Hidden or custom-styled worksheet columns are unsupported')}
-  const rows=kids(direct(doc,'sheetData'));if(rows.length<2||rows.length>maxRows)fail('Worksheet must contain header plus 1–500 data rows');
+  if(!absentOrFalse(attr(dimensionsDefault,'zeroHeight'))||!absentOrFalse(attr(sheetProps,'filterMode'))||dimensionsDefault&&(!leaf(dimensionsDefault,['baseColWidth','defaultColWidth','defaultRowHeight','customHeight','zeroHeight','thickTop','thickBottom','outlineLevelRow','outlineLevelCol'],descent)||dimensionsDefault.textContent.trim()||['baseColWidth','defaultColWidth','defaultRowHeight'].some(k=>attr(dimensionsDefault,k)!==null&&!positive(attr(dimensionsDefault,k)))||['customHeight','thickTop','thickBottom'].some(k=>attr(dimensionsDefault,k)!==null&&!bool(attr(dimensionsDefault,k)))))fail('Hidden, filtered or ambiguously declared worksheet data is unsupported');
+  const columns=direct(doc,'cols',S,true);let previousColumn=0;
+  if(columns&&(!attrsOnly(columns,[])||childText(columns).trim()))fail('Ambiguous physical worksheet columns');
+  for(const col of kids(columns)){rootCheck(col,'col',S);const lo=attr(col,'min'),hi=attr(col,'max'),outline=attr(col,'outlineLevel');
+   if(hidden(col)||!absentOrFalse(attr(col,'collapsed'))||attr(col,'width')!==null&&!positive(attr(col,'width'))||attr(col,'style')!==null&&attr(col,'style')!=='0'||!leaf(col,['min','max','width','style','hidden','bestFit','customWidth','phonetic','outlineLevel','collapsed'])||col.textContent.trim()||!unsigned(lo)||!unsigned(hi)||Number(lo)<=previousColumn||Number(hi)<Number(lo)||Number(hi)>16384||outline!==null&&(!unsigned(outline)||Number(outline)>7)||['bestFit','customWidth','phonetic'].some(k=>attr(col,k)!==null&&!bool(attr(col,k))))fail('Hidden, malformed or custom-styled worksheet columns are unsupported');previousColumn=Number(hi)}
+  const dataNode=direct(doc,'sheetData'),rows=kids(dataNode);if(!attrsOnly(dataNode,[])||childText(dataNode).trim()||rows.length<2||rows.length>maxRows)fail('Worksheet must contain header plus 1–500 data rows');
+  if(doc.getElementsByTagNameNS('*','row').length!==rows.length||doc.getElementsByTagNameNS('*','c').length!==rows.reduce((n,row)=>n+kids(row).length,0)||doc.getElementsByTagNameNS('*','col').length!==kids(columns).length||doc.getElementsByTagNameNS('*','sheetData').length!==1)fail('Ambiguous physical worksheet row, cell or column placement');
   const style=await styles(x),sharedPart=relationPart(x,stringType),shared=sharedPart?await x.zip.xml(sharedPart):null;
   if(shared)rootCheck(shared,'sst',S);
   const strings=kids(shared),unique=attr(shared,'uniqueCount'),count=attr(shared,'count');if(strings.length>16000||strings.some(n=>n.localName!=='si'||n.namespaceURI!==S)||unique!=null&&unique!==String(strings.length)||count!=null&&(!unsigned(count)||Number(count)<strings.length))fail('Unsupported or oversized shared string table');
   const data=[],types=[],equivalent=[];
   for(const [r,row] of rows.entries()){
-   rootCheck(row,'row',S);if(attr(row,'r')!==String(r+1)||hidden(row)||attr(row,'s')!==null&&attr(row,'s')!=='0'||!absentOrFalse(attr(row,'customFormat')))fail('Missing, hidden or custom-styled worksheet row');
+   rootCheck(row,'row',S);const rowOutline=attr(row,'outlineLevel');if(attr(row,'r')!==String(r+1)||hidden(row)||!absentOrFalse(attr(row,'collapsed'))||attr(row,'ht')!==null&&!positive(attr(row,'ht'))||attr(row,'s')!==null&&attr(row,'s')!=='0'||!absentOrFalse(attr(row,'customFormat'))||!attrsOnly(row,['r','spans','s','customFormat','ht','hidden','customHeight','outlineLevel','collapsed','thickTop','thickBot','ph'],descent)||childText(row).trim()||rowOutline!==null&&(!unsigned(rowOutline)||Number(rowOutline)>7)||['customHeight','thickTop','thickBot','ph'].some(k=>attr(row,k)!==null&&!bool(attr(row,k))))fail('Missing, hidden, malformed or custom-styled worksheet row');
    const cells=kids(row),values=[],kind=[];
    if(cells.length<2||cells.length>maxColumns||r>0&&cells.length!==data[0].length)fail('Worksheet must be a contiguous rectangular A1 table of 2–32 columns');
    for(const [c,cell] of cells.entries()){
     rootCheck(cell,'c',S);const column=c<26?String.fromCharCode(65+c):'A'+String.fromCharCode(65+c-26);
-    if(attr(cell,'r')!==column+(r+1)||attr(cell,'cm')!==null||attr(cell,'vm')!==null||attr(cell,'ph')!==null)fail('Missing, duplicate or unsupported worksheet cell identity');
+    if(attr(cell,'r')!==column+(r+1)||attr(cell,'cm')!==null||attr(cell,'vm')!==null||attr(cell,'ph')!==null||!attrsOnly(cell,['r','s','t'])||childText(cell).trim())fail('Missing, duplicate or unsupported worksheet cell identity');
     const cellType=attr(cell,'t'),t=cellType===null?'n':cellType;let value;
-    if(t==='n'){if(!x.numericPrecision)fail('Precision-as-displayed or ambiguous workbook calculation precision is unsupported for numeric data');const fmt=verifiedStyle(cell,'numeric',style);if(mode==='frame-general'&&fmt!==undefined&&fmt!=='0')fail('Same-slide frame refresh requires General numeric worksheet cells only');const v=direct(cell,'v');if(kids(cell).length!==1||kids(v).length)fail('Ambiguous raw numeric cell');value=v.textContent;
+    if(t==='n'){if(!x.numericPrecision)fail('Precision-as-displayed or ambiguous workbook calculation precision is unsupported for numeric data');const fmt=verifiedStyle(cell,'numeric',style);if(mode==='frame-general'&&fmt!==undefined&&fmt!=='0')fail('Same-slide frame refresh requires General numeric worksheet cells only');const v=direct(cell,'v');if(kids(cell).length!==1||!leaf(v))fail('Ambiguous raw numeric cell');value=v.textContent;
      try{Revision.parseNumericEdit(value)}catch(error){
       if(mode!==binary64Mode||r===0||(!headerInspection&&data[0][c]!==metricHeader)||!['2','4'].includes(fmt))throw error;
       const canonical=equivalentFormattedFraction(value,fmt);
@@ -233,14 +246,14 @@
      }
      kind.push('numeric')}
     else if(t==='inlineStr'){verifiedStyle(cell,'text',style);if(kids(cell).length!==1)fail('Ambiguous inline text cell');value=plainString(direct(cell,'is'));kind.push('text')}
-    else if(t==='s'){verifiedStyle(cell,'text',style);const v=direct(cell,'v'),raw=v.textContent;if(kids(cell).length!==1||kids(v).length||!unsigned(raw)||!strings[Number(raw)])fail('Invalid shared string reference');value=plainString(strings[Number(raw)]);kind.push('text')}
+    else if(t==='s'){verifiedStyle(cell,'text',style);const v=direct(cell,'v'),raw=v.textContent;if(kids(cell).length!==1||!leaf(v)||!unsigned(raw)||!strings[Number(raw)])fail('Invalid shared string reference');value=plainString(strings[Number(raw)]);kind.push('text')}
     else fail('Unsupported worksheet cell type (formula, date, error or Boolean)');
     values.push(value);
    }
    data.push(values);types.push(kind);
   }
   const dimensions=direct(doc,'dimension',S,true),last=data[0].length-1,lastColumn=last<26?String.fromCharCode(65+last):'A'+String.fromCharCode(65+last-26);
-  if(dimensions&&attr(dimensions,'ref')!=='A1:'+lastColumn+data.length)fail('Worksheet dimension does not match the contiguous source table');
+  if(dimensions&&(!leaf(dimensions,['ref'])||dimensions.textContent.trim()||attr(dimensions,'ref')!=='A1:'+lastColumn+data.length))fail('Worksheet dimension does not match the contiguous source table');
   const headers=data[0],keys=new Set();
   for(const [i,h] of headers.entries()){if(types[0][i]!=='text'||!plainLabel(h)||keys.has(near(h)))fail('Worksheet headers must be unique plain text without ambiguous or invisible characters');keys.add(near(h))}
   // Quote every decoded field and verify the exact lexical table round trip.
