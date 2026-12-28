@@ -57,6 +57,7 @@ ASSETS = {
             "pptx-native-recipe.js",
             "pptx-revise-ui.js",
             "pptx-native-xlsx-batch.js",
+            "pptx-native-frame-xlsx-batch.js",
             "pptx-native-xlsx-batch-ui.js",
             "deck-export.js",
             "infographics.js",

@@ -225,7 +225,7 @@
     rootCheck(cell,'c',S);const column=c<26?String.fromCharCode(65+c):'A'+String.fromCharCode(65+c-26);
     if(attr(cell,'r')!==column+(r+1)||attr(cell,'cm')!==null||attr(cell,'vm')!==null||attr(cell,'ph')!==null)fail('Missing, duplicate or unsupported worksheet cell identity');
     const cellType=attr(cell,'t'),t=cellType===null?'n':cellType;let value;
-    if(t==='n'){if(!x.numericPrecision)fail('Precision-as-displayed or ambiguous workbook calculation precision is unsupported for numeric data');const fmt=verifiedStyle(cell,'numeric',style);const v=direct(cell,'v');if(kids(cell).length!==1||kids(v).length)fail('Ambiguous raw numeric cell');value=v.textContent;
+    if(t==='n'){if(!x.numericPrecision)fail('Precision-as-displayed or ambiguous workbook calculation precision is unsupported for numeric data');const fmt=verifiedStyle(cell,'numeric',style);if(mode==='frame-general'&&fmt!==undefined&&fmt!=='0')fail('Same-slide frame refresh requires General numeric worksheet cells only');const v=direct(cell,'v');if(kids(cell).length!==1||kids(v).length)fail('Ambiguous raw numeric cell');value=v.textContent;
      try{Revision.parseNumericEdit(value)}catch(error){
       if(mode!==binary64Mode||r===0||(!headerInspection&&data[0][c]!==metricHeader)||!['2','4'].includes(fmt))throw error;
       const canonical=equivalentFormattedFraction(value,fmt);
@@ -257,6 +257,8 @@
   return {data,types,csv:canonicalCSV,equivalent,selection:{...sheet,sourceSHA256:x.sourceSHA256}};
  }
  async function readSelected(file,selection){const x=await context(file),table=await selectedTable(x,structuredClone(selection));return freeze({selection:table.selection,headers:table.data[0],rows:table.data.slice(1),types:table.types.slice(1)})}
+ // Dedicated same-slide prototype source reader: no formatted-fraction opt-in.
+ async function readSelectedGeneral(file,selection){const x=await context(file),table=await selectedTable(x,structuredClone(selection),'frame-general');return freeze({selection:table.selection,headers:table.data[0],rows:table.data.slice(1),types:table.types.slice(1)})}
  // Explicit column discovery only; this reveals no numeric values or approval.
  // Any equivalent value outside the subsequently mapped metric is refused at preview.
  async function inspectPrecisionColumns(file,selection,options={}){
@@ -280,5 +282,5 @@
   const staged=await Source.stageSelection(current.target,current.table.csv,current.bind,current.proposal.sourceProposal,chosen,{acknowledgeOthers:ack});
   return mode===binary64Mode?{...staged,sourcePrecision:freeze({precisionMode:mode,sourceSHA256:current.proposal.sourceSHA256,selection:current.proposal.selection,canonicalCSV_SHA256:current.proposal.sourceProposal.sourceSHA256,binary64Evidence:current.proposal.binary64Evidence})}:staged;
  }
- const api=Object.freeze({inspect,readSelected,inspectPrecisionColumns,preview,stageSelection});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
+ const api=Object.freeze({inspect,readSelected,readSelectedGeneral,inspectPrecisionColumns,preview,stageSelection});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
 })(globalThis);

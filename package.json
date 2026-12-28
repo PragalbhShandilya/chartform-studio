@@ -32,6 +32,8 @@
     "build:host": "python3 scripts/build_host.py",
     "check:deck-subset-browser": "node tests/deck-subset-browser.cjs",
     "check:native-presenter-browser": "node tests/native-presenter-browser.cjs",
-    "check:native-rehearsal-browser": "node tests/native-rehearsal-browser.cjs"
+    "check:native-rehearsal-browser": "node tests/native-rehearsal-browser.cjs",
+    "check:native-frame-xlsx-batch-browser": "node tests/pptx-native-frame-xlsx-batch-browser.cjs",
+    "check:native-frame-xlsx-batch-ui-browser": "node tests/pptx-native-frame-xlsx-batch-ui-browser.cjs"
   }
 }
