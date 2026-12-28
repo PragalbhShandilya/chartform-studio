@@ -131,16 +131,17 @@
   if(doc.getElementsByTagNameNS('*','mergeCells').length)fail('Merged worksheet cells are unsupported');
   checkedChildren(doc,['dimension','sheetViews','sheetFormatPr','cols','sheetData','pageMargins','pageSetup','printOptions','headerFooter','sheetPr']);
   const dimensionsDefault=direct(doc,'sheetFormatPr',S,true),sheetProps=direct(doc,'sheetPr',S,true);
-  if(['1','true'].includes(attr(dimensionsDefault,'zeroHeight'))||['1','true'].includes(attr(sheetProps,'filterMode')))fail('Hidden or filtered worksheet data is unsupported');
+  const absentOrFalse=v=>v==null||['0','false'].includes(v);
+  if(!absentOrFalse(attr(dimensionsDefault,'zeroHeight'))||!absentOrFalse(attr(sheetProps,'filterMode')))fail('Hidden, filtered or ambiguously declared worksheet data is unsupported');
   const columns=direct(doc,'cols',S,true);
-  for(const col of kids(columns)){rootCheck(col,'col',S);if(hidden(col)||attr(col,'width')!==null&&Number(attr(col,'width'))<=0||attr(col,'style')!==null&&attr(col,'style')!=='0')fail('Hidden or custom-styled worksheet columns are unsupported')}
+  for(const col of kids(columns)){rootCheck(col,'col',S);if(hidden(col)||attr(col,'width')!==null&&(!Number.isFinite(Number(attr(col,'width')))||Number(attr(col,'width'))<=0)||attr(col,'style')!==null&&attr(col,'style')!=='0')fail('Hidden or custom-styled worksheet columns are unsupported')}
   const rows=kids(direct(doc,'sheetData'));if(rows.length<2||rows.length>maxRows)fail('Worksheet must contain header plus 1–500 data rows');
   const style=await styles(x),sharedPart=relationPart(x,stringType),shared=sharedPart?await x.zip.xml(sharedPart):null;
   if(shared)rootCheck(shared,'sst',S);
   const strings=kids(shared),unique=attr(shared,'uniqueCount'),count=attr(shared,'count');if(strings.length>16000||strings.some(n=>n.localName!=='si'||n.namespaceURI!==S)||unique!=null&&unique!==String(strings.length)||count!=null&&(!unsigned(count)||Number(count)<strings.length))fail('Unsupported or oversized shared string table');
   const data=[],types=[];
   for(const [r,row] of rows.entries()){
-   rootCheck(row,'row',S);if(attr(row,'r')!==String(r+1)||hidden(row)||attr(row,'s')!==null&&attr(row,'s')!=='0'||['1','true'].includes(attr(row,'customFormat')))fail('Missing, hidden or custom-styled worksheet row');
+   rootCheck(row,'row',S);if(attr(row,'r')!==String(r+1)||hidden(row)||attr(row,'s')!==null&&attr(row,'s')!=='0'||!absentOrFalse(attr(row,'customFormat')))fail('Missing, hidden or custom-styled worksheet row');
    const cells=kids(row),values=[],kind=[];
    if(cells.length<2||cells.length>maxColumns||r>0&&cells.length!==data[0].length)fail('Worksheet must be a contiguous rectangular A1 table of 2–32 columns');
    for(const [c,cell] of cells.entries()){
