@@ -17,6 +17,7 @@
     "check:native-xlsx-batch-ui-browser": "node tests/pptx-native-xlsx-batch-ui-browser.cjs",
     "check:export-preview-browser": "node tests/export-preview-lifecycle-browser.cjs",
     "check:pptx-year-browser": "node tests/pptx-quoted-year-browser.cjs",
+    "check:editable-meeting-note-file-browser": "node tests/editable-meeting-note-file-browser.cjs",
     "check:meeting-clarification-browser": "node tests/meeting-clarification-browser.cjs",
     "check:pptx-browser": "node tests/pptx-import-browser.mjs",
     "check:pptx-recipe-browser": "node tests/pptx-native-recipe-browser.cjs",

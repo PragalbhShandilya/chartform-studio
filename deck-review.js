@@ -355,21 +355,22 @@
   '#meetingRevisions article{padding:12px;background:#24242a;border:1px solid #383840;border-radius:10px;overflow-wrap:anywhere}#meetingRevisions article label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;margin-bottom:8px}#meetingRevisions article input[type=checkbox]{width:auto;margin:0;flex:0 0 auto}#meetingRevisions article .mrEdit{align-items:flex-start;font-weight:400;padding-left:12px;margin:6px 0;gap:8px}#meetingRevisions .mrEdit span{min-width:0;overflow-wrap:anywhere}#meetingRevisions article div{font-size:13px;line-height:1.5;margin:5px 0}#meetingRevisions .mrPending{color:#e5c497}#meetingRevisions footer{position:sticky;bottom:0;margin:15px 0 -9px;padding:10px 0 9px;justify-content:flex-end;background:#19191d;border-top:1px solid #383840}#meetingRevisions [hidden]{display:none!important}</style>'+
   '<header><h2>Meeting revisions</h2><button data-close style="margin-left:auto" aria-label="Close">×</button></header>'+
   (demoMode?'<div class="mrSample"><span>Synthetic deck · No AI calls · Download to keep</span></div>':'<div class="mrSample"><span>Try the workflow without changing your current deck.</span><a data-demo target="_blank" rel="noopener noreferrer">Open sample ↗</a></div>')+
-  '<p>Upload or paste notes. Number each slide; blank lines or unnumbered headings end a slide’s group. This review changes text and appearance, not chart data.</p>'+
+  '<p>Upload or paste notes. TXT/MD: up to 24,000 characters; review after loading. Number each slide; blank lines or unnumbered headings end a slide’s group. This review changes text and appearance, not chart data.</p>'+
   '<input type="file" accept=".txt,.md,.docx,text/plain,text/markdown" aria-label="Upload meeting notes">'+
+  '<small data-upload-status role="status" hidden></small>'+
   '<textarea aria-label="Meeting notes" maxlength="24000" placeholder="Slide 1: Title: Market overview&#10;Slide 2: Move legend to bottom&#10;All slides: Replace &quot;FY25&quot; with &quot;FY26&quot;"></textarea>'+
   '<div class="mrRow"><button data-review>Review changes</button><button data-ai hidden>Interpret remaining notes with AI</button><button data-undo hidden>Undo last revisions</button></div>'+
   '<small data-disclosure hidden></small><small role="status"></small><div class="mrResults"></div>'+
   '<footer><button data-close-bottom>Cancel</button><button data-apply class="mrPrimary" disabled>Apply selected edits</button></footer>';
   document.body.append(dialog);
-  const box=dialog,notes=box.querySelector('textarea'),file=box.querySelector('input[type=file]'),list=box.querySelector('.mrResults'),status=box.querySelector('[role=status]');
+  const box=dialog,notes=box.querySelector('textarea'),file=box.querySelector('input[type=file]'),list=box.querySelector('.mrResults'),status=box.querySelector('small[role=status]:not([data-upload-status])'),uploadStatus=box.querySelector('[data-upload-status]');
   const demoLink=box.querySelector('[data-demo]');if(demoLink)demoLink.href=demoURL();
   const apply=box.querySelector('[data-apply]'),review=box.querySelector('[data-review]'),ai=box.querySelector('[data-ai]'),disclosure=box.querySelector('[data-disclosure]'),undoButton=box.querySelector('[data-undo]');
-  let plan=null,snapshot=null,selected=new Set(),controller=null,uploadId=0,lastError='';
+  let plan=null,snapshot=null,selected=new Set(),controller=null,uploadId=0,lastError='',pendingTextUpload=null,importedText=false;
   const close=()=>box.close();
   const syncUndo=()=>{undoButton.hidden=!lastMeetingBatch;undoButton.disabled=!lastMeetingBatch||!sameDeck(lastMeetingBatch.expected)};
   function invalidate(){
-   controller?.abort();controller=null;plan=null;snapshot=null;lastError='';selected.clear();list.replaceChildren();apply.disabled=true;review.disabled=false;ai.hidden=disclosure.hidden=true;status.textContent='';syncUndo();
+   controller?.abort();controller=null;plan=null;snapshot=null;lastError='';selected.clear();list.replaceChildren();apply.disabled=true;review.disabled=!!pendingTextUpload;ai.hidden=disclosure.hidden=true;status.textContent='';syncUndo();
   }
   function text(parent,label,value,klass=''){const node=document.createElement('div');node.className=klass;node.textContent=label+value;parent.append(node)}
   function choiceKey(record,change){return record.index+'|'+change.id}
@@ -429,22 +430,49 @@
    review.disabled=!!controller;syncSelection();syncUndo();
   }
   function reviewNotes(){
-   if(!prepareSlideChange())return;
-   try{snapshot=structuredClone(deckSnapshot());lastError='';plan=proposeMeeting(notes.value,snapshot);selected=new Set(plan.records.flatMap(record=>record.changes.map(change=>choiceKey(record,change))));draw()}
+   if(pendingTextUpload||!prepareSlideChange())return;
+   uploadMessage('');
+   try{snapshot=structuredClone(deckSnapshot());lastError='';plan=proposeMeeting(notes.value,snapshot);selected=new Set(importedText?[]:plan.records.flatMap(record=>record.changes.map(change=>choiceKey(record,change))));draw()}
    catch(error){invalidate();status.textContent=error.message}
   }
-  notes.oninput=()=>{uploadId++;invalidate()};
+  function uploadMessage(message){uploadStatus.textContent=message;uploadStatus.hidden=!message}
+  function stopUpload(){uploadId++;pendingTextUpload=null;uploadMessage('')}
+  const currentDialog=()=>box.isConnected&&box.open&&dialog===box;
+  notes.oninput=()=>{stopUpload();invalidate()};
   file.onchange=async()=>{
-   const chosen=file.files[0],id=++uploadId;if(!chosen)return;
-   invalidate();notes.value='';status.textContent='Reading notes…';
+   const chosen=file.files[0];if(!chosen)return;
+   stopUpload();const id=uploadId;
+   const plainText=/\.(txt|md)$/i.test(chosen.name);
+   if(plainText){
+    // Local text intake never parses, selects, applies or sends notes. A
+    // replacement invalidates only the now-stale unapplied review.
+    file.value='';invalidate();
+    const before=notes.value,refs=deckSnapshot(),slide=activeSlide,route=location.hash;
+    let deck;try{deck=structuredClone(refs)}catch{uploadMessage('Could not read the current deck. Review your slides and try again.');return}
+    const read={id};pendingTextUpload=read;review.disabled=true;uploadMessage('Reading local TXT/MD notes…');
+    const current=()=>currentDialog()&&pendingTextUpload===read&&uploadId===id&&notes.value===before;
+    const sameSource=()=>location.hash===route&&activeSlide===slide&&deckSnapshot().every((p,i)=>p===refs[i])&&sameDeck(deck);
+    try{
+     const value=await PptxMeetingLocal.readNoteFile(chosen,24000);
+     if(!current())return;
+     if(!sameSource()){uploadMessage('The deck changed while reading. Choose the notes again.');return}
+     pendingTextUpload=null;notes.value=value;importedText=true;invalidate();
+     uploadMessage('Notes loaded. Edit them, then choose Review changes. No edits selected.');
+     if(document.activeElement===file||document.activeElement===document.body)notes.focus();
+    }catch(error){if(current())uploadMessage(sameSource()?error.message:'The deck changed while reading. Choose the notes again.')}
+    finally{if(currentDialog()&&pendingTextUpload===read){pendingTextUpload=null;review.disabled=false}}
+    return
+   }
+   if(!/\.docx$/i.test(chosen.name)){file.value='';invalidate();uploadMessage('Choose TXT, MD or DOCX.');return}
+   // Preserve the established DOCX extraction and review workflow.
+   importedText=false;invalidate();notes.value='';status.textContent='Reading notes…';
    try{
-    if(!/\.(txt|md|docx)$/i.test(chosen.name))throw Error('Choose TXT, MD or DOCX.');
     const sections=await readReport(chosen);
-    if(!box.open||id!==uploadId)return;
+    if(!currentDialog()||id!==uploadId)return;
     const value=sections.map(item=>item.text).join('\n\n');
     if(value.length>24000)throw Error('Use a note excerpt up to 24,000 characters.');
     notes.value=value;invalidate();reviewNotes();
-   }catch(error){if(id===uploadId)status.textContent=error.message}
+   }catch(error){if(currentDialog()&&id===uploadId)status.textContent=error.message}
   };
   review.onclick=reviewNotes;
   ai.onclick=async()=>{
@@ -494,11 +522,11 @@
   };
   undoButton.onclick=()=>{
    if(!lastMeetingBatch||!prepareSlideChange()||!sameDeck(lastMeetingBatch.expected)){status.textContent='Deck changed. Use individual slide Undo.';return}
-   try{applyRevisionDeck(lastMeetingBatch.records);lastMeetingBatch=null;invalidate();status.textContent='Revisions undone.'}
+   try{applyRevisionDeck(lastMeetingBatch.records);lastMeetingBatch=null;stopUpload();invalidate();status.textContent='Revisions undone.'}
    catch(error){status.textContent=error.message}
   };
   box.querySelector('[data-close]').onclick=box.querySelector('[data-close-bottom]').onclick=close;
-  box.onclose=()=>{controller?.abort();box.remove()};
+  box.onclose=()=>{stopUpload();controller?.abort();box.remove()};
   syncUndo();box.showModal();
   if(sampleNotes){notes.value=sampleNotes;reviewNotes();review.focus()}else notes.focus();
  }
