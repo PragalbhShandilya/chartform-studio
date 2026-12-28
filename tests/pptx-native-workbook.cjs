@@ -221,6 +221,7 @@ async function main(){
  for(const mutation of [
   s=>s.replace('<calcPr calcId="191029"/>','<calcPr calcId="191029" xmlns:x="urn:ambiguous" x:fullPrecision="false"/>'),
   s=>s.replace('<calcPr calcId="191029"/>','<calcPr calcId="191029"><unsupported/></calcPr>'),
+  s=>s.replace('<calcPr calcId="191029"/>','<calcPr calcId="191029">false</calcPr>'),
  ])await rejectFormat(asXlsx(await editXlsx(raw,'xl/workbook.xml',mutation)),/Precision-as-displayed/);
  for(const [mutate,re] of [
   [s=>s.replace('7.2345','7.000000000000001'),/15 significant/],

@@ -126,7 +126,7 @@
   // even if the selected cell currently uses General. Fail closed for all
   // selected numeric cells if the workbook setting is false or ambiguous.
   const calc=direct(workbook,'calcPr',S,true),fullPrecision=attr(calc,'fullPrecision');
-  const numericPrecision=(!calc||!kids(calc).length&&Array.from(calc.attributes||[]).every(a=>!a.namespaceURI||a.namespaceURI==='http://www.w3.org/2000/xmlns/'))&&(fullPrecision==null||['1','true'].includes(fullPrecision));
+  const numericPrecision=(!calc||!calc.textContent.trim()&&!kids(calc).length&&Array.from(calc.attributes||[]).every(a=>!a.namespaceURI||a.namespaceURI==='http://www.w3.org/2000/xmlns/'))&&(fullPrecision==null||['1','true'].includes(fullPrecision));
   return {zip,links,sheets,numericPrecision,sourceSHA256:await hash(bytes)};
  }
  async function inspect(file){const x=await context(file);return freeze({sourceSHA256:x.sourceSHA256,sheets:x.sheets.map(s=>({...s,sourceSHA256:x.sourceSHA256}))})}
