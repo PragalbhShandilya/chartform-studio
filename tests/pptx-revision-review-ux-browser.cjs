@@ -9,7 +9,7 @@ const [fixtureCtx,fixturePage]=await page(1440,900);await fixturePage.addScriptT
 const results=[];
 for(const [w,h] of [[320,568],[400,300],[768,600],[1440,900]]){
  const [ctx,p]=await page(w,h),d=p.locator('#pptxRevision'),q=s=>d.locator(s);
- await q('input[type=file]:not([data-csv-file])').setInputFiles({name:'report-original.pptx',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation',buffer:bytes});
+ await q('[data-original-file]').setInputFiles({name:'report-original.pptx',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation',buffer:bytes});
  await p.waitForFunction(()=>document.activeElement===document.querySelector('#pptxRevision [data-slide]'));
  assert.equal(await q('[data-slide]').inputValue(),'1');
  const feedback=q('[data-review-feedback]'),context=q('[data-review-context]'),review=q('[data-review]'),download=q('[data-download]');
