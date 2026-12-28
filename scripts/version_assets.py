@@ -18,6 +18,7 @@ VERSIONED_ASSETS = (
     "ai-context-preview.js",
     "pptx-revise.js",
     "pptx-meeting-local.js",
+    "pptx-meeting-batch.js",
     "pptx-native-batch.js",
     "pptx-native-source.js",
     "pptx-native-workbook.js",
