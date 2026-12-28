@@ -146,7 +146,7 @@
     try{const table=await (frameMode?PptxNativeWorkbook.readSelectedGeneral(file,picked):PptxNativeWorkbook.readSelected(file,picked));if(!alive())return;row.selection=picked;row.table=table;
      vals(row.key,table.headers.map((h,i)=>option(h,h,!table.types.every(r=>r[i]==='text'))),'Choose text category…');
      vals(row.metric,table.headers.map((h,i)=>option(h,h,!table.types.every(r=>r[i]==='numeric'))),'Choose numeric metric…');sheetFeedback(table.rows.length+' verified worksheet rows. Confirm columns, unit and period.')}
-    catch(error){if(alive())sheetFeedback(msg(error))}
+    catch(error){if(alive())sheetFeedback(PptxRevisionUI.workbookRecovery(msg(error)))}
     finally{if(alive()){row.sheetPending=false;buttons()}}
    };
    for(const control of [row.series,row.key,row.metric,...row.fields])control.oninput=()=>{invalidate('Mapping or declaration changed. Preview again.');buttons()};

@@ -23,6 +23,7 @@
     "check:pptx-recipe-browser": "node tests/pptx-native-recipe-browser.cjs",
     "check:pptx-native-note-file-browser": "node tests/pptx-native-note-file-browser.cjs",
     "check:pptx-meeting-batch-browser": "node tests/pptx-meeting-batch-browser.cjs",
+    "check:pptx-native-workbook-recovery-browser": "node tests/pptx-native-workbook-recovery-browser.cjs",
     "check:pptx-workbook-browser": "node tests/pptx-native-workbook-browser.cjs",
     "check:pptx-revision-ux-browser": "node tests/pptx-revision-review-ux-browser.cjs",
     "check:pptx-source-browser": "node tests/pptx-native-source-browser.cjs",

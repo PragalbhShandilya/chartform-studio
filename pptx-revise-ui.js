@@ -2,6 +2,18 @@
 // overwrite the user's current Studio project, and never sends file content.
 (() => {
  'use strict';
+ // UI-only recovery guidance for exact, known worksheet refusals. Never
+ // change a verifier result or imply that editing a rejected source is safe.
+ function workbookRecovery(message){
+  switch(message){
+   case 'Formula cells are unsupported, even when cached':
+   case 'Custom number formats are unsupported':
+   case 'Only unambiguous General numeric cells, explicitly applied built-in plain number formats 1–4, and plain text cells are supported; dates, times, percent and custom styles are refused':
+   case 'Same-slide frame refresh requires General numeric worksheet cells only':
+    return message+'. Create a separate values-only XLSX: Paste Special → Values, set numeric cells to General, keep category labels exact. Verify values and units; don’t round.';
+   default:return message
+  }
+ }
  function openTab(){const url=new URL(location.href);url.search='';url.searchParams.set('revise','pptx');url.hash='studio';window.open(url.href,'_blank','noopener,noreferrer')}
  let zipPromise;
  async function localZip(){if(window.JSZip)return window.JSZip;if(!zipPromise){zipPromise=new Promise((resolve,reject)=>{const src=document.querySelector('script[data-pptx-src]')?.dataset.pptxSrc;if(!src){reject(Error('Local PowerPoint library is unavailable'));return}const url=new URL(src,location.href);if(url.origin!==location.origin){reject(Error('Local PowerPoint library is unavailable'));return}const script=document.createElement('script');script.src=url.href;script.onload=()=>{script.remove();if(window.JSZip)resolve(window.JSZip);else reject(Error('Could not initialize the local PowerPoint library'))};script.onerror=()=>{script.remove();reject(Error('Could not load the local PowerPoint library'))};document.head.append(script)}).catch(error=>{zipPromise=null;throw error})}return zipPromise}
@@ -50,7 +62,7 @@
   const sourceReady=()=>!!csvSource&&(sourceKind()==='XLSX'?!!xlsxSelection&&sheetSelect.value===xlsxSelection.sheetId&&csvText!==null:csvText!==null);
   const csvNeedsAck=()=>!!sourceResult()&&csvSelected().length!==sourceResult().candidates.length;
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-  function sourceError(error){const message=String(error?.message||'Source verification failed.');return sourceKind()==='XLSX'?message.replace(/^Missing exact workbook part content type:.+$/,'Missing exact workbook part content type.').replace(/^CSV record (\d+) \//,'Worksheet row $1 /').replace(/^CSV /,'Worksheet '):message}
+  function sourceError(error){const message=String(error?.message||'Source verification failed.');return sourceKind()==='XLSX'?workbookRecovery(message).replace(/^Missing exact workbook part content type:.+$/,'Missing exact workbook part content type.').replace(/^CSV record (\d+) \//,'Worksheet row $1 /').replace(/^CSV /,'Worksheet '):message}
   const sourceRecord=(record,column,header)=>sourceKind()==='XLSX'?xlsxSelection.name+' · '+(column<=26?String.fromCharCode(64+column):'A'+String.fromCharCode(64+column-26))+record+' · '+header:'CSV record '+record+' · Column '+header;
   function csvMapping(){const item=plan.series.find(s=>s.id===series.value);if(!item)throw Error('Choose a verified chart series.');return {seriesId:item.id,seriesName:item.name,formula:item.formula,sourceKey:csvKey.value,sourceMetric:csvMetric.value,chartUnit:csvFields[0].value,sourceUnit:csvFields[1].value,chartPeriod:csvFields[2].value,sourcePeriod:csvFields[3].value}}
   function csvButtons(){const available=csvAvailable(),active=csvActive();csvPanel.hidden=!available;const enabled=active&&!busy;csvFile.disabled=!enabled;sheetSelect.disabled=!enabled||!xlsxCatalog;precisionToggle.disabled=!enabled||csvBusy||!xlsxCatalog||recipeApplied;precisionAck.disabled=!enabled||csvBusy;precisionFinalAck.disabled=!enabled||csvBusy;for(const control of [csvKey,csvMetric,...csvFields])control.disabled=!enabled||!sourceReady();csvClear.disabled=!active||busy;csvPreview.disabled=!enabled||csvBusy||!sourceReady()||!csvKey.value||!csvMetric.value||csvFields.some(field=>!field.value);csvAckLabel.hidden=!sourceResult()?.candidates.length||!csvNeedsAck();csvAck.disabled=!enabled;csvStage.disabled=!enabled||csvBusy||!csvProposal||!csvSelected().length||csvNeedsAck()&&!csvAck.checked||precisionNeedsAck()&&!precisionAck.checked;for(const input of csvChoices.querySelectorAll('input'))input.disabled=!enabled;if(active){review.disabled=busy||csvBusy||!csvStaged;if(precisionNeedsAck()&&!precisionFinalAck.checked)download.disabled=true}recipeButtons(enabled)}
@@ -261,5 +273,5 @@
    catch(error){if(token===request&&modal.open){if(csvDownload){if(precisionDownload)csvResetReview({message:sourceError(error)});else invalidate()}reviewFeedback(csvDownload?sourceError(error):error.message)}}finally{if(token===request){busy=false;buttons()}}};
   modal.showModal();buttons();file.focus();
  }
- window.PptxRevisionUI={open:openTab};if(new URLSearchParams(location.search).get('revise')==='pptx'&&location.hash==='#studio')dialog();
+ window.PptxRevisionUI={open:openTab,workbookRecovery};if(new URLSearchParams(location.search).get('revise')==='pptx'&&location.hash==='#studio')dialog();
 })();
