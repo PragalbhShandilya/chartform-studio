@@ -83,6 +83,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'/Applications/ChatGPT.a
    ['hidden body object',bp,s=>s.replace('<p:cNvPr id="'+t.body.identity.shapeId+'"','<p:cNvPr hidden="true" id="'+t.body.identity.shapeId+'"')],
    ['body explicit noFill',bp,s=>s.replace(/(<a:rPr[^>]*>)[\s\S]*?(<\/a:rPr>)/,'$1<a:noFill/>$2')],
   ]){const f=await mutate(zz=>edit(zz,part,transform));await bad(label,()=>preview(f),/hidden|invisible|support|body|explicit native chart frame/i)}
+  const discovered=await api.discoverTargets(original,[1,2]);ok(discovered.charts.length===1&&discovered.charts[0].identity.slideNumber===1&&discovered.bodies.length===1&&discovered.bodies[0].slideNumber===2,'Exact mixed chart and separate explicit body catalog');const catalogSeries=await api.chartSeries(original,discovered.charts[0].identity,discovered.charts[0].geometry);ok(eq(catalogSeries.series[0].values,[20,8,5]),'Verified current General series catalog');
+  for(const [label,part,mutation] of [
+   ['arbitrary empty shape is not title fallback',t.chart.identity.slidePart,s=>s.replace('<p:ph type="ctrTitle"/>','')],
+   ['wrong empty placeholder type',t.chart.identity.slidePart,s=>s.replace('<p:ph type="ctrTitle"/>','<p:ph type="body"/>')],
+   ['duplicate empty placeholder title role',t.chart.identity.slidePart,s=>s.replace('<p:ph type="subTitle" idx="1"/>','<p:ph type="ctrTitle" idx="1"/>')],
+   ['empty placeholder shadow field',t.chart.identity.slidePart,s=>s.replace('<a:p><a:endParaRPr lang="en-US"/></a:p>','<a:p><a:fld id="SYNTHETIC" type="unknown"/><a:endParaRPr lang="en-US"/></a:p>')],
+   ['empty placeholder unsupported shape props',t.chart.identity.slidePart,s=>s.replace('<p:spPr/>','<p:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></p:spPr>')],
+   ['empty placeholder layout mismatch','ppt/slideLayouts/slideLayout1.xml',s=>s.replace('<p:ph type="ctrTitle"/>','<p:ph type="title"/>')],
+   ['empty placeholder hidden layout match','ppt/slideLayouts/slideLayout1.xml',s=>s.replace('<p:cNvPr id="2"','<p:cNvPr hidden="1" id="2"')],
+   ['empty placeholder duplicate hidden layout match','ppt/slideLayouts/slideLayout1.xml',s=>{const match=[...s.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)].find(m=>m[0].includes('<p:ph type="ctrTitle"/>'))[0];return s.replace('</p:spTree>',match.replace('<p:cNvPr id="2"','<p:cNvPr hidden="1" id="99"')+'</p:spTree>')}],
+   ['empty placeholder nested duplicate layout match','ppt/slideLayouts/slideLayout1.xml',s=>s.replace('</p:spTree>','<p:extLst><p:ph type="ctrTitle"/></p:extLst></p:spTree>')],
+
+   ['unsupported nested shadow shape',t.chart.identity.slidePart,s=>s.replace('</p:spTree>','<p:extLst><p:sp/></p:extLst></p:spTree>')]
+  ]){const f=await mutate(zz=>edit(zz,part,mutation));await bad(label,()=>preview(f),/placeholder|unsupported|shadow|shape|explicit native chart frame|identity|native ph|native pPr/i);const held=await api.discoverTargets(f,[1,2]);ok(held.charts.length===0,label+' must be absent from picker');}
   for(const [label,fn,reason] of [
    ['missing body approval',()=>api.stageSelection(original,t,r,ids.slice(0,2)),/approve every/],['duplicate approval',()=>api.stageSelection(original,t,r,[ids[0],ids[0],ids[2]]),/approve every/],['whole approval absent',()=>api.revise(original,t,r,staged,{JSZip}),/approve the complete/],['tampered final',()=>api.revise(original,t,r,{...staged,body:{...staged.body,value:'Other'}},{approveAll:true,JSZip}),/review changed/],['false old value',()=>api.preview(original,{...t,chart:{...t.chart,edits:[{rowIndex:0,expected:22,value:21}]}},{JSZip}),/original numeric/],['blank Braille',()=>api.preview(original,{...t,body:{...t.body,value:'\u2800'}},{JSZip}),/simple body/],['same slide',()=>api.preview(original,{...t,body:{...t.body,identity:{...t.body.identity,slideNumber:1}}},{JSZip}),/different visible/]
   ])await bad(label,fn,reason);

@@ -35,6 +35,55 @@
  function visibleObject(slide,tag,id,container){const tree=direct(direct(slide,'cSld',P),'spTree',P),root=direct(direct(tree,'nvGrpSpPr',P),'cNvPr',P),children=Array.from(tree.children).filter(n=>n.localName===tag&&n.namespaceURI===P),matches=children.filter(n=>Array.from(n.getElementsByTagNameNS(P,'cNvPr')).some(x=>x.getAttribute('id')===id));if(matches.length!==1||!visibility(root,'hidden'))fail('Hidden or ambiguous native root/object');const shape=matches[0],nv=direct(direct(shape,container,P),'cNvPr',P);if(nv.getAttribute('id')!==id||!visibility(nv,'hidden')||shape.getElementsByTagNameNS('*','cNvPr').length!==1||!Import.objectVisible(shape))fail('Hidden or ambiguous native object');return shape}
  const visibleRun=(shape)=>{const body=direct(shape,'txBody',P);for(const n of body.getElementsByTagNameNS('*','noFill'))if(n.namespaceURI===A)fail('Explicitly invisible native body text');for(const k of ['alpha','alphaMod','alphaModFix','alphaOff'])for(const n of body.getElementsByTagNameNS('*',k))if(n.namespaceURI===A)fail('Unsupported potentially invisible native body text');};
  
+
+ // Office sometimes leaves a truly empty title/subtitle placeholder on
+ // a chart slide. Admit only this exact narrowly proven shape, never the
+ // generic non-text importer error itself or arbitrary shadow content.
+ const guid=v=>/^[{][0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}[}]$/i.test(v||'');
+ function emptyLeaf(n,attrs=[]){if(n.children.length||n.textContent.trim()||!noExtraAttrs(n,attrs))fail('Unsupported empty title placeholder structure')}
+ function nativeCreationMeta(node,ns,uri,childNS,childName,attribute,validate){
+  if(!node)return;checkChildren(node,['ext'],ns);if(node.children.length!==1||node.textContent.trim()||!noExtraAttrs(node,[]))fail('Unsupported native placeholder metadata');
+  const ext=direct(node,'ext',ns),value=direct(ext,childName,childNS);if(ext.children.length!==1||attr(ext,'uri')!==uri||!noExtraAttrs(ext,['uri']))fail('Unsupported native placeholder metadata');emptyLeaf(value,[attribute]);if(!validate(attr(value,attribute)))fail('Invalid native placeholder creation metadata');
+ }
+ function placeholderKey(shape){
+  if(shape.namespaceURI!==P||shape.localName!=='sp'||!Import.objectVisible(shape))fail('Hidden or unsupported title placeholder');
+  const nv=direct(shape,'nvSpPr',P),nvpr=direct(nv,'nvPr',P),ph=direct(nvpr,'ph',P),type=attr(ph,'type'),idx=attr(ph,'idx');
+  if(!['title','ctrTitle','subTitle'].includes(type)||idx!==null&&!unsignedStyle(idx)||nvpr.children.length!==1||!noExtraAttrs(ph,['type','idx'])||ph.children.length||ph.textContent.trim()||all(shape,'ph').length!==1)fail('Only explicit empty native title/subtitle placeholders are supported');
+  return {type,idx:idx??'0'};
+ }
+ function proveEmptyPlaceholder(shape){
+  const key=placeholderKey(shape);checkChildren(shape,['nvSpPr','spPr','txBody'],P);if(shape.children.length!==3||!noExtraAttrs(shape,[])||shape.textContent.trim())fail('Unsupported shadow content in empty title placeholder');
+  const nv=direct(shape,'nvSpPr',P),non=direct(nv,'cNvPr',P),shapePr=direct(nv,'cNvSpPr',P),nvpr=direct(nv,'nvPr',P);
+  checkChildren(nv,['cNvPr','cNvSpPr','nvPr'],P);if(nv.children.length!==3||!noExtraAttrs(nv,[])||!noExtraAttrs(non,['id','name','hidden'])||!noExtraAttrs(shapePr,[])||!noExtraAttrs(nvpr,[]))fail('Unsupported native title metadata');
+  checkChildren(non,['extLst'],A);nativeCreationMeta(kids(non,'extLst')[0],A,'{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}','http://schemas.microsoft.com/office/drawing/2014/main','creationId','id',guid);
+  checkChildren(shapePr,['spLocks'],A);const locks=kids(shapePr,'spLocks')[0];if(locks){emptyLeaf(locks,['noGrp']);if(!['1','true'].includes(attr(locks,'noGrp')))fail('Unsupported title placeholder lock')}
+  emptyLeaf(direct(shape,'spPr',P));const tx=direct(shape,'txBody',P);checkChildren(tx,['bodyPr','lstStyle','p'],A);if(tx.children.length!==3||!noExtraAttrs(tx,[]))fail('Unsupported empty title paragraph');
+  emptyLeaf(direct(tx,'bodyPr',A));emptyLeaf(direct(tx,'lstStyle',A));const para=direct(tx,'p',A);checkChildren(para,['endParaRPr'],A);if(!noExtraAttrs(para,[]))fail('Unsupported empty title paragraph');const end=kids(para,'endParaRPr')[0];if(end){emptyLeaf(end,['lang']);if(attr(end,'lang')!==null&&!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(attr(end,'lang')))fail('Unsupported title language metadata')}
+  return key;
+ }
+ async function strictChartSlide(zip,i,slide,item){
+  if(!item||item.project?.skipPresentation||!visible(slide))fail('Choose a visible supported ordinary chart slide');
+  const cs=direct(slide,'cSld',P),tree=direct(cs,'spTree',P),frame=visibleObject(slide,'graphicFrame',i.frameId,'nvGraphicFramePr'),objects=Array.from(tree.children).filter(n=>!['nvGrpSpPr','grpSpPr'].includes(n.localName));
+  if(objects.some(n=>n.namespaceURI!==P||n!==frame&&n.localName!=='sp'||!Import.objectVisible(n))||all(slide,'sp').length!==objects.filter(n=>n.localName==='sp').length||all(slide,'graphicFrame').length!==1||['grpSp','pic','cxnSp','contentPart','AlternateContent'].some(k=>all(slide,k).length))fail('Unsupported shadow objects on selected native chart slide');
+  if(!item.error)return;
+  if(item.error!=='Contains an unsupported non-text shape')fail('Unsupported native chart slide: '+item.error);
+  const siblings=objects.filter(n=>n!==frame);if(siblings.length<1||siblings.length>2)fail('Unverified empty native shape on chart slide');const keys=siblings.map(proveEmptyPlaceholder);if(new Set(keys.map(k=>k.type==='subTitle'?'subtitle':'title')).size!==keys.length)fail('Ambiguous empty title/subtitle placeholders');
+  const frameProps=direct(frame,'nvGraphicFramePr',P),fp=direct(frameProps,'cNvPr',P),fnv=direct(frameProps,'nvPr',P),fshape=direct(frameProps,'cNvGraphicFramePr',P),transform=direct(frame,'xfrm',P),graphic=direct(frame,'graphic',A),data=direct(graphic,'graphicData',A),chartNode=direct(data,'chart',C);
+  if(frame.children.length!==3||!noExtraAttrs(frame,[])||frame.textContent.trim()||frameProps.children.length!==3||!noExtraAttrs(frameProps,[])||!noExtraAttrs(fp,['id','name','hidden'])||!noExtraAttrs(fnv,[]))fail('Unsupported chart frame shadow content on title-placeholder slide');
+  checkChildren(fp,['extLst'],A);nativeCreationMeta(kids(fp,'extLst')[0],A,'{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}','http://schemas.microsoft.com/office/drawing/2014/main','creationId','id',guid);
+  emptyLeaf(fshape);checkChildren(fnv,['extLst'],P);nativeCreationMeta(kids(fnv,'extLst')[0],P,'{D42A27DB-BD31-4B8C-83A1-F6EECF244321}','http://schemas.microsoft.com/office/powerpoint/2010/main','modId','val',unsignedStyle);
+  checkChildren(transform,['off','ext'],A);if(transform.children.length!==2||!noExtraAttrs(transform,[]))fail('Unsupported chart frame placement metadata');emptyLeaf(direct(transform,'off',A),['x','y']);emptyLeaf(direct(transform,'ext',A),['cx','cy']);
+  if(graphic.children.length!==1||!noExtraAttrs(graphic,[])||data.children.length!==1||attr(data,'uri')!==C||!noExtraAttrs(data,['uri'])||chartNode.children.length||chartNode.textContent.trim()||Array.from(chartNode.attributes).filter(a=>a.namespaceURI!=='http://www.w3.org/2000/xmlns/').some(a=>a.namespaceURI!==R||a.localName!=='id')||chartNode.getAttributeNS(R,'id')===null)fail('Unsupported chart frame relationship shadow content');
+  checkChildren(slide,['cSld','clrMapOvr'],P);checkChildren(cs,['spTree','extLst'],P);
+  nativeCreationMeta(kids(cs,'extLst')[0],P,'{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}','http://schemas.microsoft.com/office/powerpoint/2010/main','creationId','val',unsignedStyle);
+  const clr=kids(slide,'clrMapOvr')[0];if(clr){checkChildren(clr,['masterClrMapping'],A);emptyLeaf(direct(clr,'masterClrMapping',A))}
+  const parts=i.slidePart.split('/'),leaf=parts.pop(),relPath=parts.join('/')+'/_rels/'+leaf+'.rels',rels=await zip.xml(relPath);
+  if(rels.namespaceURI!==OPC||rels.localName!=='Relationships')fail('Invalid chart slide layout relationship');
+  const linked=Array.from(rels.children).filter(n=>attr(n,'Type')===R+'/slideLayout');if(linked.length!==1||linked[0].namespaceURI!==OPC||linked[0].localName!=='Relationship'||![null,'Internal'].includes(attr(linked[0],'TargetMode')))fail('Missing or ambiguous explicit title layout relationship');
+  const layoutPath=Import.safePart(i.slidePart,attr(linked[0],'Target'));if(!/^ppt\/slideLayouts\/[^/]+\.xml$/.test(layoutPath))fail('Unsupported native title layout relationship');
+  const layout=await zip.xml(layoutPath),layoutTree=direct(direct(layout,'cSld',P),'spTree',P);if(layout.namespaceURI!==P||layout.localName!=='sldLayout'||!Import.objectVisible(layoutTree))fail('Unsupported native title layout');
+  for(const key of keys){const matches=all(layoutTree,'ph').filter(ph=>attr(ph,'type')===key.type&&(attr(ph,'idx')??'0')===key.idx);if(matches.length!==1||matches[0].namespaceURI!==P)fail('Missing or ambiguous matching title/subtitle layout placeholder');const owners=Array.from(layoutTree.children).filter(n=>n.namespaceURI===P&&n.localName==='sp'&&all(n,'ph').includes(matches[0]));if(owners.length!==1)fail('Unsupported nested title/subtitle layout placeholder');const actual=placeholderKey(owners[0]);if(actual.type!==key.type||actual.idx!==key.idx)fail('Hidden or mismatched title/subtitle layout placeholder')}
+ }
  const comparable=p=>{const {identity,coverage,...data}=p,{sha256,...target}=identity;return {target,data}};
  async function inspect(file,zip,t,expectedSHA){
   const c=t.chart,b=t.body,i=c.identity,j=b.identity;
@@ -43,7 +92,7 @@
   if(catalog.sha256!==expectedSHA||catalog.frames.length!==1||!f?.supported||f.chartType||!same(f.identity,c.frameIdentity)||!same(f.geometry,c.geometry)||!geometry(f.geometry)||!f.placement||!same(plan.identity,c.frameIdentity)||plan.valueConstraint)fail('Ordinary native chart identity or geometry changed');
   const chartSlide=await zip.xml(i.slidePart),bodySlide=await zip.xml(j.slidePart),shapeIds=slide=>Array.from(slide.getElementsByTagNameNS('*','cNvPr'),n=>n.getAttribute('id')),chartIds=shapeIds(chartSlide),bodyIds=shapeIds(bodySlide);
   if(!visible(chartSlide)||!visible(bodySlide)||chartSlide.getElementsByTagNameNS('*','chart').length!==1||bodySlide.getElementsByTagNameNS('*','chart').length||[chartIds,bodyIds].some(ids=>ids.some(v=>!nat(v))||new Set(ids).size!==ids.length))fail('Both targets require visible independent supported slides');
-  visibleObject(chartSlide,'graphicFrame',i.frameId,'nvGraphicFramePr');visibleRun(visibleObject(bodySlide,'sp',j.shapeId,'nvSpPr'));
+  await strictChartSlide(zip,i,chartSlide,(await Import.inspect(file,{visibleOnly:true})).slides.find(n=>n.index===i.slideNumber));visibleRun(visibleObject(bodySlide,'sp',j.shapeId,'nvSpPr'));
   const ownerParts=[i.slidePart,i.chartPart,i.workbookPart,j.slidePart];if(new Set(ownerParts.map(n=>n.toLowerCase())).size!==4||ownerParts.some(n=>!zip.entries.has(n)))fail('Overlapping or missing target parts');
   const series=plan.series.filter(s=>s.id===c.seriesId&&s.name===c.seriesName&&s.formula===c.formula);
   if(series.length!==1||!series[0].values.length||series[0].values.length>500||series[0].values.some((v,k)=>!Revision.validNativeNumber(v)||series[0].sourceErrors[k]!==null)||series[0].categories.some(v=>!safeText(v,160)))fail('Selected numeric series must match an exact existing source range');
@@ -265,11 +314,11 @@
 
  // Read-only picker evidence. The same strict source and visibility checks
  // remain mandatory again during every actual preview, stage and revision.
- async function pickerSource(file){const bytes=await capture(file),sha256=await digest(bytes),zip=boundedZip(bytes,limit);return {file:asFile(bytes),zip,sha256}}
+ async function pickerSource(file){const bytes=await capture(file),sha256=await digest(bytes),zip=boundedZip(bytes,limit),original=asFile(bytes),inspection=await Import.inspect(original,{visibleOnly:true});return {file:original,zip,sha256,inspection}}
  async function pickerChart(source,slideNumber){
   const catalog=await Revision.listChartFrames(source.file,slideNumber),frame=catalog.frames[0];
   if(catalog.hidden||catalog.sha256!==source.sha256||catalog.frames.length!==1||!frame?.supported||frame.chartType||!keys(frame.identity,[...idKeys,'chartRelId'])||!geometry(frame.geometry)||!frame.placement)fail('Choose one verified visible ordinary native chart frame');
-  const i=frame.identity,slide=await source.zip.xml(i.slidePart);if(!visible(slide)||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Choose one visible ordinary native chart frame');visibleObject(slide,'graphicFrame',i.frameId,'nvGraphicFramePr');
+  const i=frame.identity,slide=await source.zip.xml(i.slidePart);if(!visible(slide)||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Choose one visible ordinary native chart frame');await strictChartSlide(source.zip,i,slide,source.inspection.slides.find(n=>n.index===slideNumber));
   return {identity:structuredClone(i),geometry:structuredClone(frame.geometry),placement:structuredClone(frame.placement),label:frame.chartTitle||frame.frameName||'Native chart',frameName:frame.frameName||'Native chart'};
  }
  async function pickerBody(source,identity){
@@ -282,15 +331,13 @@
   if(!dense(slideNumbers)||!slideNumbers.length||slideNumbers.length>30||new Set(slideNumbers).size!==slideNumbers.length||slideNumbers.some(n=>!Number.isInteger(n)||n<1||n>30))fail('Invalid visible slide catalog');
   const source=await pickerSource(file),charts=[],bodies=[];
   for(const n of slideNumbers){
-   try{charts.push(await pickerChart(source,n));continue}catch{/* unsupported chart stays unavailable */}
+   try{const frame=await pickerChart(source,n);await seriesFor(source,frame);charts.push(frame);continue}catch{/* unsupported chart stays unavailable */}
    try{const catalog=await Revision.listSlideBodies(source.file,n);if(catalog.hidden||catalog.sha256!==source.sha256)continue;const exact=[];for(const b of catalog.bodies)if(b.supported&&b.identity?.placeholderType==='body')try{exact.push({...await pickerBody(source,b.identity),label:b.shapeName||'Native body'})}catch{/* unsupported body stays unavailable */}if(exact.length)bodies.push({slideNumber:n,targets:exact})}catch{/* chart-containing, hidden or otherwise unsupported slide */}
   }
   if(await digest(await capture(file))!==source.sha256)fail('Original presentation changed while checking targets');
   return freeze({originalSHA256:source.sha256,charts,bodies});
  }
- async function chartSeries(file,frameIdentity,expectedGeometry){
-  const source=await pickerSource(file),frame=await pickerChart(source,frameIdentity?.slideNumber);
-  if(!same(frame.identity,frameIdentity)||!same(frame.geometry,expectedGeometry))fail('Selected native chart identity changed');
+ async function seriesFor(source,frame){
   const plan=await Revision.previewFrame(source.file,frame.identity),identity=Object.fromEntries(idKeys.map(k=>[k,frame.identity[k]])),series=[];
   if(!same(plan.identity,frame.identity)||plan.valueConstraint||plan.hidden)fail('Choose existing ordinary numeric chart values');
   for(const s of plan.series){
@@ -298,9 +345,9 @@
    try{const checked=await physical(source.zip,{chart:{identity,frameIdentity:frame.identity,formula:s.formula}});if(checked.range.cells.length!==s.values.length)continue;series.push({id:s.id,name:s.name,formula:s.formula,values:s.values.slice(),categories:s.categories.slice(),cells:checked.range.cells.slice()})}catch{/* a series is held when any source/General check fails */}
   }
   if(!series.length)fail('No existing series with verified General numeric cells is available');
-  if(await digest(await capture(file))!==source.sha256)fail('Original presentation changed while checking chart');
   return freeze({identity,frameIdentity:frame.identity,geometry:frame.geometry,axisBounds:structuredClone(plan.axisBounds),series,label:frame.label});
  }
+ async function chartSeries(file,frameIdentity,expectedGeometry){const source=await pickerSource(file),frame=await pickerChart(source,frameIdentity?.slideNumber);if(!same(frame.identity,frameIdentity)||!same(frame.geometry,expectedGeometry))fail('Selected native chart identity changed');const checked=await seriesFor(source,frame);if(await digest(await capture(file))!==source.sha256)fail('Original presentation changed while checking chart');return checked}
  async function bodyTarget(file,identity){const source=await pickerSource(file),body=await pickerBody(source,identity);if(await digest(await capture(file))!==source.sha256)fail('Original presentation changed while checking body');return freeze(body)}
  const api=Object.freeze({preview,stageSelection,revise,discoverTargets,chartSeries,bodyTarget});if(common)module.exports=api;else root.PptxNativeMixed=api;
 })(globalThis);

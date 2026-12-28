@@ -65,7 +65,7 @@
    const currentApproval=()=>alive(snap)&&pending===token&&staged===approved&&whole.checked&&approvalVersion===approval&&allChecked();
    try{const JSZip=await localZip();if(!currentApproval())return;const result=await engine().revise(snap.source,approved.input,approved.reviewed,approved.checked,{approveAll:true,JSZip});if(!currentApproval())return;const url=URL.createObjectURL(result.file),a=document.createElement('a');a.href=url;a.download=snap.source.name.replace(/\.pptx$/i,'')+'-revised-chart-body.pptx';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);invalidate('One revised chart + body copy downloaded. Original unchanged.');globalStatus.textContent=result.verifiedUnchangedParts+' untouched presentation parts and '+result.verifiedUnchangedWorkbookParts+' untouched workbook parts verified byte-for-byte.';bodyScroll.scrollTop=0;notify()}catch(e){if(currentApproval()){invalidate('Revision refused; no copy created. '+(e.message||'Could not verify mixed changes.'),true);status.focus();notify()}}finally{if(currentApproval()){pending=null;notify()}}
   }
-  update();return Object.freeze({prepare,available,activate,deactivate,reset,update,downloadCopy});
+  update();return Object.freeze({prepare,available,chartSlides:()=>available()?catalog.charts.map(c=>c.identity.slideNumber):[],activate,deactivate,reset,update,downloadCopy});
  }
  root.PptxNativeMixedUI=Object.freeze({mount});
 })(globalThis);
