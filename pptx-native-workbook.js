@@ -282,5 +282,16 @@
   const staged=await Source.stageSelection(current.target,current.table.csv,current.bind,current.proposal.sourceProposal,chosen,{acknowledgeOthers:ack});
   return mode===binary64Mode?{...staged,sourcePrecision:freeze({precisionMode:mode,sourceSHA256:current.proposal.sourceSHA256,selection:current.proposal.selection,canonicalCSV_SHA256:current.proposal.sourceProposal.sourceSHA256,binary64Evidence:current.proposal.binary64Evidence})}:staged;
  }
- const api=Object.freeze({inspect,readSelected,readSelectedGeneral,inspectPrecisionColumns,preview,stageSelection});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
+ // Whole-batch review binding uses only freshly verified, JSON-compatible
+ // proposal evidence. A digest is a content binding, not an authentication
+ // token, and never replaces explicit cell/whole-copy approval checks.
+ const canonicalReview=value=>Array.isArray(value)?value.map(canonicalReview):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonicalReview(value[k])])):value;
+ async function reviewFingerprint(proposal){const bytes=new TextEncoder().encode(JSON.stringify(canonicalReview(proposal)));return [...new Uint8Array(await root.crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('')}
+ function mappingEvidence(table,mapping,numericMode){
+  if(!['strict-plain-number','general'].includes(numericMode))fail('Unsupported source mapping evidence mode');
+  const key=table.headers.indexOf(mapping.sourceKey),metric=table.headers.indexOf(mapping.sourceMetric);
+  if(key<0||metric<0||key===metric||table.types.some(row=>row[key]!=='text'||row[metric]!=='numeric'))fail('Verified worksheet mapping differs from declared columns');
+  return freeze({category:{label:mapping.sourceKey,columnIndex:key+1,type:'text'},metric:{label:mapping.sourceMetric,columnIndex:metric+1,type:'numeric',numericMode}});
+ }
+ const api=Object.freeze({inspect,readSelected,readSelectedGeneral,inspectPrecisionColumns,preview,stageSelection,reviewFingerprint,mappingEvidence});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
 })(globalThis);

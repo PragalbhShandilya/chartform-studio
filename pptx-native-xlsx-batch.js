@@ -66,16 +66,17 @@
    // Match the original native batch engine's visible-only scope.
    const slide=await archive.xml(identity.slidePart),visible=Import.slideVisible(slide);
    if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||!visible||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Slide '+number+': hidden or ambiguous chart slides cannot be selected.');
-   const current=await Workbook.preview(plan,source,selection,mapping);
-   if(current.sourceSHA256!==inspected.sourceSHA256||!eq(current.selection,selection))fail('Slide '+number+': worksheet identity changed; preview again.');
+   const current=await Workbook.preview(plan,source,selection,mapping),table=await Workbook.readSelected(source,selection);
+   if(current.sourceSHA256!==inspected.sourceSHA256||!eq(current.selection,selection)||!eq(table.selection,selection))fail('Slide '+number+': worksheet identity changed; preview again.');
    // A no-op target needs no revised copy; it cannot be silently dropped
    // from the explicitly chosen batch or used as an implied approval.
    if(!current.sourceProposal.candidates.length)fail('Slide '+number+': no changed values. Choose two or three targets with explicit changes.');
-   entries.push({target,plan,current});
+   const frameEvidence={identity:structuredClone(frame.identity),geometry:structuredClone(frame.geometry),placement:structuredClone(frame.placement),frameName:frame.frameName,chartTitle:frame.chartTitle};
+   entries.push({target,plan,current,frameEvidence,sourceMapping:Workbook.mappingEvidence(table,current.sourceProposal.mapping,'strict-plain-number')});
    for(const cell of current.sourceProposal.candidates)candidates.push({...structuredClone(cell),id:'slide-'+number+':'+cell.id,slideNumber:number,worksheet:selection.name});
   }
   const proposal=freeze({kind:'nativeXlsxBatch',originalSHA256:targets[0].identity.sha256,sourceSHA256:inspected.sourceSHA256,
-   targets:entries.map(({target,current})=>({identity:target.identity,mapping:current.sourceProposal.mapping,selection:current.selection,matched:current.sourceProposal.summary.matched,changed:current.sourceProposal.summary.changed,unchanged:current.sourceProposal.summary.unchanged,planSHA256:current.sourceProposal.planSHA256,selectedTextSHA256:current.sourceProposal.sourceSHA256})),
+   targets:entries.map(({target,current,frameEvidence,sourceMapping})=>({identity:target.identity,frameEvidence,mapping:current.sourceProposal.mapping,sourceMapping,selection:current.selection,matched:current.sourceProposal.summary.matched,changed:current.sourceProposal.summary.changed,unchanged:current.sourceProposal.summary.unchanged,planSHA256:current.sourceProposal.planSHA256,selectedTextSHA256:current.sourceProposal.sourceSHA256})),
    candidates,warnings:['Explicit unit and period declarations are user-confirmed, not independently verified.','Every changed cell on every chosen slide requires explicit approval. Original slide footnotes, source text and unrelated content remain unchanged.']});
   return {original,source,entries,proposal};
  }
@@ -92,7 +93,7 @@
    // category mapping, exact source identity and all selected row IDs.
    drafts.push(await Workbook.stageSelection(plan,current.source,target.selection,target.mapping,sheetProposal,local));
   }
-  return freeze({kind:'nativeXlsxBatchReview',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,
+  return freeze({kind:'nativeXlsxBatchReview',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,reviewedProposalSHA256:await Workbook.reviewFingerprint(current.proposal),
    selectedIds:wanted,drafts});
  }
  async function stageSelection(pptx,xlsx,targets,proposal,selectedIds){

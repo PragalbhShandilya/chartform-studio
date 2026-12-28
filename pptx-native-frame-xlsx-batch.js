@@ -97,17 +97,17 @@
   if(inspection.sourceSHA256!==selected[0].selection.sourceSHA256)fail('Source XLSX bytes changed; inspect again');
   const entries=[];
   for(const target of selected){const {plan,frame}=await planFor(original,target,frames),table=await Workbook.readSelectedGeneral(source,target.selection),proposal=proposedCells(plan,target.mapping,table,target.selection);
-   entries.push({target,plan,frame,...proposal});
+   entries.push({target,plan,frame,sourceMapping:Workbook.mappingEvidence(table,target.mapping,'general'),...proposal});
   }
   entries.sort((a,b)=>a.frame.index-b.frame.index);
-  return {original,source,zip,entries,proposal:freeze({kind:'nativeSameSlideFrameXlsxBatch',originalSHA256:selected[0].identity.sha256,sourceSHA256:inspection.sourceSHA256,slideNumber:selected[0].identity.slideNumber,targets:entries.map(({target,frame,matched,changed,unchanged})=>({identity:target.identity,frame,mapping:target.mapping,selection:target.selection,matched,changed,unchanged})),candidates:entries.flatMap(e=>e.candidates),warnings:['User-confirmed matching units and periods; original slide labels, source text and artwork remain unchanged.','Approve every changed cell in every selected native chart; only one separate output copy is produced.']})};
+  return {original,source,zip,entries,proposal:freeze({kind:'nativeSameSlideFrameXlsxBatch',originalSHA256:selected[0].identity.sha256,sourceSHA256:inspection.sourceSHA256,slideNumber:selected[0].identity.slideNumber,targets:entries.map(({target,frame,sourceMapping,matched,changed,unchanged})=>({identity:target.identity,frame,mapping:target.mapping,sourceMapping,selection:target.selection,matched,changed,unchanged})),candidates:entries.flatMap(e=>e.candidates),warnings:['User-confirmed matching units and periods; original slide labels, source text and artwork remain unchanged.','Approve every changed cell in every selected native chart; only one separate output copy is produced.']})};
  }
  async function preview(pptx,xlsx,input){return (await prepare(pptx,xlsx,input)).proposal}
- function buildStage(current,reviewed,ids){
+ async function buildStage(current,reviewed,ids){
   if(!eq(current.proposal,reviewed))fail('Original, source, frame, geometry, mapping or proposal changed; preview again');
   const wanted=current.proposal.candidates.map(c=>c.id);
   if(!Array.isArray(ids)||ids.length!==wanted.length||new Set(ids).size!==ids.length||ids.some(id=>!wanted.includes(id)))fail('Explicitly approve every proposed cell in every selected frame; no partial batch');
-  return freeze({kind:'nativeSameSlideFrameXlsxBatchReview',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,selectedIds:wanted,drafts:current.entries.map(({target,candidates})=>({identity:target.identity,change:{kind:'seriesValues',seriesId:target.mapping.seriesId,seriesName:target.mapping.seriesName,formula:target.mapping.formula,edits:candidates.map(c=>({rowIndex:c.rowIndex,expected:c.before,value:c.after}))}}))});
+  return freeze({kind:'nativeSameSlideFrameXlsxBatchReview',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,reviewedProposalSHA256:await Workbook.reviewFingerprint(current.proposal),selectedIds:wanted,drafts:current.entries.map(({target,candidates})=>({identity:target.identity,change:{kind:'seriesValues',seriesId:target.mapping.seriesId,seriesName:target.mapping.seriesName,formula:target.mapping.formula,edits:candidates.map(c=>({rowIndex:c.rowIndex,expected:c.before,value:c.after}))}}))});
  }
  async function stageSelection(pptx,xlsx,input,proposal,selectedIds){const reviewed=structuredClone(proposal),ids=structuredClone(selectedIds),current=await prepare(pptx,xlsx,input);return buildStage(current,reviewed,ids)}
  const comparable=plan=>{const {identity,coverage,...data}=plan,{sha256,...target}=identity;return {target,data}};
@@ -120,7 +120,7 @@
  function expectedParts(entry){return [entry.target.identity.chartPart,entry.target.identity.workbookPart]}
  async function reviseBatch(pptx,xlsx,input,reviewed,staged,{approveBatch=false,JSZip=root.JSZip}={}){
   if(approveBatch!==true)fail('Explicitly approve the complete current batch before download');
-  const proposal=structuredClone(reviewed),approval=structuredClone(staged),current=await prepare(pptx,xlsx,input),fresh=buildStage(current,proposal,approval?.selectedIds);
+  const proposal=structuredClone(reviewed),approval=structuredClone(staged),current=await prepare(pptx,xlsx,input),fresh=await buildStage(current,proposal,approval?.selectedIds);
   if(!eq(approval,fresh))fail('Final batch review changed; stage and approve again');
   // Independent dry-runs against the original verify every edit before
   // composing any result. Rebind only the digest after each verified update.

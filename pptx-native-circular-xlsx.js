@@ -57,15 +57,15 @@
  async function prepare(pptx,xlsx,input){
   const target=exactTarget(input),[original,source]=await Promise.all([capture(pptx,'.pptx',25*MiB,pptxType),capture(xlsx,'.xlsx',2*MiB,xlsxType)]),zip=await archive(original),{plan,frame}=await planFor(original,zip,target),table=await Workbook.readSelectedGeneral(source,target.selection),data=cells(plan,target.mapping,table,target.selection);
   const chartRoot=await zip.xml(target.identity.chartPart),expectedChart=expectedChartBytes(await zip.part(target.identity.chartPart,limit),chartRoot.tagName,data.candidates.map(c=>({rowIndex:c.rowIndex,expected:c.before,value:c.after})));
-  return {original,zip,target,plan,frame,expectedChart,proposal:freeze({kind,originalSHA256:target.identity.sha256,sourceSHA256:target.selection.sourceSHA256,identity:target.identity,frame,selection:target.selection,mapping:target.mapping,...data,warnings:['Values are raw nonnegative native chart weights, not percentage labels; no percentage conversion or normalization is performed.','Units and periods are user-confirmed; native percentage label settings, source labels and artwork remain unchanged.']})};
+  return {original,zip,target,plan,frame,expectedChart,proposal:freeze({kind,originalSHA256:target.identity.sha256,sourceSHA256:target.selection.sourceSHA256,identity:target.identity,frame,selection:target.selection,mapping:target.mapping,sourceMapping:Workbook.mappingEvidence(table,target.mapping,'general'),...data,warnings:['Values are raw nonnegative native chart weights, not percentage labels; no percentage conversion or normalization is performed.','Units and periods are user-confirmed; native percentage label settings, source labels and artwork remain unchanged.']})};
  }
  async function preview(pptx,xlsx,input){return (await prepare(pptx,xlsx,input)).proposal}
- function buildStage(current,reviewed,ids){
+ async function buildStage(current,reviewed,ids){
   if(!eq(current.proposal,reviewed))fail('Original, source, chart frame, mapping or proposal changed; preview again');
   const wanted=current.proposal.candidates.map(c=>c.id);
   if(!Array.isArray(ids)||ids.length!==wanted.length||new Set(ids).size!==ids.length||ids.some(id=>!wanted.includes(id)))fail('Explicitly approve every changed weight; no partial subset');
   const m=current.target.mapping;
-  return freeze({kind:kind+'Review',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,selectedIds:wanted,draft:{identity:current.target.identity,change:{kind:'seriesValues',seriesId:m.seriesId,seriesName:m.seriesName,formula:m.formula,edits:current.proposal.candidates.map(c=>({rowIndex:c.rowIndex,expected:c.before,value:c.after}))}}});
+  return freeze({kind:kind+'Review',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,reviewedProposalSHA256:await Workbook.reviewFingerprint(current.proposal),selectedIds:wanted,draft:{identity:current.target.identity,change:{kind:'seriesValues',seriesId:m.seriesId,seriesName:m.seriesName,formula:m.formula,edits:current.proposal.candidates.map(c=>({rowIndex:c.rowIndex,expected:c.before,value:c.after}))}}});
  }
  async function stageSelection(pptx,xlsx,input,review,ids){const reviewed=structuredClone(review),selected=structuredClone(ids),current=await prepare(pptx,xlsx,input);return buildStage(current,reviewed,selected)}
  // Independent raw lexical proof on ordinary XML prefix consistency. Refuse
@@ -96,7 +96,7 @@
  }
  async function revise(pptx,xlsx,input,review,staged,{approveAll=false,JSZip=root.JSZip}={}){
   if(approveAll!==true)fail('Explicitly approve the complete current '+label+' refresh before download');
-  const reviewed=structuredClone(review),approval=structuredClone(staged),current=await prepare(pptx,xlsx,input),fresh=buildStage(current,reviewed,approval?.selectedIds);
+  const reviewed=structuredClone(review),approval=structuredClone(staged),current=await prepare(pptx,xlsx,input),fresh=await buildStage(current,reviewed,approval?.selectedIds);
   if(!eq(fresh,approval))fail('Final review changed; stage and approve again');
   const i=current.target.identity,allowed=[i.chartPart,i.workbookPart];
   const result=await Revision.revise(current.original,fresh.draft,{JSZip});if(!eq(result.changedParts,allowed)||result.changedWorkbookParts.length!==1)fail('Unexpected native changed parts');
