@@ -19,14 +19,30 @@
  const asFile=blob=>new File([blob],'original.pptx',{type:pptxType});
  // Reject references from outside the selections too. The strict single
  // revision independently rechecks exclusivity against the immutable original.
+ // Validate every relationship record, even on an unselected part, before
+ // reasoning about exclusive ownership: malformed XML is not proof of absence.
+ const relNS='http://schemas.openxmlformats.org/package/2006/relationships',xmlnsNS='http://www.w3.org/2000/xmlns/';
+ const attrsOf=node=>Array.from(node.attributes||[]).filter(attr=>attr.namespaceURI!==xmlnsNS);
+ const relationshipFields=new Set(['Id','Type','Target','TargetMode']);
+ function checkedRelationship(node,ids){
+  if(node.localName!=='Relationship'||node.namespaceURI!==relNS||node.children.length||node.textContent.trim())fail('Malformed or unknown package relationship child.');
+  const attrs=attrsOf(node),fields=new Map();
+  for(const attr of attrs){if(attr.namespaceURI!=null||!relationshipFields.has(attr.localName)||fields.has(attr.localName))fail('Unknown or ambiguous package relationship attribute.');fields.set(attr.localName,attr.value)}
+  const id=fields.get('Id'),type=fields.get('Type'),target=fields.get('Target'),mode=fields.get('TargetMode');
+  if(typeof id!=='string'||!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(id)||ids.has(id.toLowerCase()))fail('Invalid or duplicate package relationship ID.');ids.add(id.toLowerCase());
+  if(typeof type!=='string'||!/^[A-Za-z][A-Za-z0-9+.-]*:[^\s\p{Cc}\p{Cf}]+$/u.test(type)||typeof target!=='string'||!target||target.trim()!==target||/[\p{Cc}\p{Cf}]/u.test(target)||mode!==undefined&&!['Internal','External'].includes(mode))fail('Invalid package relationship type, target or TargetMode.');
+  return {target,mode};
+ }
  async function verifyOwners(zip,targets,check){
   const owners=new Map(targets.flatMap(t=>[[t.identity.chartPart.toLowerCase(),{part:t.identity.chartPart,expected:t.identity.slidePart,seen:[]}],[t.identity.workbookPart.toLowerCase(),{part:t.identity.workbookPart,expected:t.identity.chartPart,seen:[]}]]));
   for(const path of zip.entries.keys())if(/\.rels$/i.test(path)){
-   if(!/(?:^|\/)_rels\/[^/]*\.rels$/.test(path))fail('Ambiguous package relationship part.');
-   check();const base=path==='_rels/.rels'?'':path.replace(/(^|\/)_rels\//,'$1').replace(/\.rels$/,'');const doc=await zip.xml(path);
-   if(doc.localName!=='Relationships'||doc.namespaceURI!=='http://schemas.openxmlformats.org/package/2006/relationships')fail('Ambiguous package relationship XML.');
-   for(const node of Array.from(doc.children||[]))if(node.localName==='Relationship'&&node.getAttribute('TargetMode')!=='External'){
-    const part=Import.safePart(base,node.getAttribute('Target')),entry=owners.get(part.toLowerCase());if(entry){if(part!==entry.part)fail('Case-ambiguous shared package reference.');entry.seen.push(base)}
+   if(path!=='_rels/.rels'&&!/(?:^|\/)_rels\/[^/]+\.rels$/.test(path))fail('Ambiguous package relationship part.');
+   check();const base=path==='_rels/.rels'?'':path.replace(/(^|\/)_rels\//,'$1').replace(/\.rels$/,'');if(base&&!zip.entries.has(base))fail('Relationship source part is missing.');
+   const doc=await zip.xml(path),ids=new Set();if(doc.localName!=='Relationships'||doc.namespaceURI!==relNS||attrsOf(doc).length||doc.textContent.trim())fail('Ambiguous package relationship XML.');
+   for(const node of Array.from(doc.children||[])){
+    const {target,mode}=checkedRelationship(node,ids);if(mode==='External')continue;
+    const part=Import.safePart(base,target),entry=owners.get(part.toLowerCase());if(entry){if(part!==entry.part)fail('Case-ambiguous shared package reference.');entry.seen.push(base)}
+    if(!zip.entries.has(part))fail('Internal package relationship target is missing.');
    }
   }
   for(const x of owners.values())if(x.seen.length!==1||x.seen[0]!==x.expected)fail('Native chart or workbook part has shared or ambiguous package ownership.');
@@ -38,29 +54,35 @@
  const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
  const plainPart=v=>typeof v==='string'&&v.length>0;
  const pNS='http://schemas.openxmlformats.org/presentationml/2006/main';
- function visibleBoolean(node,key,allowed){
-  const attrs=Array.from(node?.attributes||[]).filter(a=>a.localName.toLowerCase()===key.toLowerCase());
-  return attrs.length===0||attrs.length===1&&attrs[0].localName===key&&!attrs[0].namespaceURI&&allowed.includes(attrs[0].value);
- }
+ // The shared strict guard owns OOXML visibility semantics. Additionally hold
+ // malformed case-only aliases rather than interpreting them as the default.
+ const noVisibilityAlias=(node,key)=>!Array.from(node?.attributes||[]).some(a=>a.localName.toLowerCase()===key&&a.localName!==key);
  function exactChild(node,name){const list=Array.from(node?.children||[]).filter(n=>n.localName===name);if(list.length!==1||list[0].namespaceURI!==pNS)fail('Native chart frame structure is ambiguous.');return list[0]}
  function visibleFrame(slide,identity,frame){
-  if(slide.namespaceURI!==pNS||!visibleBoolean(slide,'show',['1','true'])||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Slide '+identity.slideNumber+': hidden or ambiguous chart slides cannot be selected.');
+  if(slide.namespaceURI!==pNS||!Import.slideVisible(slide)||!noVisibilityAlias(slide,'show')||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Slide '+identity.slideNumber+': hidden or ambiguous chart slides cannot be selected.');
   const tree=exactChild(exactChild(slide,'cSld'),'spTree'),matches=Array.from(tree.children).filter(n=>n.localName==='graphicFrame'&&n.getElementsByTagNameNS('*','chart').length===1);
   if(matches.length!==1||matches[0].namespaceURI!==pNS)fail('Native chart frame must be one top-level visible object.');
   const props=exactChild(exactChild(matches[0],'nvGraphicFramePr'),'cNvPr');
-  if(props.getAttribute('id')!==identity.frameId||!visibleBoolean(props,'hidden',['0','false']))fail('Native chart frame is hidden or has ambiguous visibility.');
+  const rootProps=exactChild(exactChild(tree,'nvGrpSpPr'),'cNvPr');
+  if(props.getAttribute('id')!==identity.frameId||!Import.objectVisible(matches[0])||!noVisibilityAlias(props,'hidden')||!noVisibilityAlias(rootProps,'hidden'))fail('Native chart frame is hidden or has ambiguous visibility.');
   if(!frame.geometry||!frame.placement)fail('Native chart frame placement is not independently verified.');
   return {identity:structuredClone(frame.identity),geometry:structuredClone(frame.geometry),placement:structuredClone(frame.placement),frameName:frame.frameName,chartTitle:frame.chartTitle};
  }
 
- // Capture the supplied files once per operation. The verified proposal and
- // all stage/final calculations use immutable snapshots of those exact bytes.
- // Fixed internal names avoid retaining any user filenames in returned data.
- async function capture(file,extension,max,type){
+ // Read the raw supplied bytes under the existing size/type cap. All work
+ // uses immutable snapshots; final return separately rechecks current inputs.
+ async function readRaw(file,extension,max){
   if(!file||typeof file.name!=='string'||!file.name.toLowerCase().endsWith(extension)||!Number.isSafeInteger(file.size)||file.size<=0||file.size>max||typeof file.arrayBuffer!=='function')fail('Choose a valid '+extension.toUpperCase()+' within its size limit.');
   const bytes=await file.arrayBuffer();
   if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==file.size||bytes.byteLength>max)fail('File size changed while reading; select the original files again.');
-  return new File([bytes],extension==='.pptx'?'original.pptx':'source.xlsx',{type});
+  return bytes;
+ }
+ // Fixed internal names avoid retaining user filenames in returned data.
+ async function capture(file,extension,max,type){const bytes=await readRaw(file,extension,max);return new File([bytes],extension==='.pptx'?'original.pptx':'source.xlsx',{type})}
+ const rawDigest=async bytes=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
+ async function verifySuppliedCurrent(pptx,xlsx,review,check){
+  check();const [originalSHA,sourceSHA]=await Promise.all([readRaw(pptx,'.pptx',maxOriginal).then(rawDigest),readRaw(xlsx,'.xlsx',2*MiB).then(rawDigest)]);check();
+  if(originalSHA!==review.originalSHA256||sourceSHA!==review.sourceSHA256)fail('Original or source supplied bytes changed during final verification; select, preview and approve again.');
  }
  function validateTargets(input){
   if(!Array.isArray(input)||input.length<4||input.length>maxTargets)fail('Choose four or five distinct native chart slide targets.');
@@ -81,7 +103,7 @@
   return targets.sort((a,b)=>a.identity.slideNumber-b.identity.slideNumber);
  }
  async function prepare(pptx,xlsx,input,check){
-  if(!Revision||!Import||!Workbook)fail('Local native refresh engines are unavailable.');
+  if(!Revision||!Import||!Workbook||typeof Import.objectVisible!=='function'||typeof Import.slideVisible!=='function')fail('Local native refresh engines and strict visibility guards are unavailable.');
   const targets=validateTargets(input);
   const [original,source]=await Promise.all([capture(pptx,'.pptx',maxOriginal,pptxType),capture(xlsx,'.xlsx',2*MiB,xlsxType)]);
   check();const zip=await archive(original);await verifyOwners(zip,targets,check);
@@ -122,7 +144,7 @@
  async function buildStage(current,reviewed,selectedIds,check){
   if(!eq(current.proposal,reviewed))fail('Original, source worksheet, mapping or proposal changed; preview and review again.');
   const wanted=current.proposal.candidates.map(c=>c.id),wantedSet=new Set(wanted),chosen=selectedIds;
-  if(!Array.isArray(chosen)||chosen.length!==wanted.length||new Set(chosen).size!==chosen.length||chosen.some(id=>!wantedSet.has(id)))fail('Explicitly approve every proposed cell on every chosen slide; no partial batch can be staged.');
+  if(!Array.isArray(chosen)||chosen.length!==wanted.length||new Set(chosen).size!==chosen.length||Array.from(chosen).some(id=>!wantedSet.has(id)))fail('Explicitly approve every proposed cell on every chosen slide; no partial batch can be staged.');
   const drafts=[];
   for(const {target,plan,current:sheetProposal} of current.entries){
    const number=target.identity.slideNumber,prefix='slide-'+number+':';
@@ -170,9 +192,9 @@
    if(retained.has(name)){if(equalBytes(before,after)||!equalBytes(retained.get(name),after))fail('Approved part differs from independently verified bytes: '+name)}
    else{if(!equalBytes(before,after))fail('Unrelated package part changed: '+name);unchanged++}
   }
-  const finalSHA=[...new Uint8Array(await crypto.subtle.digest('SHA-256',finalBytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
+  const finalSHA=await rawDigest(finalBytes);
   for(const item of plans){check();const after=await Revision.preview(finalFile,item.slideNumber);if(after.identity.sha256!==finalSHA||!eq(comparable(after),item.expected))fail('Final target does not match independently verified revision');}
-  check();return {file:new Blob([finalBytes],{type:pptxType}),sha256:finalSHA,changedParts:[...retained.keys()],verifiedUnchangedParts:unchanged,reports};
+  await verifySuppliedCurrent(pptx,xlsx,current.proposal,check);check();return {file:new Blob([finalBytes],{type:pptxType}),sha256:finalSHA,changedParts:[...retained.keys()],verifiedUnchangedParts:unchanged,reports};
  }
  const api=Object.freeze({preview,stageSelection,reviseBatch});if(common)module.exports=api;else root.PptxNativeLargeXlsxBatch=api;
 })(globalThis);
