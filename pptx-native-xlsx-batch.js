@@ -64,8 +64,8 @@
    const {chartRelId,...frameIdentity}=frame.identity;
    if(!same(frameIdentity,identity))fail('Slide '+number+': chart frame identity is ambiguous.');
    // Match the original native batch engine's visible-only scope.
-   const slide=await archive.xml(identity.slidePart),show=slide.getAttribute('show');
-   if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||show!==null&&!['1','true'].includes(show)||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Slide '+number+': hidden or ambiguous chart slides cannot be selected.');
+   const slide=await archive.xml(identity.slidePart),visible=Import.slideVisible(slide);
+   if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||!visible||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Slide '+number+': hidden or ambiguous chart slides cannot be selected.');
    const current=await Workbook.preview(plan,source,selection,mapping);
    if(current.sourceSHA256!==inspected.sourceSHA256||!eq(current.selection,selection))fail('Slide '+number+': worksheet identity changed; preview again.');
    // A no-op target needs no revised copy; it cannot be silently dropped

@@ -44,8 +44,8 @@
  async function catalog(file,zip,identity,known=null){
   const cat=known||await Revision.listChartFrames(file,identity.slideNumber);
   if(cat.sha256!==identity.sha256||!cat.frames.some(f=>f.supported&&same(f.identity,identity)))fail('Original presentation or native frame identity changed, or target unsupported; preview again');
-  const slide=await zip.xml(identity.slidePart),visible=slide.getAttribute('show');
-  if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||visible!==null&&!['1','true'].includes(visible)||slide.getElementsByTagNameNS('*','chart').length!==cat.frames.length||cat.frames.length<2)fail('Choose a visible slide containing only identifiable top-level chart frames');
+  const slide=await zip.xml(identity.slidePart),visible=Import.slideVisible(slide);
+  if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||!visible||slide.getElementsByTagNameNS('*','chart').length!==cat.frames.length||cat.frames.length<2)fail('Choose a visible slide containing only identifiable top-level chart frames');
   const shapeIds=Array.from(slide.getElementsByTagNameNS('*','cNvPr'),node=>node.getAttribute('id'));
   if(shapeIds.some(id=>!nat(id))||new Set(shapeIds).size!==shapeIds.length)fail('Ambiguous native slide shape/frame IDs');
   return cat.frames;

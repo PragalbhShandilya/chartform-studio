@@ -8,6 +8,10 @@
  const child=(el,name)=>kids(el,name)[0];
  const all=(el,name)=>Array.from(el?.getElementsByTagNameNS('*',name)||[]);
  const val=(el,key='val')=>el?.getAttribute(key);
+ // OOXML xsd:boolean: omitted show defaults visible; only explicit valid
+ // true/1 is visible. Unknown lexical values must never show by default.
+ const slideVisibility=root=>{const show=val(root,'show');return [null,'1','true'].includes(show)?'visible':['0','false'].includes(show)?'hidden':'invalid'};
+ const slideVisible=root=>slideVisibility(root)==='visible';
  const rid=el=>Array.from(el?.attributes||[]).find(a=>a.localName==='id'&&a.namespaceURI?.endsWith('/relationships'))?.value;
  const plain=el=>all(el,'t').map(t=>t.textContent).join('');
  const paragraphs=el=>all(el,'p').map(plain).filter(Boolean).join('\n').trim();
@@ -187,8 +191,8 @@
   const project={type,title,decimals,headers:[header,...names],rows:labels.map((label,i)=>[label,...columns.map(c=>c[i])]),xTitle,yTitle,legend:!!legend,legendPosition,grid,gridHorizontal:grid,gridVertical:false,dataLabels,showXAxis:!bool(catAxis,'delete'),showYAxis:!bool(valueAxis,'delete'),points:type==='line'&&series.some(s=>val(child(child(s,'marker'),'symbol'))!=='none'),color:colors[0]||'#7f9cff',seriesColors:Object.fromEntries(Object.entries(colors).filter(([i])=>i!=='0')),pointColors,...(background?{background}:{}),...(min!=null?{valueMin:finite(min)}:{}),...(max!=null?{valueMax:finite(max)}:{})};
   return {project,warnings};
  }
- async function inspectSlide(zip,path,index,budget){
-  const root=await zip.xml(path),tree=child(child(root,'cSld'),'spTree');if(root.localName!=='sld'||!tree)fail('Invalid slide');
+ async function inspectSlide(zip,path,index,budget,root){
+  const tree=child(child(root,'cSld'),'spTree');if(root.localName!=='sld'||!tree)fail('Invalid slide');
   const objects=kids(tree).filter(n=>!['nvGrpSpPr','grpSpPr','extLst'].includes(n.localName));
   const chartFrames=objects.filter(n=>n.localName==='graphicFrame'&&all(n,'chart').length===1);
   if(chartFrames.length!==1){const error=Error('Requires exactly one native editable chart on the slide');error.nativeFrameCount=chartFrames.length;throw error}
@@ -217,9 +221,11 @@
   for(const [id,r] of rels)if(r.type.endsWith('/notesSlide')){const notes=await zip.xml(related(rels,path,id,'notesSlide'));if(all(notes,'sp').some(el=>val(all(el,'ph')[0],'type')==='body'&&paragraphs(child(el,'txBody'))))warnings.push('Speaker notes not imported; keep the original file')}
   // Simple chart text/styles are editable; layout, fonts and master decoration
   // are reflowed into the Chartform slide canvas, not falsely claimed as copied.
-  return {index,title,project:{...project,title,subtitle,background:bg||project.background||'#ffffff',source:'Imported native PowerPoint chart',sourceNote,importPptxSourceCredit:!!sourceNote,sourceLinks:[],link:'',skipPresentation:val(root,'show')==='0'},warnings};
+  const visibility=slideVisibility(root);
+  if(visibility!=='visible')warnings.push(visibility==='hidden'?'Hidden in original slideshow; imported as skipped':'Invalid slide visibility; imported as skipped for safety');
+  return {index,title,project:{...project,title,subtitle,background:bg||project.background||'#ffffff',source:'Imported native PowerPoint chart',sourceNote,importPptxSourceCredit:!!sourceNote,sourceLinks:[],link:'',skipPresentation:visibility!=='visible'},warnings};
  }
- async function inspect(file){
+ async function inspect(file,{visibleOnly=false}={}){
   if(!file||!/(?:\.pptx)$/i.test(file.name)||file.size>25*MiB)fail('Choose a PPTX file up to 25 MB');
   const zip=archive(new Uint8Array(await file.arrayBuffer()));
   if([...zip.entries.keys()].some(n=>/vbaProject|^ppt\/activeX\//i.test(n)))fail('Macro or ActiveX presentation is unsupported');
@@ -228,11 +234,11 @@
   const slides=[];const seen=new Set(),budget={remaining:24*MiB};
   for(const [i,id] of ids.entries()){
    const slidePath=related(links,path,rid(id),'slide');if(seen.has(slidePath))fail('Duplicate slide relationship');seen.add(slidePath);
-   try{slides.push(await inspectSlide(zip,slidePath,i+1,budget))}catch(error){slides.push({index:i+1,error:String(error.message||error).slice(0,300),...(Number.isSafeInteger(error.nativeFrameCount)?{nativeFrameCount:error.nativeFrameCount}:{})})}
+   try{const root=await zip.xml(slidePath);if(visibleOnly&&!slideVisible(root)){slides.push({index:i+1,error:slideVisibility(root)==='hidden'?'Hidden in original slideshow; kept unchanged':'Invalid slide visibility; kept unchanged for safety'});continue}slides.push(await inspectSlide(zip,slidePath,i+1,budget,root))}catch(error){slides.push({index:i+1,error:String(error.message||error).slice(0,300),...(Number.isSafeInteger(error.nativeFrameCount)?{nativeFrameCount:error.nativeFrameCount}:{})})}
   }
   return {name:file.name.slice(0,200),slides};
  }
- if(typeof document==='undefined'){module.exports={archive,range,safePart,crc32,inspect,chartProject};return}
+ if(typeof document==='undefined'){module.exports={archive,range,safePart,crc32,inspect,chartProject,slideVisible,slideVisibility};return}
  const importMode=new URLSearchParams(location.search).get('import')==='pptx';
  function openTab(){const url=new URL(location.href);url.search='';url.searchParams.set('import','pptx');url.hash='studio';window.open(url.href,'_blank','noopener,noreferrer')}
  function open(){
@@ -280,6 +286,6 @@
    }catch(error){status.textContent=error.message}
   };dialog.showModal();file.focus();
  }
- window.PptxImport={open:openTab,inspect,archive,range,safePart,chartProject};
+ window.PptxImport={open:openTab,inspect,archive,range,safePart,chartProject,slideVisible,slideVisibility};
  if(importMode&&!recoveredStudio&&location.hash==='#studio')open();
 })();

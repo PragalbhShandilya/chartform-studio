@@ -31,8 +31,8 @@
  async function planFor(file,zip,target){
   const i=target.identity,cat=await Revision.listChartFrames(file,i.slideNumber),f=cat.frames[0],plan=await Revision.preview(file,i.slideNumber);
   if(cat.sha256!==i.sha256||cat.frames.length!==1||!f?.supported||f.chartType||!same(f.identity,target.frameIdentity)||!same(f.geometry,target.geometry)||!geometry(f.geometry)||!f.placement||!same(plan.identity,i)||plan.valueConstraint)fail('Choose one independently verified ordinary single-chart slide; identity or geometry changed');
-  const slide=await zip.xml(i.slidePart),show=slide.getAttribute('show'),ids=Array.from(slide.getElementsByTagNameNS('*','cNvPr'),n=>n.getAttribute('id'));
-  if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||show!==null&&!['1','true'].includes(show)||slide.getElementsByTagNameNS('*','chart').length!==1||ids.some(id=>!nat(id))||new Set(ids).size!==ids.length)fail('Choose a visible standalone top-level chart with unique verified shape IDs');
+  const slide=await zip.xml(i.slidePart),visible=Import.slideVisible(slide),ids=Array.from(slide.getElementsByTagNameNS('*','cNvPr'),n=>n.getAttribute('id'));
+  if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||!visible||slide.getElementsByTagNameNS('*','chart').length!==1||ids.some(id=>!nat(id))||new Set(ids).size!==ids.length)fail('Choose a visible standalone top-level chart with unique verified shape IDs');
   const selected=target.mappings.map(m=>plan.series.find(s=>s.id===m.seriesId&&s.name===m.seriesName&&s.formula===m.formula));
   if(selected.some(s=>!s||s.values.length<1||s.values.length>500||s.values.some((v,k)=>!Revision.validNativeNumber(v)||s.sourceErrors[k]!==null))||!eq(selected[0].categories,selected[1].categories))fail('Choose two exact finite source-verified series with one shared category set');
   return {plan,frame:{index:f.index,frameId:f.frameId,frameName:f.frameName,chartTitle:f.chartTitle,geometry:f.geometry,placement:f.placement},selected};

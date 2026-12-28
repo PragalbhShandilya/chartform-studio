@@ -74,6 +74,7 @@
   return Object.fromEntries(keys.map(key=>[key,mapping[key]]));
  }
  function verifyPlan(plan,bind){
+  if(plan?.hidden)fail('Hidden or invalid-visibility slides cannot be revised');
   const id=plan?.identity;
   if(!id||id.kind||Object.hasOwn(id,'chartRelId')||!/^[a-f0-9]{64}$/.test(id.sha256)||!Number.isInteger(id.slideNumber)||id.slideNumber<1||id.slideNumber>30||!['slidePart','frameId','chartPart','workbookPart'].every(key=>typeof id[key]==='string'&&id[key]))fail('Choose a verified ordinary native chart slide.');
   if(!Array.isArray(plan.series)||!plan.series.length)fail('Choose a verified native series.');

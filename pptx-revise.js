@@ -128,7 +128,7 @@
  // import. It exposes only explicit, verified native chart frame identities.
  async function listChartFrames(file,slideNumber){
   const context=await slideContext(file,slideNumber);
-  return {slideNumber,sha256:context.sha256,frames:(await frameCatalog(context)).map(item=>item.descriptor)};
+  return {slideNumber,sha256:context.sha256,...(!importer.slideVisible(context.slideRoot)?{hidden:true}:{}),frames:(await frameCatalog(context)).map(item=>item.descriptor)};
  }
  function explicitChartTitle(chartRoot){
   const title=child(child(chartRoot,'chart'),'title'),texts=all(title,'t');
@@ -178,7 +178,7 @@
    }catch{return {...s,sourceErrors:s.values.map(v=>v===null?null:unsupported)}}
   }));
  }
- async function previewResult(x){let series=await annotateRawSources(x);if(['pie','donut'].includes(x.slide.project.type)&&series.some(s=>s.sourceErrors.some(Boolean)))series=series.map(s=>({...s,sourceErrors:s.values.map(()=> 'Circular data revision requires every existing value to be verified exactly')}));return {identity:x.identity,title:x.title,series,...(['pie','donut'].includes(x.slide.project.type)?{valueConstraint:'nonnegative-positive-total'}:{}),axisBounds:{min:x.slide.project.valueMin??null,max:x.slide.project.valueMax??null},coverage:x.inspection.slides.map(s=>({index:s.index,...(s.index===x.identity.slideNumber&&Object.hasOwn(x.identity,'chartRelId')?{title:x.slide.title,selectedFrameId:x.identity.frameId}:s.error?{unsupported:s.error}:{title:s.title})}))}}
+ async function previewResult(x){let series=await annotateRawSources(x);if(['pie','donut'].includes(x.slide.project.type)&&series.some(s=>s.sourceErrors.some(Boolean)))series=series.map(s=>({...s,sourceErrors:s.values.map(()=> 'Circular data revision requires every existing value to be verified exactly')}));return {identity:x.identity,title:x.title,series,...(!importer.slideVisible(x.slideRoot)?{hidden:true}:{}),...(['pie','donut'].includes(x.slide.project.type)?{valueConstraint:'nonnegative-positive-total'}:{}),axisBounds:{min:x.slide.project.valueMin??null,max:x.slide.project.valueMax??null},coverage:x.inspection.slides.map(s=>({index:s.index,...(s.index===x.identity.slideNumber&&Object.hasOwn(x.identity,'chartRelId')?{title:x.slide.title,selectedFrameId:x.identity.frameId}:s.error?{unsupported:s.error}:{title:s.title})}))}}
  async function preview(file,slideNumber){return previewResult(await inspectTarget(file,slideNumber))}
  async function previewFrame(file,selector){if(!selector||typeof selector.chartRelId!=='string')fail('Choose an explicit native chart frame identity');return previewResult(await inspectTarget(file,selector.slideNumber,selector))}
 
@@ -280,12 +280,13 @@
   const xml=decoder.decode(await x.zip.part(x.slidePart,outerLimit));patchTitleXML(xml,title,title.text);
   return {...x,identity,title,xml};
  }
- async function previewSlideTitle(file,slideNumber){const x=await inspectSlideTitle(file,slideNumber);return {identity:x.identity,title:x.title,series:[]}}
+ async function previewSlideTitle(file,slideNumber){const x=await inspectSlideTitle(file,slideNumber);return {identity:x.identity,title:x.title,series:[],...(!importer.slideVisible(x.slideRoot)?{hidden:true}:{})}}
  async function reviseSlideTitle(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
   if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');
   const identity=proposal?.identity,change=proposal?.change;
   if(identity?.kind!=='slideTitle'||change?.kind!=='title')fail('Choose exactly one previewed native slide title');
   const target=await inspectSlideTitle(file,identity.slideNumber);
+  if(!importer.slideVisible(target.slideRoot))fail('Hidden or invalid-visibility slides cannot be revised');
   if(!sameFields(identity,target.identity)||!sameFields(change.target,target.title)||!safeText(change.value)||Array.from(change.value).some(ch=>ch.length===1&&ch.charCodeAt(0)>=0xd800&&ch.charCodeAt(0)<=0xdfff)||change.value===target.title.text)fail('Title is ambiguous, stale, unchanged or invalid');
   const patched=encoder.encode(patchTitleXML(target.xml,target.title,change.value)),changes=new Map([[identity.slidePart,patched]]);
   const updated=await rewriteArchive(target.bytes,changes,Zip),afterZip=archiveBound(updated,outerLimit),verified=await compareParts(target.zip,afterZip,new Set(changes.keys()),outerLimit);
@@ -336,7 +337,7 @@
    if([...map.values()].filter(v=>String(v.type).split('/').at(-1).toLowerCase()===kind.toLowerCase()).length!==1||rel.external)bad();
    const path=importer.safePart(base,rel.target);if(!pattern.test(path)||!x.zip.entries.has(path))bad();return {id:rel.id,path};
   };
-  if(![null,'1','true'].includes(attr(x.slideRoot,'show')))bad();
+  if(!importer.slideVisible(x.slideRoot))bad();
   const mine=slots(x.slideRoot),usable=mine.filter(z=>z.type==='obj');
   if(usable.length!==1||mine.some(z=>!['obj','title','ctrTitle'].includes(z.type))||mine.filter(z=>['title','ctrTitle'].includes(z.type)).length!==1)bad();
   const candidate=usable[0];if(candidate.idx==='0'||attr(candidate.ph,'idx')===null||!clean(candidate.ph))bad();
@@ -424,13 +425,14 @@
   }
   return {...x,xml,bodies:results};
  }
- async function listSlideBodies(file,slideNumber){const x=await inspectSlideBodies(file,slideNumber);return {slideNumber,sha256:x.sha256,bodies:x.bodies.map(({target,...descriptor})=>descriptor)}}
+ async function listSlideBodies(file,slideNumber){const x=await inspectSlideBodies(file,slideNumber);return {slideNumber,sha256:x.sha256,...(!importer.slideVisible(x.slideRoot)?{hidden:true}:{}),bodies:x.bodies.map(({target,...descriptor})=>descriptor)}}
  async function bodySelection(file,identity){if(identity?.kind!=='slideBody')fail('Choose an explicit native body identity');const x=await inspectSlideBodies(file,identity.slideNumber),descriptor=one(x.bodies.filter(b=>b.shapeId===identity.shapeId),'Selected body placeholder is missing or ambiguous');if(!descriptor.supported)fail(descriptor.reason);if(!sameFields(identity,descriptor.identity))fail('Selected body identity changed since preview');return {...x,descriptor}}
- async function previewSlideBody(file,identity){const {descriptor}=await bodySelection(file,identity);return {identity:descriptor.identity,body:descriptor.target,placement:descriptor.placement,series:[]}}
+ async function previewSlideBody(file,identity){const {descriptor,slideRoot}=await bodySelection(file,identity);return {identity:descriptor.identity,body:descriptor.target,placement:descriptor.placement,series:[],...(!importer.slideVisible(slideRoot)?{hidden:true}:{})}}
  async function reviseSlideBody(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
   if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');
   const identity=proposal?.identity,change=proposal?.change;if(change?.kind!=='body')fail('Choose exactly one previewed native body paragraph');
   const target=await bodySelection(file,identity),body=target.descriptor.target;
+  if(!importer.slideVisible(target.slideRoot))fail('Hidden or invalid-visibility slides cannot be revised');
   if(!sameFields(change.target,body)||!safeBodyText(change.value)||change.value===body.text)fail('Body is stale, unchanged or invalid');
   const patched=encoder.encode(patchTitleXML(target.xml,{...body,kind:'slide'},change.value)),changes=new Map([[identity.slidePart,patched]]);
   const updated=await rewriteArchive(target.bytes,changes,Zip),afterZip=archiveBound(updated,outerLimit),verified=await compareParts(target.zip,afterZip,new Set(changes.keys()),outerLimit);
@@ -442,7 +444,7 @@
  async function revise(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
   if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');const identity=proposal?.identity,change=proposal?.change;
   if(!identity||!change||!['title','seriesValues'].includes(change.kind))fail('Choose exactly one previewed title or series-value revision');
-  const explicit=Object.hasOwn(identity,'chartRelId'),target=await inspectTarget(file,identity.slideNumber,explicit?identity:undefined);if(!sameFields(identity,target.identity))fail('Selected presentation or slide/chart identity changed since preview');
+  const explicit=Object.hasOwn(identity,'chartRelId'),target=await inspectTarget(file,identity.slideNumber,explicit?identity:undefined);if(!importer.slideVisible(target.slideRoot))fail('Hidden or invalid-visibility slides cannot be revised');if(!sameFields(identity,target.identity))fail('Selected presentation or slide/chart identity changed since preview');
   const changes=new Map(),expected=structuredClone(target.slide.project),innerModified=[];let innerVerified=0;
   if(change.kind==='title'){
    if(!target.title.supported||!sameFields(change.target,target.title)||!safeText(change.value)||change.value===target.title.text)fail('Title is ambiguous, stale, unchanged or invalid');
@@ -473,6 +475,7 @@
  // implied units, or automatic application. A batch targets one selected slide and
  // one title or one series of existing numeric cells; other notes must be resolved.
  function stageNotes(plan,notes){
+  if(plan?.hidden)fail('Hidden or invalid-visibility slides cannot be revised');
   if(plan?.identity&&Object.hasOwn(plan.identity,'chartRelId'))fail('Structured meeting directives do not identify native chart frames. Use manual frame revisions.');
   if(!plan?.identity||typeof notes!=='string'||notes.length>12000)fail('Select a verified slide and enter up to 12,000 characters of notes.');
   const lines=notes.split(/\r?\n/).map((text,i)=>({text:text.trim(),line:i+1})).filter(x=>x.text);

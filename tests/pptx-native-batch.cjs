@@ -30,7 +30,8 @@ async function main(){
  const title=Revision.stageNotes(plans[0],'Slide 1: Title: "Updated sales"');
  const cost=Revision.stageNotes(plans[1],'Slide 2: Series "Cost", Category "Feb", Value: 7');
  const margin=Revision.stageNotes(plans[2],'Slide 3: Series "Margin", Category "Jan", Value: 9');
- const hidden=Revision.stageNotes(plans[3],'Slide 4: Title: "Hidden changed"');
+ assert.throws(()=>Revision.stageNotes(plans[3],'Slide 4: Title: "Hidden changed"'),/Hidden or invalid-visibility/);
+ const hidden={identity:plans[3].identity,change:{kind:'title',target:plans[3].title,value:'Hidden changed'}};
  // Stage the same independent targets through the explicit local meeting
  // router; keep legacy drafts below as adversarial controls.
  const Meeting=require('../pptx-meeting-batch.js');

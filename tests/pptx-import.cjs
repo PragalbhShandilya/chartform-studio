@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict');const {archive,range,safePart,crc32}=require('../pptx-import.js');const fs=require('node:fs');
+const assert=require('node:assert/strict');const {archive,range,safePart,crc32,slideVisible,slideVisibility}=require('../pptx-import.js');const fs=require('node:fs');
 function zip(name,content,{declared=Buffer.byteLength(content),flags=0,badCRC=false}={}){
  const n=Buffer.from(name),data=Buffer.from(content),local=Buffer.alloc(30+n.length+data.length),central=Buffer.alloc(46+n.length),end=Buffer.alloc(22);const checksum=badCRC?1:crc32(data);
  local.writeUInt32LE(0x04034b50);local.writeUInt16LE(flags,6);local.writeUInt32LE(checksum,14);local.writeUInt32LE(data.length,18);local.writeUInt32LE(declared,22);local.writeUInt16LE(n.length,26);n.copy(local,30);data.copy(local,30+n.length);
@@ -7,6 +7,7 @@ function zip(name,content,{declared=Buffer.byteLength(content),flags=0,badCRC=fa
 }
 (async()=>{
  assert.equal(crc32(Buffer.from('123456789')),0xcbf43926);
+ for(const [show,expected] of [[null,'visible'],['1','visible'],['true','visible'],['0','hidden'],['false','hidden'],['','invalid'],['TRUE','invalid'],[' true ','invalid'],['other','invalid']]){const root={getAttribute:k=>k==='show'?show:null};assert.equal(slideVisibility(root),expected);assert.equal(slideVisible(root),expected==='visible')}
  assert.deepEqual(range("'FY 26''s data'!$A$2:$A$4"),{sheet:"FY 26's data",cells:['A2','A3','A4'],header:'A1'});
  assert.deepEqual(range('Sheet1!$B$1:$D$1'),{sheet:'Sheet1',cells:['B1','C1','D1'],header:'A1'});
  assert.deepEqual(range('Sheet1!A1'),{sheet:'Sheet1',cells:['A1'],header:null});

@@ -22,8 +22,8 @@
  async function planFor(file,zip,target){
   const i=target.identity,cat=await Revision.listChartFrames(file,i.slideNumber),f=cat.frames[0];
   if(cat.sha256!==i.sha256||cat.frames.length!==1||!f?.supported||!same(f.identity,i)||!same(f.geometry,target.geometry)||!geometry(f.geometry)||!f.placement||f.chartType!==chartType)fail('Choose a verified standalone native 2-D '+label+' chart; frame, geometry or original identity changed');
-  const slide=await zip.xml(i.slidePart),show=slide.getAttribute('show'),shapeIds=Array.from(slide.getElementsByTagNameNS('*','cNvPr'),n=>n.getAttribute('id'));
-  if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||show!==null&&!['1','true'].includes(show)||slide.getElementsByTagNameNS('*','chart').length!==1||shapeIds.some(id=>!nat(id))||new Set(shapeIds).size!==shapeIds.length)fail('Choose one visible standalone top-level chart with unique verified shape IDs');
+  const slide=await zip.xml(i.slidePart),visible=Import.slideVisible(slide),shapeIds=Array.from(slide.getElementsByTagNameNS('*','cNvPr'),n=>n.getAttribute('id'));
+  if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||!visible||slide.getElementsByTagNameNS('*','chart').length!==1||shapeIds.some(id=>!nat(id))||new Set(shapeIds).size!==shapeIds.length)fail('Choose one visible standalone top-level chart with unique verified shape IDs');
   const plan=await Revision.previewFrame(file,i);
   if(!same(plan.identity,i)||plan.valueConstraint!=='nonnegative-positive-total'||plan.series.length!==1)fail('Choose a verified ordinary one-series native '+label+' chart');
   return {plan,frame:{index:f.index,frameId:f.frameId,frameName:f.frameName,chartTitle:f.chartTitle,geometry:f.geometry,placement:f.placement}};

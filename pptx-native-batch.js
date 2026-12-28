@@ -23,8 +23,8 @@
   if(catalog.frames.length!==1||!frame.supported||!frame.identity)fail('Target must contain one independently verified native chart');
   const {chartRelId,...frameIdentity}=frame.identity;
   if(!same(frameIdentity,identity))fail('Native chart identity is ambiguous');
-  const slide=await zip.xml(identity.slidePart),show=slide.getAttribute('show');
-  if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||show!==null&&!['1','true'].includes(show)||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Hidden or ambiguous chart slides cannot be selected');
+  const slide=await zip.xml(identity.slidePart),visible=Import.slideVisible(slide);
+  if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||!visible||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Hidden or ambiguous chart slides cannot be selected');
   if(change.kind==='title'&&!plan.title.supported)fail('Selected title not supported');
   if(change.kind==='seriesValues'){
    const series=plan.series.filter(s=>s.id===change.seriesId&&s.name===change.seriesName&&s.formula===change.formula);
