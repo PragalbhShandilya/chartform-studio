@@ -2548,6 +2548,7 @@ function editMotionPath(track){
  };
  document.body.append(dialog);paint();dialog.showModal();
 }
+let renderedMotionTracks=null;
 function syncElementMotion(){
  $('slideEffect').value=state.slideEffect||'none';
  $('slideSpeed').value=state.slideSpeed||'400';
@@ -2562,8 +2563,13 @@ function syncElementMotion(){
  $('motionDurationLabel').textContent=building?'Seconds per element':'Duration (seconds)';
  $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Set a separate effect and sequence position for each chart element':state.infographic?'Animate each infographic block with its own effect and order':'Choose a column, bar, stacked, line, step, area, combo, waterfall, pie, donut, heatmap, histogram, funnel or box plot for element builds';
  $('elementMotionEstimate').textContent=plan.steps+' '+(state.motionSequence==='together'?'build':plan.steps===1?'step':'steps')+' · '+chartBuildDuration(state)+' '+(chartBuildDuration(state)===1?'second':'seconds')+' total';
- const list=$('elementMotionList');list.replaceChildren();
- if(!building)return;
+ const list=$('elementMotionList');
+ if(!building){if(list.childElementCount)list.replaceChildren();renderedMotionTracks=null;return;}
+ // Title/appearance edits still render the chart and compute a fresh full plan.
+ // Keep the inspector controls (and keyboard focus) only when every track's
+ // identity, order, labels, effect and route are unchanged.
+ if(renderedMotionTracks!==null&&list.childElementCount===plan.tracks.length&&JSON.stringify(renderedMotionTracks)===JSON.stringify(plan.tracks))return;
+ renderedMotionTracks=plan.tracks;list.replaceChildren();
  for(const [index,track] of plan.tracks.entries()){
   const item=document.createElement('li'),label=document.createElement('label'),include=document.createElement('input'),name=document.createElement('span');
   include.type='checkbox';include.checked=track.enabled;include.setAttribute('aria-label','Animate '+track.name);name.textContent=track.name;label.append(include,name);
@@ -2571,7 +2577,13 @@ function syncElementMotion(){
   const effect=document.createElement('select');effect.setAttribute('aria-label','Effect for '+track.name);
   for(const [value,text] of track.kind==='block'?[['fade','Fade in'],['rise','Rise from base'],['draw','Reveal left to right']]:track.kind==='bar'?[['rise','Rise from baseline'],['fade','Fade in']]:['slice','heatmap','box','funnel'].includes(track.kind)?[['fade','Fade in']]:[['draw','Draw from first point'],['fade','Fade in']]){const option=document.createElement('option');option.value=value;option.textContent=text;effect.append(option)}
   effect.add(new Option('Custom path','path'));
-  effect.value=track.effect;effect.onchange=()=>effect.value==='path'?editMotionPath(track):update({motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],effect:effect.value}}});
+  effect.value=track.effect;effect.onchange=()=>{
+   if(effect.value==='path'){
+    // The dialog is a draft: until Apply, keep the selector synchronized
+    // with the existing track, including when the dialog closes unchanged.
+    effect.value=track.effect;editMotionPath(track);
+   }else update({motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],effect:effect.value}}});
+  };
   const up=document.createElement('button'),down=document.createElement('button');up.type=down.type='button';up.textContent='↑';down.textContent='↓';
   up.setAttribute('aria-label','Move '+track.name+' earlier');down.setAttribute('aria-label','Move '+track.name+' later');up.disabled=index===0;down.disabled=index===plan.tracks.length-1;
   const move=offset=>{const order=plan.tracks.map(item=>item.key);[order[index],order[index+offset]]=[order[index+offset],order[index]];update({motionElementOrder:order})};
