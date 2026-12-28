@@ -63,6 +63,8 @@ ASSETS = {
             "pptx-native-category-rollover.js",
             "pptx-native-mixed.js",
             "pptx-native-mixed-ui.js",
+            "pptx-native-dual-axis-xlsx.js",
+            "pptx-native-dual-axis-ui.js",
             "pptx-revise-ui.js",
             "pptx-native-xlsx-batch.js",
             "pptx-native-frame-xlsx-batch.js",
