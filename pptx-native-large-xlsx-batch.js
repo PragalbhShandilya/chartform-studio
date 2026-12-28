@@ -13,6 +13,8 @@
  const equalBytes=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
  const deadline=()=>{const start=performance.now();return ()=>{if(performance.now()-start>maxMs)fail('Larger report exceeded the bounded operation time; select a smaller report.')}};
  const archive=async file=>{const zip=Import.archive(new Uint8Array(await file.arrayBuffer()),limit),names=[...zip.entries.keys()];if(new Set(names.map(n=>n.toLowerCase())).size!==names.length||[...zip.entries.values()].reduce((n,e)=>n+e.size,0)>limit)fail('Ambiguous or oversized larger report package.');return zip};
+ const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
+ const proposalDigest=async proposal=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(canonical(proposal)))))].map(n=>n.toString(16).padStart(2,'0')).join('');
  const comparable=plan=>{const {identity,coverage,...data}=plan,{sha256,...target}=identity;return {target,data}};
  const asFile=blob=>new File([blob],'original.pptx',{type:pptxType});
  // Reject references from outside the selections too. The strict single
@@ -35,6 +37,21 @@
  const exactKeys=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
  const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
  const plainPart=v=>typeof v==='string'&&v.length>0;
+ const pNS='http://schemas.openxmlformats.org/presentationml/2006/main';
+ function visibleBoolean(node,key,allowed){
+  const attrs=Array.from(node?.attributes||[]).filter(a=>a.localName.toLowerCase()===key.toLowerCase());
+  return attrs.length===0||attrs.length===1&&attrs[0].localName===key&&!attrs[0].namespaceURI&&allowed.includes(attrs[0].value);
+ }
+ function exactChild(node,name){const list=Array.from(node?.children||[]).filter(n=>n.localName===name);if(list.length!==1||list[0].namespaceURI!==pNS)fail('Native chart frame structure is ambiguous.');return list[0]}
+ function visibleFrame(slide,identity,frame){
+  if(slide.namespaceURI!==pNS||!visibleBoolean(slide,'show',['1','true'])||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Slide '+identity.slideNumber+': hidden or ambiguous chart slides cannot be selected.');
+  const tree=exactChild(exactChild(slide,'cSld'),'spTree'),matches=Array.from(tree.children).filter(n=>n.localName==='graphicFrame'&&n.getElementsByTagNameNS('*','chart').length===1);
+  if(matches.length!==1||matches[0].namespaceURI!==pNS)fail('Native chart frame must be one top-level visible object.');
+  const props=exactChild(exactChild(matches[0],'nvGraphicFramePr'),'cNvPr');
+  if(props.getAttribute('id')!==identity.frameId||!visibleBoolean(props,'hidden',['0','false']))fail('Native chart frame is hidden or has ambiguous visibility.');
+  if(!frame.geometry||!frame.placement)fail('Native chart frame placement is not independently verified.');
+  return {identity:structuredClone(frame.identity),geometry:structuredClone(frame.geometry),placement:structuredClone(frame.placement),frameName:frame.frameName,chartTitle:frame.chartTitle};
+ }
 
  // Capture the supplied files once per operation. The verified proposal and
  // all stage/final calculations use immutable snapshots of those exact bytes.
@@ -50,7 +67,8 @@
   const targets=structuredClone(input),slides=new Set(),parts=new Set(),originals=new Set(),sources=new Set();
   for(const t of targets){
    const identity=t?.identity,n=identity?.slideNumber;
-   if(!exactKeys(t,['identity','selection','mapping'])||!exactKeys(identity,['sha256','slideNumber','slidePart','frameId','chartPart','workbookPart'])||!sha(identity.sha256)||!Number.isInteger(n)||n<1||n>30||!plainPart(identity.frameId))fail('Choose an independently verified ordinary chart identity for every slide.');
+   if(!exactKeys(t,['identity','selection','mapping','declarationsConfirmed'])||!exactKeys(identity,['sha256','slideNumber','slidePart','frameId','chartPart','workbookPart'])||!sha(identity.sha256)||!Number.isInteger(n)||n<1||n>30||!plainPart(identity.frameId))fail('Choose an independently verified ordinary chart identity for every slide.');
+   if(t.declarationsConfirmed!==true)fail('Explicitly confirm each target’s current unit and period declarations.');
    if(slides.has(n))fail('Choose distinct slides.');slides.add(n);originals.add(identity.sha256);
    for(const part of [identity.slidePart,identity.chartPart,identity.workbookPart]){
     if(!plainPart(part)||parts.has(part.toLowerCase()))fail('Shared or overlapping original chart package parts are not supported.');
@@ -81,8 +99,7 @@
    const {chartRelId,...frameIdentity}=frame.identity;
    if(!same(frameIdentity,identity))fail('Slide '+number+': chart frame identity is ambiguous.');
    // Match the original native batch engine's visible-only scope.
-   const slide=await zip.xml(identity.slidePart),show=slide.getAttribute('show');
-   if(slide.namespaceURI!=='http://schemas.openxmlformats.org/presentationml/2006/main'||show!==null&&!['1','true'].includes(show)||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Slide '+number+': hidden or ambiguous chart slides cannot be selected.');
+   const slide=await zip.xml(identity.slidePart),frameEvidence=visibleFrame(slide,identity,frame);
    check();const table=await Workbook.readSelectedGeneral(source,selection);
    if(table.rows.length>maxRows||(totalRows+=table.rows.length)>maxTotalRows)fail('Larger report limit is 200 matched rows per target and 1,000 total.');
    const current=await Workbook.preview(plan,source,selection,mapping);
@@ -90,11 +107,14 @@
    // A no-op target needs no revised copy; it cannot be silently dropped
    // from the explicitly chosen batch or used as an implied approval.
    if(!current.sourceProposal.candidates.length)fail('Slide '+number+': no changed values. Every selected target needs explicit changes.');
-   entries.push({target,plan,current});
+   const bound=current.sourceProposal.mapping,key=table.headers.indexOf(bound.sourceKey),metric=table.headers.indexOf(bound.sourceMetric);
+   if(key<0||metric<0||key===metric||table.types.some(row=>row[key]!=='text'||row[metric]!=='numeric')||!eq(table.selection,current.selection))fail('Verified worksheet mapping differs from the reviewed columns.');
+   const sourceMapping={category:{label:bound.sourceKey,columnIndex:key+1,type:'text'},metric:{label:bound.sourceMetric,columnIndex:metric+1,type:'numeric',numberFormat:'General'}};
+   entries.push({target,plan,current,frameEvidence,sourceMapping});
    for(const cell of current.sourceProposal.candidates)candidates.push({...structuredClone(cell),id:'slide-'+number+':'+cell.id,slideNumber:number,worksheet:selection.name});
   }
   const proposal=freeze({kind:'nativeLargeGeneralXlsxBatch',originalSHA256:targets[0].identity.sha256,sourceSHA256:inspected.sourceSHA256,
-   targets:entries.map(({target,current})=>({identity:target.identity,mapping:current.sourceProposal.mapping,selection:current.selection,matched:current.sourceProposal.summary.matched,changed:current.sourceProposal.summary.changed,unchanged:current.sourceProposal.summary.unchanged,planSHA256:current.sourceProposal.planSHA256,selectedTextSHA256:current.sourceProposal.sourceSHA256})),
+   targets:entries.map(({target,current,frameEvidence,sourceMapping})=>({identity:target.identity,frame:frameEvidence,mapping:current.sourceProposal.mapping,declarationsConfirmed:target.declarationsConfirmed,sourceMapping,selection:current.selection,matched:current.sourceProposal.summary.matched,changed:current.sourceProposal.summary.changed,unchanged:current.sourceProposal.summary.unchanged,planSHA256:current.sourceProposal.planSHA256,selectedTextSHA256:current.sourceProposal.sourceSHA256})),
    candidates,warnings:['Explicit unit and period declarations are user-confirmed, not independently verified.','Every changed cell on every chosen slide requires explicit approval. Original slide footnotes, source text and unrelated content remain unchanged.']});
   check();return {original,source,zip,entries,proposal};
  }
@@ -111,7 +131,7 @@
    // category mapping, exact source identity and all selected row IDs.
    check();drafts.push(await Workbook.stageSelection(plan,current.source,target.selection,target.mapping,sheetProposal,local));
   }
-  check();return freeze({kind:'nativeLargeGeneralXlsxBatchReview',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,
+  const reviewedProposalSHA256=await proposalDigest(current.proposal);check();return freeze({kind:'nativeLargeGeneralXlsxBatchReview',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,reviewedProposalSHA256,
    selectedIds:wanted,drafts});
  }
  async function stageSelection(pptx,xlsx,targets,proposal,selectedIds){
