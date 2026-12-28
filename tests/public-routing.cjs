@@ -15,7 +15,7 @@ vm.createContext(context);vm.runInContext(code,context);
  const responses=[];
  const workflow={
   ChartformContextPreview:{dispatch:(body,options)=>gate.dispatch(body,{...options,review:async()=> 'send'})},
-  ...context,state:project,structuredClone,chartNumber:String,aiHasResult:true,editingInfoChart:false,chatHistory:[],olderAIConversation:[],draft:true,
+  ...context,...require("../statistics.js"),state:project,structuredClone,chartNumber:String,aiHasResult:true,editingInfoChart:false,chatHistory:[],olderAIConversation:[],draft:true,
   TextEncoder,...layout,InfographicStudio:{panelColumns:(_,block)=>block.chartSeries||[]},activeSlide:0,slideDeck:[{}],currentSlideProject:()=>workflow.state,
   $:()=>({value:'infographic'}),hasFormulaDrafts:()=>workflow.draft,hasWorkingDataDraft:()=>false,
   parseDatasetPrompt:()=>null,datasetChartTables:()=>[],datasetFiles:new Map(),waitForDatasetImports:async()=>{},mergeInfographicAssets:infographic=>infographic,location:{hostname:'example.com'},
@@ -29,11 +29,21 @@ vm.createContext(context);vm.runInContext(code,context);
  };
  vm.createContext(workflow);
  vm.runInContext(source.slice(source.indexOf('function sameTableEntries('),source.indexOf('function chartHistoryHint('))+source.match(/function unquoteColumn[^\n]+/)[0]+'\n'+code+source.slice(source.indexOf('function uploadedSourcePrompt('),source.indexOf('function enqueueDatasets('))+source.slice(source.indexOf('function requestedDecimalPlaces('),source.indexOf('const docks=')),workflow);
- for(const [prompt,message] of [['Hi','Hi!'],['What is a bar chart?','A bar chart compares categories.']]){
+ // No provider reply is queued. Small talk stays local, even with a draft.
+ assert.equal(await workflow.assistant('Hi'),'Hi! What would you like to know about this slide?');
+ assert.equal(await workflow.assistant('Thanks!'),'You’re welcome!');
+ assert.equal(workflow.state,project);
+ for(const [prompt,message] of [['What is a bar chart?','A bar chart compares categories.'],
+  ['How do I hide the legend?', 'Select the legend to edit it.'],
+  ['How can I turn my table into a pipeline slide?', 'Use stage counts in separate columns.']]){
   responses.push({prompt,result:{message,chart:null,dataOrigin:'conversation'}});
   assert.equal(await workflow.assistant(prompt),message);
   assert.equal(workflow.state,project);
  }
+ assert.equal(updates.length,0);
+ const how='How can I create a pipeline slide from my table?';
+ responses.push({prompt:how,result:{message:'I made the slide.',chart:{...project,title:'Unwanted'}}});
+ assert.match(await workflow.assistant(how),/left your work unchanged/);
  assert.equal(updates.length,0);
  const prompt='Create a single chart of regional sales';
  const chart={...project,title:'Regional sales'};
@@ -41,6 +51,8 @@ vm.createContext(context);vm.runInContext(code,context);
  await assert.rejects(()=>workflow.assistant(prompt),/pending formula edits/);
  assert.equal(updates.length,0);
  workflow.draft=false;
+ assert.match(await workflow.assistant('Which region had the lowest sales?'),/North.*15/);
+ assert.equal(workflow.state,project);
  responses.push({prompt,result:{message:'I created the chart.',chart,dataOrigin:'provided'}});
  assert.equal(await workflow.assistant(prompt),'I created the chart.');
  assert.equal(workflow.state.title,'Regional sales');

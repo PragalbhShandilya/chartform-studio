@@ -1394,3 +1394,132 @@ console.log('Transcript mapping provider boundary passed (mock only).');
  assert.equal(metadataCalls,0);assert.equal(noValues.dataOrigin,'clarification');
  console.log('Provider scope checks passed: supplied-only and no-web tools, rejected unapproved evidence, explicit mixed research, metadata-only local result, no context reintroduction.');
 }
+
+// Mock every response. An ordinary question must not edit the slide even
+// when an upstream model sends a perfectly valid but unsolicited chart.
+{
+ const current={...chart,headers:['Month','Sales (USD)'],rows:[['July',11],['August',0],['September',11],['October',null]]};
+ const snapshot=JSON.stringify(current);
+ const offline=(prompt,context={})=>generateChart({prompt,chart:current,...context},{key:'fixture',fetcher:()=>assert.fail('Unexpected provider call')});
+ const question='Which month had the lowest sales?';
+ const low=await offline(question);
+ assert.equal(low.chart,null);assert.match(low.message,/August.*0\..*excluded 1 row/);
+ const history=[{role:'user',message:question},{role:'assistant',message:'The answer is July.'}];
+ const high=await offline('And the highest?',{conversation:history});
+ assert.match(high.message,/July and September tied.*11/);
+ for(const [change,pattern] of [
+  [{rowCount:5},/complete table/],
+  [{rows:[['July',null]]},/numeric/],
+  [{rows:[['Jul',1],['JUL',-1]]},/repeat/],
+  [{rows:[['Jul',-2],['Aug',-11]]},/Aug.*-11/],
+  [{headers:['Month','Sales (USD)','Sales (GBP)'],rows:[['Jul',3,2]]},/Which measure/],
+ ])assert.match((await offline(question,{chart:{...current,...change}})).message,pattern);
+
+ const query=(prompt,fetcher,stream=false)=>generateChart({prompt,chart:current},{key:'fixture',fetcher,...(stream?{onProgress:()=>{}}:{})});
+ for(const prompt of ['Hi there!','Thank you so much','How are you?','Why did sales drop?','How to change the title?']){
+  let calls=0;
+  const answer=await query(prompt,async(_,request)=>{
+   const input=JSON.parse(JSON.parse(request.body).input);assert.equal(input.analysisOnly,true);
+   return mockProviderJSON(++calls===1?{message:'I changed it.',chart}:textReply('I can help with that.'));
+  });
+  assert.equal(calls,2);assert.equal(answer.chart,null);assert.equal(answer.message,'I can help with that.');
+ }
+ for(const [name,response,pattern,stream=false] of [
+  ['invalid body',()=>new Response('<html>private traceback</html>'),/read the AI reply/],
+  ['empty',()=>new Response(null,{status:204}),/read the AI reply/],
+  ['null',()=>Response.json(null),/read the AI reply/],
+  ['malformed output',()=>Response.json({output:[null]}),/read the AI reply/],
+  ['malformed content',()=>Response.json({output:[{content:{}}]}),/read the AI reply/],
+  ['invalid annotations',()=>Response.json({output:[{content:[{type:'output_text',text:'{}',annotations:{}}]}]}),/read the AI reply/],
+  ['invalid citations',()=>Response.json({output:[{content:[{type:'output_text',text:'{}',annotations:[null]}]}]}),/read the AI reply/],
+  ['invalid search sources',()=>Response.json({output:[{action:{sources:{}},content:[{type:'output_text',text:'{}'}]}]}),/read the AI reply/],
+  ['no answer',()=>Response.json({output:[]}),/read the AI reply/],
+  ['refusal',()=>Response.json({output:[{content:[{type:'refusal',refusal:'private traceback'}]}]}),/as written/],
+  ['stream refusal',()=>mockResearchStream([{type:'response.completed',response:{output:[{content:[{type:'refusal'}]}]}}]),/as written/,true],
+  ['broken stream',()=>new Response('data: INVALID\n\n'),/read the AI reply/,true],
+  ['network',()=>{throw new TypeError('private traceback')},/reach the AI service/],
+  ['failure',()=>Response.json({status:'failed',error:{message:'private traceback'}}),/could not complete/],
+  ['unauthorized',()=>new Response('null',{status:401}),/connection needs attention/],
+  ['busy',()=>new Response('',{status:429}),/too many requests/],
+  ['quota',()=>Response.json({error:{code:'insufficient_quota'}},{status:429}),/credits/],
+  ['outage',()=>new Response('private traceback',{status:503}),/could not complete/],
+  ['truncated',()=>Response.json({status:'incomplete',incomplete_details:{reason:'max_output_tokens'}}),/response budget/],
+ ]){
+  let attempts=0;
+  await assert.rejects(()=>query('Why did sales drop?',async()=>{attempts++;return response()},stream),
+   e=>pattern.test(e.message)&&!e.message.includes('private traceback'),name);
+  assert.equal(attempts,1,name);
+ }
+ let repair=0;
+ const corrected=await query('What changed?',async()=>mockProviderJSON(repair++?textReply('Sales recovered in September.'):null));
+ assert.equal(repair,2);assert.equal(corrected.message,'Sales recovered in September.');
+ assert.equal(JSON.stringify(current),snapshot);
+ console.log('PASS conversational questions, ranked follow-ups, ties, incomplete tables and provider failures');
+}
+
+// A precise header resolves a multi-measure follow-up without guessing units.
+{
+ const chart={headers:['Quarter','Sales','Sales (USD)'],rows:[['Q1',3,45],['Q2',7,11]]};
+ const prompt='Which quarter had the highest value?';
+ const local=body=>generateChart({chart,...body},{key:'mock',fetcher:()=>assert.fail('Unexpected model request')});
+ assert.equal((await local({prompt})).dataOrigin,'clarification');
+ const conversation=[{role:'user',message:prompt}];
+ assert.match((await local({prompt:'Sales',conversation})).message,/Q2.*7/);
+ assert.match((await local({prompt:'Sales (USD)',conversation})).message,/Q1.*45/);
+}
+for(const [type,body] of [
+ ['application/json','<bad>'],['application/json','null'],['application/json','{}'],
+ ['text/event-stream','event: done\ndata: {incomplete\n\n'],
+ ['text/event-stream','event: done\ndata: {}\n\n']
+]){
+ await assert.rejects(()=>readHostedChartResponse(new Response(body,{headers:{'content-type':type}}),()=>{}),/couldn’t read the reply/);
+}
+
+// The planner and generator sometimes use different Office names for the
+// same plot. Check the real two-step protocol, including final verification.
+for(const [alias,expected] of [
+ ['Column and line chart','combo'],['bar + line','combo'],['Line & columns','combo'],
+ ['XY scatter plot','scatter'],['box-and-whisker plot','box'],['grouped vertical columns','bar']
+]){
+ const requests=[];
+ const value=await generateChart({prompt:'Create a '+alias+' and then keep the data unchanged.',chart},{
+  key:'test',fetcher:async(_,opts)=>{
+   const type=JSON.parse(opts.body).text.format.name;
+   requests.push(type);
+   return mockProviderJSON(type==='chartform_request_plan'
+    ?{steps:[planStep('Create '+alias,'equals','type',alias)]}
+    :{chart:{...chart,type:alias},message:'Done',dataOrigin:'provided',currentDataUse:'unchanged'});
+  }});
+ assert.equal(value.chart.type,expected);
+ assert.equal(value.requestPlan[0].expected,expected);
+ assert.deepEqual(value.chart.rows,chart.rows);
+ assert.deepEqual(requests,['chartform_request_plan','chartform_chart']);
+}
+
+// A question about the gap should inherit only a directly preceding pair
+// of opposite ranking questions. Never borrow a number from assistant prose.
+{
+ const history=[{role:'user',message:'Which quarter had the lowest margin?'},{role:'assistant',message:'A fabricated value of 500.'},{role:'user',message:'And the highest?'}];
+ const body={prompt:'How far apart were they?',chart:{headers:['Quarter','Margin (%)'],rows:[['Q1',4.2],['Q2',6.4],['Q3',null]]},conversation:history};
+ const result=await generateChart(body,{key:'mock',fetcher:()=>assert.fail('Should calculate locally')});
+ assert.match(result.message,/2.2 percentage points.*4.2.*6.4.*excluded 1 row/);
+ const different=await generateChart({...body,conversation:[...history,{role:'user',message:'Use the next slide'}]},
+  {key:'mock',fetcher:async()=>mockProviderJSON(textReply('Which two values?'))});
+ assert.equal(different.message,'Which two values?');
+}
+
+// An explicit currency choice survives the next two follow-ups. An
+// unrelated column is never offered as a matching sales measure.
+{
+ const chart={headers:['Quarter','Sales (USD)','Sales (GBP)','Orders'],rows:[['Q1',10,25,5],['Q2',14,22,6]]};
+ for(const [measure,high,low,gap] of [['USD',/Q2.*14/,/Q1.*10/,/gap.*USD.*4, from 10 to 14/],['GBP',/Q1.*25/,/Q2.*22/,/gap.*GBP.*3, from 22 to 25/]]){
+  const conversation=[];
+  for(const [prompt,pattern] of [['Which quarter had the highest sales?',/Which measure.*USD.*GBP/],['Sales ('+measure+')',high],['And the lowest?',low],['How far apart were they?',gap]]){
+   const result=await generateChart({prompt,chart,conversation},{key:'fixture',fetcher:()=>assert.fail('Unexpected model request')});
+   assert.match(result.message,pattern);
+   assert.doesNotMatch(result.message,/Orders/);
+   assert.equal(result.chart,null);
+   conversation.push({role:'user',message:prompt},{role:'assistant',message:result.message});
+  }
+ }
+}

@@ -227,3 +227,103 @@ function waterfallOpeningValue(project){
  return value!==null&&value!==undefined&&String(value).trim()&&Number.isFinite(Number(value))?Number(value):null;
 }
 if(typeof module!=='undefined')module.exports.waterfallOpeningValue=waterfallOpeningValue;
+
+// Answer a narrow question against the complete active table. Keep this
+// identical in Studio, the AI page and the hosted worker. A null result means
+// the question needs a different tool, e.g. research or an actual chart edit.
+function chartRankAnswer(prompt,chart,history=[]){
+ if(!chart||typeof prompt!=='string'||prompt.length>240||!Array.isArray(chart.headers)||chart.headers.length<2)return null;
+ const [category,...series]=chart.headers;
+ const norm=x=>String(x).trim().toLowerCase();
+ const clean=x=>norm(x).replace(/[?!.]+$/,'').replace(/^please\s+/,'');
+ const parse=text=>{
+  const ask=clean(text);
+  if(/[\n;]|\b(?:then|also|and|or|slide|using|from|excluding|except|among|since|between|source|chart|plot|highlight)\b/.test(ask))return null;
+  const q=ask.match(/^(?:which|what) (month|quarter|year|day|week|region|category|product|country|city|team) (?:had|has|have|was|is|recorded|saw) (?:the )?(lowest|highest|smallest|largest|fewest|most|least)(?: (.+))?$/)||
+   ask.match(/^(?:what|which) (?:is|was) (?:the )?(lowest|highest|minimum|maximum)(?: (.+))?$/);
+  if(!q)return null;
+  const [,axis,rank,metric]=q.length===4?q:[q[0],null,q[1],q[2]];
+  if(axis&&axis!=='category'&&axis!==norm(category).replace(/s$/,''))return null;
+  return {rank,metric:metric||''};
+ };
+ const columns=metric=>{
+  const exact=series.flatMap((name,i)=>norm(name)===metric?[i]:[]);
+  // An exact header beats a shortened header such as Sales from Sales (USD).
+  return exact.length?exact:series.flatMap((name,i)=>{
+   const short=norm(name).replace(/\s*\([^()]*\)$/,'');
+   return !metric||metric==='value'||short===metric.replace(/\s+value$/,'')?[i]:[];
+  });
+ };
+ // A short reply may resolve an ambiguous measure. Only accept one of
+ // the matching headers and do not treat an edit command as a choice.
+ const clarify=(question,text)=>{
+  if(!question||!text||text.length>240)return null;
+  const metric=clean(text),candidates=columns(question.metric);
+  if(candidates.length<2||/^(?:create|make|edit|delete|remove|plot|add|draw|hide|show|change|build|update)\b/.test(metric))return null;
+  return candidates.some(i=>norm(series[i])===metric)?{...question,metric}:null;
+ };
+ let request=parse(prompt);
+ const followPattern=/^(?:and |what about |how about )(?:the )?(highest|lowest|minimum|maximum)(?: one)?$/;
+ const follow=clean(prompt).match(followPattern);
+ const spread=/^(?:and )?(?:how far apart (?:are|were) they|what(?: is| was|['’]s) the (?:difference|gap) between (?:them|the two))$/.test(clean(prompt));
+ if(!request&&Array.isArray(history)&&history.length){
+  // Inherit only the most recent related question, never assistant text.
+  const turns=history.filter(t=>t?.role==='user'&&typeof t.message==='string');
+  if(turns.at(-1)?.message.trim()===prompt.trim())turns.pop();
+  const prior=turns.at(-1)?.message;
+  const questionAt=offset=>{
+   const current=turns.at(offset)?.message,previous=turns.at(offset-1)?.message;
+   if(!current||current.length>240)return null;
+   return parse(current)||clarify(previous&&previous.length<=240?parse(previous):null,current);
+  };
+  const previous=questionAt(-1);
+  if(previous&&follow)request={...previous,rank:follow[1]};
+  // A gap needs two opposite ranks. Recompute both ends from the same
+  // live column, including any explicitly selected currency or unit.
+  else if(spread&&prior&&followPattern.test(clean(prior))){
+   const original=questionAt(-2);
+   const last=clean(prior).match(followPattern)[1];
+   if(original&&/^(highest|largest|most|maximum)$/.test(original.rank)!==/^(highest|maximum)$/.test(last))
+    request={...original,spread:true};
+  }else request=clarify(previous,prompt);
+ }
+ if(!request)return null;
+ const answer=(message,clarify=false)=>({message,chart:null,dataOrigin:clarify?'clarification':'conversation',sources:[],rowSources:[]});
+ const matches=columns(request.metric);
+ if(!matches.length)return null;
+ if(matches.length!==1)return answer('Which measure should I check? I see '+matches.map(i=>series[i]).join(', ')+'.',true);
+ const i=matches[0],name=series[i],rows=chart.rows;
+ if(!Array.isArray(rows)||!rows.length||chart.rowCount>rows.length||rows.some(r=>!Array.isArray(r)||r.length!==chart.headers.length||!String(r[0]??'').trim()))
+  return answer('I need the complete table to rank '+name+'. Can you share the missing rows?',true);
+ const high=/^(highest|largest|most|maximum)$/.test(request.rank);
+ const valid=rows.filter(r=>Number.isFinite(r[i+1]));
+ if(!valid.length)return answer('I couldn’t find any numeric values in '+name+'. Which column should I use?',true);
+ if(new Set(rows.map(r=>norm(r[0]))).size!==rows.length)
+  return answer('Some '+category+' labels repeat. Should I compare individual rows or totals for each label?',true);
+ const missing=rows.length-valid.length;
+ const caveat=missing?' I excluded '+missing+' '+(missing===1?'row':'rows')+' without numeric values.':'';
+ if(request.spread){
+  const low=valid.reduce((v,r)=>Math.min(v,r[i+1]),valid[0][i+1]);
+  const highValue=valid.reduce((v,r)=>Math.max(v,r[i+1]),valid[0][i+1]);
+  const {difference}=chartPointComparison(low,highValue);
+  if(difference===null)return answer('The gap is too large to represent reliably. Can you rescale '+name+'?',true);
+  const gap=Number(difference.toPrecision(15));
+  const units=/%|\bpercent(?:age)?\b/i.test(name)?' percentage '+(gap===1?'point':'points'):'';
+  return answer('The gap in '+name+' is '+gap+units+', from '+low+' to '+highValue+'.'+caveat);
+ }
+ const extreme=high?Math.max:Math.min;
+ const value=valid.reduce((v,r)=>extreme(v,r[i+1]),valid[0][i+1]);
+ const labels=valid.filter(r=>r[i+1]===value).map(r=>String(r[0]));
+ const subject=labels.length>4?labels.length+' categories (including '+labels.slice(0,3).join(', ')+')':new Intl.ListFormat('en').format(labels);
+ return answer(subject+(labels.length>1?' tied for':' had')+' the '+(high?'highest':'lowest')+' '+name+' at '+String(value)+'.'+caveat);
+}
+if(typeof module!=='undefined')module.exports.chartRankAnswer=chartRankAnswer;
+
+// Use the same boundary before local commands and hosted generation. A
+// first-person how-to question can contain the exact words of an edit.
+function chartGuidanceQuestion(prompt){
+ const guidance=/^\s*(?:please\s+)?(?:how to|how (?:do|can|should|would|could) (?:i|we)|where (?:do|can|should) (?:i|we)|what (?:is|are) the steps to)\b/i;
+ const followWithEdit=/[.?;]\s*(?:please\s+)?(?:now\s+)?(?:add|create|insert|edit|update|replace|change|make|remove|hide|show|move|apply)\b/i;
+ return guidance.test(prompt)&&!followWithEdit.test(prompt);
+}
+if(typeof module!=='undefined')module.exports.chartGuidanceQuestion=chartGuidanceQuestion;

@@ -6489,6 +6489,7 @@ function applyAIChartChanges(changes,newSlide,verification){
 // The signal belongs to this turn. Cancellation should stop pending work before it edits the project.
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
+ if(typeof chartGuidanceQuestion==='function'&&chartGuidanceQuestion(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
  const deckPlan=requestedDeck(prompt);
  if(deckPlan)return generateAIDeck(prompt,deckPlan,signal,progress);
  if(typeof datasetFiles!=='undefined'&&[...datasetFiles.keys()].some(path=>/\.(docx|pptx|txt|md)$/i.test(path))&&/\b(?:pptx?|docx?|word|reports?|reference|uploaded|attached|powerpoint)\b/i.test(prompt)){
@@ -6496,6 +6497,15 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
   return hostedChartAssistant(prompt,signal,progress,state,newSlide);
  }
  const blankAI=isBlankAIConversation();
+ // Simple conversation never needs to upload a project or spend credits.
+ const smallTalk=prompt.trim().replace(/[!?.]+$/,'').toLowerCase();
+ if(/^(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| chartform)?$/.test(smallTalk))
+  return blankAI?'Hi! What are you working on?':'Hi! What would you like to know about this slide?';
+ if(/^(?:thanks(?: a lot)?|thank you(?: so much)?)(?: chartform)?$/.test(smallTalk))return 'You’re welcome!';
+ if(!newSlide&&!blankAI&&(typeof datasetFiles==='undefined'||!datasetFiles.size)&&typeof chartRankAnswer==='function'){
+  const rank=chartRankAnswer(prompt,state,typeof chatHistory==='undefined'?[]:chatHistory);
+  if(rank){requireAppliedChartDrafts();return rank.message}
+ }
  const needsChart='Create or open a chart first, then send the edit again.';
  // Let the model interpret timing and order together before any local
  // command can consume just the chart-type portion of a motion request.
@@ -6994,11 +7004,17 @@ function applyAIOverlayEdits(changes,base,edits=[]){
  }finally{measuring?.remove();}
 }
 async function readHostedChartResponse(response,onProgress){
+ const brokenReply=()=>Error('I couldn’t read the reply. Your work is unchanged. Please try again.');
+ const complete=value=>{
+  if(!(typeof value.message==='string'&&value.message.trim())&&!Array.isArray(value.meetingAssignments))throw brokenReply();
+  return value;
+ };
  const type=response.headers.get('content-type')||'';
  if(type.includes('application/json')){
-  const result=await response.json();
-  if(!response.ok)throw Error(result.error||'The AI request could not be completed.');
-  return result;
+  const result=await response.json().catch(()=>null);
+  if(!result||typeof result!=='object'||Array.isArray(result))throw brokenReply();
+  if(!response.ok||result.error)throw Error(typeof result.error==='string'?result.error:'The AI request could not be completed.');
+  return complete(result);
  }
  if(!type.includes('text/event-stream')||!response.body)throw Error('Open-ended AI is not connected on this host yet. You can still use sample values and supported chart edits.');
  const reader=response.body.getReader();
@@ -7017,10 +7033,12 @@ async function readHostedChartResponse(response,onProgress){
     const event=lines.find(line=>line.startsWith('event:'))?.slice(6).trim();
     const data=lines.filter(line=>line.startsWith('data:')).map(line=>line.slice(5).replace(/^ /,'')).join('\n');
     if(!data)continue;
-    const payload=JSON.parse(data);
+    let payload;
+    try{payload=JSON.parse(data)}catch{throw brokenReply()}
+    if(!payload||typeof payload!=='object'||Array.isArray(payload))throw brokenReply();
     if(event==='progress')onProgress(payload);
-    if(event==='done')return payload;
-    if(event==='error')throw Error(payload.error||'The AI request could not be completed.');
+    if(event==='done')return complete(payload);
+    if(event==='error')throw Error(typeof payload.error==='string'&&payload.error||'The AI request could not be completed.');
    }
   }
   throw Error('The AI connection ended before the response was ready. Try again.');
@@ -7224,6 +7242,9 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   applyAIChartChanges(patch,create,verification);
  }
  const result=await requestChartResult(payload,signal,progress);
+ if(typeof chartGuidanceQuestion==='function'&&chartGuidanceQuestion(prompt)&&
+   (result.chart||result.appearanceEdits?.length||result.pointStyleEdits?.length||result.overlayEdits?.length))
+  return 'I received an edit instead of instructions. I left your work unchanged.';
  if(payload.chart===null&&result.chart){result.currentDataUse='none';result.referenceSlides=[];}
  pendingNewAISlide=newSlide&&state===before&&result.dataOrigin==='clarification'?before:null;
  const markColorsOnly=!newSlide&&result.pointStylesOnly&&result.pointStyleEdits?.length;
