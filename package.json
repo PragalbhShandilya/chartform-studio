@@ -40,6 +40,7 @@
     "check:native-donut-xlsx-browser": "node tests/pptx-native-donut-xlsx-browser.cjs",
     "check:native-donut-xlsx-ui-browser": "node tests/pptx-native-donut-xlsx-ui-browser.cjs",
     "check:native-pie-xlsx-browser": "node tests/pptx-native-pie-xlsx-browser.cjs",
-    "check:native-pie-xlsx-ui-browser": "node tests/pptx-native-pie-xlsx-ui-browser.cjs"
+    "check:native-pie-xlsx-ui-browser": "node tests/pptx-native-pie-xlsx-ui-browser.cjs",
+    "check:native-two-series-xlsx-browser": "node tests/pptx-native-two-series-xlsx-browser.cjs && node tests/pptx-native-two-series-xlsx-ui-browser.cjs"
   }
 }
