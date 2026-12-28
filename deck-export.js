@@ -247,15 +247,33 @@
    return true;
   }
 
-  function table(source,b,frame) {
-   const rows = [source.headers,...source.rows];
+  function table(source,b,frame,node) {
+   const rows = [source.headers,...source.rows],title=clean(b.title).trim();
+   // The title is visible artwork in Studio, not merely the table's object
+   // name. Reserve the renderer's heading band and keep the title editable.
+   const headingHeight=title?Math.min(34,b.height*.2):0;
+   const tableHeight=b.height-headingHeight;
+   if(headingHeight){
+    const labels=Array.from(node?.children||[]).filter(el=>el.localName==='text');
+    const label=labels.length?labels.map(el=>el.textContent).join('\n'):title;
+    const size=Number(labels[0]?.getAttribute('font-size'))||Math.min(18,headingHeight*.65);
+    text(label,box(b.x,b.y,b.width,headingHeight),size,b.color,true,{
+     margin:[pt(8),pt(8),0,0],valign:'mid',align:'left',wrap:false,italic:false,underline:undefined,
+     fill:b.transparentBackground?noFill:{color:hex(b.fill,paper)}});
+    frame=box(b.x,b.y+headingHeight,b.width,tableHeight);
+   }
    const values = rows.map((row,i)=>row.map((v,j)=>{
-    const color = i===0?b.tableHeaderFill:b.tableLastRowTotal&&i===rows.length-1?b.tableTotalFill:
-     i%2===Number(!!b.tableAltFirst)&&b.tableAltFill?b.tableAltFill:b.transparentBackground?paper:b.fill;
-    return {text:clean(v),options:{fill:{color:hex(color,paper)},bold:!i,align:b.tableCentered?'center':j?'right':'left'}};
+    const total=b.tableLastRowTotal&&i>0&&i===rows.length-1;
+    const tint=i===0?b.tableHeaderFill:total?b.tableTotalFill:
+     i%2===Number(!!b.tableAltFirst)&&b.tableAltFill?b.tableAltFill:null;
+    const fill=tint||(b.transparentBackground?paper:b.fill);
+    // Same contrast rule as the Studio SVG; an explicit coloured cell uses
+    // its own ink, while unfilled rows retain the author's text colour.
+    const color=hex(InfographicStudio.tableInk(tint?'#'+hex(tint,paper):null,b.color),fg);
+    return {text:clean(v),options:{fill:{color:hex(fill,paper)},color,bold:!i||total,align:b.tableCentered?'center':j?'right':'left'}};
    }));
    put(frame,b.title||'Table',o=>page.addTable(values,{...o,autoPage:false,rowH:o.h/rows.length,
-    fontFace:'Arial',fontSize:pt(Math.min(b.fontSize||14,b.height/rows.length*.52)),color:hex(b.color,fg),
+    fontFace:'Arial',fontSize:pt(Math.min(b.fontSize||14,tableHeight/rows.length*.52)),color:hex(b.color,fg),
     border:{pt:.6,color:hex(b.tableGridColor,'667080')},margin:[0,.1,0,.1],valign:'middle'}));
   }
   // For special visuals PowerPoint cannot plot, keep the visible labels
@@ -313,7 +331,7 @@
    const {x,y,width:w,height:h}=b, frame=box(x,y,w,h);
    const fill=b.frameFill??(b.transparentBackground?'transparent':b.fill);
    if (b.kind==='chart' && chart(src,b,frame)) return;
-   if (b.kind==='table') return table(src,b,frame);
+   if (b.kind==='table') return table(src,b,frame,node);
    if (b.kind==='image') {
     const data=b.asset || (b.body==='reference'?src.referenceImage:null);
     if (/^data:image\/(png|jpeg|webp);base64,/i.test(data)) put(frame,b.title||'Image',o=>page.addImage({...o,data}));
