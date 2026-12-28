@@ -37,6 +37,7 @@
     "check:native-frame-xlsx-batch-browser": "node tests/pptx-native-frame-xlsx-batch-browser.cjs",
     "check:native-frame-xlsx-batch-ui-browser": "node tests/pptx-native-frame-xlsx-batch-ui-browser.cjs",
     "check:native-donut-xlsx-browser": "node tests/pptx-native-donut-xlsx-browser.cjs",
-    "check:native-donut-xlsx-ui-browser": "node tests/pptx-native-donut-xlsx-ui-browser.cjs"
+    "check:native-donut-xlsx-ui-browser": "node tests/pptx-native-donut-xlsx-ui-browser.cjs",
+    "check:native-pie-xlsx-browser": "node tests/pptx-native-pie-xlsx-browser.cjs"
   }
 }

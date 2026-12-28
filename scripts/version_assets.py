@@ -23,6 +23,7 @@ VERSIONED_ASSETS = (
     "pptx-native-source.js",
     "pptx-native-workbook.js",
     "pptx-native-recipe.js",
+    "pptx-native-circular-xlsx.js",
     "pptx-native-donut-xlsx.js",
     "pptx-revise-ui.js",
     "pptx-native-xlsx-batch.js",
