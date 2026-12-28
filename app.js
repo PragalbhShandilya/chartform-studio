@@ -4084,13 +4084,13 @@ function frameTransform(f){return 'translate('+f.x+' '+f.y+') scale('+f.scale+')
 function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null){
  if(stateSnapshot.colourRules?.length&&!stateSnapshot.activeRules)stateSnapshot=colourSnapshot(stateSnapshot);
  const animating=stateSnapshot.motion==='build'&&(animated||progress!==null);
- const extrasPlan=animating?(preparedBuildPlan||stateSnapshot._globalBuildPlan||chartBuildPlan(stateSnapshot)):null;
+ const extrasPlan=animating?indexChartBuildPlanForRender(preparedBuildPlan||stateSnapshot._globalBuildPlan||chartBuildPlan(stateSnapshot)):null;
  const extraMotion=(content,id)=>animating&&!stateSnapshot._motionKeyPrefix?
   chartBuildMarkup(content,extrasPlan,id,{width:820,height:1100,base:360},progress,animated,motionKey(stateSnapshot),Math.max(.1,Math.min(12,Number(stateSnapshot.motionDuration)||1.5))):content;
  if(stateSnapshot.infographic){
   const overlayStack=stateSnapshot.overlays?.length?[]:null;
   if(overlayStack)chartOverlays(stateSnapshot,editable,overlayStack,false,extraMotion);
-  const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{overlayStack,editable,animated,progress,buildPlan:extrasPlan||preparedBuildPlan||chartBuildPlan(stateSnapshot),buildMarkup:chartBuildMarkup,buildEasing:motionKey(stateSnapshot),categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
+  const markup=InfographicStudio.render(stateSnapshot,(mini,a,p)=>svg(-1,mini,a,p,false),{overlayStack,editable,animated,progress,buildPlan:stateSnapshot.motion==='build'?indexChartBuildPlanForRender(extrasPlan||preparedBuildPlan||chartBuildPlan(stateSnapshot)):(extrasPlan||preparedBuildPlan||chartBuildPlan(stateSnapshot)),buildMarkup:chartBuildMarkup,buildEasing:motionKey(stateSnapshot),categoryColor:pointColor}).replace('<style>','<style>'+chartBuildCss);
   const end=markup.lastIndexOf('</svg>');
   return markup.slice(0,end)+readoutLayer(stateSnapshot,chartHeight(stateSnapshot),undefined,editable,extraMotion)+markup.slice(end);
  }

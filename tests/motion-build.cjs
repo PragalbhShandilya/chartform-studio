@@ -95,3 +95,21 @@ assert.deepEqual(plan({...bridge,waterfallOpening:'',infographic:{blocks:[bridge
   "panel:local:bar:0:0","panel:local:bar:1:0","panel:local:bar:2:0","panel:shared:bar:0:0"]);
  assert.equal(plan(project).steps,4);
 }
+
+// Render-local lookup must preserve first-match and track-number semantics
+// without modifying or retaining a plan between renders.
+{
+ const {indexChartBuildPlanForRender:index}=require('../motion-build.js');
+ const pathPlan=plan({...p,motionElements:{'bar:0:1':{enabled:true,effect:'path',points:[[0,0],[20,5],[0,0]],straight:true}},motionElementOrder:['bar:0:0','bar:0:1']});
+ const duplicate={...pathPlan,tracks:[...pathPlan.tracks.slice(0,2),{...pathPlan.tracks[1],enabled:false,effect:'fade'},...pathPlan.tracks.slice(2)]};
+ const snapshot=structuredClone(duplicate),indexed=index(duplicate);
+ assert.notEqual(indexed,duplicate);assert.equal(indexed.tracks,duplicate.tracks);assert.equal(index(indexed),indexed);assert.notEqual(index(duplicate),indexed);assert.deepEqual(duplicate,snapshot);
+ assert.deepEqual(Object.keys(indexed),Object.keys(duplicate));
+ for(const animated of [false,true])for(const progress of [null,0,.35,1])for(const key of ['bar:0:0','bar:0:1','bar:1:0','missing']){
+  const a=markup('<rect/>',duplicate,key,{x:3,y:5,width:10,height:20,base:25,labelAt:.8},progress,animated,[.5,.5],1),b=markup('<rect/>',indexed,key,{x:3,y:5,width:10,height:20,base:25,labelAt:.8},progress,animated,[.5,.5],1);
+  assert.equal(a,b,key+' '+progress+' '+animated);
+  if(key==='bar:0:1'&&animated)assert.match(b,/cf-route-1/);
+ }
+ assert.deepEqual(duplicate,snapshot);
+ console.log('Render-local indexed build lookup preserves exact duplicate first-match, path index, missing/disabled mark and unchanged original plan.');
+}

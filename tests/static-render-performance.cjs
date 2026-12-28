@@ -21,7 +21,7 @@ function harness(app){
   'const buildBefore=chartBuildPlan;chartBuildPlan=(...args)=>{counts.plan++;return buildBefore(...args)};'
  ].join('\n'),context);
  const {initial,templates}=vm.runInContext('({initial,templates:templateEntries.map(projectFromTemplate)})',context);
- return {context,controls,initial,templates,render(project,animated=false,progress=null){return context.svg(-1,project,animated,progress,true)},position(project,value){context.state=project;context.setMotionPosition(value);return JSON.stringify(controls)}};
+ return {context,controls,initial,templates,render(project,animated=false,progress=null,editable=true){return context.svg(-1,project,animated,progress,editable)},position(project,value){context.state=project;context.setMotionPosition(value);return JSON.stringify(controls)}};
 }
 const base=harness(old),fast=harness(current);
 const heavy={...fast.initial,title:'Synthetic 500×8 chart',type:'bar',motion:'none',headers:['Category',...Array.from({length:8},(_,i)=>'Series '+i)],rows:Array.from({length:500},(_,i)=>['Row '+i,...Array.from({length:8},(_,j)=>(i+j)%17===0?null:(i*37+j*11)%200-80)])};
@@ -38,6 +38,16 @@ for(const project of fixtures){
   for(const [animated,progress] of [[false,null],[true,null],[false,.35]])assert.equal(fast.render(p,animated,progress),base.render(p,animated,progress),project.title+' '+motion+' '+animated+' '+progress);
  }
 }
+// Compare exact current indexed renderer with the prior non-indexed
+// callsites, using the same chart/motion functions and no simulated output.
+const nonIndexedApp=current.replace('animating?indexChartBuildPlanForRender(preparedBuildPlan||stateSnapshot._globalBuildPlan||chartBuildPlan(stateSnapshot)):null','animating?(preparedBuildPlan||stateSnapshot._globalBuildPlan||chartBuildPlan(stateSnapshot)):null').replace("buildPlan:stateSnapshot.motion==='build'?indexChartBuildPlanForRender(extrasPlan||preparedBuildPlan||chartBuildPlan(stateSnapshot)):(extrasPlan||preparedBuildPlan||chartBuildPlan(stateSnapshot)),",'buildPlan:extrasPlan||preparedBuildPlan||chartBuildPlan(stateSnapshot),');
+assert.notEqual(nonIndexedApp,current);
+const nonIndexed=harness(nonIndexedApp),indexed=harness(current);
+for(const project of fixtures){const p={...project,motion:'build'};for(const editable of [true,false])for(const [animated,progress] of [[false,null],[true,null],[false,0],[false,.35],[false,1]])assert.equal(indexed.render(p,animated,progress,editable),nonIndexed.render(p,animated,progress,editable),project.title+' '+editable+' '+animated+' '+progress)}
+const marked={...heavy,headers:heavy.headers.slice(0,3),rows:heavy.rows.slice(0,12).map(r=>r.slice(0,3)),type:'combo',motion:'build',motionSequence:'cascade',motionElements:{'bar:1:0':{effect:'path',points:[[0,0],[20,-7],[0,0]],straight:true},'line:1':{enabled:false}},markers:[{index:2,note:'Synthetic marker',fontSize:17,color:'#AE642F'}],readout:{...fast.initial.readout,enabled:true,mode:'none',category:'Row 2'}};
+for(const [animated,progress] of [[true,null],[false,null],[false,0],[false,.35],[false,1]]) assert.equal(indexed.render(marked,animated,progress,false),nonIndexed.render(marked,animated,progress,false));
+assert.match(indexed.render(marked,true,null,false),/Synthetic marker/);assert.match(indexed.render(marked,true,null,false),/data-value-readout/);
+console.log('Indexed actual SVG byte parity across '+fixtures.length+' templates, editor/presenter, animated/static/partial and custom paths/markers/readout.');
 const typical={...heavy,title:'Synthetic 12×3 chart',headers:heavy.headers.slice(0,4),rows:heavy.rows.slice(0,12).map(row=>row.slice(0,4))};
 assert.equal(fast.render(typical),base.render(typical));
 const animated={...typical,motion:'build',motionSequence:'cascade',motionDuration:'.7',motionElements:{'bar:0:1':{enabled:false}}};

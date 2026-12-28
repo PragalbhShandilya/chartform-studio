@@ -166,9 +166,21 @@ function chartBuildDuration(project){
  const units=plan.tracks.find(t=>t.enabled)?.units??Math.max(1,plan.steps);
  return Math.round(duration*units*100000)/100000;
 }
+// The SVG renderer can ask for the same track thousands of times, once
+// per mark or label. Copy only this render's plan, preserving the original
+// track order and first-match lookup (including path-animation numbering).
+// The index belongs to this temporary rendering plan, not a global cache.
+const renderTrackIndexKey=Symbol('renderTrackIndex');
+function indexChartBuildPlanForRender(plan){
+ if(!plan||plan[renderTrackIndexKey])return plan;
+ const index=new Map();
+ plan.tracks.forEach((track,i)=>{if(!index.has(track.key))index.set(track.key,{track,index:i})});
+ return {...plan,[renderTrackIndexKey]:index};
+}
 // Generate the SVG used for partial reveals during playback.
 function chartBuildMarkup(content,plan,key,geometry,progress,animated,easing,duration){
- const track=plan.tracks.find(item=>item.key===key);
+ const index=plan[renderTrackIndexKey],slot=index?.get(key);
+ const track=index?slot?.track:plan.tracks.find(item=>item.key===key);
  if(!track?.enabled)return content;
  const fraction=progress===null?1:chartBuildFraction(track,progress,plan.steps,easing);
  const label=geometry.labelAt!==undefined;
@@ -185,7 +197,7 @@ function chartBuildMarkup(content,plan,key,geometry,progress,animated,easing,dur
   if(animated){
    // Export sampled translations with the same easing and start delay as
    // the live playhead. IDs contain only the track number, never model text.
-   const name='cf-route-'+plan.tracks.indexOf(track);
+   const name='cf-route-'+(slot?.index??plan.tracks.indexOf(track));
    const frames=Array.from({length:61},(_,i)=>(i*100/60)+'%{transform:translate('+motionOffset(track.route,chartBuildFraction({enabled:true,step:0},i/60,1,easing)).join('px,')+'px)}').join('');
    content='<style>@keyframes '+name+'{'+frames+'}</style>'+content;
    style=timing.split('animation-timing-function:')[0]+'animation-timing-function:linear;animation-name:'+name+';';
@@ -225,7 +237,7 @@ function applyChartBuildPlan(root,plan,progress,easing){
  }
 }
 const chartBuildCss='@keyframes cf-build-y{0%{transform:scaleY(0);opacity:0}.001%{opacity:1}100%{transform:scaleY(1);opacity:1}}@keyframes cf-build-x{0%{transform:scaleX(0);opacity:0}.001%{opacity:1}100%{transform:scaleX(1);opacity:1}}@keyframes cf-build-draw{from{width:0}to{width:var(--build-width)}}@keyframes cf-build-fade{from{opacity:0}to{opacity:1}}@media(prefers-reduced-motion:reduce){[data-build-key],.build-wipe{animation:none!important}}';
-if(typeof module!=='undefined')module.exports={chartBuildPlan,chartBuildFraction,chartBuildDuration,chartBuildMarkup};
+if(typeof module!=='undefined')module.exports={chartBuildPlan,chartBuildFraction,chartBuildDuration,chartBuildMarkup,indexChartBuildPlanForRender};
 
 // Treat model output as data. Resolve one-based track numbers against the
 // displayed order once, then store stable keys as if the user moved each row.
