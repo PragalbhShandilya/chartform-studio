@@ -29,6 +29,7 @@
     "analyze:data": "python3 scripts/analyze_data.py",
     "build:host": "python3 scripts/build_host.py",
     "check:deck-subset-browser": "node tests/deck-subset-browser.cjs",
-    "check:native-presenter-browser": "node tests/native-presenter-browser.cjs"
+    "check:native-presenter-browser": "node tests/native-presenter-browser.cjs",
+    "check:native-rehearsal-browser": "node tests/native-rehearsal-browser.cjs"
   }
 }

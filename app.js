@@ -10266,7 +10266,38 @@ function bindComparisonPreview(container,getProject){
 }
 // Present a snapshot of the current deck. Browsing it never writes editor history.
 const deckDialog=$('deckShow'),deckStage=$('deckStage');
-let showing=0,showPlan=null,showStep=0,showOrder=[],showScopedProjects=null,presentationChoices=[];
+let showing=0,showPlan=null,showStep=0,showOrder=[],showScopedProjects=null,presentationChoices=[],rehearsal=null;
+function rehearsalElapsed(session){return session.elapsed+(session.started===null?0:Math.max(0,performance.now()-session.started))}
+function refreshRehearsalTimer(session){
+ const seconds=Math.floor(rehearsalElapsed(session)/1000),pad=n=>String(n).padStart(2,'0');
+ session.clock.textContent=pad(Math.floor(seconds/60))+':'+pad(seconds%60);
+ session.toggle.textContent=session.started===null?(session.elapsed?'Resume':'Start'):'Pause';
+}
+function clearRehearsal(){
+ if(!rehearsal)return;
+ const session=rehearsal;rehearsal=null;
+ if(session.interval!==null)clearInterval(session.interval);
+ session.cues.clear();session.cue.value='';session.panel.replaceChildren();session.panel.remove();
+ deckDialog.classList.remove('rehearsing');deckDialog.setAttribute('aria-label','Slide show');
+}
+function beginRehearsal(){
+ const panel=document.createElement('section');panel.className='rehearsal-panel';panel.setAttribute('aria-label','Rehearsal tools');
+ // Fixed markup only. All cue text stays in a session-local Map/textarea.
+ panel.innerHTML='<div class="rehearsal-heading"><h2>Rehearse</h2><p>Visible on this screen. Don’t share it with an audience.</p></div><div class="rehearsal-timer"><output aria-label="Elapsed time" aria-live="off">00:00</output><button type="button">Start</button><button type="button">Reset</button></div><label class="rehearsal-cue">Temporary cue<textarea rows="3" maxlength="500" autocomplete="off" spellcheck="false" placeholder="Add a cue for this slide…"></textarea></label><p class="rehearsal-hint">Cleared when you end rehearsal.</p>';
+ const [toggle,reset]=panel.querySelectorAll('button'),cue=panel.querySelector('textarea'),clock=panel.querySelector('output'),session={panel,toggle,cue,clock,cues:new Map(),elapsed:0,started:null,interval:null};
+ rehearsal=session;
+ function stopClock(){if(session.interval!==null)clearInterval(session.interval);session.interval=null}
+ toggle.onclick=()=>{
+  if(rehearsal!==session||!deckDialog.open)return;
+  if(session.started===null){session.started=performance.now();session.interval=setInterval(()=>{if(rehearsal!==session||!deckDialog.open){stopClock();return}refreshRehearsalTimer(session)},250)}
+  else{session.elapsed=rehearsalElapsed(session);session.started=null;stopClock()}
+  refreshRehearsalTimer(session);
+ };
+ reset.onclick=()=>{if(rehearsal!==session||!deckDialog.open)return;session.elapsed=0;if(session.started!==null)session.started=performance.now();refreshRehearsalTimer(session)};
+ cue.oninput=()=>{if(rehearsal===session&&deckDialog.open){if(cue.value.length>500)cue.value=cue.value.slice(0,500);session.cues.set(showing,cue.value)}};
+ deckStage.after(panel);deckDialog.classList.add('rehearsing');deckDialog.setAttribute('aria-label','Rehearse slide show');
+}
+function syncRehearsalSlide(){if(rehearsal)rehearsal.cue.value=rehearsal.cues.get(showing)||''}
 function showNeighbor(direction){return showOrder[showOrder.indexOf(showing)+direction]}
 function showProject(index){return showScopedProjects?showScopedProjects.get(index):slideDeck[index]?.project}
 function drawSlide(index){
@@ -10282,7 +10313,7 @@ function drawSlide(index){
  if(showPlan?.steps)applyChartBuildPlan(deckStage,showPlan,0,motionKey(project));
  $('showCount').textContent=(showOrder.indexOf(index)+1)+' / '+showOrder.length;
  $('showCount').title=showScopedProjects?'Original slide '+(index+1):'';
- syncShowArrows();
+ syncRehearsalSlide();syncShowArrows();
 }
 function syncShowArrows(){
  $('showBack').disabled=showing===showOrder[0]&&showStep===0;
@@ -10309,7 +10340,7 @@ function presentationChoicesMatch(){
 function updatePresentationScope(){
  const chosen=presentationSelection(),valid=presentationChoicesMatch();
  $('presentationSlideChoices').hidden=!$('presentationSelected').checked;
- $('startPresentationScope').disabled=!valid||!chosen.length;
+ $('startPresentationScope').disabled=$('startRehearsalScope').disabled=!valid||!chosen.length;
  $('presentationScopeStatus').textContent=!valid?'The deck changed. Close and reopen presentation options.':chosen.length?'Present '+chosen.length+' of '+presentationChoices.length+' slides.':'Choose at least one visible slide.';
 }
 function openPresentationScope(){
@@ -10333,23 +10364,44 @@ $('startPresentationScope').onclick=()=>{
  if(!presentationChoicesMatch()||!chosen.length){updatePresentationScope();return}
  startDeckShow(chosen[0],chosen);
 };
+$('startRehearsalScope').onclick=event=>{
+ event.stopPropagation();
+ const chosen=presentationSelection();
+ if(!presentationChoicesMatch()||!chosen.length){updatePresentationScope();return}
+ startDeckShow(chosen[0],chosen,true);
+};
 $('presentDeck').onclick=()=>startDeckShow(activeSlide);
-function startDeckShow(start,scope=null){
- if(!prepareSlideChange())return;
- stopPlayback();pauseMotion();storeCurrentSlide();
- const visible=slideDeck.flatMap((s,i)=>s.project.skipPresentation?[]:[i]);
+function startDeckShow(start,scope=null,rehearse=false){
+ if(deckDialog.open)return;
+ // Clear even on a rapid reopen before the queued close event fires.
+ clearRehearsal();
+ if(rehearse){
+  // Rehearsal must not finish/edit drafts, rename or store the project.
+  if(assistantRequest||hasFormulaDrafts()||hasWorkingDataDraft()||editingInfoChart){$('presentationScopeStatus').textContent='Finish pending edits before rehearsing.';return;}
+ }else if(!prepareSlideChange())return;
+ stopPlayback();pauseMotion();
+ if(!rehearse)storeCurrentSlide();
+ const visible=rehearse?presentationProjects().flatMap((project,i)=>project.skipPresentation?[]:[i]):slideDeck.flatMap((s,i)=>s.project.skipPresentation?[]:[i]);
  showOrder=scope===null?visible:visible.filter(i=>scope.includes(i));
- if(!showOrder.length||scope!==null&&(new Set(scope).size!==scope.length||showOrder.length!==scope.length)){if($('presentationScope').open){$('presentationScopeStatus').textContent='Choose at least one current visible slide.';$('startPresentationScope').disabled=true;}else notice('Include at least one slide in the presentation');return;}
+ if(!showOrder.length||scope!==null&&(new Set(scope).size!==scope.length||showOrder.length!==scope.length)){if($('presentationScope').open){$('presentationScopeStatus').textContent='Choose at least one current visible slide.';$('startPresentationScope').disabled=$('startRehearsalScope').disabled=true;}else notice('Include at least one slide in the presentation');return;}
  // A scoped show holds only the chosen project references in deck order. A
  // later editor reorder cannot swap the already chosen slide for another one.
- showScopedProjects=scope===null?null:new Map(showOrder.map(i=>[i,slideDeck[i].project]));
+ showScopedProjects=rehearse?new Map(showOrder.map(i=>[i,structuredClone(i===activeSlide?currentSlideProject():slideDeck[i].project)])):scope===null?null:new Map(showOrder.map(i=>[i,slideDeck[i].project]));
  if($('presentationScope').open)$('presentationScope').close();
+ if(rehearse)beginRehearsal();
  drawSlide(showOrder.find(i=>i>=start)??showOrder[0]);
  deckDialog.showModal();deckStage.focus();
 };
 $('showBack').onclick=()=>stepShow(-1);
 $('showForward').onclick=()=>stepShow(1);
-$('showClose').onclick=()=>deckDialog.close();
+$('showClose').onclick=event=>{if(rehearsal)event.stopPropagation();clearRehearsal();deckDialog.close()};
+// The editor's document-level input/click recovery hooks must never be
+// triggered by rehearsal cues or controls. Audience event behavior is unchanged.
+for(const type of ['input','change','click'])deckDialog.addEventListener(type,event=>{if(rehearsal)event.stopPropagation()});
+deckDialog.addEventListener('cancel',clearRehearsal);
+function leaveRehearsalPage(){if(!rehearsal)return;clearRehearsal();if(deckDialog.open)deckDialog.close()}
+window.addEventListener('pagehide',leaveRehearsalPage);
+window.addEventListener('hashchange',leaveRehearsalPage);
 let showFullscreen=false;
 $('showFull').onclick=async()=>{
  try{
@@ -10362,12 +10414,13 @@ deckDialog.onclose=()=>{
  // Native dialog close events can be queued after an immediate reopen.
  // Never clear the newly opened presentation or its selected slide snapshot.
  if(deckDialog.open)return;
- deckStage.replaceChildren();showPlan=null;showScopedProjects=null;if(showFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});showFullscreen=false;
+ clearRehearsal();deckStage.replaceChildren();showPlan=null;showScopedProjects=null;if(showFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});showFullscreen=false;
 };
 deckStage.onclick=event=>{if(!event.target.closest('[data-chart-row],[data-hover-value]'))stepShow(1)};
 deckDialog.addEventListener('keydown',event=>{
  event.stopPropagation();
  if(event.altKey||event.ctrlKey||event.metaKey)return;
+ if(event.target.closest('.rehearsal-cue textarea'))return;
  if(event.key===' '&&event.target.closest('button'))return;
  switch(event.key){
   case 'ArrowRight':case 'PageDown':case ' ':stepShow(1);break;
