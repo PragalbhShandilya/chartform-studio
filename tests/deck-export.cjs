@@ -8,7 +8,7 @@ const root = join(__dirname, '..');
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4r8TwHwAFZgIhV6ypwQAAAABJRU5ErkJggg==';
 const fallbackImages = [];
 const loaded = [];
-const context = createContext({ArrayBuffer, Blob, Uint8Array, TextEncoder, TextDecoder, URL, atob, btoa, console, setTimeout, clearTimeout,MetricFormulas:require('../metric-formulas.js'),InfographicStudio:require('../infographics.js')});
+const context = createContext({ArrayBuffer, Blob, Uint8Array, TextEncoder, TextDecoder, URL, atob, btoa, console, setTimeout, clearTimeout,crypto:require("node:crypto").webcrypto,MetricFormulas:require('../metric-formulas.js'),InfographicStudio:require('../infographics.js')});
 context.window = context;
 context.navigator = {userAgent: ''};
 context.Image = class {

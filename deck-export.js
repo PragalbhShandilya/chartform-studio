@@ -602,6 +602,162 @@
    '</p:childTnLst></p:cTn>'+navigate('prev','onPrev')+navigate('next','onNext')+'</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>';
  }
 
+ // This is not a generic PPTX/XLSX repair. The pinned writer emits a
+ // category workbook with an unattached, malformed table (trailing quote in
+ // ref, stale Column1 header). Admit only its exact one-sheet values-only
+ // package shape. Any unexpected dependency or attachment stops the export.
+ function generatedCategoryWorkbookError(){return Object.assign(new Error('Could not verify the generated native PowerPoint workbook. No PowerPoint file was created; export PDF or SVG instead.'),{code:'NATIVE_WORKBOOK_EXPORT'})}
+ // Validate the whole generated package relationship graph before an
+ // embedding can be edited. The pinned generator uses these explicit OPC
+ // records, not arbitrary XML extensions/aliases. No target is ever fetched.
+ async function generatedOuterRelationshipGraph(archive){
+  const fail=()=>{throw generatedCategoryWorkbookError()},all=Object.keys(archive.files),folded=new Set();
+  for(const name of all){const lower=name.toLowerCase(),file=archive.files[name];if(folded.has(lower)||!name||name.startsWith('/')||/[\\\x00-\x1f]/.test(name)||name.replace(/\/$/,'').split('/').some(p=>!p||p==='.'||p==='..')||file.unsafeOriginalName&&file.unsafeOriginalName!==name||lower.endsWith('.rels')&&!name.endsWith('.rels'))fail();folded.add(lower)}
+  const rNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships/',pNS='http://schemas.openxmlformats.org/package/2006/relationships',mNS='http://schemas.microsoft.com/office/2007/relationships/';
+  const types=new Set(['audio','chart','extended-properties','hyperlink','image','notesMaster','notesSlide','officeDocument','package','presProps','slide','slideLayout','slideMaster','tableStyles','theme','video','viewProps'].map(t=>rNS+t));
+  for(const t of [pNS+'/metadata/core-properties',mNS+'media',mNS+'image'])types.add(t);
+  const known=new Set(['Id','Type','Target','TargetMode']),records=[],raw=new Map();
+  function targetText(value){
+   if(!/^(?:[^&<>\x00-\x1f]|&(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)*$/.test(value))fail();
+   return value.replace(/&(amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);/g,(_,entity)=>{
+    const literal={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};if(Object.hasOwn(literal,entity))return literal[entity];
+    const n=entity.startsWith('#x')?parseInt(entity.slice(2),16):Number(entity.slice(1));if(!Number.isSafeInteger(n)||n<32||n>0x10ffff||n>=0xd800&&n<=0xdfff||n===0xfffe||n===0xffff)fail();return String.fromCodePoint(n);
+   });
+  }
+  function resolve(source,target){if(!target||/[%?#\\:\x00-\x20]/.test(target))fail();const stack=target.startsWith('/')?[]:source.split('/').slice(0,-1);for(const segment of target.replace(/^\//,'').split('/')){if(segment==='..'){if(!stack.length)fail();stack.pop()}else if(segment==='.'||!segment||!/^[A-Za-z0-9_.-]+$/.test(segment))fail();else stack.push(segment)}const part=stack.join('/');if(!archive.file(part))fail();return part}
+  for(const name of all.filter(n=>n.endsWith('.rels')&&!archive.files[n].dir)){
+   const matched=name.match(/^(.*\/)?_rels\/([^/]+)\.rels$/),source=name==='_rels/.rels'?'':matched?(matched[1]||'')+matched[2]:null;if(source===null||source&&!archive.file(source))fail();
+   const xml=await archive.file(name).async('string'),root=xml.match(/^<\?xml version="1\.0" encoding="UTF-8" standalone="yes"\?>\s*<Relationships xmlns="http:\/\/schemas\.openxmlformats\.org\/package\/2006\/relationships">([\s\S]*)<\/Relationships>\s*$/);if(!root)fail();raw.set(name,xml);
+   const ids=new Set(),body=root[1];let offset=0;
+   while(offset<body.length){const space=body.slice(offset).match(/^\s*/)[0];offset+=space.length;if(offset===body.length)break;
+    const entry=body.slice(offset).match(/^<Relationship(?=\s)([^<>]*?)\/>/);if(!entry)fail();offset+=entry[0].length;
+    const attrs={},text=entry[1];let pos=0;
+    while(pos<text.length){if(/^\s*$/.test(text.slice(pos)))break;const a=text.slice(pos).match(/^\s+([A-Za-z][A-Za-z0-9]*)="([^"<>]*)"/);if(!a||!known.has(a[1])||Object.hasOwn(attrs,a[1]))fail();attrs[a[1]]=a[2];pos+=a[0].length}
+    if(!/^rId[0-9]+$/.test(attrs.Id||'')||ids.has(attrs.Id)||!types.has(attrs.Type)||!Object.hasOwn(attrs,'Target')||![undefined,'Internal','External'].includes(attrs.TargetMode))fail();ids.add(attrs.Id);
+    const target=targetText(attrs.Target),external=attrs.TargetMode==='External';
+    if(external){if(attrs.Type!==rNS+'hyperlink'||! /^(?:https?:\/\/|mailto:)[^\x00-\x20]+$/i.test(target))fail()}
+    else if(attrs.Type===rNS+'hyperlink')fail();
+    records.push({name,source,id:attrs.Id,type:attrs.Type,target:external?target:resolve(source,target),external});
+   }
+  }
+  // The root is the one exact pinned-generator OPC entry point: no
+  // missing or alternate root relationship may be treated as unowned.
+  const root=records.filter(r=>r.name==='_rels/.rels'),expectedRoot=[
+   ['rId1',rNS+'extended-properties','docProps/app.xml'],
+   ['rId2',pNS+'/metadata/core-properties','docProps/core.xml'],
+   ['rId3',rNS+'officeDocument','ppt/presentation.xml']
+  ];
+  if(!raw.has('_rels/.rels')||root.length!==expectedRoot.length||expectedRoot.some(([id,type,target])=>!root.some(r=>r.id===id&&r.type===type&&r.target===target&&!r.external&&!r.source)))fail();
+  const presentation=await archive.file('ppt/presentation.xml').async('string'),lists=[...presentation.matchAll(/<p:sldIdLst>([\s\S]*?)<\/p:sldIdLst>/g)],members=records.filter(r=>r.source==='ppt/presentation.xml'&&r.type===rNS+'slide'&&!r.external),slideIds=[];
+  if(lists.length!==1||(presentation.match(/<(?:[\w.-]+:)?sldIdLst(?=[\s\/>])/g)||[]).length!==1||(presentation.match(/<\/(?:[\w.-]+:)?sldIdLst\s*>/g)||[]).length!==1||!members.length)fail();
+  const list=lists[0];let pos=0;
+  for(const m of list[1].matchAll(/<p:sldId id="[0-9]+" r:id="(rId[0-9]+)"\s*\/>/g)){if(list[1].slice(pos,m.index).trim())fail();pos=m.index+m[0].length;slideIds.push(m[1])}
+  if(list[1].slice(pos).trim()||slideIds.length!==members.length||new Set(slideIds).size!==slideIds.length||members.some(r=>!slideIds.includes(r.id))||new Set(members.map(r=>r.target)).size!==members.length)fail();
+  return {raw,records,members};
+ }
+ // Exact bytes of the generated one-sheet workbook's invariant metadata.
+ // A future writer version or arbitrary style/theme payload is not proof.
+ async function verifyGeneratedWorkbookMetadata(workbook){
+  const fail=()=>{throw generatedCategoryWorkbookError()},subtle=globalThis.crypto?.subtle;if(!subtle)fail();
+  const digest=async bytes=>Array.from(new Uint8Array(await subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+  const pinned={
+   'xl/styles.xml':'c737200fb789bcf5b0e8f5b7f6b689431d0ba89e975cd49711a2bbbc2ffd6044',
+   'xl/theme/theme1.xml':'1e0cb008e22f5e293539e4c5f65283e1a4658e7cc3a4c76b38956a26eaa98db0',
+   'docProps/app.xml':'da9506dd5479e0e4e4222ea1ea5fe16fa36aebd01feb37643cfaacd8f96ab692'
+  };
+  for(const [name,hash] of Object.entries(pinned)){const file=workbook.file(name);if(!file||await digest(await file.async('uint8array'))!==hash)fail()}
+  const core=await workbook.file('docProps/core.xml').async('string'),keys=[];
+  const normalized=core.replace(/<dcterms:(created|modified) xsi:type="dcterms:W3CDTF">(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)<\/dcterms:\1>/g,(_,key,time)=>{if(!Number.isFinite(Date.parse(time))||new Date(time).toISOString()!==time)fail();keys.push(key);return '<dcterms:'+key+' xsi:type="dcterms:W3CDTF">TIMESTAMP</dcterms:'+key+'>'});
+  if(keys.join('|')!=='created|modified'||await digest(new TextEncoder().encode(normalized))!=='297bb1ea7f48f6431eae2f255d406212091210538355a351241569c194fad4e0')fail();
+ }
+ // No generated 2-D category chart in the admitted writer path has
+ // extension payloads. Recognize its precise c/a markup vocabulary and
+ // attributes so unknown XML cannot introduce a table dependency. Literal
+ // labels and cached values remain literal text, never formula detection.
+ function verifyGeneratedCategoryChartXML(xml){
+  const fail=()=>{throw generatedCategoryWorkbookError()},decl='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const tags=new Map(),add=(prefix,names,attrs=[])=>names.split(' ').forEach(n=>tags.set(prefix+':'+n,new Set(attrs)));
+  add('c','barChart lineChart cat catAx chart dLbls dPt f formatCode layout legend lvl majorGridlines multiLvlStrCache multiLvlStrRef numCache numRef plotArea rich scaling separator ser spPr strCache strRef title tx txPr v val valAx');
+  add('c','auto autoTitleDeleted autoUpdate axId axPos barDir bubble3D crossAx crossBetween crosses date1904 delete dispBlanksAs gapWidth grouping idx invertIfNegative lblAlgn legendPos majorTickMark majorUnit marker max min minorTickMark noMultiLvlLbl order orientation overlap overlay plotVisOnly ptCount roundedCorners showBubbleSize showCatName showLeaderLines showLegendKey showPercent showSerName showVal size smooth symbol tickLblPos varyColors',['val']);
+  add('c','chartSpace',['xmlns:a','xmlns:c','xmlns:r']);add('c','externalData',['r:id']);add('c','numFmt',['formatCode','sourceLinked']);add('c','pt',['idx']);
+  add('a','bodyPr effectLst lstStyle noFill p pPr r round solidFill t');add('a','defRPr',['b','i','strike','sz','u']);add('a','endParaRPr',['lang']);add('a','latin',['typeface']);add('a','ln',['cap','w']);add('a','prstDash srgbClr',['val']);add('a','rPr',['b','i','strike','u','sz','lang']);
+  const textElements=new Set(['a:t','c:v','c:f','c:formatCode','c:separator']),xmlns={'xmlns:c':'http://schemas.openxmlformats.org/drawingml/2006/chart','xmlns:a':'http://schemas.openxmlformats.org/drawingml/2006/main','xmlns:r':'http://schemas.openxmlformats.org/officeDocument/2006/relationships'};
+  const escaped=/^(?:[^<>&\x00-\x08\x0b\x0c\x0e-\x1f]|&(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)*$/;
+  if(!xml.startsWith(decl))fail();const body=xml.slice(decl.length),stack=[];let offset=0,root=false;
+  const checkText=text=>{if(!escaped.test(text)||text.trim()&&!textElements.has(stack.at(-1)))fail()};
+  for(const tag of body.matchAll(/<(\/?)([A-Za-z][\w:.-]*)([^<>]*)>/g)){
+   checkText(body.slice(offset,tag.index));offset=tag.index+tag[0].length;const closing=tag[1],name=tag[2],allowed=tags.get(name);if(!allowed)fail();
+   if(closing){if(tag[3].trim()||stack.pop()!==name)fail();continue}
+   if(!stack.length){if(root||name!=='c:chartSpace')fail();root=true}
+   if(textElements.has(stack.at(-1)))fail();
+   if(name==='c:f'&&!['c:ser/c:tx/c:strRef','c:ser/c:cat/c:multiLvlStrRef','c:ser/c:cat/c:strRef','c:ser/c:cat/c:numRef','c:ser/c:val/c:numRef'].includes(stack.slice(-3).join('/')))fail();
+   const selfClosing=/\/\s*$/.test(tag[3]),attrText=selfClosing?tag[3].replace(/\/\s*$/,''):tag[3],attrs=new Map();let pos=0;
+   while(pos<attrText.length){if(/^\s*$/.test(attrText.slice(pos)))break;const a=attrText.slice(pos).match(/^\s+([A-Za-z][\w:.-]*)="([^"<>]*)"/);if(!a||!allowed.has(a[1])||attrs.has(a[1])||!escaped.test(a[2]))fail();attrs.set(a[1],a[2]);pos+=a[0].length;
+    // Only formula-like references in attributes are inadmissible;
+    // c:v/a:t labels with this exact spelling are valid literal content.
+    if(/\bTable1\s*(?:\[|&#(?:0*91|x0*5b);)/i.test(a[2])&&a[1]!=='typeface'||a[1]==='val'&&!/^[A-Za-z0-9_.+%-]+$/.test(a[2]))fail();
+   }
+   if(name==='c:chartSpace'&&(attrs.size!==3||Object.entries(xmlns).some(([key,value])=>attrs.get(key)!==value)))fail();
+   if(!selfClosing)stack.push(name);
+  }
+  checkText(body.slice(offset));if(stack.length||!root)fail();
+ }
+ async function removeGeneratedCategoryOrphan(workbook,chartXML){
+  const fail=()=>{throw generatedCategoryWorkbookError()},decl='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',sNS='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pNS='http://schemas.openxmlformats.org/package/2006/relationships',tNS='http://schemas.openxmlformats.org/package/2006/content-types';
+  const sheetName='xl/worksheets/sheet1.xml',tableName='xl/tables/table1.xml',sheetRels='xl/worksheets/_rels/sheet1.xml.rels',typesName='[Content_Types].xml';
+  const parts=[typesName,'_rels/.rels','docProps/app.xml','docProps/core.xml','xl/_rels/workbook.xml.rels','xl/styles.xml','xl/theme/theme1.xml','xl/workbook.xml',sheetRels,'xl/sharedStrings.xml',tableName,sheetName].sort();
+  const actual=Object.keys(workbook.files).filter(n=>!workbook.files[n].dir).sort();if(JSON.stringify(actual)!==JSON.stringify(parts))fail();
+  const read=async name=>{const file=workbook.file(name);if(!file)fail();return file.async('string')};
+  const rel=(id,type,target)=>'<Relationship Id="'+id+'" Type="'+type+'" Target="'+target+'"/>',rels=entries=>decl+'<Relationships xmlns="'+pNS+'">'+entries.join('')+'</Relationships>';
+  if((await read(sheetRels)).trimEnd()!==rels([rel('rId1',rNS+'/table','../tables/table1.xml')]))fail();
+  if((await read('_rels/.rels')).trimEnd()!==rels([rel('rId1',pNS+'/metadata/core-properties','docProps/core.xml'),rel('rId2',rNS+'/extended-properties','docProps/app.xml'),rel('rId3',rNS+'/officeDocument','xl/workbook.xml')]))fail();
+  if((await read('xl/_rels/workbook.xml.rels')).trimEnd()!==rels([rel('rId3',rNS+'/styles','styles.xml'),rel('rId2',rNS+'/theme','theme/theme1.xml'),rel('rId1',rNS+'/worksheet','worksheets/sheet1.xml'),rel('rId4',rNS+'/sharedStrings','sharedStrings.xml')]))fail();
+  const wb=decl+'<workbook xmlns="'+sNS+'" xmlns:r="'+rNS+'" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="x15" xmlns:x15="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main"><fileVersion appName="xl" lastEdited="7" lowestEdited="6" rupBuild="10507"/><workbookPr/><bookViews><workbookView xWindow="0" yWindow="500" windowWidth="20960" windowHeight="15960"/></bookViews><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="0" concurrentCalc="0"/></workbook>';
+  if((await read('xl/workbook.xml')).trimEnd()!==wb)fail();
+  const override=(name,type)=>'<Override PartName="/'+name+'" ContentType="'+type+'"/>',spread='application/vnd.openxmlformats-officedocument.spreadsheetml.',tableOverride=override(tableName,spread+'table+xml');
+  const metadata=[ '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>','<Default Extension="xml" ContentType="application/xml"/>',override('xl/workbook.xml',spread+'sheet.main+xml'),override(sheetName,spread+'worksheet+xml'),override('xl/theme/theme1.xml','application/vnd.openxmlformats-officedocument.theme+xml'),override('xl/styles.xml',spread+'styles+xml'),override('xl/sharedStrings.xml',spread+'sharedStrings+xml'),tableOverride,override('docProps/core.xml','application/vnd.openxmlformats-package.core-properties+xml'),override('docProps/app.xml','application/vnd.openxmlformats-officedocument.extended-properties+xml') ];
+  const types=await read(typesName);if(types.trimEnd()!==decl+'<Types xmlns="'+tNS+'">  '+metadata.join('  ')+'</Types>')fail();
+  const colNumber=label=>Array.from(label).reduce((n,c)=>n*26+c.charCodeAt(0)-64,0),colName=n=>{let label='';while(n>0){n--;label=String.fromCharCode(65+n%26)+label;n=Math.floor(n/26)}return label};
+  const sheet=await read(sheetName),sheetOpen=decl+'<worksheet xmlns="'+sNS+'" xmlns:r="'+rNS+'" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="x14ac" xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac">';
+  const dim=sheet.slice(sheetOpen.length).match(/^<dimension ref="(A1:([A-Z]+)([1-9][0-9]*))"\/>/);
+  if(!sheet.startsWith(sheetOpen)||!dim)fail();const columns=colNumber(dim[2]),rows=Number(dim[3]);if(columns<2||columns>16384||rows<2||rows>1048576||columns*rows>135000)fail();
+  const sheetStart=sheetOpen+dim[0]+'<sheetViews><sheetView tabSelected="1" workbookViewId="0"><selection activeCell="B1" sqref="B1"/></sheetView></sheetViews><sheetFormatPr baseColWidth="10" defaultRowHeight="16"/><sheetData>',sheetEnd='</sheetData><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>';
+  const sheetText=sheet.trimEnd();if(!sheetText.startsWith(sheetStart)||!sheetText.endsWith(sheetEnd))fail();
+  const body=sheetText.slice(sheetStart.length,-sheetEnd.length),numeric=/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?$/i,indices=[],sharedHeader=[];
+  let nextRow=1,offset=0;
+  for(const row of body.matchAll(/<row r="([1-9][0-9]*)" spans="1:([1-9][0-9]*)">([\s\S]*?)<\/row>/g)){
+   if(row.index!==offset||Number(row[1])!==nextRow||Number(row[2])!==columns)fail();offset+=row[0].length;let nextCol=1,cellOffset=0;
+   for(const cell of row[3].matchAll(/<c r="([A-Z]+)([1-9][0-9]*)"( t="s")?><v>([^<>]*)<\/v><\/c>/g)){
+    if(cell.index!==cellOffset||Number(cell[2])!==nextRow||colNumber(cell[1])!==nextCol)fail();cellOffset+=cell[0].length;const raw=cell[4],text=nextRow===1||nextCol===1;
+    if(text){if(!cell[3]||!/^(0|[1-9][0-9]*)$/.test(raw)||!Number.isSafeInteger(Number(raw)))fail();indices.push(Number(raw));if(nextRow===1)sharedHeader.push(Number(raw))}
+    else if(cell[3]||raw!==''&&(!numeric.test(raw)||!Number.isFinite(Number(raw))))fail();
+    nextCol++;
+   }if(cellOffset!==row[3].length||nextCol!==columns+1)fail();nextRow++;
+  }if(offset!==body.length||nextRow!==rows+1||sharedHeader[0]!==0||sharedHeader.some((index,i)=>index!==i))fail();
+  const shared=(await read('xl/sharedStrings.xml')).trimEnd(),sstOpen=shared.match(/^<\?xml version="1\.0" encoding="UTF-8" standalone="yes"\?><sst xmlns="http:\/\/schemas\.openxmlformats\.org\/spreadsheetml\/2006\/main" count="[0-9]+" uniqueCount="[0-9]+">/),values=[];
+  if(!sstOpen||!shared.endsWith('</sst>'))fail();
+  const escText=/^(?:[^<>&"]|&(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)*$/; // no nested tags, unknown entities or formulas
+  const ssBody=shared.slice(sstOpen[0].length,-6);let pos=0;
+  for(const m of ssBody.matchAll(/<si><t(?: xml:space="preserve")?>([^<>]*)<\/t><\/si>/g)){if(m.index!==pos||!escText.test(m[1]))fail();pos+=m[0].length;values.push(m[1])}
+  if(pos!==ssBody.length||values[0]!==''||indices.some(i=>i>=values.length))fail();
+  const table=(await read(tableName)).trimEnd(),tableOpen=decl+'<table xmlns="'+sNS+'" id="1" name="Table1" displayName="Table1" ref="'+dim[1]+'\'" totalsRowShown="0"><tableColumns count="'+columns+'">',tableEnd='</tableColumns><tableStyleInfo showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>';
+  if(!table.startsWith(tableOpen)||!table.endsWith(tableEnd))fail();const tableBody=table.slice(tableOpen.length,-tableEnd.length);let ci=1,tablePos=0;
+  for(const m of tableBody.matchAll(/<tableColumn id="([1-9][0-9]*)" name="([^"<>]*)"\/>/g)){
+   if(m.index!==tablePos||Number(m[1])!==ci||!escText.test(m[2])||m[2]!== (ci===1?'Column1':values[sharedHeader[ci-1]]))fail();tablePos+=m[0].length;ci++;
+  }if(tablePos!==tableBody.length||ci!==columns+1)fail();
+  // The chart may only point to the exact native category/header/value
+  // ranges in this one worksheet. No structured names or other references.
+  verifyGeneratedCategoryChartXML(chartXML);
+  const formulas=[...chartXML.matchAll(/<c:f>([^<>]*)<\/c:f>/g)].map(m=>m[1]),otherFormulaTags=chartXML.match(/<(?:[A-Za-z_][\w.-]*:)?f(?=[\s\/>])/g)||[],expected=[];
+  for(let c=2;c<=columns;c++){const col=colName(c);expected.push('Sheet1!$'+col+'$1','Sheet1!$A$2:$A$'+rows,'Sheet1!$'+col+'$2:$'+col+'$'+rows)}
+  if(otherFormulaTags.length!==formulas.length||JSON.stringify(formulas.slice().sort())!==JSON.stringify(expected.sort()))fail();
+  // No remaining relationship part, attachment, formula, defined name, or
+  // alternate workbook part can depend on the orphan. Ordinary styling is
+  // untouched; a table-style payload or unexpected extension is held.
+  await verifyGeneratedWorkbookMetadata(workbook);
+  workbook.file(typesName,types.replace(tableOverride,''));workbook.remove(tableName);workbook.remove(sheetRels);
+ }
+
  async function powerPoint(slides, title) {
   const PptxGenJS = await loadLibrary(sources.pptxSrc, () => window.PptxGenJS);
   const deck = new PptxGenJS();
@@ -686,6 +842,8 @@
     if(plan.verify&&!count)throw exportLabelError();return xml;
    }
    function exportLabelError(){return Object.assign(new Error('Could not verify native PowerPoint data-label content. Export PDF or SVG to preserve appearance.'),{code:'NATIVE_LABEL_EXPORT'})}
+   // One bounded relationship inventory for the outer generated deck.
+   let allGeneratedRels;
    async function categoryHeaders(slideName,slideXML,meta){
     const charts=meta.items.filter(item=>item.chart);if(!charts.some(item=>item.categoryHeader||item.dualAxis||item.labelPlan))return;
     // Only our pinned PptxGenJS's generated XML is inspected here, not an
@@ -694,16 +852,35 @@
     const attribute=(tag,key)=>tag?.match(new RegExp('(?:^|\\s)'+key+'="([^"]*)"'))?.[1];
     const resolve=(base,target)=>{const parts=target.startsWith('/')?[]:base.split('/').slice(0,-1);for(const segment of target.split('/'))if(segment==='..')parts.pop();else if(segment&&segment!=='.')parts.push(segment);return parts.join('/')};
     async function related(part,id,type){const split=part.split('/'),leaf=split.pop(),file=archive.file([...split,'_rels',leaf+'.rels'].join('/'));if(!file)throw Error('Missing generated workbook relationship');const rel=(await file.async('string')).match(/<Relationship\b[^>]*>/g)?.find(el=>attribute(el,'Id')===id&&attribute(el,'Type')?.endsWith('/'+type)&&attribute(el,'TargetMode')!=='External');const target=attribute(rel,'Target');if(!target||!id)throw Error('Missing generated chart relationship');return resolve(part,target)}
-    const chartEls=slideXML.match(/<c:chart\b[^>]*>/g)||[];if(chartEls.length!==charts.length)throw Error('Could not match generated charts to workbooks');
+    const chartEls=slideXML.match(/<c:chart\b[^>]*>/g)||[],categoryLane=charts.some(item=>item.categoryHeader);
+    if(chartEls.length!==charts.length){if(categoryLane)throw generatedCategoryWorkbookError();throw Error('Could not match generated charts to workbooks')}
+    // The generated chart reference is one exact qualified ID. Do not
+    // accept the first match from duplicate attributes or namespace aliases.
+    let chartIds=null;
+    if(categoryLane){
+     chartIds=chartEls.map(tag=>tag.match(/^<c:chart r:id="(rId[0-9]+)" xmlns:c="http:\/\/schemas\.openxmlformats\.org\/drawingml\/2006\/chart"\/>$/)?.[1]);
+     const rootTag=slideXML.match(/<p:sld\b[^>]*>/)?.[0],rDeclarations=[...slideXML.matchAll(/<[^<>]+>/g)].flatMap(m=>[...m[0].matchAll(/\s([A-Za-z_][\w:.-]*)\s*=\s*"([^"]*)"/g)].filter(a=>a[1]==='xmlns:r'));
+     if(chartIds.some(id=>!id)||new Set(chartIds).size!==chartIds.length||(slideXML.match(/<(?:[\w.-]+:)?chart(?=[\s\/>])/g)||[]).length!==chartEls.length||!rootTag?.includes(' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')||rDeclarations.length!==1)throw generatedCategoryWorkbookError();
+    }
     const escapeXML=value=>value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[ch]);
     for(const [i,item] of charts.entries()){
      if(!item.categoryHeader&&!item.dualAxis&&!item.labelPlan)continue;
-     const chartName=await related(slideName,attribute(chartEls[i],'r:id'),'chart');let chartXML=await archive.file(chartName).async('string');
+     const refId=chartIds?chartIds[i]:attribute(chartEls[i],'r:id'),chartName=await related(slideName,refId,'chart');let chartXML=await archive.file(chartName).async('string');
      if(item.dualAxis)chartXML=verifyDualAxisXML(chartXML);if(item.labelPlan)chartXML=verifyLabelXML(chartXML,item.labelPlan);archive.file(chartName,chartXML);
      if(!item.categoryHeader)continue;
      const external=chartXML.match(/<c:externalData\b[^>]*>/)?.[0];if(!external)throw Error('Missing generated chart workbook');
      const workbookName=await related(chartName,attribute(external,'r:id'),'package');
+     const leaf=workbookName.match(/^ppt\/embeddings\/(Microsoft_Excel_Worksheet[1-9][0-9]*\.xlsx)$/)?.[1],chartLeaf=chartName.match(/^ppt\/charts\/(chart[1-9][0-9]*\.xml)$/)?.[1];
+     if(!leaf||!chartLeaf||external!=='<c:externalData r:id="rId1">'||(chartXML.match(/<(?:[\w.-]+:)?externalData\b/g)||[]).length!==1)throw generatedCategoryWorkbookError();
+     allGeneratedRels??=await generatedOuterRelationshipGraph(archive);
+     const expectedRels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/package" Target="../embeddings/'+leaf+'"/></Relationships>';
+     const chartOwners=allGeneratedRels.records.filter(r=>!r.external&&r.target===chartName);
+     const chartId=refId,expectedChartRels=slideName.replace(/([^/]+)$/,'_rels/$1.rels');
+     if(!allGeneratedRels.members.some(r=>r.target===slideName)||chartOwners.length!==1||chartOwners[0].source!==slideName||chartOwners[0].name!==expectedChartRels||chartOwners[0].id!==chartId||chartOwners[0].type!=='http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart')throw generatedCategoryWorkbookError();
+     const hits=allGeneratedRels.records.filter(r=>!r.external&&r.target===workbookName),relName='ppt/charts/_rels/'+chartLeaf+'.rels';
+     if(hits.length!==1||hits[0].name!==relName||hits[0].type!=='http://schemas.openxmlformats.org/officeDocument/2006/relationships/package'||allGeneratedRels.raw.get(relName)?.trimEnd()!==expectedRels)throw generatedCategoryWorkbookError();
      const workbook=await window.JSZip.loadAsync(await archive.file(workbookName).async('uint8array'));
+     await removeGeneratedCategoryOrphan(workbook,chartXML);
      const sheetName='xl/worksheets/sheet1.xml',sheet=await workbook.file(sheetName).async('string');
      const pattern=/<c r="A1" t="s"><v>0<\/v><\/c>/;
      if(!pattern.test(sheet))throw Error('Unexpected chart category header cell');
