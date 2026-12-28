@@ -38,6 +38,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'/Applications/ChatGPT.a
   const reln='ppt/slides/_rels/slide2.xml.rels',relchart='ppt/slides/_rels/slide1.xml.rels',relsbook='ppt/charts/_rels/chart1.xml.rels';
   for(const [label,part,targetPath,type] of [['case variant chart ownership',relchart,'../charts/Chart1.xml','chart'],['case variant workbook ownership',relsbook,'../embeddings/microsoft_excel_worksheet.xlsx','package'],['same target shared chart ownership',relchart,'../charts/chart1.xml','chart'],['same target shared workbook ownership',relsbook,'../embeddings/Microsoft_Excel_Worksheet.xlsx','package']]){const f=await mutate(zz=>edit(zz,part,s=>s.replace('</Relationships>','<Relationship Id="rId88" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/'+type+'" Target="'+targetPath+'"/></Relationships>')));await bad(label,()=>preview(f),/ownership|case-ambiguous|unsupported|explicit native chart frame/i)}
   for(const [label,part,transform,reason] of [
+   ['differential percentage format','xl/styles.xml',s=>s.replace('<dxfs count="1"','<dxfs count="2"').replace('</dxfs>','<dxf><numFmt numFmtId="9" formatCode="0%"/></dxf></dxfs>'),/differential|numFmt|structure/i],
+   ['differential nominal General format','xl/styles.xml',s=>s.replace('<dxfs count="1"','<dxfs count="2"').replace('</dxfs>','<dxf><numFmt numFmtId="0" formatCode="General"/></dxf></dxfs>'),/differential|numFmt|structure/i],
+   ['unknown hidden text differential','xl/styles.xml',s=>s.replace('<dxfs count="1"','<dxfs count="2"').replace('</dxfs>','<dxf><font><color rgb="FFFFFFFF"/></font></dxf></dxfs>'),/differential|font|structure/i],
+   ['nested unknown differential dependency','xl/styles.xml',s=>s.replace('<dxf><border diagonalUp="0" diagonalDown="0">','<dxf><border diagonalUp="0" diagonalDown="0"><dependency formula="Table1[Volume]"/>'),/differential|dependency|structure/i],
+   ['malformed differential style count','xl/styles.xml',s=>s.replace('<dxfs count="1"','<dxfs count="9"'),/differential/i],
+   ['custom default table style','xl/styles.xml',s=>s.replace('defaultTableStyle="TableStyleMedium2"','defaultTableStyle="CustomPercent"'),/table style/i],
+   ['unknown attached table style','xl/tables/table1.xml',s=>s.replace('<tableStyleInfo ','<tableStyleInfo name="CustomPercent" '),/table style/i],
+   ['invalid attached table border style index','xl/tables/table1.xml',s=>s.replace('tableBorderDxfId="0"','tableBorderDxfId="999"'),/differential/i],
+   ['invalid attached table stripe flag','xl/tables/table1.xml',s=>s.replace('showRowStripes="1"','showRowStripes="yes"'),/table style/i],
    ['unknown numeric cell style 999','xl/worksheets/sheet1.xml',s=>s.replace('<c r="B2" s="1"','<c r="B2" s="999"'),/numeric cell style|style|explicit native chart frame/i],
    ['malformed explicit numeric cell style','xl/worksheets/sheet1.xml',s=>s.replace('<c r="B2" s="1"','<c r="B2" s="01"'),/style|explicit native chart frame/i],
    ['qualified ambiguous duplicate cell style','xl/worksheets/sheet1.xml',s=>s.replace('<c r="B2" s="1"','<c r="B2" s="1" xmlns:q="urn:qa" q:s="999"'),/style|attribute|explicit native chart frame/i],
@@ -63,6 +72,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'/Applications/ChatGPT.a
    ['table columns mismatch','xl/tables/table1.xml',s=>s.replace('name="Volume"','name="Wrong"'),/header/i],
    ['dependent formula','xl/worksheets/sheet1.xml',s=>s.replace('<c r="B2" s="1"><v>20</v>','<c r="B2" s="1"><f>1+19</f><v>20</v>'),/formula|verified|source range|unsupported|explicit native chart frame/i],
   ]){const f=await book(w=>edit(w,part,transform));await bad(label,()=>preview(f),reason)}
+  const customPercent=await book(async w=>{await edit(w,'xl/styles.xml',s=>s.replace('<dxfs count="1"','<dxfs count="2"').replace('</dxfs>','<dxf><numFmt numFmtId="9" formatCode="0%"/></dxf></dxfs>').replace(/<tableStyles count="0"([^>]*)\/>/,'<tableStyles count="1"$1><tableStyle name="CustomPercent" pivot="0" table="1" count="1"><tableStyleElement type="wholeTable" dxfId="1"/></tableStyle></tableStyles>'));await edit(w,'xl/tables/table1.xml',s=>s.replace('<tableStyleInfo ','<tableStyleInfo name="CustomPercent" '))});await bad('custom table differential percentage override',()=>preview(customPercent),/custom|differential|table style/i);
+  // Explicit known built-in style is valid when all differential records are
+  // proven border-only; exact before/after bytes of that formatting survive.
+  const named=await book(w=>edit(w,'xl/tables/table1.xml',s=>s.replace('<tableStyleInfo ','<tableStyleInfo name="TableStyleMedium2" '))),namedSHA=await hash(named),nt=await target(named),nr=await api.preview(named,nt,{JSZip}),ns=await api.stageSelection(named,nt,nr,nr.candidates.map(c=>c.id)),nout=await api.revise(named,nt,nr,ns,{approveAll:true,JSZip}),nz=await JSZip.loadAsync(await named.arrayBuffer()),nfinal=await JSZip.loadAsync(await nout.file.arrayBuffer()),nbook=await JSZip.loadAsync(await nz.file(wp).async('uint8array')),nbookFinal=await JSZip.loadAsync(await nfinal.file(wp).async('uint8array'));await compare(nz,nfinal,[cp,wp,bp]);await compare(nbook,nbookFinal,['xl/worksheets/sheet1.xml']);ok(await hash(named)===namedSHA,'Built-in styled synthetic donor unchanged');
   const noStyle=await book(async w=>{w.remove('xl/styles.xml');await edit(w,'xl/_rels/workbook.xml.rels',s=>s.replace(/<Relationship[^>]*Target="styles.xml"[^>]*\/>/,''));await edit(w,'[Content_Types].xml',s=>s.replace(/<Override[^>]*PartName="\/xl\/styles.xml"[^>]*\/>/,''))});await bad('missing style sheet graph',()=>preview(noStyle),/style|explicit native chart frame/i);
   for(const [label,part,transform] of [
    ['hidden chart object',t.chart.identity.slidePart,s=>s.replace('<p:cNvPr id="'+t.chart.identity.frameId+'"','<p:cNvPr hidden="1" id="'+t.chart.identity.frameId+'"')],
@@ -87,7 +100,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'/Applications/ChatGPT.a
   await genBad('generated no-XF inherited row s0','xl/worksheets/sheet1.xml',s=>s.replace('<row r="2"','<row r="2" s="0"'));
   await genBad('generated no-XF inherited column style0','xl/worksheets/sheet1.xml',s=>s.replace('<sheetData>','<cols><col min="3" max="3" style="0"/></cols><sheetData>'));
   await genBad('generated unpinned stylesheet','xl/styles.xml',s=>s.replace('<sz val="9"/>','<sz val="8"/>'));
-  return {outer,inner,refusals,generatedNoTable:true};
+  return {outer,inner,refusals,generatedNoTable:true,builtInTableStyle:true};
  },{a:Array.from(donor),noTable:Array.from(noTable)});assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log(JSON.stringify(proof));console.log('PASS synthetic mixed native chart direct values and separate explicit native body, atomically verified exact lexical outer/inner scope, no external/API');await ctx.close();
  }finally{server?.closeAllConnections();if(server)await new Promise(r=>server.close(r));if(browser?.isConnected())await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

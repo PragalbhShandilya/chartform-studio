@@ -93,6 +93,34 @@
 
  const unsignedStyle=v=>typeof v==='string'&&/^(0|[1-9]\d*)$/.test(v)&&Number.isSafeInteger(Number(v));
  const styleBool=v=>['0','1','false','true'].includes(v),styleFalse=v=>v===null||['0','false'].includes(v);
+
+ const builtInTableStyle=name=>{
+  const m=/^TableStyle(Light|Medium|Dark)([1-9]\d?)$/.exec(name||'');return !!m&&Number(m[2])<={Light:21,Medium:28,Dark:11}[m[1]];
+ };
+ // Table style differentials can override an otherwise General cell XF.
+ // Verify only ordinary built-in table styles and explicit border-only
+ // differential formatting; never interpret custom style or number overrides.
+ function verifyTableDifferentials(styles){
+  const list=kids(styles,'dxfs')[0],diffs=list?Array.from(list.children):[],tableStyles=kids(styles,'tableStyles')[0];
+  if(tableStyles&&(!noExtraAttrs(tableStyles,['count','defaultTableStyle','defaultPivotStyle'])||tableStyles.children.length||tableStyles.textContent.trim()||![null,'0'].includes(attr(tableStyles,'count'))||attr(tableStyles,'defaultTableStyle')!==null&&!builtInTableStyle(attr(tableStyles,'defaultTableStyle'))||![null,'PivotStyleLight16'].includes(attr(tableStyles,'defaultPivotStyle'))))fail('Custom or unknown embedded table styles are unsupported');
+  if(all(styles,'dxf').length!==diffs.length||all(styles,'tableStyle').length||all(styles,'tableStyleElement').length)fail('Unexpected custom differential or table style dependency');
+  if(list&&(!noExtraAttrs(list,['count'])||list.textContent.trim()||diffs.length>128||attr(list,'count')!==null&&attr(list,'count')!==String(diffs.length)))fail('Invalid embedded differential style count');
+  const lines=new Set(['none','thin','medium','dashed','dotted','thick','double','hair','mediumDashed','dashDot','mediumDashDot','dashDotDot','mediumDashDotDot','slantDashDot']);
+  for(const dxf of diffs){
+   if(dxf.namespaceURI!==S||dxf.localName!=='dxf'||!noExtraAttrs(dxf,[])||dxf.textContent.trim())fail('Unsupported embedded differential format');
+   // Deliberately restrict to border formatting with no number or text
+   // override; the genuine native table uses a single ordinary border dxf.
+   checkChildren(dxf,['border'],S);for(const border of dxf.children){
+    if(!noExtraAttrs(border,['diagonalUp','diagonalDown','outline'])||border.textContent.trim()||['diagonalUp','diagonalDown','outline'].some(k=>attr(border,k)!==null&&!styleBool(attr(border,k))))fail('Unsupported differential border');
+    checkChildren(border,['start','end','left','right','top','bottom','diagonal','vertical','horizontal'],S);
+    for(const edge of border.children){
+     if(!noExtraAttrs(edge,['style'])||edge.textContent.trim()||attr(edge,'style')!==null&&!lines.has(attr(edge,'style')))fail('Unsupported differential border edge');checkChildren(edge,['color'],S);
+     for(const color of edge.children){const keys=['auto','indexed','rgb','theme','tint'];if(!noExtraAttrs(color,keys)||color.children.length||color.textContent.trim()||attr(color,'auto')!==null&&!styleBool(attr(color,'auto'))||attr(color,'indexed')!==null&&!unsignedStyle(attr(color,'indexed'))||attr(color,'theme')!==null&&!unsignedStyle(attr(color,'theme'))||attr(color,'rgb')!==null&&!/^[a-f0-9]{8}$/i.test(attr(color,'rgb'))||attr(color,'tint')!==null&&(!/^-?(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(attr(color,'tint'))))fail('Unsupported differential border color')}
+    }
+   }
+  }
+  return diffs.length;
+ }
  async function verifyNumericStyles(book,sheet,cells,numericRange){
   // Strict General-only equivalent to the existing source-workbook guard.
   // Effective default, parent and selected numeric cells must agree; never
@@ -100,8 +128,9 @@
   if(!book.entries.has('xl/styles.xml'))fail('Embedded numeric style cannot be verified');
   const styles=await book.xml('xl/styles.xml'),format=k=>kids(styles,k),cellsWithStyle=all(sheet,'c'),rows=all(sheet,'row'),cols=all(sheet,'col'),selectedRows=new Set(numericRange.cells.map(a=>address(a).row)),selectedCols=new Set(numericRange.cells.map(a=>address(a).col));
   if(styles.namespaceURI!==S||styles.localName!=='styleSheet')fail('Invalid embedded numeric style sheet');
-  checkChildren(styles,['numFmts','fonts','fills','borders','cellStyleXfs','cellXfs','cellStyles','dxfs','tableStyles','colors','extLst'],S);
+  checkChildren(styles,['numFmts','fonts','fills','borders','cellStyleXfs','cellXfs','cellStyles','dxfs','tableStyles','colors','extLst'],S);const differentialCount=verifyTableDifferentials(styles);
   const declarations=format('numFmts')[0],records=declarations?Array.from(declarations.children):[];
+  if(all(styles,'numFmt').length!==records.length)fail('Unexpected differential or nested number format');
   if(declarations&&(attr(declarations,'count')!==null&&attr(declarations,'count')!==String(records.length)||records.length>1||records.some(n=>n.namespaceURI!==S||n.localName!=='numFmt'||n.children.length||n.textContent.trim()||!noExtraAttrs(n,['numFmtId','formatCode'])||attr(n,'numFmtId')!=='0'||attr(n,'formatCode')!=='General')))fail('Custom or scaled embedded numeric formats are unsupported');
   const explicitStyle=(n,k)=>attr(n,k)!==null;
   // Pinned own-generated category workbook intentionally has no XF lists.
@@ -125,6 +154,7 @@
    for(const coord of numericRange.cells){const cell=cells.get(coord);if(!cell)fail('Missing embedded numeric style target');verifyGeneral(attr(cell,'s')??'0')}
   }
   for(const coord of numericRange.cells){const cell=cells.get(coord);if(!cell||![null,'n'].includes(attr(cell,'t'))||['cm','vm','ph'].some(k=>attr(cell,k)!==null)||cell.children.length!==1||direct(cell,'v',S).children.length)fail('Unsupported embedded numeric cell style or metadata')}
+  return differentialCount;
  }
  async function verifyWorkbook(book,wb,rels,sheetPart,sheet,ranges,numericRange){
   // No arbitrary workbook feature/dependency claims. One ordinary visible sheet
@@ -155,15 +185,15 @@
   const dim=rectangle(attr(direct(sheet,'dimension',S),'ref')),cells=new Map(),seenRows=new Set();
   for(const row of direct(sheet,'sheetData',S).children){const id=attr(row,'r');if(row.namespaceURI!==S||row.localName!=='row'||!boundedInt(id,1048576)||seenRows.has(id))fail('Invalid physical worksheet row identity');seenRows.add(id);if((!visibility(row,'hidden')||attr(row,'ht')!==null&&(!(Number(attr(row,'ht'))>0)||!Number.isFinite(Number(attr(row,'ht')))))&&rows.has(+id))fail('Hidden embedded chart row');
    for(const cell of row.children){const addr=attr(cell,'r');if(cell.namespaceURI!==S||cell.localName!=='c'||cells.has(addr)||address(addr).row!==+id||!within(addr,dim)||cell.children.length!==1||!['v','is'].includes(cell.children[0].localName)||cell.children[0].namespaceURI!==S)fail('Invalid physical worksheet cell identity or dependency');cells.set(addr,cell)}}
-  if([...needed].some(addr=>!cells.has(addr)))fail('Missing physical chart cell');await verifyNumericStyles(book,sheet,cells,numericRange);
+  if([...needed].some(addr=>!cells.has(addr)))fail('Missing physical chart cell');const differentialCount=await verifyNumericStyles(book,sheet,cells,numericRange);
   const tableGroup=kids(sheet,'tableParts')[0];if(!hasTable){if(tableGroup)fail('Disconnected or missing embedded table');return}
   const tableLink=direct(tableGroup,'tablePart',S),tableRel=await relations(book,sheetRel,[[R+'/table','../tables/'+tablePart.split('/').at(-1)]]);if(attr(tableGroup,'count')!=='1'||tableGroup.children.length!==1||tableLink.getAttributeNS(R,'id')!==tableRel.get(R+'/table')||Array.from(tableLink.attributes).filter(a=>a.localName==='id').length!==1||tableLink.children.length)fail('Table must be explicitly attached to selected worksheet');
   const tab=await book.xml(tablePart),rect=rectangle(attr(tab,'ref')),width=rect.b.col-rect.a.col+1,height=rect.b.row-rect.a.row+1;
   if(tab.namespaceURI!==S||tab.localName!=='table'||width*height>3000||height<2||!boundedInt(attr(tab,'id'),4294967295)||!safeText(attr(tab,'name'),160)||attr(tab,'displayName')!==attr(tab,'name')||![null,'0','false'].includes(attr(tab,'totalsRowShown'))||![null,'0'].includes(attr(tab,'totalsRowCount'))||![null,'1'].includes(attr(tab,'headerRowCount'))||[...needed].some(addr=>!within(addr,rect)))fail('Invalid attached table range or dependency');
   const tableAttrs=new Set(['id','name','displayName','ref','totalsRowShown','totalsRowCount','headerRowCount','tableBorderDxfId']),safeTableAttrs=(node,allowed,revision)=>Array.from(node.attributes).every(a=>a.namespaceURI==='http://www.w3.org/2000/xmlns/'||a.namespaceURI==='http://schemas.openxmlformats.org/markup-compatibility/2006'&&a.localName==='Ignorable'||a.namespaceURI===revision&&a.localName==='uid'||a.namespaceURI===null&&allowed.has(a.localName));
-  if(!safeTableAttrs(tab,tableAttrs,'http://schemas.microsoft.com/office/spreadsheetml/2014/revision'))fail('Unsupported table attributes or dependencies');
+  if(!safeTableAttrs(tab,tableAttrs,'http://schemas.microsoft.com/office/spreadsheetml/2014/revision'))fail('Unsupported table attributes or dependencies');const borderId=attr(tab,'tableBorderDxfId');if(borderId!==null&&(!unsignedStyle(borderId)||Number(borderId)>=differentialCount))fail('Invalid attached table differential border reference');
   checkChildren(tab,['tableColumns','tableStyleInfo'],S);const tc=direct(tab,'tableColumns',S),ts=Array.from(tc.children),labels=new Set();if(attr(tc,'count')!==String(width)||ts.length!==width||ts.some((n,j)=>n.namespaceURI!==S||n.localName!=='tableColumn'||n.children.length||attr(n,'id')!==String(j+1)||!safeText(attr(n,'name'),160)||!safeTableAttrs(n,new Set(['id','name']),'http://schemas.microsoft.com/office/spreadsheetml/2016/revision3')))fail('Invalid attached table columns');
-  const style=kids(tab,'tableStyleInfo')[0];if(style&&(style.children.length||!safeTableAttrs(style,new Set(['name','showFirstColumn','showLastColumn','showRowStripes','showColumnStripes']),'')))fail('Unsupported table style metadata');
+  const style=kids(tab,'tableStyleInfo')[0],styleFlags=['showFirstColumn','showLastColumn','showRowStripes','showColumnStripes'];if(style&&(style.children.length||style.textContent.trim()||!noExtraAttrs(style,['name',...styleFlags])||attr(style,'name')!==null&&!builtInTableStyle(attr(style,'name'))||styleFlags.some(k=>attr(style,k)!==null&&!styleBool(attr(style,k)))))fail('Unsupported or custom attached table style metadata');
   let strings=[];if(names.includes('xl/sharedStrings.xml')){const sst=await book.xml('xl/sharedStrings.xml');if(sst.namespaceURI!==S||sst.localName!=='sst')fail('Invalid shared strings');strings=Array.from(sst.children,n=>{if(n.namespaceURI!==S||n.localName!=='si'||n.children.length!==1)fail('Unsupported shared strings');return direct(n,'t',S).textContent})}
   for(let col=rect.a.col;col<=rect.b.col;col++){const cell=cells.get(addressName(col,rect.a.row));if(!cell)fail('Missing attached table header');const type=attr(cell,'t'),raw=type==='s'?direct(cell,'v',S).textContent:null;if(raw!==null&&(!/^(0|[1-9]\d*)$/.test(raw)||Number(raw)>=strings.length))fail('Invalid attached table shared-string header index');const v=type==='s'?strings[Number(raw)]:type==='inlineStr'?direct(direct(cell,'is',S),'t',S).textContent:type==='str'?direct(cell,'v',S).textContent:null;const label=attr(ts[col-rect.a.col],'name');if(v!==label||labels.has(label.toLowerCase()))fail('Attached table header differs from worksheet');labels.add(label.toLowerCase());
    for(let row=rect.a.row+1;row<=rect.b.row;row++)if(!cells.has(addressName(col,row)))fail('Incomplete physical attached table range');
