@@ -76,6 +76,12 @@
   if(round)series=series.slice(0,1);
   const notices=[];
   if(round){const values=series[0]?.values||[];if(values.some(v=>v<0)||!values.some(v=>v>0))return skip('Pie or donut requires nonnegative values and a positive total');if(values.includes(null))notices.push('Shares are of recorded values; missing-category notice is not reproduced in the native chart')}
+  // Native PowerPoint preserves the chart data but does not reproduce
+  // Studio-only annotation artwork. Scope nested notes to the chart's
+  // own options, just as its Studio renderer does, not the parent slide.
+  if(type==='donut'&&model.donutCenterLabel!=='none')notices.push('Donut centre total is omitted in native PowerPoint; use PDF or SVG for the visible total.');
+  const markers=b?options.markers:source.markers;
+  if(Array.isArray(markers)&&markers.some(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<model.rows.length&&String(m.note??'').trim()))notices.push('Timeline chart notes are omitted in native PowerPoint; use PDF or SVG for visible notes.');
   if(type==='normalized'){
    if(model.rows.some(row=>row.slice(1).some(v=>v<0)))return skip('Negative components require drawing fallback in 100% stacked charts');
    if(model.rows.some(row=>row.slice(1).includes(null)))notices.push('Partial composition indicator is not reproduced; source blanks remain in the workbook');
