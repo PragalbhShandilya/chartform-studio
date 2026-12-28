@@ -24,6 +24,7 @@
     "check:pptx-batch-browser": "node tests/pptx-native-batch-browser.cjs",
     "check:python": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
     "analyze:data": "python3 scripts/analyze_data.py",
-    "build:host": "python3 scripts/build_host.py"
+    "build:host": "python3 scripts/build_host.py",
+    "check:deck-subset-browser": "node tests/deck-subset-browser.cjs"
   }
 }

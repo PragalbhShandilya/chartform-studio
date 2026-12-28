@@ -2002,9 +2002,14 @@ function serializeDeckProject(project=currentSlideProject()){
 }
 window.ChartformDeck=Object.freeze({
  getSlideCount:()=>slideDeck.length,
- getSlides({transparent=false}={}){
-  return slideDeck.map((slide,index)=>{
-   const project=index===activeSlide?currentSlideProject():slide.project;
+ getSlides({transparent=false,indices=null,copyProjects=false}={}){
+  // Subset exports render only explicitly selected slides in original deck order.
+  const chosen=indices===null?null:new Set(indices);
+  if(chosen&&(chosen.size!==indices.length||!indices.length||indices.some(i=>!Number.isInteger(i)||i<0||i>=slideDeck.length)))throw Error('Invalid slide selection');
+  return slideDeck.flatMap((slide,index)=>{
+   if(chosen&&!chosen.has(index))return [];
+   const current=index===activeSlide?currentSlideProject():slide.project;
+   const project=copyProjects?structuredClone(current):current;
    const appearance=transparent?{...project,transparentBackground:true}:project;
    return {name:String(project.title??'').trim()||'Slide '+(index+1),project:appearance,svg:svg(-1,appearance),width:820,height:chartHeight(project),background:project.background,hidden:project.skipPresentation===true};
   });
@@ -9937,13 +9942,112 @@ function svgPng(markup,scale=2){
 $('transparentExport').onchange=refreshExportPreview;
 // Choose the export background independently of the editing canvas.
 function exportAppearance(project){return {...project,transparentBackground:$('transparentExport').checked}}
-let exportDownloadUrls=[];
+let exportDownloadUrls=[],exportScopeEpoch=0,deckExportBusy=false,deckExportSnapshot=[],deckExportInvalid='';
+function deckExportProjects(){return slideDeck.map((slide,index)=>index===activeSlide?currentSlideProject():slide.project)}
+// Snapshot only the portable slide project model, not the browser/editor runtime.
+// Length-prefixed primitive/key tokens and explicit array lengths/own keys form
+// an exact collision-free signature. No JSON toJSON/getter hooks or coercion of
+// unknown content. A shared budget bounds temporary work and retained memory.
+function deckExportContent(project,budget){
+ const chunks=[],ancestors=new WeakSet();
+ function add(token){budget.units-=token.length;if(budget.units<0)throw Error('Selection too large');chunks.push(token)}
+ function word(value){add(String(value.length)+':');add(value)}
+ function walk(value,depth){
+  if(--budget.nodes<0||depth>64)throw Error('Selection too large');
+  if(value===null){add('l');return}
+  if(value===undefined){add('u');return}
+  if(typeof value==='string'){add('s');word(value);return}
+  if(typeof value==='number'){
+   if(!Number.isFinite(value))throw Error('Unsupported slide number');
+   add('n');word(Object.is(value,-0)?'-0':String(value));return;
+  }
+  if(typeof value==='boolean'){add(value?'t':'f');return}
+  if(typeof value!=='object'||ancestors.has(value))throw Error('Unsupported slide model');
+  const array=Array.isArray(value),proto=Object.getPrototypeOf(value);
+  if(array?proto!==Array.prototype:proto!==Object.prototype&&proto!==null)throw Error('Unsupported slide model');
+  const keys=Reflect.ownKeys(value);
+  if(keys.length>budget.nodes||keys.some(key=>typeof key!=='string'))throw Error('Unsupported or large slide model');
+  ancestors.add(value);
+  add(array?'a':proto===null?'z':'o');
+  if(array){if(value.length>budget.nodes)throw Error('Selection too large');word(String(value.length))}
+  word(String(keys.length-(array?1:0)));
+  for(const key of keys){
+   if(array&&key==='length')continue;
+   const prop=Object.getOwnPropertyDescriptor(value,key);
+   if(!prop?.enumerable||!Object.hasOwn(prop,'value')||(array&&(!/^(0|[1-9]\d*)$/.test(key)||Number(key)>=value.length)))throw Error('Unsupported slide property');
+   word(key);walk(prop.value,depth+1);
+  }
+  ancestors.delete(value);
+ }
+ walk(project,0);
+ return chunks.join('');
+}
+const deckExportBudget=()=>({nodes:1500000,units:24*1024*1024});
+function captureDeckExportSnapshot(){
+ const budget=deckExportBudget();
+ try{return deckExportProjects().map(project=>({project,signature:deckExportContent(project,budget)}))}
+ catch{deckExportInvalid='This deck is too large or contains unsupported content for verified selected-slide export. Export all slides or reopen a smaller project.';return []}
+}
+function deckExportSnapshotMatches(checkContent=false){
+ if(deckExportInvalid)return false;
+ const current=deckExportProjects();
+ if(current.length!==deckExportSnapshot.length||current.some((p,index)=>p!==deckExportSnapshot[index].project)){
+  deckExportInvalid='Deck changed. Close and reopen Export to choose slides again.';return false;
+ }
+ if(checkContent){
+  try{
+   const budget=deckExportBudget();
+   if(current.every((project,index)=>{return deckExportContent(project,budget)===deckExportSnapshot[index].signature}))return true;
+  }catch{}
+  deckExportInvalid='Deck changed. Close and reopen Export to choose slides again.';return false;
+ }
+ return true;
+}
+function exportSlideIndices(){
+ return $('deckExportSelected').checked?[...$('deckExportSlideList').querySelectorAll('input:checked')].map(input=>Number(input.value)):null;
+}
+function resetDeckExportScope(){
+ exportScopeEpoch++;deckExportBusy=false;deckExportInvalid='';deckExportSnapshot=captureDeckExportSnapshot();
+ $('deckExportAll').checked=true;$('deckExportSelected').checked=false;
+ const list=$('deckExportSlideList');list.replaceChildren();
+ slideDeck.forEach((slide,index)=>{
+  const project=index===activeSlide?currentSlideProject():slide.project;
+  const label=document.createElement('label'),input=document.createElement('input'),caption=document.createElement('span');
+  input.type='checkbox';input.value=String(index);input.setAttribute('aria-label','Slide '+(index+1)+': '+(String(project.title??'').trim()||'Untitled slide')+(project.skipPresentation?' (hidden in slideshow)':''));
+  caption.textContent=input.getAttribute('aria-label');label.append(input,caption);list.append(label);
+ });
+ $('deckExportScope').disabled=false;
+}
+function refreshDeckExportScope(){
+ const indices=exportSlideIndices(), selected=indices!==null, stale=selected&&!deckExportSnapshotMatches(), count=slideDeck.length;
+ $('deckExportChoices').hidden=!selected;
+ const entries=slideDeck.map((slide,index)=>({index,project:index===activeSlide?currentSlideProject():slide.project})).filter(entry=>!selected||indices.includes(entry.index));
+ $('exportSlides').textContent=selected?'Selected slides · '+entries.length+' of '+count:count===1?'Full project · 1 slide':'Full project · '+count+' slides';
+ const hiddenSlides=entries.filter(entry=>entry.project.skipPresentation===true).length;
+ if(hiddenSlides)$('exportSlides').textContent+=' · '+hiddenSlides+' hidden in PowerPoint';
+ $('deckExportSelectionCount').textContent=stale?deckExportInvalid:selected?(entries.length?'Export '+entries.length+' selected slide'+(entries.length===1?'':'s')+' of '+count+'.':'Choose at least one slide to export.'):'';
+ for(const button of $('exports').querySelectorAll('button[data-export="pptx"],button[data-export="pdf"]'))button.disabled=deckExportBusy||stale||!entries.length;
+ const fidelity=window.ChartformDeckExport?.exportReview(entries);
+ if(fidelity&&entries.length&&!stale){
+  const summary=[fidelity.nativeCharts+' native chart'+(fidelity.nativeCharts===1?'':'s')];if(fidelity.nativeTables)summary.push(fidelity.nativeTables+' editable table'+(fidelity.nativeTables===1?'':'s'));if(fidelity.drawingVisuals)summary.push(fidelity.drawingVisuals+' drawing-only visual'+(fidelity.drawingVisuals===1?'':'s'));if(fidelity.metricCards)summary.push(fidelity.metricCards+' metric snapshot'+(fidelity.metricCards===1?'':'s'));if(fidelity.liveText)summary.push(fidelity.liveText+' live-text snapshot'+(fidelity.liveText===1?'':'s'));
+  $('deckExportHint').textContent=summary.join(' · ')+'. Custom visuals and motion may differ.';
+  const items=$('exportFidelityItems');items.replaceChildren();for(const item of fidelity.items){const row=document.createElement('li');row.textContent='Slide '+(entries[item.slide-1].index+1)+' · '+item.title+': '+item.reason;items.append(row)}
+  $('exportFidelity').hidden=!fidelity.items.length;$('exportFidelity').open=fidelity.items.some(item=>/labels (?:are )?omitted|missing-category notice|partial composition indicator|centre total is omitted|chart notes are omitted/i.test(item.reason));$('exportFidelitySummary').textContent='PowerPoint fidelity details ('+fidelity.items.length+')';
+  // Metric audit remains a full-project export; never expose it as if subset-scoped.
+  $('metricAuditOptions').hidden=selected||!fidelity.formulaCards;$('metricAuditExport').textContent='Metric audit workbook (.xlsx) · '+fidelity.formulaCards;
+ }else{
+  $('deckExportHint').textContent='Select slides for PowerPoint or PDF.';
+  $('exportFidelityItems').replaceChildren();$('exportFidelity').hidden=true;$('metricAuditOptions').hidden=true;
+ }
+}
+$('deckExportScope').addEventListener('change',()=>{if(!deckExportBusy){$('exportStatus').textContent='';refreshDeckExportScope()}});
 function releaseExportPreview(){
  // Preview-only URLs and DOM are not needed while the dialog is closed.
  for(const url of exportDownloadUrls)URL.revokeObjectURL(url);exportDownloadUrls=[];
  for(const link of $('exports').querySelectorAll('a[data-export]')){link.removeAttribute('href');link.onclick=null;}
  $('replayExportMotion').onclick=null;
  $('exportPreviewGraphic').replaceChildren();
+ $('deckExportSlideList').replaceChildren();deckExportSnapshot=[];
 }
 $('exports').addEventListener('close',()=>{
  // A close event can be delivered after a rapid reopen. Keep the new preview.
@@ -9956,18 +10060,7 @@ function refreshExportPreview(){
  replay.onclick=()=>{$('exportPreviewGraphic').innerHTML=animatedMarkup;};
  $('exportPreviewGraphic').innerHTML=markup;
  $('exportPreviewCaption').textContent=project.transparentBackground?'Transparent preview of current slide':'Current slide preview';
- const count=window.ChartformDeck.getSlideCount();
- $('exportSlides').textContent=count===1?'Full project · 1 slide':'Full project · '+count+' slides';
- const hiddenSlides=slideDeck.filter((slide,i)=>(i===activeSlide?currentSlideProject():slide.project).skipPresentation).length;
- if(hiddenSlides)$('exportSlides').textContent+=' · '+hiddenSlides+' hidden in PowerPoint';
- const fidelity=window.ChartformDeckExport?.exportReview(slideDeck.map((slide,i)=>({project:i===activeSlide?currentSlideProject():slide.project})));
- if(fidelity){
-  const summary=[fidelity.nativeCharts+' native chart'+(fidelity.nativeCharts===1?'':'s')];if(fidelity.nativeTables)summary.push(fidelity.nativeTables+' editable table'+(fidelity.nativeTables===1?'':'s'));if(fidelity.drawingVisuals)summary.push(fidelity.drawingVisuals+' drawing-only visual'+(fidelity.drawingVisuals===1?'':'s'));if(fidelity.metricCards)summary.push(fidelity.metricCards+' metric snapshot'+(fidelity.metricCards===1?'':'s'));if(fidelity.liveText)summary.push(fidelity.liveText+' live-text snapshot'+(fidelity.liveText===1?'':'s'));
-  $('deckExportHint').textContent=summary.join(' · ')+'. Custom visuals and motion may differ.';
-  const items=$('exportFidelityItems');items.replaceChildren();for(const item of fidelity.items){const row=document.createElement('li');row.textContent='Slide '+item.slide+' · '+item.title+': '+item.reason;items.append(row)}
-  $('exportFidelity').hidden=!fidelity.items.length;$('exportFidelity').open=fidelity.items.some(item=>/labels (?:are )?omitted|missing-category notice|partial composition indicator|centre total is omitted|chart notes are omitted/i.test(item.reason));$('exportFidelitySummary').textContent='PowerPoint fidelity details ('+fidelity.items.length+')';
-  $('metricAuditOptions').hidden=!fidelity.formulaCards;$('metricAuditExport').textContent='Metric audit workbook (.xlsx) · '+fidelity.formulaCards;
- }
+ refreshDeckExportScope();
 
  for(const url of exportDownloadUrls)URL.revokeObjectURL(url);exportDownloadUrls=[];
  for(const link of $('exports').querySelectorAll('a[data-export]')){
@@ -10000,7 +10093,7 @@ $('export').onclick=()=>{
  if(hasFormulaDrafts()){notice('Apply or discard formula edits before exporting');return;}
  exportDraftNotice.hidden=!hasWorkingDataDraft();
  $('transparentExport').checked=state.transparentBackground===true;
- refreshExportPreview();
+ resetDeckExportScope();refreshExportPreview();
  $('exportStatus').textContent='';
  $('exports').showModal();
 };
@@ -10025,6 +10118,7 @@ $('copyChartImage').onclick=async()=>{
 };
 const deckExportButtons=$('exports').querySelectorAll('button[data-export="pptx"],button[data-export="pdf"]');
 $('metricAuditExport').onclick=async()=>{
+ if(exportSlideIndices()!==null)return;
  const button=$('metricAuditExport'),status=$('exportStatus');button.disabled=true;status.textContent='Preparing metric audit workbook…';
  try{const title=state.projectName||state.title,slides=window.ChartformDeck.getSlides(),file=await window.ChartformDeckExport.metricAuditWorkbook(slides,title);download(file,file.type,'xlsx',title+' metric audit');status.textContent='Metric audit workbook download started. It is not linked to PowerPoint.'}
  catch(error){status.textContent=error?.message||'Could not export the metric audit workbook.'}
@@ -10033,19 +10127,23 @@ $('metricAuditExport').onclick=async()=>{
 
 for(const button of deckExportButtons)button.onclick=async()=>{
  const format=button.dataset.export,status=$('exportStatus'),label=format==='pptx'?'PowerPoint':'PDF';
- const title=state.projectName||state.title;
- deckExportButtons.forEach(item=>item.disabled=true);
+ if(deckExportBusy||!$('exports').open)return;
+ const title=state.projectName||state.title,indices=exportSlideIndices(),epoch=exportScopeEpoch;
+ if(indices!==null&&(!indices.length||!deckExportSnapshotMatches(true))){refreshDeckExportScope();return;}
+ const valid=()=>epoch===exportScopeEpoch&&(indices===null||($('exports').open&&deckExportSnapshotMatches(true)&&JSON.stringify(exportSlideIndices())===JSON.stringify(indices)));
+ deckExportBusy=true;$('deckExportScope').disabled=true;refreshDeckExportScope();
  status.textContent='Preparing '+label+'…';
  try{
-  const slides=window.ChartformDeck.getSlides();
+  const slides=window.ChartformDeck.getSlides({indices,copyProjects:indices!==null});
   const exporter=window.ChartformDeckExport;
   const file=format==='pptx'?await exporter.powerPoint(slides,title):await exporter.pdf(slides,title,svgPng);
-  download(file,file.type,format,title);
+  if(!valid()){if(epoch===exportScopeEpoch&&$('exports').open)status.textContent='Deck or selection changed. No file was downloaded.';return;}
+  download(file,file.type,format,indices===null?title:title+' selected slides');
   status.textContent=label+' download started.';
  }catch(error){
-  status.textContent=['DUAL_AXIS_EXPORT','NATIVE_LABEL_EXPORT'].includes(error?.code)?error.message:'Could not export '+label+'. Try again.';
+  if(valid())status.textContent=['DUAL_AXIS_EXPORT','NATIVE_LABEL_EXPORT'].includes(error?.code)?error.message:'Could not export '+label+'. Try again.';
  }finally{
-  deckExportButtons.forEach(item=>item.disabled=false);
+  if(epoch===exportScopeEpoch){deckExportBusy=false;$('deckExportScope').disabled=false;if($('exports').open)refreshDeckExportScope();}
  }
 };
 $('exportVideo').onclick=()=>{$('exports').close();void exportVideo();};

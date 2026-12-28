@@ -3459,3 +3459,14 @@ body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-
  #studioView:not(.full-data) .canvas { width:100%; }
  #studioView .floating-composer { width:min(540px,calc(100% - 24px)); gap:6px; }
 }
+
+/* Explicit export scope is local to the dialog; keep labels and controls compact. */
+#exports .deck-export-scope{margin:0 0 12px;padding:8px 0;border:0;min-width:0}
+#exports .deck-export-scope legend{font-size:12px;color:var(--muted);padding:0}
+#exports .deck-export-scope label{display:flex;align-items:flex-start;gap:8px;margin:5px 0;font-size:12px;line-height:1.4;cursor:pointer;overflow-wrap:anywhere}
+#exports .deck-export-scope input{width:16px;height:16px;flex:0 0 16px;margin:0}
+#exports #deckExportChoices[hidden]{display:none}
+#exports #deckExportSlideList{max-height:180px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:6px 8px;margin:8px 0}
+#exports #deckExportSlideList label{padding:4px 0}
+#exports #deckExportSelectionCount{min-height:18px}
+#exports .export-format-groups .stack > button:disabled{opacity:.5;cursor:not-allowed}
