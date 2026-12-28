@@ -6,12 +6,22 @@ const series=plan=>({plan,mode:'seriesValues',seriesId:'native'}),title=plan=>({
 const targets=[series(p1),series(p2),title(p3)],notes='Slide 2: Change Feb from 9 to 10.\n\nSlide 1: Change Feb from 8 to 7.\nSlide 3: Set title to "Updated".\nSlide 1: Set Jan to 0.';
 const p=Meeting.propose(targets,notes);
 assert.deepEqual(p.candidates.map(c=>[c.id,c.slideNumber,c.checked,c.before,c.after]),[['line-1',2,false,9,10],['line-3',1,false,8,7],['line-4',3,false,'Old title 3','Updated'],['line-5',1,false,5,0]]);
-assert.ok(Object.isFrozen(p)&&Object.isFrozen(p.candidates[0].evidence));
+assert.ok(Object.isFrozen(p)&&Object.isFrozen(p.candidates[0].evidence)&&Object.isFrozen(p.targets[0].planSnapshot.series[0]));
 for(const c of p.candidates){assert.equal(c.text.slice(c.evidence.start,c.evidence.end),c.evidence.literal);if(c.evidence.previous)assert.equal(c.text.slice(c.evidence.previous.start,c.evidence.previous.end),c.evidence.previous.literal)}
 const ids=p.candidates.map(c=>c.id),drafts=Meeting.stageSelection(targets,notes,p,ids);
 assert.deepEqual(drafts.map(d=>d.identity.slideNumber),[1,2,3]);assert.deepEqual(drafts[0].change.edits,[{rowIndex:1,expected:8,value:7},{rowIndex:0,expected:5,value:0}]);assert.equal(drafts[2].change.value,'Updated');assert.deepEqual(p1.series[0].values,[5,8,10]);
 for(const bad of [ids.slice(0,-1),[...ids.slice(0,-1),ids[0]],[],[...ids.slice(0,-1),'line-2']])assert.throws(()=>Meeting.stageSelection(targets,notes,p,bad),/Approve every/);
 assert.throws(()=>Meeting.stageSelection(targets,notes,{...p,candidates:p.candidates.map(c=>({...c,after:99}))},ids),/changed/);
+// Same original SHA and visible candidate values are insufficient: an altered
+// verified-plan formula, category, or title binding must invalidate approval.
+for(const mutated of [
+ {...p1,series:[{...p1.series[0],formula:'Sheet2!C2:C4'},p1.series[1]]},
+ {...p1,series:[{...p1.series[0],categories:['Jan','Feb','Different']},p1.series[1]]},
+ {...p1,axisBounds:{min:0,max:99}},
+ {...p1,title:{...p1.title,shapeId:'999'}}
+])assert.throws(()=>Meeting.stageSelection([series(mutated),series(p2),title(p3)],notes,p,ids),/changed/);
+assert.throws(()=>Meeting.stageSelection([series(p1),series(p2),title({...p3,title:{...p3.title,shapeId:'999'}})],notes,p,ids),/changed/);
+assert.notEqual(p.targets[0].planSnapshot,p1);
 assert.throws(()=>Meeting.stageSelection([series(make(1,[5,8,12])),series(p2),title(p3)],notes.replace('Slide 1: Set Jan to 0.','Slide 1: Set Mar to 0.'),p,ids),/changed/);
 assert.throws(()=>Meeting.stageSelection(targets,notes.replace('Updated','Another'),p,ids),/changed/);
 assert.throws(()=>Meeting.stageSelection([series(make(1,[5,9,10])),series(p2),title(p3)],notes,p,ids),/Entire batch held/);
