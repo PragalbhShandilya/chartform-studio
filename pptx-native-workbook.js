@@ -101,12 +101,12 @@
   const node=await x.zip.xml(part);rootCheck(node,'styleSheet',S);
   // Existing Excel default fonts/fills/borders/alignment are not interpreted.
   // Number formats are deliberately restricted to unambiguous General.
-  checkedChildren(node,['numFmts','fonts','fills','borders','cellStyleXfs','cellXfs','cellStyles','dxfs','tableStyles','colors','extLst']);
+  checkedChildren(node,['numFmts','fonts','fills','borders','cellStyleXfs','cellXfs','cellStyles','dxfs','tableStyles','colors']);
   const formats=direct(node,'numFmts',S,true);if(formats&&(kids(formats).length||attr(formats,'count')!==null&&attr(formats,'count')!=='0'))fail('Custom number formats are unsupported');
   const baseNode=direct(node,'cellStyleXfs'),xfNode=direct(node,'cellXfs'),bases=kids(baseNode),xfs=kids(xfNode);
   if([baseNode,xfNode].some(n=>attr(n,'count')!==null&&attr(n,'count')!==String(kids(n).length)))fail('Malformed workbook style counts');
   if(!bases.length||bases.length>128||!xfs.length||xfs.length>128)fail('Excessive or missing workbook styles');
-  for(const xf of [...bases,...xfs]){rootCheck(xf,'xf',S);if(!unsigned(attr(xf,'numFmtId')))fail('Ambiguous workbook number style')}
+  for(const xf of [...bases,...xfs]){rootCheck(xf,'xf',S);checkedChildren(xf,['alignment','protection']);if(!unsigned(attr(xf,'numFmtId')))fail('Ambiguous workbook number style')}
   return {bases,xfs};
  }
  function verifiedStyle(cell,kind,style){
@@ -130,8 +130,10 @@
   if(doc.getElementsByTagNameNS('*','f').length)fail('Formula cells are unsupported, even when cached');
   if(doc.getElementsByTagNameNS('*','mergeCells').length)fail('Merged worksheet cells are unsupported');
   checkedChildren(doc,['dimension','sheetViews','sheetFormatPr','cols','sheetData','pageMargins','pageSetup','printOptions','headerFooter','sheetPr']);
+  const dimensionsDefault=direct(doc,'sheetFormatPr',S,true),sheetProps=direct(doc,'sheetPr',S,true);
+  if(['1','true'].includes(attr(dimensionsDefault,'zeroHeight'))||['1','true'].includes(attr(sheetProps,'filterMode')))fail('Hidden or filtered worksheet data is unsupported');
   const columns=direct(doc,'cols',S,true);
-  for(const col of kids(columns)){rootCheck(col,'col',S);if(hidden(col)||attr(col,'style')!==null&&attr(col,'style')!=='0')fail('Hidden or custom-styled worksheet columns are unsupported')}
+  for(const col of kids(columns)){rootCheck(col,'col',S);if(hidden(col)||attr(col,'width')!==null&&Number(attr(col,'width'))<=0||attr(col,'style')!==null&&attr(col,'style')!=='0')fail('Hidden or custom-styled worksheet columns are unsupported')}
   const rows=kids(direct(doc,'sheetData'));if(rows.length<2||rows.length>maxRows)fail('Worksheet must contain header plus 1–500 data rows');
   const style=await styles(x),sharedPart=relationPart(x,stringType),shared=sharedPart?await x.zip.xml(sharedPart):null;
   if(shared)rootCheck(shared,'sst',S);
