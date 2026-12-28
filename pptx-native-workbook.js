@@ -20,6 +20,41 @@
  async function hash(bytes){if(!root.crypto?.subtle)fail('Secure SHA-256 is unavailable');return Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('')}
  function rootCheck(node,name,ns){if(node?.localName!==name||node.namespaceURI!==ns)fail('Unexpected '+name+' namespace or structure')}
  function checkedChildren(node,allowed,ns=S){const seen=new Set();for(const c of kids(node)){if(c.namespaceURI!==ns||!allowed.includes(c.localName)||seen.has(c.localName))fail('Unsupported or duplicate '+c.localName+' in '+node.localName);seen.add(c.localName)}}
+ const MC='http://schemas.openxmlformats.org/markup-compatibility/2006',X15AC='http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac',XR='http://schemas.microsoft.com/office/spreadsheetml/2014/revision',XR6='http://schemas.microsoft.com/office/spreadsheetml/2016/revision6',XR10='http://schemas.microsoft.com/office/spreadsheetml/2016/revision10',X15='http://schemas.microsoft.com/office/spreadsheetml/2010/11/main',X14='http://schemas.microsoft.com/office/spreadsheetml/2009/9/main',CF='http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures',WC='http://schemas.microsoft.com/office/spreadsheetml/2024/workbookCompatibilityVersion';
+ const bool=v=>['0','1','false','true'].includes(v),guid=v=>/^[{][a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}[}]$/i.test(v||'');
+ function metadataAttrs(node,expected){
+  const attrs=Array.from(node.attributes||[]).filter(a=>a.namespaceURI!=='http://www.w3.org/2000/xmlns/');
+  if(attrs.length!==expected.length||expected.some(([ns,name,check])=>{const matches=attrs.filter(a=>(a.namespaceURI||null)===ns&&a.localName===name);return matches.length!==1||!check(matches[0].value)}))fail('Unsupported Excel metadata attributes in '+node.localName);
+ }
+ function metadataLeaf(node,name,ns,expected){rootCheck(node,name,ns);metadataAttrs(node,expected);if(kids(node).length||node.textContent.trim())fail('Unsupported nested Excel metadata in '+name)}
+ function onlyMetadataChild(node,name,ns){if(node.textContent.trim()||kids(node).length!==1)fail('Unsupported Excel metadata children in '+node.localName);return direct(node,name,ns)}
+ function excelMetadata(node,kind){
+  const seen=new Set(),ordinary=kind==='workbook'?['fileVersion','workbookPr','bookViews','sheets','calcPr','fileSharing','workbookProtection']:['numFmts','fonts','fills','borders','cellStyleXfs','cellXfs','cellStyles','dxfs','tableStyles','colors'];
+  for(const child of kids(node)){
+   const n=child.localName;if(seen.has(n))fail('Duplicate '+n+' in '+kind);seen.add(n);
+   if(ordinary.includes(n)&&child.namespaceURI===S)continue;
+   // Excel desktop emits the last local save path. It is never resolved or returned.
+   if(kind==='workbook'&&n==='AlternateContent'&&child.namespaceURI===MC){
+    metadataAttrs(child,[]);const choice=onlyMetadataChild(child,'Choice',MC);metadataAttrs(choice,[[null,'Requires',v=>v==='x15']]);if(choice.lookupNamespaceURI?.('x15')!==X15)fail('Unsupported Excel metadata choice namespace');metadataLeaf(onlyMetadataChild(choice,'absPath',X15AC),'absPath',X15AC,[[null,'url',v=>typeof v==='string'&&v.length<=4096&&/^\/(?![\/\\])/.test(v)&&!/[\p{Cc}\p{Cf}]/u.test(v)]]);continue;
+   }
+   if(kind==='workbook'&&n==='revisionPtr'&&child.namespaceURI===XR){
+    metadataLeaf(child,'revisionPtr',XR,[[null,'revIDLastSave',unsigned],[null,'documentId',v=>/^8_/.test(v)&&guid(v.slice(2))],[XR6,'coauthVersionLast',unsigned],[XR6,'coauthVersionMax',unsigned],[XR10,'uidLastSave',guid]]);continue;
+   }
+   if(n!=='extLst'||child.namespaceURI!==S)fail('Unsupported or duplicate '+n+' in '+kind);
+   metadataAttrs(child,[]);if(child.textContent.trim())fail('Unexpected Excel metadata text');const uris=new Set();
+   for(const ext of kids(child)){
+    rootCheck(ext,'ext',S);const uri=attr(ext,'uri');metadataAttrs(ext,[[null,'uri',guid]]);if(uris.has(uri.toUpperCase()))fail('Duplicate Excel metadata extension');uris.add(uri.toUpperCase());
+    if(kind==='workbook'&&uri==='{140A7094-0E35-4892-8432-C4D2E57EDEB5}')metadataLeaf(onlyMetadataChild(ext,'workbookPr',X15),'workbookPr',X15,[[null,'chartTrackingRefBase',bool]]);
+    else if(kind==='workbook'&&uri==='{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}'){
+     const f=onlyMetadataChild(ext,'calcFeatures',CF);metadataAttrs(f,[]);if(f.textContent.trim())fail('Unexpected Excel metadata text');const names=new Set(),allowed=['RD','Single','FV','CNMTM','LET_WF','LAMBDA_WF','ARRAYTEXT_WF'].map(v=>'microsoft.com:'+v);
+     for(const entry of kids(f)){metadataLeaf(entry,'feature',CF,[[null,'name',v=>allowed.includes(v)&&!names.has(v)]]);names.add(attr(entry,'name'))}
+    }else if(kind==='workbook'&&uri==='{D14903EA-33C4-47F7-8F05-3474C54BE107}')metadataLeaf(onlyMetadataChild(ext,'version',WC),'version',WC,[[null,'setVersion',v=>v==='2']]);
+    else if(kind==='styleSheet'&&uri==='{EB79DEF2-80B8-43e5-95BD-54CBDDF9020C}')metadataLeaf(onlyMetadataChild(ext,'slicerStyles',X14),'slicerStyles',X14,[[null,'defaultSlicerStyle',v=>v==='SlicerStyleLight1']]);
+    else if(kind==='styleSheet'&&uri==='{9260A510-F301-46a8-8635-F512D64BE5F5}')metadataLeaf(onlyMetadataChild(ext,'timelineStyles',X15),'timelineStyles',X15,[[null,'defaultTimelineStyle',v=>v==='TimeSlicerStyleLight1']]);
+    else fail('Unsupported Excel metadata extension');
+   }
+  }
+ }
  const workbookPart='xl/workbook.xml';
  const typeBase='application/vnd.openxmlformats-officedocument.spreadsheetml.';
  const expectedTypes={
@@ -71,7 +106,7 @@
   const packageLinks=await relations(zip,'_rels/.rels','package.xml',rootTypes),rootOffice=[...packageLinks.values()].filter(x=>x.type===office);
   if(rootOffice.length!==1||rootOffice[0].part!==workbookPart)fail('Missing or ambiguous standard workbook root');
   const links=await relations(zip,'xl/_rels/workbook.xml.rels',workbookPart,bookTypes),workbook=await zip.xml(workbookPart);rootCheck(workbook,'workbook',S);
-  checkedChildren(workbook,['fileVersion','workbookPr','bookViews','sheets','calcPr','fileSharing','workbookProtection']);
+  excelMetadata(workbook,'workbook');
   if(kids(workbook,'workbookProtection').length||kids(workbook,'fileSharing').length)fail('Protected or shared workbooks are unsupported');
   const props=direct(workbook,'workbookPr',S,true),date1904=attr(props,'date1904');
   if(date1904!==null&&date1904!==undefined&&!['0','false'].includes(date1904))fail('1904 date-system workbook is unsupported');
@@ -101,7 +136,7 @@
   const node=await x.zip.xml(part);rootCheck(node,'styleSheet',S);
   // Existing Excel default fonts/fills/borders/alignment are not interpreted.
   // Number formats are deliberately restricted to unambiguous General.
-  checkedChildren(node,['numFmts','fonts','fills','borders','cellStyleXfs','cellXfs','cellStyles','dxfs','tableStyles','colors']);
+  excelMetadata(node,'styleSheet');
   const formats=direct(node,'numFmts',S,true);if(formats&&(kids(formats).length||attr(formats,'count')!==null&&attr(formats,'count')!=='0'))fail('Custom number formats are unsupported');
   const baseNode=direct(node,'cellStyleXfs'),xfNode=direct(node,'cellXfs'),bases=kids(baseNode),xfs=kids(xfNode);
   if([baseNode,xfNode].some(n=>attr(n,'count')!==null&&attr(n,'count')!==String(kids(n).length)))fail('Malformed workbook style counts');
