@@ -31,10 +31,21 @@ async function main(){
  const cost=Revision.stageNotes(plans[1],'Slide 2: Series "Cost", Category "Feb", Value: 7');
  const margin=Revision.stageNotes(plans[2],'Slide 3: Series "Margin", Category "Jan", Value: 9');
  const hidden=Revision.stageNotes(plans[3],'Slide 4: Title: "Hidden changed"');
- const selected=[title,cost,margin];
+ // Stage the same independent targets through the explicit local meeting
+ // router; keep legacy drafts below as adversarial controls.
+ const Meeting=require('../pptx-meeting-batch.js');
+ const meetingTargets=[{plan:plans[0],mode:'title'},{plan:plans[1],mode:'seriesValues',seriesId:cost.change.seriesId},{plan:plans[2],mode:'seriesValues',seriesId:margin.change.seriesId}];
+ const notes='Slide 3: Change Jan from 6 to 9.\nSlide 1: Set title to "Updated sales".\nSlide 2: Change Feb from 4 to 7.';
+ const proposal=Meeting.propose(meetingTargets,notes);
+ const selected=Meeting.stageSelection(meetingTargets,notes,proposal,proposal.candidates.map(c=>c.id));
+ assert.deepEqual(selected.map(d=>d.change),[title,cost,margin].map(d=>d.change));
+ assert.throws(()=>Meeting.propose(meetingTargets,notes.replace('from 4 to 7','from 5 to 7')),/Entire batch held/);
  for(const n of [2,3]){
+  const pairNotes='Slide 1: Set title to "Updated sales".\nSlide 2: Change Feb from 4 to 7.';
+  const pair=Meeting.propose(meetingTargets.slice(0,2),pairNotes);
+  const staged=n===2?Meeting.stageSelection(meetingTargets.slice(0,2),pairNotes,pair,pair.candidates.map(c=>c.id)):selected;
   const started=performance.now();
-  const result=await Batch.reviseBatch(file,selected.slice(0,n),{JSZip:Zip}),elapsed=performance.now()-started,bytes=new Uint8Array(await result.file.arrayBuffer()),after=asFile(bytes),expected=[plans[0].identity.slidePart,plans[1].identity.chartPart,plans[1].identity.workbookPart,...(n===3?[plans[2].identity.chartPart,plans[2].identity.workbookPart]:[])];
+  const result=await Batch.reviseBatch(file,staged,{JSZip:Zip}),elapsed=performance.now()-started,bytes=new Uint8Array(await result.file.arrayBuffer()),after=asFile(bytes),expected=[plans[0].identity.slidePart,plans[1].identity.chartPart,plans[1].identity.workbookPart,...(n===3?[plans[2].identity.chartPart,plans[2].identity.workbookPart]:[])];
   assert.deepEqual(result.changedParts,expected);assert.equal(result.reports.length,n);await bytesIdenticalExcept(original,bytes,expected);assert.equal((await Revision.preview(after,1)).title.text,'Updated sales');assert.deepEqual((await Revision.preview(after,1)).series[0].values,[20,8,null]);assert.deepEqual((await Revision.preview(after,2)).series[0].values,[10,7,0]);assert.deepEqual((await Revision.preview(after,3)).series[0].values,n===3?[9,2,0]:[6,2,0]);
   const old=await zip(original),next=await zip(bytes);for(const i of [1,...(n===3?[2]:[])]){const path=plans[i].identity.workbookPart;await bytesIdenticalExcept(await read(old,path),await read(next,path),['xl/worksheets/sheet1.xml'])}
   assert.deepEqual(Buffer.from(new Uint8Array(await file.arrayBuffer())),saved);
