@@ -297,6 +297,81 @@
  // Chart-free single-paragraph narrative body placeholders only. This
  // deliberately excludes generic textboxes, rich runs and bullet inheritance.
  const safeBodyText=value=>typeof value==='string'&&value.trim()===value&&value.length>=1&&value.length<=250&&!Array.from(value).some(ch=>{const n=ch.codePointAt(0);return n<32||n===0x2028||n===0x2029||n===0xfffe||n===0xffff||n>=0xd800&&n<=0xdfff});
+ // Experimental stock content text: opt in only to one ordinary Title and
+ // Content layout slot. An omitted type is "obj", NOT an explicit body.
+ // Match the slide to its actual layout by the documented placeholder index.
+ // Master linkage is validated but its geometry or text is never inherited
+ // by this editor, and we never patch layout/master parts.
+ async function stockContentSlot(x){
+  const p='http://schemas.openxmlformats.org/presentationml/2006/main',r='http://schemas.openxmlformats.org/officeDocument/2006/relationships',opc='http://schemas.openxmlformats.org/package/2006/relationships';
+  const bad=()=>fail('Stock content placeholder relationships or indexes are unsupported or ambiguous');
+  const exact=(node,name,ns)=>{const m=kids(node,name);if(m.length!==1||m[0].namespaceURI!==ns)bad();return m[0]};
+  const index=ph=>{const raw=attr(ph,'idx')??'0';if(!/^(?:0|[1-9]\d*)$/.test(raw)||!Number.isSafeInteger(Number(raw))||Number(raw)>=0xffffffff)bad();return raw};
+  const type=ph=>attr(ph,'type')??'obj';
+  const clean=ph=>ph.namespaceURI===p&&!kids(ph).length&&Array.from(ph.attributes||[]).every(a=>a.namespaceURI==='http://www.w3.org/2000/xmlns/'||(!a.namespaceURI&&['type','idx','orient','sz','hasCustomPrompt'].includes(a.localName)))&&[null,'horz'].includes(attr(ph,'orient'))&&[null,'full'].includes(attr(ph,'sz'))&&[null,'0','false'].includes(attr(ph,'hasCustomPrompt'));
+  const slots=root=>{
+   const tree=exact(exact(root,'cSld',p),'spTree',p),out=[];
+   for(const ph of all(root,'ph')){
+    if(ph.namespaceURI!==p)bad();
+    const shape=one(kids(tree,'sp').filter(s=>all(s,'ph').includes(ph)),'Stock content slot must be a native top-level shape');
+    if(shape.namespaceURI!==p||exact(exact(exact(shape,'nvSpPr',p),'nvPr',p),'ph',p)!==ph)bad();
+    const nonvisual=exact(exact(shape,'nvSpPr',p),'cNvPr',p),id=attr(nonvisual,'id');
+    if(!/^[1-9]\d*$/.test(id||'')||!Number.isSafeInteger(Number(id))||Number(id)>0xffffffff||all(root,'cNvPr').filter(n=>attr(n,'id')===id).length!==1||![null,'0','false'].includes(attr(nonvisual,'hidden')))bad();
+    out.push({ph,shape,id,idx:index(ph),type:type(ph)});
+   }
+   if(new Set(out.map(z=>z.idx)).size!==out.length)bad();return out;
+  };
+  const relations=async(base)=>{
+   const a=base.split('/'),leaf=a.pop(),root=await x.zip.xml([...a,'_rels',leaf+'.rels'].join('/'));
+   if(root.namespaceURI!==opc||root.localName!=='Relationships')bad();
+   const out=new Map();
+   for(const rel of kids(root)){
+    const id=attr(rel,'Id'),mode=attr(rel,'TargetMode');
+    if(rel.namespaceURI!==opc||rel.localName!=='Relationship'||kids(rel).length||!id||out.has(id)||![null,'Internal','External'].includes(mode))bad();
+    out.set(id,{id,type:attr(rel,'Type'),target:attr(rel,'Target'),external:mode==='External'});
+   }return out;
+  };
+  const relation=(map,base,kind,pattern)=>{
+   const rel=one([...map.values()].filter(v=>v.type===r+'/'+kind),'Requires one exact internal stock '+kind+' relationship');
+   if([...map.values()].filter(v=>String(v.type).split('/').at(-1).toLowerCase()===kind.toLowerCase()).length!==1||rel.external)bad();
+   const path=importer.safePart(base,rel.target);if(!pattern.test(path)||!x.zip.entries.has(path))bad();return {id:rel.id,path};
+  };
+  if(![null,'1','true'].includes(attr(x.slideRoot,'show')))bad();
+  const mine=slots(x.slideRoot),usable=mine.filter(z=>z.type==='obj');
+  if(usable.length!==1||mine.some(z=>!['obj','title','ctrTitle'].includes(z.type))||mine.filter(z=>['title','ctrTitle'].includes(z.type)).length!==1)bad();
+  const candidate=usable[0];if(candidate.idx==='0'||attr(candidate.ph,'idx')===null||!clean(candidate.ph))bad();
+  const layout=relation(await relations(x.slidePart),x.slidePart,'slideLayout',/^ppt\/slideLayouts\/[^/]+\.xml$/);
+  const layoutRoot=await x.zip.xml(layout.path);
+  if(layoutRoot.namespaceURI!==p||layoutRoot.localName!=='sldLayout'||attr(layoutRoot,'type')!=='obj')bad();
+  const layoutSlots=slots(layoutRoot),layoutCandidate=one(layoutSlots.filter(z=>z.idx===candidate.idx),'Missing matching stock layout placeholder index');
+  if(layoutCandidate.type!=='obj'||!clean(layoutCandidate.ph)||layoutSlots.filter(z=>['obj','body'].includes(z.type)).length!==1||layoutSlots.filter(z=>['title','ctrTitle'].includes(z.type)).length!==1||layoutSlots.some(z=>!['obj','title','ctrTitle','dt','ftr','hdr','sldNum'].includes(z.type)))bad();
+  const title=mine.find(z=>['title','ctrTitle'].includes(z.type));if(!layoutSlots.some(z=>z.idx===title.idx&&z.type===title.type))bad();
+  const master=relation(await relations(layout.path),layout.path,'slideMaster',/^ppt\/slideMasters\/[^/]+\.xml$/);
+  const masterRoot=await x.zip.xml(master.path);
+  if(masterRoot.namespaceURI!==p||masterRoot.localName!=='sldMaster')bad();
+  // The layout must be listed once in its actual master's layout list,
+  // and that master must be listed once in the presentation's manifest.
+  const exactListed=async(root,base,listName,itemName,kind,wanted)=>{
+   const list=exact(root,listName,p),map=await relations(base),paths=[];
+   for(const el of kids(list)){
+    const ids=Array.from(el.attributes||[]).filter(a=>a.namespaceURI===r&&a.localName==='id');
+    if(el.namespaceURI!==p||el.localName!==itemName||ids.length!==1)bad();
+    const rel=map.get(ids[0].value);if(!rel||rel.external||rel.type!==r+'/'+kind)bad();
+    paths.push(importer.safePart(base,rel.target));
+   }
+   if(new Set(paths).size!==paths.length||paths.filter(v=>v===wanted).length!==1||[...map.values()].filter(v=>v.type===r+'/'+kind&&!v.external&&importer.safePart(base,v.target)===wanted).length!==1)bad();
+  };
+  await exactListed(masterRoot,master.path,'sldLayoutIdLst','sldLayoutId','slideLayout',layout.path);
+  await exactListed(x.presentation,'ppt/presentation.xml','sldMasterIdLst','sldMasterId','slideMaster',master.path);
+  const ctNS='http://schemas.openxmlformats.org/package/2006/content-types',ct=await x.zip.xml('[Content_Types].xml');
+  if(ct.namespaceURI!==ctNS||ct.localName!=='Types')bad();
+  const media='application/vnd.openxmlformats-officedocument.presentationml.';
+  for(const [part,kind] of [[x.slidePart,'slide'],[layout.path,'slideLayout'],[master.path,'slideMaster']]){
+   const matched=kids(ct,'Override').filter(n=>attr(n,'PartName')?.toLowerCase()===('/'+part).toLowerCase());
+   if(matched.length!==1||matched[0].namespaceURI!==ctNS||attr(matched[0],'PartName')!=='/'+part||attr(matched[0],'ContentType')!==media+kind+'+xml')bad();
+  }
+  return {ph:candidate.ph,proof:{placeholderType:'obj',rawPlaceholderType:attr(candidate.ph,'type'),placeholderIdx:candidate.idx,layoutRelId:layout.id,layoutPart:layout.path,layoutShapeId:layoutCandidate.id,masterRelId:master.id,masterPart:master.path}};
+ }
  async function inspectSlideBodies(file,slideNumber){
   const x=await slideContext(file,slideNumber),pNS='http://schemas.openxmlformats.org/presentationml/2006/main',aNS='http://schemas.openxmlformats.org/drawingml/2006/main',rNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const exact=(node,name,ns)=>{const items=kids(node,name);if(items.length!==1||items[0].namespaceURI!==ns)fail('Missing or ambiguous native body structure: '+name);return items[0]};
@@ -305,7 +380,12 @@
   const manifestId=kids(exact(x.presentation,'sldIdLst',pNS),'sldId')[x.slideNumber-1];
   if(manifestId?.namespaceURI!==pNS||Array.from(manifestId.attributes||[]).filter(a=>a.localName==='id'&&a.namespaceURI===rNS&&a.value===x.slideRelId).length!==1)fail('Unsupported native slide relationship identity');
   if(all(x.slideRoot,'chart').length||all(x.slideRoot,'graphicData').some(n=>/chart/i.test(attr(n,'uri')||''))||[...x.slideRelations.values()].some(r=>['chart','chartex'].includes(r.type.split('/').at(-1).toLowerCase())))fail('Body-only revision requires a chart-free slide');
-  const placeholders=all(x.slideRoot,'ph').filter(n=>attr(n,'type')==='body');
+  let placeholders=all(x.slideRoot,'ph').filter(n=>attr(n,'type')==='body'),stock=null;
+  // Keep the existing explicit body path unchanged. Only otherwise try the
+  // experimental stock layout path; no generic textbox fallback.
+  if(!placeholders.length&&all(x.slideRoot,'ph').some(n=>(attr(n,'type')==null||attr(n,'type')==='obj')&&attr(n,'idx')!=null)){
+   stock=await stockContentSlot(x);placeholders=[stock.ph];
+  }
   if(!placeholders.length||placeholders.length>12)fail('Requires one to twelve explicit native body placeholders');
   const placeholderIds=placeholders.map(ph=>attr(ph,'idx'));if(placeholders.length>1&&(placeholderIds.some(id=>id==null||!/^\d+$/.test(id)||!Number.isSafeInteger(Number(id))||Number(id)>0xffffffff)||new Set(placeholderIds.map(Number)).size!==placeholders.length))fail('Multiple native body placeholders require distinct explicit placeholder indexes');
   const number=(node,key)=>{const raw=attr(node,key),v=Number(raw);return raw!=null&&Number.isSafeInteger(v)&&String(v)===raw?v:null};
@@ -332,7 +412,7 @@
     if(kids(noBullet).length||['buNone','buChar','buAutoNum','buBlip','buClr','buClrTx','buFont','buFontTx','buSzPct','buSzPts','buSzTx'].some(name=>all(props,name).some(n=>n!==noBullet))||attr(props,'lvl')!=null&&attr(props,'lvl')!=='0')fail('Body requires an explicitly unbulleted simple paragraph');
     if(kids(textNode).length||all(body,'t').length!==1||['fld','br','hlinkClick','hlinkMouseOver'].some(n=>all(shape,n).length)||!safeBodyText(textNode.textContent))fail('Body requires a single bounded text run without fields, breaks or links');
     if(all(x.slideRoot,'txBody').some(n=>n!==body&&all(n,'t').map(t=>t.textContent).join('').trim()===textNode.textContent))fail('Body text is duplicated elsewhere on the slide');
-    const target={kind:'body',shapeId,paragraphIndex:0,text:textNode.textContent,supported:true},identity={kind:'slideBody',sha256:x.sha256,slideNumber:x.slideNumber,slidePart:x.slidePart,slideRelId:x.slideRelId,shapeId,placeholderType:'body',paragraphIndex:0};
+    const target={kind:'body',shapeId,paragraphIndex:0,text:textNode.textContent,supported:true},identity={kind:'slideBody',sha256:x.sha256,slideNumber:x.slideNumber,slidePart:x.slidePart,slideRelId:x.slideRelId,shapeId,placeholderType:'body',paragraphIndex:0,...(stock?.proof||{})};
     patchTitleXML(xml,{...target,kind:'slide'},target.text);results.push({...desc,text:target.text,identity,supported:true,target});
    }catch(error){results.push({...desc,supported:false,reason:String(error.message||error).slice(0,300)})}
   }
