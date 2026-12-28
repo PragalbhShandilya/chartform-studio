@@ -261,7 +261,21 @@
  // A provider response is also untrusted. Accept only explicit whitelisted
  // appearance operations, never a replacement chart or data/overlay changes.
  function interpretMeetingResult(record,result){
-  if(!result||result.chart||result.overlayEdits?.length||result.pointStyleEdits?.length||!Array.isArray(result.appearanceEdits)||!result.appearanceEdits.length||result.appearanceEdits.length>24)throw Error('No safe appearance-only revisions returned.');
+  if(!result||result.chart||result.overlayEdits?.length||result.pointStyleEdits?.length||!Array.isArray(result.appearanceEdits)||result.appearanceEdits.length>24)throw Error('No safe appearance-only revisions returned.');
+  if(!result.appearanceEdits.length){
+   // A clarification is display-only, never a proposed edit. Require the
+   // explicit no-data/no-edit payload, and do not resolve any source note.
+   const allowed=new Set(['message','chart','currentDataUse','dataOrigin','appearanceEdits','overlayEdits','pointStyleEdits','pointStylesOnly','sources','rowSources','datasetReferences','referenceSlides']);
+   const empty=key=>!Object.hasOwn(result,key)||Array.isArray(result[key])&&result[key].length===0;
+   const message=typeof result.message==='string'?result.message.trim():'';
+   if(result.chart!==null||result.currentDataUse!=='unchanged'||Object.keys(result).some(key=>!allowed.has(key))||
+      Object.hasOwn(result,'dataOrigin')&&!['provided','clarification','conversation'].includes(result.dataOrigin)||
+      Object.hasOwn(result,'pointStylesOnly')&&result.pointStylesOnly!==false||
+      !['overlayEdits','pointStyleEdits','sources','rowSources','datasetReferences','referenceSlides'].every(empty)||
+      !message||result.message.length>400||!/[\p{L}\p{N}]/u.test(message)||/[\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}]/u.test(result.message)||
+      !record.pending.some(p=>p.canInterpret))throw Error('No safe appearance-only revisions or clarification returned.');
+   return {...record,pending:record.pending.map(p=>p.canInterpret?{...p,reason:'Clarification needed — revise the note and review again.',canInterpret:false}:p),interpretation:'',clarification:message};
+  }
   if(result.currentDataUse&&result.currentDataUse!=='unchanged')throw Error('Data changes require manual review.');
   const candidate=structuredClone(record.after),changes=[],seen=new Set();
   for(const edit of result.appearanceEdits){
@@ -341,7 +355,7 @@
   '#meetingRevisions article{padding:12px;background:#24242a;border:1px solid #383840;border-radius:10px;overflow-wrap:anywhere}#meetingRevisions article label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;margin-bottom:8px}#meetingRevisions article input[type=checkbox]{width:auto;margin:0;flex:0 0 auto}#meetingRevisions article .mrEdit{align-items:flex-start;font-weight:400;padding-left:12px;margin:6px 0;gap:8px}#meetingRevisions .mrEdit span{min-width:0;overflow-wrap:anywhere}#meetingRevisions article div{font-size:13px;line-height:1.5;margin:5px 0}#meetingRevisions .mrPending{color:#e5c497}#meetingRevisions footer{position:sticky;bottom:0;margin:15px 0 -9px;padding:10px 0 9px;justify-content:flex-end;background:#19191d;border-top:1px solid #383840}#meetingRevisions [hidden]{display:none!important}</style>'+
   '<header><h2>Meeting revisions</h2><button data-close style="margin-left:auto" aria-label="Close">×</button></header>'+
   (demoMode?'<div class="mrSample"><span>Synthetic deck · No AI calls · Download to keep</span></div>':'<div class="mrSample"><span>Try the workflow without changing your current deck.</span><a data-demo target="_blank" rel="noopener noreferrer">Open sample ↗</a></div>')+
-  '<p>Upload or paste notes. Number each slide; blank lines or unnumbered headings end a slide’s group.</p>'+
+  '<p>Upload or paste notes. Number each slide; blank lines or unnumbered headings end a slide’s group. This review changes text and appearance, not chart data.</p>'+
   '<input type="file" accept=".txt,.md,.docx,text/plain,text/markdown" aria-label="Upload meeting notes">'+
   '<textarea aria-label="Meeting notes" maxlength="24000" placeholder="Slide 1: Title: Market overview&#10;Slide 2: Move legend to bottom&#10;All slides: Replace &quot;FY25&quot; with &quot;FY26&quot;"></textarea>'+
   '<div class="mrRow"><button data-review>Review changes</button><button data-ai hidden>Interpret remaining notes with AI</button><button data-undo hidden>Undo last revisions</button></div>'+
@@ -375,6 +389,7 @@
   }
   function draw(){
    list.replaceChildren();if(!plan)return;
+   const aiAvailable=!demoMode&&!location.hostname.endsWith('github.io');
    const valid=new Set(plan.records.flatMap(record=>record.changes.map(change=>choiceKey(record,change))));
    selected=new Set([...selected].filter(id=>valid.has(id)));
    for(const record of plan.records){
@@ -396,17 +411,19 @@
      editLabel.append(control,copy);card.append(editLabel);
     }
     for(const pending of record.pending)text(card,'Needs review: ',pending.line+' · '+pending.reason,'mrPending');
+    if(!aiAvailable&&record.pending.some(p=>p.canInterpret))text(card,'Try: ','Rewrite with an exact title, text replacement, legend/grid/label or formatting instruction. Edit data in Studio.','mrPending');
+    if(record.clarification)text(card,'AI clarification: ',record.clarification,'mrPending');
     if(record.interpretation)text(card,'AI suggestion: ',record.interpretation);
     list.append(card);
    }
    if(plan.unmapped.length){
-    const card=document.createElement('article');text(card,'Unassigned notes: ','Enter slide numbers or use AI mapping.','mrPending');
+    const card=document.createElement('article');text(card,'Unassigned notes: ',aiAvailable&&plan.unmapped.some(n=>n.canMap)?'Enter slide numbers or use AI mapping.':'Enter exact slide numbers and supported text or appearance changes.','mrPending');
     for(const item of plan.unmapped)text(card,'• ',item.line+' · '+item.reason,'mrPending');
     list.append(card);
    }
    const pending=plan.records.filter(r=>r.pending.some(p=>p.canInterpret));
    const unassigned=plan.unmapped.filter(n=>n.canMap);
-   ai.hidden=disclosure.hidden=(!pending.length&&!unassigned.length)||demoMode||location.hostname.endsWith('github.io');
+   ai.hidden=disclosure.hidden=(!pending.length&&!unassigned.length)||!aiAvailable;
    ai.disabled=!!controller||pending.length>6||unassigned.length>50||unassigned.some(n=>n.line.length>1200)||unassigned.map(n=>n.line).join('\n').length>12000;
    disclosure.textContent=ai.disabled&&!controller?'Review up to six AI-targeted slides or 50 short unassigned notes per batch.':'AI sends slide labels, unresolved notes and targeted slide text/appearance to the configured provider. No table values or web research. AI edits start unselected.';
    review.disabled=!!controller;syncSelection();syncUndo();

@@ -164,6 +164,17 @@ assert.equal(aiSelection.changes.filter(c=>c.origin==='ai').length,1);
 assert.equal(aiSelection.changes.filter(c=>c.origin==='explicit').length,1);
 const localOnly=selectRevision(aiSelection,new Set(aiSelection.changes.filter(c=>c.origin==='explicit').map(c=>c.id)));
 assert.equal(localOnly.after.title,'Explicit title');assert.equal(localOnly.after.legendPosition,'top');
+// A correct clarification-only provider result is display-only, not a draft
+// edit or resolution of the original ambiguous note.
+const clarifyPlan=proposeMeeting('Slide 1: Title: Reviewed title\nSlide 1: Make the Q2 revenue number bigger.',meetingDeck),clarifyRecord=clarifyPlan.records[0];
+const clarification={message:'Do you mean a larger label or a different value? Confirm the exact appearance target.',chart:null,dataOrigin:'clarification',currentDataUse:'unchanged',appearanceEdits:[],overlayEdits:[],pointStyleEdits:[],pointStylesOnly:false,sources:[],rowSources:[],datasetReferences:[],referenceSlides:[]};
+const beforeClarify=structuredClone(clarifyRecord),clarified=interpretMeetingResult(clarifyRecord,clarification);
+assert.deepEqual(clarified.changes,beforeClarify.changes);assert.deepEqual(clarified.before,beforeClarify.before);assert.deepEqual(clarified.after,beforeClarify.after);assert.deepEqual(clarifyRecord,beforeClarify);
+assert.equal(clarified.clarification,clarification.message);assert.equal(clarified.interpretation,'');assert.equal(clarified.pending.length,beforeClarify.pending.length);assert.equal(clarified.pending[0].line,beforeClarify.pending[0].line);assert.equal(clarified.pending[0].canInterpret,false);assert.match(clarified.pending[0].reason,/Clarification needed/);
+for(const bad of [{...clarification,chart:undefined},{...clarification,currentDataUse:'derived'},{...clarification,currentDataUse:undefined},{...clarification,dataOrigin:'web'},{...clarification,sources:[{title:'x'}]},{...clarification,rowSources:[['x']]},{...clarification,pointStylesOnly:true},{...clarification,overlayEdits:{}},{...clarification,datasetReferences:['x']},{...clarification,referenceSlides:['x']},{...clarification,rows:[['x',1]]},{...clarification,message:' '},{...clarification,message:'x'.repeat(401)},{...clarification,message:'x\u202ey'},{...clarification,message:'\uFE0F'},{...clarification,message:'\u034F'},{...clarification,message:'\u3164'},{...clarification,message:'?\u0301'},{...clarification,message:'Visible\uFE0F'}])assert.throws(()=>interpretMeetingResult(clarifyRecord,bad),/No safe appearance-only/);
+assert.throws(()=>interpretMeetingResult({...clarifyRecord,pending:[]},clarification),/No safe appearance-only/);
+for(const message of ['¿Qué gráfico?','कौन-सी श्रेणी?','Ποιο γράφημα;','<em>Confirm target.</em>'])assert.equal(interpretMeetingResult(clarifyRecord,{...clarification,message}).clarification,message);
+assert.equal(clarifyRecord.pending[0].canInterpret,true);
 console.log('Meeting review safety passed: blank/new headings never inherit slide scope, explicit shorthand survives, no-op chains collapse, individual final-field selection and AI conflicts are protected.');
 
 // The first-time demo is deterministic, editable and does not mutate its foundation.

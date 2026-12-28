@@ -122,7 +122,12 @@
   for(const name of names)if(typeFor(name)&&!linkedParts.has(name))fail('Unreferenced or ambiguous workbook part');
   if([...links].some(([id,r])=>r.type===sheetType&&!used.has(id)))fail('Unlisted worksheet relationship');
   for(const kind of [styleType,stringType,themeType])if([...links.values()].filter(r=>r.type===kind).length>1)fail('Ambiguous workbook metadata relationships');
-  return {zip,links,sheets,sourceSHA256:await hash(bytes)};
+  // Precision-as-displayed can have already rounded stored numeric data,
+  // even if the selected cell currently uses General. Fail closed for all
+  // selected numeric cells if the workbook setting is false or ambiguous.
+  const calc=direct(workbook,'calcPr',S,true),fullPrecision=attr(calc,'fullPrecision');
+  const numericPrecision=(!calc||!calc.textContent.trim()&&!kids(calc).length&&Array.from(calc.attributes||[]).every(a=>!a.namespaceURI||a.namespaceURI==='http://www.w3.org/2000/xmlns/'))&&(fullPrecision==null||['1','true'].includes(fullPrecision));
+  return {zip,links,sheets,numericPrecision,sourceSHA256:await hash(bytes)};
  }
  async function inspect(file){const x=await context(file);return freeze({sourceSHA256:x.sourceSHA256,sheets:x.sheets.map(s=>({...s,sourceSHA256:x.sourceSHA256}))})}
  function assertSelection(x,selection){
@@ -135,7 +140,10 @@
   const part=relationPart(x,styleType);if(!part)return null;
   const node=await x.zip.xml(part);rootCheck(node,'styleSheet',S);
   // Existing Excel default fonts/fills/borders/alignment are not interpreted.
-  // Number formats are deliberately restricted to unambiguous General.
+  // Number formats are deliberately restricted to General plus explicit
+  // built-in plain number display formats 1–4. No custom declarations.
+  // ISO/IEC 29500 §18.8.30 (numFmt), and Microsoft MS-OI29500 §18.8.45 (xf):
+  // a differing cell format must explicitly apply its number format.
   excelMetadata(node,'styleSheet');
   const formats=direct(node,'numFmts',S,true);if(formats&&(kids(formats).length||attr(formats,'count')!==null&&attr(formats,'count')!=='0'))fail('Custom number formats are unsupported');
   const baseNode=direct(node,'cellStyleXfs'),xfNode=direct(node,'cellXfs'),bases=kids(baseNode),xfs=kids(xfNode);
@@ -144,15 +152,29 @@
   for(const xf of [...bases,...xfs]){rootCheck(xf,'xf',S);checkedChildren(xf,['alignment','protection']);if(!unsigned(attr(xf,'numFmtId')))fail('Ambiguous workbook number style')}
   return {bases,xfs};
  }
+ const plainFormatAttrs=new Set(['numFmtId','fontId','fillId','borderId','xfId','applyNumberFormat','applyFont','applyFill','applyBorder','applyAlignment','applyProtection','pivotButton','quotePrefix']);
+ const ordinaryFormat=record=>Array.from(record.attributes||[]).every(a=>a.namespaceURI==='http://www.w3.org/2000/xmlns/'||!a.namespaceURI&&plainFormatAttrs.has(a.localName)&&(/^(?:numFmtId|fontId|fillId|borderId|xfId)$/.test(a.localName)?unsigned(a.value):bool(a.value)))&&kids(record).every(c=>!kids(c).length);
+ const notTrue=value=>value===null||['0','false'].includes(value);
  function verifiedStyle(cell,kind,style){
   const raw=attr(cell,'s');if(!style){if(raw!==null)fail('Cell style cannot be verified');return}
   if(raw!==null&&!unsigned(raw))fail('Invalid cell style');
   const xf=style.xfs[raw===null?0:Number(raw)],baseId=attr(xf,'xfId'),apply=attr(xf,'applyNumberFormat');
   if(!xf||baseId!==null&&!unsigned(baseId)||!style.bases[baseId===null?0:Number(baseId)]||attr(style.bases[baseId===null?0:Number(baseId)],'numFmtId')!=='0'||apply!==null&&!['0','1','false','true'].includes(apply))fail('Ambiguous inherited cell number style');
   const fmt=attr(xf,'numFmtId');
-  if(fmt==='0')return;
+  if(fmt==='0')return '0';
   if(kind==='text'&&fmt==='49'&&['1','true'].includes(apply))return;
-  fail('Only unambiguous General numeric cells and plain text cells are supported; dates, times, percent and custom styles are refused');
+  if(kind==='numeric'&&['1','2','3','4'].includes(fmt)){
+   // ID 1: 0; 2: 0.00; 3: #,##0; 4: #,##0.00. These only display
+   // the stored <v> number with rounding/grouping. We do not render,
+   // parse the display string, round, rescale, or change raw precision.
+   // Require a directly applied, nondefault cell XF and an explicitly
+   // linked General parent. A missing/false apply or unresolved
+   // inheritance stays refused even if another implementation renders it.
+   const base=style.bases[Number(baseId)],baseApply=attr(base,'applyNumberFormat');
+   if(raw===null||raw==='0'||baseId===null||!base||attr(base,'xfId')!==null||!['1','true'].includes(apply)||baseApply!==null&&!['1','true'].includes(baseApply)||!ordinaryFormat(xf)||!ordinaryFormat(base)||!notTrue(attr(xf,'quotePrefix'))||!notTrue(attr(xf,'pivotButton'))||!notTrue(attr(base,'quotePrefix'))||!notTrue(attr(base,'pivotButton')))fail('Ambiguous applied plain number format');
+   return fmt;
+  }
+  fail('Only unambiguous General numeric cells, explicitly applied built-in plain number formats 1–4, and plain text cells are supported; dates, times, percent and custom styles are refused');
  }
  function plainString(node){
   const t=direct(node,'t');if(kids(node).length!==1||kids(t).length)fail('Rich, phonetic or complex workbook strings are unsupported');
@@ -160,7 +182,27 @@
   if(typeof value!=='string'||!value.length||value.length>4096||/[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}]/u.test(value)||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(value)||/^\s*[=+@-]/.test(value))fail('Blank, oversized or formula-like workbook text is unsupported');
   return value;
  }
- async function selectedTable(x,selection){
+ const binary64Mode='formatted-fraction-binary64';
+ // Explicit compatibility only: decimal spelling can differ while the Excel
+ // stored IEEE-754 binary64 value is identical. No display rounding is used.
+ function equivalentFormattedFraction(raw,formatId){
+  if(!['2','4'].includes(formatId)||typeof raw!=='string'||raw.length>400||!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw))fail('Unsupported formatted binary64 evidence');
+  const significant=raw.split(/[eE]/)[0].replace(/[^0-9]/g,'').replace(/^0+|0+$/g,'');
+  const n=Number(raw);
+  if(significant.length<16||significant.length>17||!Number.isFinite(n)||Number.isInteger(n)||Math.abs(n)<2.2250738585072014e-308||Math.abs(n)>1e100)fail('Unsupported formatted binary64 evidence');
+  // The strict native parser remains authoritative for the canonical form;
+  // Object.is compares the exact finite binary64 (including sign of zero).
+  const canonical=String(Number(n.toPrecision(15)));
+  if(!Object.is(Revision.parseNumericEdit(canonical),n))fail('Formatted number cannot be represented as identical binary64 within 15 significant decimals');
+  return canonical;
+ }
+ function precisionMode(options){
+  const mode=options?.precisionMode;
+  if(mode===undefined||mode==='strict')return 'strict';
+  if(mode===binary64Mode)return mode;
+  fail('Unsupported workbook precision mode');
+ }
+ async function selectedTable(x,selection,mode='strict',metricHeader=null,headerInspection=false){
   const sheet=assertSelection(x,selection),doc=await x.zip.xml(sheet.part);rootCheck(doc,'worksheet',S);
   if(doc.getElementsByTagNameNS('*','f').length)fail('Formula cells are unsupported, even when cached');
   if(doc.getElementsByTagNameNS('*','mergeCells').length)fail('Merged worksheet cells are unsupported');
@@ -174,7 +216,7 @@
   const style=await styles(x),sharedPart=relationPart(x,stringType),shared=sharedPart?await x.zip.xml(sharedPart):null;
   if(shared)rootCheck(shared,'sst',S);
   const strings=kids(shared),unique=attr(shared,'uniqueCount'),count=attr(shared,'count');if(strings.length>16000||strings.some(n=>n.localName!=='si'||n.namespaceURI!==S)||unique!=null&&unique!==String(strings.length)||count!=null&&(!unsigned(count)||Number(count)<strings.length))fail('Unsupported or oversized shared string table');
-  const data=[],types=[];
+  const data=[],types=[],equivalent=[];
   for(const [r,row] of rows.entries()){
    rootCheck(row,'row',S);if(attr(row,'r')!==String(r+1)||hidden(row)||attr(row,'s')!==null&&attr(row,'s')!=='0'||!absentOrFalse(attr(row,'customFormat')))fail('Missing, hidden or custom-styled worksheet row');
    const cells=kids(row),values=[],kind=[];
@@ -183,7 +225,13 @@
     rootCheck(cell,'c',S);const column=c<26?String.fromCharCode(65+c):'A'+String.fromCharCode(65+c-26);
     if(attr(cell,'r')!==column+(r+1)||attr(cell,'cm')!==null||attr(cell,'vm')!==null||attr(cell,'ph')!==null)fail('Missing, duplicate or unsupported worksheet cell identity');
     const cellType=attr(cell,'t'),t=cellType===null?'n':cellType;let value;
-    if(t==='n'){verifiedStyle(cell,'numeric',style);const v=direct(cell,'v');if(kids(cell).length!==1||kids(v).length)fail('Ambiguous raw numeric cell');value=v.textContent;Revision.parseNumericEdit(value);kind.push('numeric')}
+    if(t==='n'){if(!x.numericPrecision)fail('Precision-as-displayed or ambiguous workbook calculation precision is unsupported for numeric data');const fmt=verifiedStyle(cell,'numeric',style);const v=direct(cell,'v');if(kids(cell).length!==1||kids(v).length)fail('Ambiguous raw numeric cell');value=v.textContent;
+     try{Revision.parseNumericEdit(value)}catch(error){
+      if(mode!==binary64Mode||r===0||(!headerInspection&&data[0][c]!==metricHeader)||!['2','4'].includes(fmt))throw error;
+      const canonical=equivalentFormattedFraction(value,fmt);
+      if(!headerInspection)equivalent.push({sourceRecord:r+1,sourceColumn:metricHeader,cellCoordinate:column+(r+1),rawLexical:value,canonical,numberFormatId:Number(fmt)});
+     }
+     kind.push('numeric')}
     else if(t==='inlineStr'){verifiedStyle(cell,'text',style);if(kids(cell).length!==1)fail('Ambiguous inline text cell');value=plainString(direct(cell,'is'));kind.push('text')}
     else if(t==='s'){verifiedStyle(cell,'text',style);const v=direct(cell,'v'),raw=v.textContent;if(kids(cell).length!==1||kids(v).length||!unsigned(raw)||!strings[Number(raw)])fail('Invalid shared string reference');value=plainString(strings[Number(raw)]);kind.push('text')}
     else fail('Unsupported worksheet cell type (formula, date, error or Boolean)');
@@ -199,21 +247,38 @@
   // Numeric cells remain their original XML <v> strings, not Number() output.
   const csv=data.map(row=>row.map(value=>'"'+value.replace(/"/g,'""')+'"').join(',')).join('\n');
   if(!eq(Source.parseCSV(csv),data))fail('Worksheet lexical table cannot be represented exactly');
-  return {data,types,csv,selection:{...sheet,sourceSHA256:x.sourceSHA256}};
+  // Keep the source lexical table intact. Only explicitly opted-in mapped
+  // metric cells are represented canonically for the existing strict CSV engine.
+  if(!equivalent.length)return {data,types,csv,equivalent,selection:{...sheet,sourceSHA256:x.sourceSHA256}};
+  const canonicalData=data.map(row=>row.slice());
+  for(const item of equivalent)canonicalData[item.sourceRecord-1][headers.indexOf(item.sourceColumn)]=item.canonical;
+  const canonicalCSV=canonicalData.map(row=>row.map(value=>'"'+value.replace(/"/g,'""')+'"').join(',')).join('\n');
+  if(!eq(Source.parseCSV(canonicalCSV),canonicalData))fail('Canonical workbook table cannot be represented exactly');
+  return {data,types,csv:canonicalCSV,equivalent,selection:{...sheet,sourceSHA256:x.sourceSHA256}};
  }
  async function readSelected(file,selection){const x=await context(file),table=await selectedTable(x,structuredClone(selection));return freeze({selection:table.selection,headers:table.data[0],rows:table.data.slice(1),types:table.types.slice(1)})}
- async function prepare(plan,file,selection,mapping){
-  const target=structuredClone(plan),bind=structuredClone(mapping),selected=structuredClone(selection),x=await context(file),table=await selectedTable(x,selected);
+ // Explicit column discovery only; this reveals no numeric values or approval.
+ // Any equivalent value outside the subsequently mapped metric is refused at preview.
+ async function inspectPrecisionColumns(file,selection,options={}){
+  if(precisionMode(options)!==binary64Mode)fail('Explicit formatted-fraction precision mode required');
+  const x=await context(file),table=await selectedTable(x,structuredClone(selection),binary64Mode,null,true);
+  return freeze({selection:table.selection,headers:table.data[0],rowCount:table.data.length-1});
+ }
+ async function prepare(plan,file,selection,mapping,mode='strict'){
+  const target=structuredClone(plan),bind=structuredClone(mapping),selected=structuredClone(selection),x=await context(file),table=await selectedTable(x,selected,mode,bind?.sourceMetric);
   const headers=table.data[0],key=headers.indexOf(bind?.sourceKey),metric=headers.indexOf(bind?.sourceMetric);
   if(key<0||metric<0||key===metric||table.types.slice(1).some(row=>row[key]!=='text'||row[metric]!=='numeric'))fail('Map an explicit text category column and raw finite numeric metric column');
-  const sourceProposal=await Source.preview(target,table.csv,bind),proposal=freeze({format:'xlsx',sourceSHA256:x.sourceSHA256,selection:table.selection,sourceProposal});
+  const sourceProposal=await Source.preview(target,table.csv,bind),proposal=freeze({format:'xlsx',sourceSHA256:x.sourceSHA256,selection:table.selection,sourceProposal,...(mode===binary64Mode?{precisionMode:mode,binary64Evidence:table.equivalent}: {})});
   return {target,bind,table,proposal};
  }
- async function preview(plan,file,selection,mapping){return (await prepare(plan,file,selection,mapping)).proposal}
+ async function preview(plan,file,selection,mapping,options={}){return (await prepare(plan,file,selection,mapping,precisionMode(options))).proposal}
  async function stageSelection(plan,file,selection,mapping,proposal,selectedIds,options={}){
-  const reviewed=structuredClone(proposal),chosen=structuredClone(selectedIds),ack=options.acknowledgeOthers===true,current=await prepare(plan,file,selection,mapping);
+  const reviewed=structuredClone(proposal),chosen=structuredClone(selectedIds),ack=options.acknowledgeOthers===true,mode=precisionMode(options);
+  const current=await prepare(plan,file,selection,mapping,mode);
+  if(current.proposal.binary64Evidence?.length&&options.acknowledgeBinary64Equivalent!==true)fail('Explicitly acknowledge identical stored binary64 values, not identical decimal spellings or displayed numbers');
   if(!eq(reviewed,current.proposal))fail('Workbook, worksheet, mapping or proposal changed; preview and review again');
-  return Source.stageSelection(current.target,current.table.csv,current.bind,current.proposal.sourceProposal,chosen,{acknowledgeOthers:ack});
+  const staged=await Source.stageSelection(current.target,current.table.csv,current.bind,current.proposal.sourceProposal,chosen,{acknowledgeOthers:ack});
+  return mode===binary64Mode?{...staged,sourcePrecision:freeze({precisionMode:mode,sourceSHA256:current.proposal.sourceSHA256,selection:current.proposal.selection,canonicalCSV_SHA256:current.proposal.sourceProposal.sourceSHA256,binary64Evidence:current.proposal.binary64Evidence})}:staged;
  }
- const api=Object.freeze({inspect,readSelected,preview,stageSelection});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
+ const api=Object.freeze({inspect,readSelected,inspectPrecisionColumns,preview,stageSelection});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
 })(globalThis);

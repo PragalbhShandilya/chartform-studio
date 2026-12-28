@@ -1060,6 +1060,11 @@ assert.equal(meetingResult.chart,null);
 await assert.rejects(()=>generateChart({meetingRevision:true,prompt:'Create a new chart',chart},{
  key:'test-only',fetcher:async()=>new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({message:'New chart',chart})}]}]}))
 }),/appearance-only/);
+const clarificationQuestion='Which Q2 label or appearance change do you mean? Confirm the exact target; no data change.';
+const clarificationOnly=await generateChart({meetingRevision:true,prompt:'Make the Q2 revenue number bigger.',chart},{
+ key:'test-only',fetcher:async(_url,options)=>{const r=JSON.parse(options.body);assert.equal(r.tools,undefined);assert.deepEqual(JSON.parse(r.input).chart.rows,[]);assert.match(r.instructions,/appearanceEdits:\[\].*clarification question or limitation up to 400 characters/);return mockProviderJSON({message:clarificationQuestion,chart:null,dataOrigin:'clarification',currentDataUse:'unchanged',sources:[],rowSources:[],appearanceEdits:[],pointStyleEdits:[],overlayEdits:[]})}
+});
+assert.equal(clarificationOnly.message,clarificationQuestion);assert.equal(clarificationOnly.chart,null);assert.deepEqual(clarificationOnly.appearanceEdits,[]);
 console.log('Meeting proposal provider boundary passed (mock only).');
 let mappingRequest;
 const mappingPayload={meetingMapping:true,prompt:'Map notes',meetingNotes:['Forecast title needs work'],meetingSlides:[{number:1,title:'Sales',panels:[]},{number:2,title:'Forecast',panels:[]}]};

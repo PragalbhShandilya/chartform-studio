@@ -103,7 +103,8 @@
      hold(note,'Scope heading only; no change proposed.');continue
     }
     pendingChart=true;
-    hold(note,'Unresolved instruction or scope; use a fresh excerpt for the intended chart.');continue;
+    const relative=scope.mode==='seriesValues'&&(!explicit||selectedSlide)&&/^ *(?:increase|decrease|raise|lower|reduce|change|update) +.+ +by +.+$/i.test(rest);
+    hold(note,relative?'Relative changes are not supported. Confirm the approved final value and name the exact category, e.g. Set "Category" to <number>.':'Unresolved instruction or scope; use a fresh excerpt for the intended chart.');continue;
    }
    if(otherSeries){pendingChart=true;hold(note,'Ambiguous series reference; use a fresh excerpt for the intended chart.');continue}
    if(selectedSlide)pendingSlide=false;

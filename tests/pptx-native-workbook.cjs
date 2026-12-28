@@ -151,6 +151,147 @@ async function main(){
  }
  const rich=asXlsx(await editXlsx(raw,'xl/sharedStrings.xml',s=>s.replace('<si><t>Feb</t></si>','<si><r><t>Feb</t></r></si>'))),richSel=(await Workbook.inspect(rich)).sheets[0];await assert.rejects(()=>Workbook.preview(plan,rich,richSel,mapping),/Missing or ambiguous t|Complex|complex/);
  const custom=asXlsx(await editXlsx(raw,'xl/styles.xml',s=>s.replace('<fonts','<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts><fonts'))),cs=(await Workbook.inspect(custom)).sheets[0];await assert.rejects(()=>Workbook.preview(plan,custom,cs,mapping),/Custom number/);
+ // Narrow display-only built-in numeric formats, ISO 29500 IDs 1–4.
+ // The stored lexical <v> is more precise than the displayed number;
+ // neither grouping nor display rounding may affect the chart value.
+ const styledSheet=await editXlsx(raw,sheet,s=>s.replace('r="B3"','r="B3" s="1"').replace('7.0e0','7.2345'));
+ const stylesPart='xl/styles.xml';
+ const withFmt=async(id,modify=s=>s)=>asXlsx(await editXlsx(styledSheet,stylesPart,s=>modify(s.replace('numFmtId="9"','numFmtId="'+id+'"'))));
+ const formatPlans=[];
+ for(const id of ['1','2','3','4']){
+  const f=await withFmt(id),bytes=Buffer.from(new Uint8Array(await f.arrayBuffer())),sel=(await Workbook.inspect(f)).sheets[0],parsed=await Workbook.readSelected(f,sel);
+  assert.equal(sel.sourceSHA256,require('node:crypto').createHash('sha256').update(bytes).digest('hex'));
+  assert.deepEqual(parsed.rows,[['Mar','0'],['Feb','7.2345'],['Jan','20']]);
+  const proposed=await Workbook.preview(plan,f,sel,mapping),candidate=proposed.sourceProposal.candidates[0];
+  assert.equal(candidate.raw,'7.2345');assert.equal(candidate.before,8);assert.equal(candidate.after,7.2345);assert.equal(candidate.checked,false);
+  const edits=await Workbook.stageSelection(plan,f,sel,mapping,proposed,['row-1']);assert.deepEqual(edits.change.edits,[{rowIndex:1,expected:8,value:7.2345}]);
+  assert.deepEqual(Buffer.from(new Uint8Array(await f.arrayBuffer())),bytes);formatPlans.push({f,sel,proposed,edits});
+ }
+ // Opt-in binary64 compatibility never weakens the default lexical path.
+ const mode={precisionMode:'formatted-fraction-binary64'},ack={...mode,acknowledgeBinary64Equivalent:true};
+ const formattedTail=async(rawValue,id='2')=>asXlsx(await editXlsx((id==='9'?styledSheet:new Uint8Array(await (await withFmt(id)).arrayBuffer())),sheet,s=>s.replace('7.2345',rawValue)));
+ const tail='7.2344999999999997',tf=await formattedTail(tail),ts=(await Workbook.inspect(tf)).sheets[0];
+ await assert.rejects(()=>Workbook.readSelected(tf,ts));
+ await assert.rejects(()=>Workbook.preview(plan,tf,ts,mapping));
+ await assert.rejects(()=>Workbook.inspectPrecisionColumns(tf,ts));
+ const cols=await Workbook.inspectPrecisionColumns(tf,ts,mode);
+ assert.deepEqual(Object.keys(cols).sort(),['headers','rowCount','selection']);
+ assert.deepEqual(cols.headers,['Region','Actual USDm']);assert.equal(cols.rowCount,3);assert.equal(cols.selection.sourceSHA256,ts.sourceSHA256);
+ const wide=asXlsx(await editXlsx(new Uint8Array(await tf.arrayBuffer()),sheet,s=>s.replace('A1:B4','A1:C4').replace(/<row r="([1-4])">([\s\S]*?)<\/row>/g,(_,r,c)=>'<row r="'+r+'">'+c+(r==='1'?stringCell('C1','Other'):numberCell('C'+r,r==='3'?tail:'1',' s="1"'))+'</row>'))),wideSel=(await Workbook.inspect(wide)).sheets[0];
+ assert.deepEqual((await Workbook.inspectPrecisionColumns(wide,wideSel,mode)).headers,['Region','Actual USDm','Other']);
+ await assert.rejects(()=>Workbook.preview(plan,wide,wideSel,mapping,mode),/15 significant/);
+ const tp=await Workbook.preview(plan,tf,ts,mapping,mode);
+ assert.deepEqual(tp.binary64Evidence,[{sourceRecord:3,sourceColumn:'Actual USDm',cellCoordinate:'B3',rawLexical:tail,canonical:'7.2345',numberFormatId:2}]);
+ assert.equal(tp.sourceProposal.candidates[0].raw,'7.2345');assert.equal(tp.sourceProposal.candidates[0].checked,false);
+ assert.equal(tp.precisionMode,mode.precisionMode);assert.equal(tp.sourceSHA256,ts.sourceSHA256);
+ await assert.rejects(()=>Workbook.stageSelection(plan,tf,ts,mapping,tp,['row-1']));
+ await assert.rejects(()=>Workbook.stageSelection(plan,tf,ts,mapping,tp,['row-1'],mode),/Explicitly acknowledge/);
+ const forgedTail=structuredClone(tp);forgedTail.binary64Evidence[0].rawLexical='7.2345000000000000';
+ await assert.rejects(()=>Workbook.stageSelection(plan,tf,ts,mapping,forgedTail,['row-1'],ack),/proposal changed/);
+ const tstage=await Workbook.stageSelection(plan,tf,ts,mapping,tp,['row-1'],ack);
+ assert.deepEqual(tstage.change.edits,[{rowIndex:1,expected:8,value:7.2345}]);
+ assert.deepEqual(tstage.sourcePrecision.binary64Evidence,tp.binary64Evidence);assert.equal(tstage.sourcePrecision.sourceSHA256,ts.sourceSHA256);
+ for(const v of ['7.2345000000000006','7.2345000000000015','0.30000000000000004','1.2345678901234567','10000000000000001','10000000000000002','7.23449999999999971','1.2345678901234567e-400','-1.2345678901234567e-400','1.2345678901234567e301','2.2250738585072014e-308']){
+  const f=await formattedTail(v),sel=(await Workbook.inspect(f)).sheets[0];await assert.rejects(()=>Workbook.preview(plan,f,sel,mapping,mode),undefined,v);
+ }
+ for(const id of ['0','1','3','9','14','164']){
+  const f=await formattedTail(tail,id),sel=(await Workbook.inspect(f)).sheets[0];await assert.rejects(()=>Workbook.preview(plan,f,sel,mapping,mode),undefined,id);
+ }
+ const fmt4=await formattedTail(tail,'4'),fmt4sel=(await Workbook.inspect(fmt4)).sheets[0];assert.equal((await Workbook.preview(plan,fmt4,fmt4sel,mapping,mode)).binary64Evidence[0].numberFormatId,4);
+ await assert.rejects(()=>Workbook.stageSelection(plan,fmt4,fmt4sel,mapping,tp,['row-1'],ack),/proposal changed/);
+ await assert.rejects(()=>Workbook.preview(plan,tf,ts,{...mapping,sourceMetric:'Region'},mode));
+ const sameBytesDifferent=await formattedTail('7.234500000000000'),freshSel=(await Workbook.inspect(sameBytesDifferent)).sheets[0];await assert.rejects(()=>Workbook.stageSelection(plan,sameBytesDifferent,freshSel,mapping,tp,['row-1'],ack),/proposal changed/);
+ const originalXlsxBytes=Buffer.from(await tf.arrayBuffer()),changedXlsxBytes=Buffer.from(await fmt4.arrayBuffer());let currentBytes=originalXlsxBytes;
+ const mutableFile={name:'mutable.xlsx',size:originalXlsxBytes.length,arrayBuffer:async()=>Uint8Array.from(currentBytes).buffer};
+ const mutableSel=(await Workbook.inspect(mutableFile)).sheets[0],mutableP=await Workbook.preview(plan,mutableFile,mutableSel,mapping,mode);currentBytes=changedXlsxBytes;
+ await assert.rejects(()=>Workbook.stageSelection(plan,mutableFile,mutableSel,mapping,mutableP,['row-1'],ack));
+ const genuinePath=process.env.CHARTFORM_ACTUAL_FORMATTED_EXCEL_FIXTURE;
+ if(genuinePath){
+  const genuineBytes=fs.readFileSync(genuinePath),digest=require('node:crypto').createHash('sha256').update(genuineBytes).digest('hex');
+  assert.equal(digest,'3772d539cf401f732f8465f3db2adfc5a4defcc735a0bf1ee671019a8c679cf1');
+  const genuine=asXlsx(genuineBytes),gs=(await Workbook.inspect(genuine)).sheets[0];
+  const initial=await Revision.revise(deck,Revision.stageNotes(plan,'Slide 1: Series "Revenue", Category "Mar", Value: 30'),{JSZip:Zip});
+  const initialBytes=new Uint8Array(await initial.file.arrayBuffer()),initialFile=asFile(initialBytes),initialPlan=await Revision.preview(initialFile,1),initialSeries=initialPlan.series[0];
+  assert.deepEqual(initialSeries.values,[20,8,30]);const gm={...mapping,seriesId:initialSeries.id,formula:initialSeries.formula,sourceKey:'Month',sourceMetric:'Value'};
+  await assert.rejects(()=>Workbook.preview(initialPlan,genuine,gs,gm));
+  const gp=await Workbook.preview(initialPlan,genuine,gs,gm,mode);
+  assert.deepEqual(gp.binary64Evidence,[{sourceRecord:3,sourceColumn:'Value',cellCoordinate:'B3',rawLexical:tail,canonical:'7.2345',numberFormatId:2}]);
+  assert.deepEqual(gp.sourceProposal.summary,{matched:3,changed:1,unchanged:2});
+  const stage=await Workbook.stageSelection(initialPlan,genuine,gs,gm,gp,['row-1'],ack);
+  const result=await Revision.revise(initialFile,stage,{JSZip:Zip}),out=new Uint8Array(await result.file.arrayBuffer()),final=await Revision.preview(asFile(out),1);
+  assert.deepEqual(final.series[0].values,[20,7.2345,30]);assert.deepEqual(final.series[1].values,[30,40,50]);
+  await bytesIdenticalExcept(initialBytes,out,[initialPlan.identity.chartPart,initialPlan.identity.workbookPart]);
+  await bytesIdenticalExcept(await read(await zip(initialBytes),initialPlan.identity.workbookPart),await read(await zip(out),initialPlan.identity.workbookPart),['xl/worksheets/sheet1.xml']);
+  assert.deepEqual(fs.readFileSync(genuinePath),genuineBytes);assert.deepEqual(Buffer.from(await initialFile.arrayBuffer()),Buffer.from(initialBytes));
+  console.log('ACTUAL FORMATTED EXCEL exact binary64 / source bytes / untouched native parts PASS: '+digest);
+ }
+ console.log('Formatted binary64 opt-in evidence and strict refusals PASS');
+ const formatted=await Revision.revise(deck,formatPlans[3].edits,{JSZip:Zip}),formattedBytes=new Uint8Array(await formatted.file.arrayBuffer()),formattedPlan=await Revision.preview(asFile(formattedBytes),1);
+ assert.deepEqual(formattedPlan.series[0].values,[20,7.2345,0]);assert.deepEqual(formattedPlan.series[1].values,[30,40,50]);
+ await bytesIdenticalExcept(deckBytes,formattedBytes,[plan.identity.chartPart,plan.identity.workbookPart]);
+ const formattedZip=await zip(formattedBytes);await bytesIdenticalExcept(await read(a,plan.identity.workbookPart),await read(formattedZip,plan.identity.workbookPart),['xl/worksheets/sheet1.xml']);
+ assert.deepEqual(Buffer.from(new Uint8Array(await deck.arrayBuffer())),Buffer.from(deckBytes));
+ await assert.rejects(()=>Workbook.stageSelection(plan,formatPlans[1].f,formatPlans[0].sel,mapping,formatPlans[0].proposed,['row-1']),/source or selection changed/);
+ await assert.rejects(()=>Workbook.stageSelection(plan,formatPlans[1].f,formatPlans[1].sel,mapping,formatPlans[0].proposed,['row-1']),/proposal changed/);
+ await assert.rejects(()=>Workbook.preview(plan,formatPlans[1].f,formatPlans[1].sel,{...mapping,sourcePeriod:'2027'}),/match exactly/);
+ for(const id of ['5','6','7','8','9','10','11','12','13','14','18','22','27','37','40','45','48','49','59','62','164','01','1e0','-1']){
+  const f=id==='9'?asXlsx(styledSheet):await withFmt(id),sel=(await Workbook.inspect(f)).sheets[0];await assert.rejects(()=>Workbook.preview(plan,f,sel,mapping),/number style|General numeric/);
+ }
+ const rejectFormat=async(f,re=/Ambiguous applied|Ambiguous inherited|Custom number|Unsupported/)=>{const sel=(await Workbook.inspect(f)).sheets[0];await assert.rejects(()=>Workbook.preview(plan,f,sel,mapping),re)};
+ for(const edit of [
+  s=>s.replace(' applyNumberFormat="1"',''),
+  s=>s.replace('applyNumberFormat="1"','applyNumberFormat="0"'),
+  s=>s.replace('applyNumberFormat="1"','applyNumberFormat="false"'),
+  s=>s.replace('applyNumberFormat="1"','applyNumberFormat="yes"'),
+  s=>s.replace('xfId="0" applyNumberFormat="1"','applyNumberFormat="1"'),
+  s=>s.replace('xfId="0" applyNumberFormat="1"','xfId="99" applyNumberFormat="1"'),
+  s=>s.replace('<cellStyleXfs count="1"><xf numFmtId="0"','<cellStyleXfs count="1"><xf numFmtId="9"'),
+  s=>s.replace('<cellStyleXfs count="1"><xf numFmtId="0"','<cellStyleXfs count="1"><xf applyNumberFormat="0" numFmtId="0"'),
+  s=>s.replace('<cellStyleXfs count="1"><xf numFmtId="0"','<cellStyleXfs count="1"><xf xfId="0" numFmtId="0"'),
+  s=>s.replace('applyNumberFormat="1"','applyFont="maybe" applyNumberFormat="1"'),
+  s=>s.replace('applyNumberFormat="1"','quotePrefix="1" applyNumberFormat="1"'),
+  s=>s.replace('applyNumberFormat="1"','pivotButton="1" applyNumberFormat="1"'),
+  s=>s.replace('applyNumberFormat="1"','xmlns:x="urn:ambiguous" x:numFmtId="9" applyNumberFormat="1"'),
+  s=>s.replace('<fonts','<numFmts count="1"><numFmt numFmtId="2" formatCode="0%"/></numFmts><fonts'),
+  s=>s.replace('<fonts','<numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts><fonts'),
+ ])await rejectFormat(await withFmt('2',edit));
+ const booleanFormat=await withFmt('2',s=>s.replace('applyNumberFormat="1"','applyNumberFormat="true"')),booleanSel=(await Workbook.inspect(booleanFormat)).sheets[0];assert.equal((await Workbook.preview(plan,booleanFormat,booleanSel,mapping)).sourceProposal.candidates[0].after,7.2345);
+ const formattedInput=new Uint8Array(await formatPlans[1].f.arrayBuffer());
+ // Global precision setting is workbook-wide even for General. It must be
+ // absent/a valid true declaration for any selected numeric worksheet.
+ const withPrecision=(bytes,val)=>editXlsx(bytes,'xl/workbook.xml',s=>s.replace('calcId="191029"','calcId="191029" fullPrecision="'+val+'"'));
+ for(const bytes of [raw,formattedInput,excelMeta]){
+  for(const val of ['0','false','maybe','','off','TRUE']){
+   const altered=asXlsx(await withPrecision(bytes,val)),sel=(await Workbook.inspect(altered)).sheets[0];
+   await assert.rejects(()=>Workbook.readSelected(altered,sel),/Precision-as-displayed/);
+   await assert.rejects(()=>Workbook.preview(plan,altered,sel,mapping),/Precision-as-displayed/);
+  }
+  for(const val of ['1','true']){
+   const accepted=await withPrecision(bytes,val),f=asXlsx(accepted),sel=(await Workbook.inspect(f)).sheets[0],t=await Workbook.readSelected(f,sel);
+   assert.equal(sel.sourceSHA256,require('node:crypto').createHash('sha256').update(accepted).digest('hex'));
+   assert.deepEqual(t.rows,bytes===formattedInput?[['Mar','0'],['Feb','7.2345'],['Jan','20']]:table.rows);
+   const fresh=await Workbook.preview(plan,f,sel,mapping);assert.equal(fresh.sourceProposal.candidates[0].raw,bytes===formattedInput?'7.2345':'7.0e0');
+  }
+ }
+ const absentCalc=asXlsx(await editXlsx(raw,'xl/workbook.xml',s=>s.replace('<calcPr calcId="191029"/>',''))),absentSel=(await Workbook.inspect(absentCalc)).sheets[0];assert.deepEqual((await Workbook.readSelected(absentCalc,absentSel)).rows,table.rows);
+ const generalUnsafe=asXlsx(await withPrecision(raw,'false')),generalUnsafeSel=(await Workbook.inspect(generalUnsafe)).sheets[0];
+ await assert.rejects(()=>Workbook.stageSelection(plan,generalUnsafe,selected,mapping,p,['row-1']),/source or selection changed/);
+ await assert.rejects(()=>Workbook.stageSelection(plan,generalUnsafe,generalUnsafeSel,mapping,p,['row-1']),/Precision-as-displayed/);
+ for(const mutation of [
+  s=>s.replace('<calcPr calcId="191029"/>','<calcPr calcId="191029" xmlns:x="urn:ambiguous" x:fullPrecision="false"/>'),
+  s=>s.replace('<calcPr calcId="191029"/>','<calcPr calcId="191029"><unsupported/></calcPr>'),
+  s=>s.replace('<calcPr calcId="191029"/>','<calcPr calcId="191029">false</calcPr>'),
+ ])await rejectFormat(asXlsx(await editXlsx(raw,'xl/workbook.xml',mutation)),/Precision-as-displayed/);
+ for(const [mutate,re] of [
+  [s=>s.replace('7.2345','7.000000000000001'),/15 significant/],
+  [s=>s.replace('7.2345','3e-324'),/normal range/],
+  [s=>s.replace('7.2345','101'),/axis bounds/],
+  [s=>s.replace('7.2345','-1'),/axis bounds/],
+  [s=>s.replace('<v>7.2345</v>','<f>1+6</f><v>7.2345</v>'),/Formula cells/],
+  [s=>s.replace('r="A3" t="s"','r="A3" t="s" s="1"'),/General numeric/],
+  [s=>s.replace('</worksheet>','<conditionalFormatting sqref="B3"/> </worksheet>'),/Unsupported/],
+ ]){await rejectFormat(asXlsx(await editXlsx(formattedInput,sheet,mutate)),re)}
+ console.log('Explicit built-in numeric format IDs 1–4 preserve raw lexical 7.2345, identity, exact approved cell and untouched package; other IDs, custom, inherited, formula, display precision and bounds refused.');
  const changed=asXlsx(await editXlsx(raw,sheet,s=>s.replace('7.0e0','7.00e0')));await assert.rejects(()=>Workbook.stageSelection(plan,changed,selected,mapping,p,['row-1']),/source or selection changed/);
  const x2=(await Workbook.inspect(changed)).sheets[0];await assert.rejects(()=>Workbook.stageSelection(plan,changed,x2,mapping,p,['row-1']),/proposal changed/);
  const forged=structuredClone(p);forged.sourceProposal.candidates[0].raw='8';await assert.rejects(()=>Workbook.stageSelection(plan,source,selected,mapping,forged,['row-1']),/proposal changed/);

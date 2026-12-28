@@ -82,4 +82,10 @@ for(const categories of [['2026','2026','2027','2028'],['２０２６','2026','2
  p=Local.propose({...yearPlan,series:[{...yearPlan.series[0],categories},yearPlan.series[1]]},input('Change "2026" from 8 to 7.'));assert.equal(p.candidates.length,0);
 }
 i=input('Change "2026" from 8 to 7.');p=Local.propose(yearPlan,i);assert.throws(()=>Local.stageSelection({...yearPlan,series:[{...yearPlan.series[0],values:[5,9,null,10]},yearPlan.series[1]]},i,p,['n0']),/changed/);
+// Relative requests remain unsupported. The diagnostic asks for an approved
+// absolute target without interpreting the percentage or changing scope.
+for(const note of ['Increase Feb by 10%.','Slide 1: Reduce Feb by 2.','Change Feb by 10%.']){
+ p=Local.propose(plan,input(note+'\nSet Jan to 0.'));assert.equal(p.candidates.length,0);assert.match(p.unresolved[0].reason,/approved final value/);assert.match(p.unresolved[1].reason,/fresh clean excerpt/);
+}
+p=Local.propose(plan,input('Slide 2: Increase Feb by 10%.'));assert.doesNotMatch(p.unresolved[0].reason,/Relative changes/);
 console.log('Local natural meeting suggestions pass: exact title/series evidence, 0/decimals/exponents, unchecked selective draft, source/frame/input staleness, conflicts/scope/heading, unsupported/negation/no-op/precision, blank and source locks. No network, provider, UI or source writes.');
