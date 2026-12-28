@@ -2577,7 +2577,13 @@ function syncElementMotion(){
   const effect=document.createElement('select');effect.setAttribute('aria-label','Effect for '+track.name);
   for(const [value,text] of track.kind==='block'?[['fade','Fade in'],['rise','Rise from base'],['draw','Reveal left to right']]:track.kind==='bar'?[['rise','Rise from baseline'],['fade','Fade in']]:['slice','heatmap','box','funnel'].includes(track.kind)?[['fade','Fade in']]:[['draw','Draw from first point'],['fade','Fade in']]){const option=document.createElement('option');option.value=value;option.textContent=text;effect.append(option)}
   effect.add(new Option('Custom path','path'));
-  effect.value=track.effect;effect.onchange=()=>effect.value==='path'?editMotionPath(track):update({motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],effect:effect.value}}});
+  effect.value=track.effect;effect.onchange=()=>{
+   if(effect.value==='path'){
+    // The dialog is a draft: until Apply, keep the selector synchronized
+    // with the existing track, including when the dialog closes unchanged.
+    effect.value=track.effect;editMotionPath(track);
+   }else update({motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],effect:effect.value}}});
+  };
   const up=document.createElement('button'),down=document.createElement('button');up.type=down.type='button';up.textContent='↑';down.textContent='↓';
   up.setAttribute('aria-label','Move '+track.name+' earlier');down.setAttribute('aria-label','Move '+track.name+' later');up.disabled=index===0;down.disabled=index===plan.tracks.length-1;
   const move=offset=>{const order=plan.tracks.map(item=>item.key);[order[index],order[index+offset]]=[order[index+offset],order[index]];update({motionElementOrder:order})};
