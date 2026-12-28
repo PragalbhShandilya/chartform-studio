@@ -38,7 +38,12 @@
   }
   if(hashes.size!==1)fail('All targets must share the same original presentation.');
   for(const line of lines){
-   const match=/^ *(?:Slide|slide) ([1-9]\d*): +\S.* *$/.exec(line.text);
+   // A single top-level list wrapper may precede a complete explicit directive.
+   // No indentation, nested/numbered/checklist bullets or implicit headings.
+   // Keep the original raw line; the existing exact grammar sees only content.
+   const wrapper=/^[-*•] (?=(?:Slide|slide) )/u.exec(line.text),offset=wrapper?.[0].length||0;
+   line.directiveText=line.text.slice(offset);line.evidenceOffset=offset;
+   const match=/^ *(?:Slide|slide) ([1-9]\d*): +\S.* *$/.exec(line.directiveText);
    if(!match||line.text.length>400||unsafe.test(line.text))fail('Line '+line.line+': explicitly name the slide and a complete instruction; nothing was staged.');
    const group=bySlide.get(Number(match[1]));
    if(!group)fail('Line '+line.line+': instruction names an unselected slide; nothing was staged.');
@@ -50,7 +55,7 @@
  function build(targets,notesText){
   const groups=route(targets,notesText),candidates=[];
   for(const group of groups){
-   const input={...group.input,notesText:group.lines.map(l=>l.text).join('\n')};
+   const input={...group.input,notesText:group.lines.map(l=>l.directiveText).join('\n')};
    const proposal=Local.propose(group.plan,input);
    if(proposal.unresolved.length||proposal.candidates.length!==group.lines.length){
     const unresolved=proposal.unresolved[0],line=unresolved?group.lines[unresolved.line-1]?.line:group.lines[0].line;
@@ -59,7 +64,11 @@
    group.local={input,proposal};
    for(const c of proposal.candidates){
     const line=group.lines[c.line-1];
-    candidates.push({...structuredClone(c),id:line.id,line:line.line,slideNumber:group.plan.identity.slideNumber,checked:false});
+    const evidence=structuredClone(c.evidence),offset=line.evidenceOffset;
+    evidence.start+=offset;evidence.end+=offset;
+    if(evidence.previous){evidence.previous.start+=offset;evidence.previous.end+=offset}
+    if(line.text.slice(evidence.start,evidence.end)!==evidence.literal||evidence.previous&&line.text.slice(evidence.previous.start,evidence.previous.end)!==evidence.previous.literal)fail('Original note evidence changed; nothing was staged.');
+    candidates.push({...structuredClone(c),id:line.id,line:line.line,text:line.text,evidence,slideNumber:group.plan.identity.slideNumber,checked:false});
    }
   }
   return {groups,proposal:freeze({notesText,targets:groups.map(g=>({identity:structuredClone(g.plan.identity),planSnapshot:structuredClone(g.plan),input:g.local.input})),candidates:candidates.sort((a,b)=>a.line-b.line)})};

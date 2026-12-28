@@ -35,13 +35,13 @@ async function main(){
  // router; keep legacy drafts below as adversarial controls.
  const Meeting=require('../pptx-meeting-batch.js');
  const meetingTargets=[{plan:plans[0],mode:'title'},{plan:plans[1],mode:'seriesValues',seriesId:cost.change.seriesId},{plan:plans[2],mode:'seriesValues',seriesId:margin.change.seriesId}];
- const notes='Slide 3: Change Jan from 6 to 9.\nSlide 1: Set title to "Updated sales".\nSlide 2: Change Feb from 4 to 7.';
+ const notes='• Slide 3: Change Jan from 6 to 9.\n- Slide 1: Set title to "Updated sales".\n* Slide 2: Change Feb from 4 to 7.';
  const proposal=Meeting.propose(meetingTargets,notes);
  const selected=Meeting.stageSelection(meetingTargets,notes,proposal,proposal.candidates.map(c=>c.id));
  assert.deepEqual(selected.map(d=>d.change),[title,cost,margin].map(d=>d.change));
  assert.throws(()=>Meeting.propose(meetingTargets,notes.replace('from 4 to 7','from 5 to 7')),/Entire batch held/);
  for(const n of [2,3]){
-  const pairNotes='Slide 1: Set title to "Updated sales".\nSlide 2: Change Feb from 4 to 7.';
+  const pairNotes='- Slide 1: Set title to "Updated sales".\nSlide 2: Change Feb from 4 to 7.';
   const pair=Meeting.propose(meetingTargets.slice(0,2),pairNotes);
   const staged=n===2?Meeting.stageSelection(meetingTargets.slice(0,2),pairNotes,pair,pair.candidates.map(c=>c.id)):selected;
   const started=performance.now();
