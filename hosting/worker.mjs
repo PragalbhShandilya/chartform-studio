@@ -9,6 +9,21 @@ function hostedAIUser(request){
  // duplicate headers and control/whitespace characters; do not assume an ID prefix.
  return typeof value==='string'&&value.length>0&&value.length<=512&&/^[^\s,\x00-\x1f\x7f-\x9f]+$/u.test(value)?value:null;
 }
+// Count actual bytes before decoding or retaining another chunk. A declared
+// Content-Length alone is not an allocation or trust boundary.
+async function limitedText(request,limit){
+ if(Number(request.headers.get('content-length'))>limit)return null;
+ const reader=request.body?.getReader(),decoder=new TextDecoder();let text='',size=0;
+ if(reader)try{
+  while(true){
+   const {done,value}=await reader.read();if(done)break;
+   size+=value.byteLength;
+   if(size>limit){try{await reader.cancel()}catch{/* still refuse oversized input */}return null;}
+   text+=decoder.decode(value,{stream:true});
+  }
+ }finally{reader.releaseLock()}
+ return {text:text+decoder.decode(),size};
+}
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url),path=url.pathname;
  const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
@@ -27,12 +42,9 @@ export default {async fetch(request,env,ctx){
   if(recent.length>=20)return json({error:'Please wait before sending more AI requests'},429);
   recent.push(now);requests.set(owner,recent);
   try{
-   if(Number(request.headers.get('content-length'))>200000)return json({error:'Request is too large'},413);
-   // Count incoming bytes even when the client omitted Content-Length.
-   const reader=request.body?.getReader();let text='',size=0;const decoder=new TextDecoder();
-   if(reader)while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>200000){await reader.cancel();return json({error:'Request is too large'},413);}text+=decoder.decode(value,{stream:true});}
-   text+=decoder.decode();
-   const body=JSON.parse(text),options={key:env.OPENAI_API_KEY,model:env.OPENAI_MODEL||'gpt-6-luna',signal:request.signal};
+   const input=await limitedText(request,200000);
+   if(!input)return json({error:'Request is too large'},413);
+   const body=JSON.parse(input.text),options={key:env.OPENAI_API_KEY,model:env.OPENAI_MODEL||'gpt-6-luna',signal:request.signal};
    // Forward progress immediately and finish with one result or error event.
    if(body.stream===true){
     const stream=new TransformStream(),writer=stream.writable.getWriter(),encoder=new TextEncoder();
@@ -58,23 +70,23 @@ export default {async fetch(request,env,ctx){
 // Links are capabilities scoped to people who already have access to this Site.
 // Use the platform identity, never an editor name or owner flag supplied by a browser.
 async function sharedProject(request,env,json){
- const user=request.headers.get('oai-authenticated-user-id');
+ const user=hostedAIUser(request);
  if(!user)return json({error:'Sign in to the Chartform workspace first'},401);
  if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin||
     request.headers.get('content-type')?.split(';')[0]!=='application/json')return json({error:'Invalid sharing request'},403);
  if(!env.BUCKET)return json({error:'Shared storage is unavailable'},503);
  const limit=8*1024*1024;
- if(Number(request.headers.get('content-length'))>limit)return json({error:'Shared projects support up to 8 MB'},413);
- const body=await request.arrayBuffer();
- if(body.byteLength>limit)return json({error:'Shared projects support up to 8 MB'},413);
+ let bounded;
+ try{bounded=await limitedText(request,limit)}catch{return json({error:'Invalid sharing request'},400)}
+ if(!bounded)return json({error:'Shared projects support up to 8 MB'},413);
  let input;
- try{input=JSON.parse(new TextDecoder().decode(body))}catch{}
+ try{input=JSON.parse(bounded.text)}catch{}
  const {op,session,slides,revision,focus}=input||{};
  const key=op==='create'?crypto.randomUUID():input?.room;
  const valid=id=>typeof id==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
  if(!valid(key)||!valid(session)||!['create','join','sync','presence','leave','stop','frame','watch','aiFrame','cursor'].includes(op))return json({error:'Invalid sharing link'},400);
  if(op==='frame'||op==='watch'||op==='aiFrame'||op==='cursor'){
-  if(!env.DB||!valid(focus)||!Number.isSafeInteger(revision)||body.byteLength>(op==='aiFrame'?350000:24576))return json({error:'Invalid preview'},400);
+  if(!env.DB||!valid(focus)||!Number.isSafeInteger(revision)||bounded.size>(op==='aiFrame'?350000:24576))return json({error:'Invalid preview'},400);
   return motionRequest(input,user,env.DB,json);
  }
  if(op==='create'||slides!==undefined){
