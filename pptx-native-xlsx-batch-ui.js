@@ -33,9 +33,9 @@
   @media(max-width:560px){#pptxXlsxBatch{padding:12px}#pptxXlsxBatch .pxbGrid{grid-template-columns:minmax(0,1fr)}}@media(max-height:500px){#pptxXlsxBatch{padding:10px}#pptxXlsxBatch footer{padding-top:5px}}
   </style><header><h2 id="pxbHeading">Refresh multiple original PPTX slides</h2><button data-pxb-close type="button" aria-label="Close">×</button></header>
   <div class="pxbBody"><p data-pxb-intro>Update existing numeric chart values on two or three independent native chart slides from one local values-only XLSX. Both files stay on this device. Review exact changes and download one separate copy.</p>
-  <label>Original PPTX (25 MB / 30 slides)<input data-pxb-pptx type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label><p data-pxb-pptx-status role="status">Choose the original presentation.</p>
+  <label><span data-pxb-pptx-label>Original PPTX (25 MB / 30 slides)</span><input data-pxb-pptx type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label><p data-pxb-pptx-status role="status">Choose the original presentation.</p>
   <label>Current values-only XLSX (2 MB, up to 10 worksheets)<input data-pxb-xlsx type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><p data-pxb-xlsx-status role="status">Choose one current workbook.</p>
-  <div class="pxbMode" role="group" aria-label="Refresh scope"><label><input type="radio" name="pxbMode" data-pxb-distinct checked>One chart per slide</label><label><input type="radio" name="pxbMode" data-pxb-same>Charts on one slide</label></div>
+  <div class="pxbMode" role="group" aria-label="Refresh scope"><label><input type="radio" name="pxbMode" data-pxb-distinct checked>One chart per slide</label><label><input type="radio" name="pxbMode" data-pxb-same>Charts on one slide</label><label><input type="radio" name="pxbMode" data-pxb-large>4–5 separate slides</label></div>
   <div data-pxb-dashboard-scope hidden><label>Dashboard slide<select data-pxb-dashboard></select></label><p data-pxb-dashboard-status role="status"></p><div data-pxb-map class="pxbMap" aria-hidden="true" hidden></div><p data-pxb-map-caption hidden>Chart frame positions on the original slide. Shaded frames are selected.</p></div>
   <p data-pxb-instructions>Choose a different visible chart slide and one verified series on each. Map an exact text category column and General numeric metric column, then declare matching units and periods. No new or missing categories, blanks, formulas or conversion.</p>
   <div data-pxb-targets></div><button type="button" data-pxb-add>Add third slide</button>
@@ -45,18 +45,21 @@
   <p data-pxb-status role="status" tabindex="-1"></p></div><footer><button data-pxb-download type="button">Download revised batch</button></footer>`;
   document.body.append(modal);
   const q=s=>modal.querySelector(s),body=q('.pxbBody'),pptx=q('[data-pxb-pptx]'),xlsx=q('[data-pxb-xlsx]'),pptxStatus=q('[data-pxb-pptx-status]'),xlsxStatus=q('[data-pxb-xlsx-status]'),
-   targets=q('[data-pxb-targets]'),add=q('[data-pxb-add]'),sameRadio=q('[data-pxb-same]'),distinctRadio=q('[data-pxb-distinct]'),dashboard=q('[data-pxb-dashboard]'),dashboardScope=q('[data-pxb-dashboard-scope]'),dashboardStatus=q('[data-pxb-dashboard-status]'),frameMap=q('[data-pxb-map]'),preview=q('[data-pxb-preview]'),review=q('[data-pxb-review]'),candidates=q('[data-pxb-candidates]'),
+   targets=q('[data-pxb-targets]'),add=q('[data-pxb-add]'),sameRadio=q('[data-pxb-same]'),distinctRadio=q('[data-pxb-distinct]'),largeRadio=q('[data-pxb-large]'),dashboard=q('[data-pxb-dashboard]'),dashboardScope=q('[data-pxb-dashboard-scope]'),dashboardStatus=q('[data-pxb-dashboard-status]'),frameMap=q('[data-pxb-map]'),preview=q('[data-pxb-preview]'),review=q('[data-pxb-review]'),candidates=q('[data-pxb-candidates]'),
    stage=q('[data-pxb-stage]'),final=q('[data-pxb-final]'),finalText=q('[data-pxb-final-text]'),ack=q('[data-pxb-ack]'),download=q('[data-pxb-download]'),status=q('[data-pxb-status]');
   let original=null,source=null,slideChoices=[],dashCandidates=[],dashChoices=[],dashCatalog=null,dashEpoch=0,dashPending=false,sheetCatalog=null,originalEpoch=0,sourceEpoch=0,epoch=0,rows=[],proposal=null,staged=null,busy=false;
   const dashboardMode=()=>sameRadio.checked;
-  const batchEngine=()=>dashboardMode()?window.PptxNativeFrameXlsxBatch:window.PptxNativeXlsxBatch;
+  const largeMode=()=>largeRadio.checked,scopeMode=()=>dashboardMode()?'frame':largeMode()?'large':'distinct',minTargets=()=>largeMode()?4:2,maxTargets=()=>largeMode()?5:3;
+  const batchEngine=()=>dashboardMode()?window.PptxNativeFrameXlsxBatch:largeMode()?window.PptxNativeLargeXlsxBatch:window.PptxNativeXlsxBatch;
+  const expectedKind=()=>dashboardMode()?'nativeSameSlideFrameXlsxBatch':largeMode()?'nativeLargeGeneralXlsxBatch':'nativeXlsxBatch';
+  const originalWithinScope=()=>!!original&&(!largeMode()||original.size<=8*1024*1024);
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const msg=error=>String(error?.message||error||'Could not verify the selection.').slice(0,350);
   const option=(label,value='',disabled=false)=>{const result=new Option(label,value);result.disabled=disabled;return result};
   function feedback(message,focus=false){status.textContent=message;if(focus&&modal.open){status.focus({preventScroll:true});status.scrollIntoView({block:'nearest'})}}
   function clearFinal(){staged=null;ack.checked=false;final.hidden=true;finalText.textContent=''}
   function invalidate(message=''){epoch++;busy=false;proposal=null;review.hidden=true;candidates.replaceChildren();clearFinal();feedback(message)}
-  function resetDeclarations(row){for(const field of row.fields)field.value=''}
+  function resetDeclarations(row){for(const field of row.fields)field.value='';if(row.confirm)row.confirm.checked=false}
   function vals(select,items,placeholder){const previous=select.value;select.replaceChildren(option(placeholder),...items);if([...select.options].some(o=>o.value===previous&&!o.disabled))select.value=previous;else select.value=''}
   function slideOptions(){for(const row of rows){const other=new Set(rows.filter(r=>r!==row).map(r=>r.slide.value).filter(Boolean));vals(row.slide,slideChoices.map(s=>option('Slide '+s.index+' · '+(s.title||'Untitled')+(s.eligible?'':' · unavailable'),String(s.index),!s.eligible||other.has(String(s.index)))),'Choose a slide…')}}
   function sheetOptions(){for(const row of rows)vals(row.sheet,(sheetCatalog?.sheets||[]).map(s=>option(s.name+(s.selectable?'':' · unavailable'),s.sheetId,!s.selectable)),'Choose a worksheet…')}
@@ -81,30 +84,32 @@
   function mappingTarget(row){
    const selected=row.plan?.series.find(s=>s.id===row.series.value),sheet=row.selection;
    const frame=dashboardMode()?row.selectedFrame:null,select=dashboardMode()?row.frame:row.slide;
-   if(!selected||!sheet||!row.table||(!dashboardMode()&&Number(row.slide.value)!==row.plan.identity.slideNumber)||(dashboardMode()&&(!frame||row.frame.value!==frame.frameId||Number(dashboard.value)!==row.plan.identity.slideNumber))||row.sheet.value!==sheet.sheetId||
+   if(!selected||!sheet||!row.table||largeMode()&&(!row.largeFrame||!row.confirm?.checked)||(!dashboardMode()&&Number(row.slide.value)!==row.plan.identity.slideNumber)||(dashboardMode()&&(!frame||row.frame.value!==frame.frameId||Number(dashboard.value)!==row.plan.identity.slideNumber))||row.sheet.value!==sheet.sheetId||
     !same(row.table.selection,sheet)||!row.key.value||!row.metric.value||row.fields.some(f=>!f.value)||
     [select,row.series,row.sheet,row.key,row.metric].some(select=>!select.selectedOptions[0]||select.selectedOptions[0].disabled))return null;
    const [chartUnit,sourceUnit,chartPeriod,sourcePeriod]=row.fields.map(f=>f.value);
-   return {identity:row.plan.identity,...(frame?{geometry:frame.geometry}:{}),selection:sheet,mapping:{seriesId:selected.id,seriesName:selected.name,formula:selected.formula,sourceKey:row.key.value,sourceMetric:row.metric.value,chartUnit,sourceUnit,chartPeriod,sourcePeriod}};
+   if(largeMode()&&(chartUnit!==sourceUnit||chartPeriod!==sourcePeriod||row.table.rows.length>200))return null;
+   return {identity:row.plan.identity,...(frame?{geometry:frame.geometry}:{}),...(largeMode()?{declarationsConfirmed:true}:{}),selection:sheet,mapping:{seriesId:selected.id,seriesName:selected.name,formula:selected.formula,sourceKey:row.key.value,sourceMetric:row.metric.value,chartUnit,sourceUnit,chartPeriod,sourcePeriod}};
   }
   const currentTargets=()=>rows.map(mappingTarget);
   const selectedIds=()=>[...candidates.querySelectorAll('input:checked')].map(el=>el.value);
-  function ready(){return !!original&&!!source&&pptx.files[0]===original&&xlsx.files[0]===source&&rows.length>=2&&rows.length<=3&&rows.every(r=>!r.planPending&&!r.sheetPending)&&currentTargets().every(Boolean)&&new Set(rows.map(r=>dashboardMode()?r.frame.value:r.slide.value)).size===rows.length&&(!dashboardMode()||!!dashCatalog&&!dashPending&&!!dashboard.value)}
+  function ready(){return originalWithinScope()&&!!source&&pptx.files[0]===original&&xlsx.files[0]===source&&rows.length>=minTargets()&&rows.length<=maxTargets()&&rows.every(r=>!r.planPending&&!r.sheetPending)&&currentTargets().every(Boolean)&&new Set(rows.map(r=>dashboardMode()?r.frame.value:r.slide.value)).size===rows.length&&(!dashboardMode()||!!dashCatalog&&!dashPending&&!!dashboard.value)}
   function buttons(){
-   const files=!!original&&!!source;
+   const files=originalWithinScope()&&!!source;
    dashboard.disabled=!files||dashPending||!dashChoices.some(s=>s.eligible);
    for(const row of rows){
     row.slide.disabled=dashboardMode()||!files||!slideChoices.length;row.frame.disabled=!dashboardMode()||!files||!dashCatalog||dashPending;row.slide.closest('label').hidden=dashboardMode();row.frame.closest('label').hidden=!dashboardMode();row.series.disabled=!row.plan||row.planPending;
     row.sheet.disabled=!files||!sheetCatalog;row.key.disabled=!row.table;row.metric.disabled=!row.table;
     for(const field of row.fields)field.disabled=!row.plan||!row.table;
+    if(row.confirm){const [a,b,c,d]=row.fields.map(f=>f.value);row.confirm.disabled=!files||!row.plan||!row.table||row.planPending||row.sheetPending||!row.series.value||!row.key.value||!row.metric.value||row.key.value===row.metric.value||!a||!c||a!==b||c!==d}
     if(row.remove)row.remove.disabled=!files;
    }
-   add.disabled=!files||rows.length>=3||dashboardMode()&&(!dashCatalog||dashCatalog.frames.filter(f=>f.eligible).length<3);preview.disabled=busy||!ready();
-   stage.disabled=busy||!ready()||!proposal||!proposal.candidates.length||selectedIds().length!==proposal.candidates.length;ack.disabled=busy||!staged;
-   download.disabled=busy||!ready()||!staged||!ack.checked;
+   add.disabled=!files||rows.length>=maxTargets()||largeMode()&&slideChoices.filter(s=>s.eligible).length<5||dashboardMode()&&(!dashCatalog||dashCatalog.frames.filter(f=>f.eligible).length<3);preview.disabled=busy||!ready();
+   stage.disabled=busy||!ready()||!proposal||proposal.kind!==expectedKind()||!proposal.candidates.length||selectedIds().length!==proposal.candidates.length;ack.disabled=busy||!staged||staged.kind!==expectedKind()+'Review';
+   download.disabled=busy||!ready()||!staged||staged.kind!==expectedKind()+'Review'||!ack.checked;
   }
   function rowMessage(row,message){row.note.textContent=message}
-  function resetTarget(row){row.plan=null;row.selectedFrame=null;row.planPending=false;row.planToken++;row.series.replaceChildren(option('Choose a series…'));resetDeclarations(row)}
+  function resetTarget(row){row.plan=null;row.selectedFrame=null;row.largeFrame=null;row.planPending=false;row.planToken++;row.series.replaceChildren(option('Choose a series…'));resetDeclarations(row)}
   function resetSheet(row){row.selection=null;row.table=null;row.sheetPending=false;row.sheetToken++;row.key.replaceChildren(option('Choose text category…'));row.metric.replaceChildren(option('Choose numeric metric…'));resetDeclarations(row)}
   function selectField(parent,caption,key){
    const label=document.createElement('label'),select=document.createElement('select');select.dataset[key]='';label.append(caption,select);parent.append(label);return select;
@@ -113,19 +118,22 @@
    const label=document.createElement('label'),input=document.createElement('input');input.type='text';input.maxLength=160;input.autocomplete='off';input.dataset[key]='';label.append(caption,input);parent.append(label);return input;
   }
   function addRow(){
-   if(rows.length>=3)return;
+   if(rows.length>=maxTargets())return;
    const wrap=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent='Target '+(rows.length+1);wrap.append(legend);
    const grid=document.createElement('div');grid.className='pxbGrid';wrap.append(grid);
    const row={wrap,slide:selectField(grid,'Slide','pxbSlide'),frame:selectField(grid,'Native chart frame','pxbFrame'),series:selectField(grid,'Native series','pxbSeries'),sheet:selectField(grid,'Visible worksheet','pxbSheet'),key:selectField(grid,'Text category column','pxbKey'),metric:selectField(grid,'General numeric metric','pxbMetric'),planToken:0,sheetToken:0,plan:null,selection:null,table:null,planPending:false,sheetPending:false};
    row.fields=[field(grid,'Chart unit','pxbChartUnit'),field(grid,'Source unit','pxbSourceUnit'),field(grid,'Chart period','pxbChartPeriod'),field(grid,'Source period','pxbSourcePeriod')];
-   row.note=document.createElement('p');row.note.setAttribute('role','status');wrap.append(row.note);row.sheetNote=document.createElement('p');row.sheetNote.setAttribute('role','status');row.sheetNote.dataset.pxbSheetNote='';row.sheetNote.hidden=!dashboardMode();wrap.append(row.sheetNote);
+   if(largeMode()){const label=document.createElement('label'),confirm=document.createElement('input'),text=document.createElement('span');label.className='pxbCheck';confirm.type='checkbox';confirm.dataset.pxbConfirmDeclarations='';text.textContent='Confirm these current units and periods for this target';label.append(confirm,text);wrap.append(label);row.confirm=confirm;confirm.onchange=()=>{invalidate('Declaration confirmation changed. Preview again.');buttons()}}
+   row.note=document.createElement('p');row.note.setAttribute('role','status');wrap.append(row.note);row.sheetNote=document.createElement('p');row.sheetNote.setAttribute('role','status');row.sheetNote.dataset.pxbSheetNote='';row.sheetNote.hidden=!dashboardMode()&&!largeMode();wrap.append(row.sheetNote);
    resetTarget(row);resetSheet(row);rows.push(row);targets.append(wrap);slideOptions();frameOptions();sheetOptions();
-   if(rows.length===3){row.remove=document.createElement('button');row.remove.type='button';row.remove.textContent=dashboardMode()?'Remove third chart':'Remove third slide';row.remove.onclick=()=>{invalidate('Target removed. Review a fresh batch.');rows=rows.filter(r=>r!==row);wrap.remove();slideOptions();frameOptions();buttons();add.focus()};wrap.append(row.remove)}
+   if(rows.length===maxTargets()){row.remove=document.createElement('button');row.remove.type='button';row.remove.textContent=largeMode()?'Remove fifth slide':dashboardMode()?'Remove third chart':'Remove third slide';row.remove.onclick=()=>{invalidate('Target removed. Review a fresh batch.');rows=rows.filter(r=>r!==row);wrap.remove();slideOptions();frameOptions();buttons();add.focus()};wrap.append(row.remove)}
    row.slide.onchange=async()=>{
-    invalidate('Slide changed. Preview the current mappings again.');resetTarget(row);slideOptions();const n=Number(row.slide.value),file=original,token=row.planToken;
+    invalidate('Slide changed. Preview the current mappings again.');resetTarget(row);slideOptions();const n=Number(row.slide.value),file=original,token=row.planToken,mode=scopeMode();
     rowMessage(row,'');if(!n||!file){buttons();return}row.planPending=true;buttons();
-    const alive=()=>modal.open&&rows.includes(row)&&original===file&&pptx.files[0]===file&&row.planToken===token&&Number(row.slide.value)===n;
-    try{const plan=await PptxRevision.preview(file,n);if(!alive())return;if(plan.identity.kind||plan.valueConstraint||Object.hasOwn(plan.identity,'chartRelId'))throw Error('Choose an ordinary visible single-chart slide.');row.plan=plan;
+    const alive=()=>modal.open&&scopeMode()===mode&&rows.includes(row)&&original===file&&pptx.files[0]===file&&row.planToken===token&&Number(row.slide.value)===n;
+    try{const plan=await PptxRevision.preview(file,n);if(!alive())return;if(plan.hidden||plan.identity.kind||plan.valueConstraint||Object.hasOwn(plan.identity,'chartRelId'))throw Error('Choose an ordinary visible single-chart slide.');
+     if(mode==='large'){rowMessage(row,'Verifying exact native chart frame and placement…');const catalog=await PptxRevision.listChartFrames(file,n);if(!alive())return;const f=catalog.frames[0];if(catalog.hidden||catalog.frames.length!==1||!f?.supported||!f.identity||!f.geometry||!f.placement||f.chartType)throw Error('Choose a visible ordinary chart with verified placement.');const {chartRelId,...identity}=f.identity;if(!same(identity,plan.identity))throw Error('Chart identity changed. Choose again.');row.largeFrame=f}
+     row.plan=plan;
      const items=plan.series.map(s=>option(s.name,s.id,s.sourceErrors.some(Boolean)||s.values.some(v=>!PptxRevision.validNativeNumber(v))));vals(row.series,items,'Choose a series…');rowMessage(row,'Slide '+n+' verified. Choose a series with finite verified values.')}
     catch(error){if(alive())rowMessage(row,msg(error))}
     finally{if(alive()){row.planPending=false;buttons()}}
@@ -140,27 +148,28 @@
     catch(error){if(alive())rowMessage(row,msg(error))}finally{if(alive()){row.planPending=false;buttons()}}
    };
    row.sheet.onchange=async()=>{
-    invalidate('Worksheet changed. Preview the current mappings again.');resetSheet(row);const picked=sheetCatalog?.sheets.find(s=>s.sheetId===row.sheet.value&&s.selectable),file=source,token=row.sheetToken,frameMode=dashboardMode();
-    const sheetFeedback=message=>{if(frameMode)row.sheetNote.textContent=message;else rowMessage(row,message)};sheetFeedback('');if(!picked||!file){buttons();return}row.sheetPending=true;buttons();
-    const alive=()=>modal.open&&dashboardMode()===frameMode&&rows.includes(row)&&source===file&&xlsx.files[0]===file&&row.sheetToken===token&&row.sheet.value===picked.sheetId;
-    try{const table=await (frameMode?PptxNativeWorkbook.readSelectedGeneral(file,picked):PptxNativeWorkbook.readSelected(file,picked));if(!alive())return;row.selection=picked;row.table=table;
+    invalidate('Worksheet changed. Preview the current mappings again.');resetSheet(row);const picked=sheetCatalog?.sheets.find(s=>s.sheetId===row.sheet.value&&s.selectable),file=source,token=row.sheetToken,mode=scopeMode(),generalMode=mode!=='distinct';
+    const sheetFeedback=message=>{if(generalMode)row.sheetNote.textContent=message;else rowMessage(row,message)};sheetFeedback('');if(!picked||!file){buttons();return}row.sheetPending=true;buttons();
+    const alive=()=>modal.open&&scopeMode()===mode&&rows.includes(row)&&source===file&&xlsx.files[0]===file&&row.sheetToken===token&&row.sheet.value===picked.sheetId;
+    try{const table=await (generalMode?PptxNativeWorkbook.readSelectedGeneral(file,picked):PptxNativeWorkbook.readSelected(file,picked));if(!alive())return;if(mode==='large'&&table.rows.length>200)throw Error('This mode supports at most 200 matched rows per target. Choose a smaller complete table.');row.selection=picked;row.table=table;
      vals(row.key,table.headers.map((h,i)=>option(h,h,!table.types.every(r=>r[i]==='text'))),'Choose text category…');
      vals(row.metric,table.headers.map((h,i)=>option(h,h,!table.types.every(r=>r[i]==='numeric'))),'Choose numeric metric…');sheetFeedback(table.rows.length+' verified worksheet rows. Confirm columns, unit and period.')}
     catch(error){if(alive())sheetFeedback(PptxRevisionUI.workbookRecovery(msg(error)))}
     finally{if(alive()){row.sheetPending=false;buttons()}}
    };
-   for(const control of [row.series,row.key,row.metric,...row.fields])control.oninput=()=>{invalidate('Mapping or declaration changed. Preview again.');buttons()};
+   for(const control of [row.series,row.key,row.metric,...row.fields])control.oninput=()=>{if(row.confirm)row.confirm.checked=false;invalidate('Mapping or declaration changed. Preview again.');buttons()};
    return row;
   }
-  function resetRows(){for(const r of rows){r.planToken++;r.sheetToken++}rows=[];targets.replaceChildren();addRow();addRow();buttons()}
-  function updateMode(){dashboardScope.hidden=!dashboardMode();q('[data-pxb-intro]').textContent=dashboardMode()?'Refresh two or three independent native charts on one slide using one General values-only XLSX. Both files stay on this device. Review exact changes and download one separate copy.':'Update existing numeric chart values on two or three independent native chart slides from one local values-only XLSX. Both files stay on this device. Review exact changes and download one separate copy.';q('#pxbHeading').textContent=dashboardMode()?'Refresh charts on one slide':'Refresh multiple original PPTX slides';add.textContent=dashboardMode()?'Add third chart':'Add third slide';q('[data-pxb-instructions]').textContent=dashboardMode()?'Choose one visible slide and two or three distinct native chart frames. Map one verified series on each to an exact text category and General numeric worksheet column; confirm matching units and periods. No new categories, blanks, formulas or conversion.':'Choose a different visible chart slide and one verified series on each. Map an exact text category column and General numeric metric column, then declare matching units and periods. No new or missing categories, blanks, formulas or conversion.'}
-  for(const radio of [sameRadio,distinctRadio])radio.onchange=()=>{invalidate('Refresh scope changed. Choose fresh targets and approvals.');clearDashboard();updateMode();resetRows();if(dashboardMode())scanDashboards()};
+  function resetRows(){for(const r of rows){r.planToken++;r.sheetToken++}rows=[];targets.replaceChildren();for(let i=0;i<minTargets();i++)addRow();buttons()}
+  function originalStatus(){if(!original)return;const count=slideChoices.filter(s=>s.eligible).length;pptxStatus.textContent=largeMode()?original.size>8*1024*1024?'Larger reports require an original PPTX up to 8 MiB. Choose a smaller presentation.':count+' potential single-chart slides. Choose at least four; placement and exact identity are verified individually.':count+' potential single-chart slides · '+dashCandidates.length+' potential dashboard slides. Exact identities are verified locally.'}
+  function updateMode(){dashboardScope.hidden=!dashboardMode();q('[data-pxb-pptx-label]').textContent=largeMode()?'Original PPTX (8 MiB / 30 slides)':'Original PPTX (25 MB / 30 slides)';q('[data-pxb-intro]').textContent=largeMode()?'Update four or five distinct visible native chart slides from one local General values-only XLSX. Both files stay on this device; one separate verified copy. Limits: original 8 MiB compressed / 24 MiB expanded, source 2 MiB, up to 200 matched rows per target / 1,000 total. Operations stop at verification checkpoints after 60 seconds.':dashboardMode()?'Refresh two or three independent native charts on one slide using one General values-only XLSX. Both files stay on this device. Review exact changes and download one separate copy.':'Update existing numeric chart values on two or three independent native chart slides from one local values-only XLSX. Both files stay on this device. Review exact changes and download one separate copy.';q('#pxbHeading').textContent=largeMode()?'Refresh four or five original PPTX slides':dashboardMode()?'Refresh charts on one slide':'Refresh multiple original PPTX slides';add.textContent=largeMode()?'Add fifth slide':dashboardMode()?'Add third chart':'Add third slide';q('[data-pxb-instructions]').textContent=largeMode()?'Choose a different visible slide with one ordinary native chart for every target. Map one verified series, exact category and General numeric column, and confirm matching units and periods separately. No new or missing categories, blanks, formulas or conversion.':dashboardMode()?'Choose one visible slide and two or three distinct native chart frames. Map one verified series on each to an exact text category and General numeric worksheet column; confirm matching units and periods. No new categories, blanks, formulas or conversion.':'Choose a different visible chart slide and one verified series on each. Map an exact text category column and General numeric metric column, then declare matching units and periods. No new or missing categories, blanks, formulas or conversion.';originalStatus()}
+  for(const radio of [sameRadio,distinctRadio,largeRadio])radio.onchange=()=>{invalidate('Refresh scope changed. Choose fresh targets and approvals.');clearDashboard();updateMode();resetRows();if(!original&&pptx.files[0])pptx.onchange();else if(dashboardMode())scanDashboards()};
   dashboard.onchange=()=>{invalidate('Dashboard slide changed. Choose fresh chart frames and approvals.');dashCatalog=dashChoices.find(s=>s.eligible&&String(s.index)===dashboard.value)?.catalog||null;resetRows();frameOptions();dashboardStatus.textContent=dashCatalog?'Choose two or three different verified chart frames. Others remain unchanged.':'Choose a verified visible dashboard slide.';buttons()};
 
   pptx.onchange=async()=>{
-   invalidate('Original file changed. All targets and approvals have been reset.');const picked=pptx.files[0],token=++originalEpoch;original=null;slideChoices=[];dashCandidates=[];clearDashboard();resetRows();pptxStatus.textContent='Inspecting original locally…';if(!picked){pptxStatus.textContent='Choose the original presentation.';return}
+   invalidate('Original file changed. All targets and approvals have been reset.');const picked=pptx.files[0],token=++originalEpoch;original=null;slideChoices=[];dashCandidates=[];clearDashboard();resetRows();pptxStatus.textContent='Inspecting original locally…';if(!picked){pptxStatus.textContent='Choose the original presentation.';return}if(largeMode()&&picked.size>8*1024*1024){pptxStatus.textContent='Larger reports require an original PPTX up to 8 MiB. Choose a smaller presentation.';buttons();return}
    const alive=()=>modal.open&&token===originalEpoch&&pptx.files[0]===picked;
-   try{const inspected=await PptxImport.inspect(picked,{visibleOnly:true});if(!alive())return;slideChoices=inspected.slides.map(s=>({index:s.index,title:s.title,eligible:!!s.project&&!s.project.skipPresentation&&['bar','horizontal','line'].includes(s.project.type)}));dashCandidates=inspected.slides.filter(s=>Number.isSafeInteger(s.nativeFrameCount)&&s.nativeFrameCount>=2&&s.nativeFrameCount<=12);original=picked;slideOptions();pptxStatus.textContent=slideChoices.filter(s=>s.eligible).length+' potential single-chart slides · '+dashCandidates.length+' potential dashboard slides. Exact identities are verified locally.';if(dashboardMode())scanDashboards()}
+   try{const inspected=await PptxImport.inspect(picked,{visibleOnly:true});if(!alive())return;slideChoices=inspected.slides.map(s=>({index:s.index,title:s.title,eligible:!!s.project&&!s.project.skipPresentation&&['bar','horizontal','line'].includes(s.project.type)}));dashCandidates=inspected.slides.filter(s=>Number.isSafeInteger(s.nativeFrameCount)&&s.nativeFrameCount>=2&&s.nativeFrameCount<=12);original=picked;slideOptions();originalStatus();if(dashboardMode())scanDashboards()}
    catch(error){if(alive())pptxStatus.textContent=msg(error)}finally{if(alive())buttons()}
   };
   xlsx.onchange=async()=>{
@@ -169,14 +178,14 @@
    try{const inspected=await PptxNativeWorkbook.inspect(picked);if(!alive())return;source=picked;sheetCatalog=inspected;sheetOptions();xlsxStatus.textContent=inspected.sheets.filter(s=>s.selectable).length+' visible worksheets. Choose a worksheet for each target separately.'}
    catch(error){if(alive())xlsxStatus.textContent=msg(error)}finally{if(alive())buttons()}
   };
-  add.onclick=()=>{if(add.disabled)return;invalidate('Choose all three targets and preview fresh mappings.');const row=addRow();buttons();(dashboardMode()?row.frame:row.slide).focus()};
-  function snapshot(){return {epoch,original,source,frameMode:dashboardMode(),dashboard:dashboard.value,targets:structuredClone(currentTargets())}}
-  function alive(s){return modal.open&&s.epoch===epoch&&s.frameMode===dashboardMode()&&s.dashboard===dashboard.value&&s.original===original&&s.source===source&&pptx.files[0]===original&&xlsx.files[0]===source&&ready()&&same(s.targets,currentTargets())}
+  add.onclick=()=>{if(add.disabled)return;invalidate(largeMode()?'Choose all five targets and preview fresh mappings.':'Choose all three targets and preview fresh mappings.');const row=addRow();buttons();(dashboardMode()?row.frame:row.slide).focus()};
+  function snapshot(){return {epoch,original,source,frameMode:dashboardMode(),scope:scopeMode(),dashboard:dashboard.value,targets:structuredClone(currentTargets())}}
+  function alive(s){return modal.open&&s.epoch===epoch&&s.scope===scopeMode()&&s.frameMode===dashboardMode()&&s.dashboard===dashboard.value&&s.original===original&&s.source===source&&pptx.files[0]===original&&xlsx.files[0]===source&&ready()&&same(s.targets,currentTargets())}
   preview.onclick=async()=>{
    if(preview.disabled)return;invalidate('Verifying all selected mappings locally…');const snap=snapshot();busy=true;buttons();
-   try{const out=await batchEngine().preview(snap.original,snap.source,snap.targets);if(!alive(snap))return;proposal=out;review.hidden=false;
+   try{const out=await batchEngine().preview(snap.original,snap.source,snap.targets);if(!alive(snap))return;if(out.kind!==expectedKind())throw Error('Unexpected review scope. Choose fresh targets.');proposal=out;review.hidden=false;
     for(const target of out.targets){
-     const heading=document.createElement('h3');heading.textContent='Slide '+target.identity.slideNumber+(snap.frameMode?' · '+frameLabel({...target.frame,series:[]}):'')+' · '+target.mapping.seriesName+' · '+target.selection.name;candidates.append(heading);
+     const heading=document.createElement('h3');heading.textContent='Slide '+target.identity.slideNumber+(snap.frameMode?' · '+frameLabel({...target.frame,series:[]}):snap.scope==='large'?' · frame '+target.frame.identity.frameId+' · '+(target.frame.chartTitle||'Untitled chart'):'')+' · '+target.mapping.seriesName+' · '+target.selection.name;candidates.append(heading);
      const summary=document.createElement('p');summary.textContent=target.matched+' matched · '+target.changed+' changed · '+target.unchanged+' unchanged. '+target.mapping.chartUnit+' · '+target.mapping.chartPeriod;candidates.append(summary);
      for(const cell of out.candidates.filter(c=>c.slideNumber===target.identity.slideNumber&&(!snap.frameMode||c.frameId===target.identity.frameId))){
       const label=document.createElement('label'),check=document.createElement('input'),text=document.createElement('span'),detail=document.createElement('small');
@@ -192,8 +201,8 @@
    finally{if(alive(snap)){busy=false;buttons()}}
   };
   stage.onclick=async()=>{
-   if(stage.disabled||!proposal)return;const snap=snapshot(),reviewed=proposal,ids=selectedIds();clearFinal();busy=true;buttons();
-   try{const out=await batchEngine().stageSelection(snap.original,snap.source,snap.targets,reviewed,ids);if(!alive(snap)||proposal!==reviewed||!same(ids,selectedIds()))return;staged=out;final.hidden=false;const name=original.name.split(/[\\/]/).at(-1);
+   if(stage.disabled||!proposal)return;const snap=snapshot(),reviewed=proposal,ids=selectedIds();clearFinal();busy=true;buttons();if(snap.scope==='large')feedback('Rechecking all approved cells and mappings locally…',true);
+   try{const out=await batchEngine().stageSelection(snap.original,snap.source,snap.targets,reviewed,ids);if(!alive(snap)||proposal!==reviewed||!same(ids,selectedIds()))return;if(out.kind!==expectedKind()+'Review')throw Error('Unexpected staged review scope. Preview again.');staged=out;final.hidden=false;const name=original.name.split(/[\\/]/).at(-1);
     finalText.textContent='File: '+name+' · Workbook: '+source.name.split(/[\\/]/).at(-1)+(snap.frameMode?' · Slide '+snap.targets[0].identity.slideNumber+' · '+reviewed.targets.map(t=>frameLabel({...t.frame,series:[t.mapping.seriesName]})).join(' | '):' · Slides '+snap.targets.map(t=>t.identity.slideNumber).join(', '))+' · '+ids.length+' reviewed cells. Matching units and periods are user-confirmed, not independently verified. Source labels and other content remain unchanged. Confirm their wording is still accurate.';
     feedback('One atomic batch staged. Original files unchanged.');}
    catch(error){if(alive(snap)){invalidate('Batch held: '+msg(error));buttons();status.focus()}}
@@ -204,7 +213,7 @@
    if(download.disabled||!proposal||!staged)return;const snap=snapshot(),reviewed=proposal,approved=staged,ids=selectedIds();busy=true;buttons();feedback('Verifying every approved target and creating one copy…',true);
    const approvedNow=()=>alive(snap)&&proposal===reviewed&&staged===approved&&ack.checked&&same(ids,selectedIds());
    try{const JSZip=await localZip();if(!approvedNow())return;const result=await batchEngine().reviseBatch(snap.original,snap.source,snap.targets,reviewed,approved,{approveBatch:true,JSZip});if(!approvedNow())return;
-    const url=URL.createObjectURL(result.file),a=document.createElement('a');a.href=url;a.download=snap.original.name.split(/[\\/]/).at(-1).replace(/\.pptx$/i,'')+(snap.frameMode?'-revised-chart-frames.pptx':'-revised-xlsx-batch.pptx');a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    const url=URL.createObjectURL(result.file),a=document.createElement('a');a.href=url;a.download=snap.original.name.split(/[\\/]/).at(-1).replace(/\.pptx$/i,'')+(snap.frameMode?'-revised-chart-frames.pptx':snap.scope==='large'?'-revised-large-xlsx-batch.pptx':'-revised-xlsx-batch.pptx');a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
     invalidate('One revised copy downloaded. '+result.verifiedUnchangedParts+' untouched presentation parts verified byte-for-byte. Original files unchanged.');buttons();status.focus();status.scrollIntoView({block:'nearest'});
    }catch(error){if(approvedNow()){invalidate('Batch refused; no file created. '+msg(error));buttons();status.focus()}}
    finally{if(alive(snap)){busy=false;buttons()}}
