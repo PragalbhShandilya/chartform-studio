@@ -122,7 +122,11 @@
   for(const name of names)if(typeFor(name)&&!linkedParts.has(name))fail('Unreferenced or ambiguous workbook part');
   if([...links].some(([id,r])=>r.type===sheetType&&!used.has(id)))fail('Unlisted worksheet relationship');
   for(const kind of [styleType,stringType,themeType])if([...links.values()].filter(r=>r.type===kind).length>1)fail('Ambiguous workbook metadata relationships');
-  return {zip,links,sheets,sourceSHA256:await hash(bytes)};
+  // This flag affects Excel's precision-as-displayed behavior. Do not
+  // infer a formatted numeric cell's original precision in that mode.
+  const calc=direct(workbook,'calcPr',S,true),fullPrecision=attr(calc,'fullPrecision');
+  const formattedPrecision=(!calc||!kids(calc).length&&Array.from(calc.attributes||[]).every(a=>!a.namespaceURI||a.namespaceURI==='http://www.w3.org/2000/xmlns/'))&&(fullPrecision==null||['1','true'].includes(fullPrecision));
+  return {zip,links,sheets,formattedPrecision,sourceSHA256:await hash(bytes)};
  }
  async function inspect(file){const x=await context(file);return freeze({sourceSHA256:x.sourceSHA256,sheets:x.sheets.map(s=>({...s,sourceSHA256:x.sourceSHA256}))})}
  function assertSelection(x,selection){
@@ -135,15 +139,21 @@
   const part=relationPart(x,styleType);if(!part)return null;
   const node=await x.zip.xml(part);rootCheck(node,'styleSheet',S);
   // Existing Excel default fonts/fills/borders/alignment are not interpreted.
-  // Number formats are deliberately restricted to unambiguous General.
+  // Number formats are deliberately restricted to General plus explicit
+  // built-in plain number display formats 1–4. No custom declarations.
+  // ISO/IEC 29500 §18.8.30 (numFmt), and Microsoft MS-OI29500 §18.8.45 (xf):
+  // a differing cell format must explicitly apply its number format.
   excelMetadata(node,'styleSheet');
   const formats=direct(node,'numFmts',S,true);if(formats&&(kids(formats).length||attr(formats,'count')!==null&&attr(formats,'count')!=='0'))fail('Custom number formats are unsupported');
   const baseNode=direct(node,'cellStyleXfs'),xfNode=direct(node,'cellXfs'),bases=kids(baseNode),xfs=kids(xfNode);
   if([baseNode,xfNode].some(n=>attr(n,'count')!==null&&attr(n,'count')!==String(kids(n).length)))fail('Malformed workbook style counts');
   if(!bases.length||bases.length>128||!xfs.length||xfs.length>128)fail('Excessive or missing workbook styles');
   for(const xf of [...bases,...xfs]){rootCheck(xf,'xf',S);checkedChildren(xf,['alignment','protection']);if(!unsigned(attr(xf,'numFmtId')))fail('Ambiguous workbook number style')}
-  return {bases,xfs};
+  return {bases,xfs,formattedPrecision:x.formattedPrecision};
  }
+ const plainFormatAttrs=new Set(['numFmtId','fontId','fillId','borderId','xfId','applyNumberFormat','applyFont','applyFill','applyBorder','applyAlignment','applyProtection','pivotButton','quotePrefix']);
+ const ordinaryFormat=record=>Array.from(record.attributes||[]).every(a=>a.namespaceURI==='http://www.w3.org/2000/xmlns/'||!a.namespaceURI&&plainFormatAttrs.has(a.localName)&&(/^(?:numFmtId|fontId|fillId|borderId|xfId)$/.test(a.localName)?unsigned(a.value):bool(a.value)))&&kids(record).every(c=>!kids(c).length);
+ const notTrue=value=>value===null||['0','false'].includes(value);
  function verifiedStyle(cell,kind,style){
   const raw=attr(cell,'s');if(!style){if(raw!==null)fail('Cell style cannot be verified');return}
   if(raw!==null&&!unsigned(raw))fail('Invalid cell style');
@@ -152,7 +162,18 @@
   const fmt=attr(xf,'numFmtId');
   if(fmt==='0')return;
   if(kind==='text'&&fmt==='49'&&['1','true'].includes(apply))return;
-  fail('Only unambiguous General numeric cells and plain text cells are supported; dates, times, percent and custom styles are refused');
+  if(kind==='numeric'&&['1','2','3','4'].includes(fmt)){
+   // ID 1: 0; 2: 0.00; 3: #,##0; 4: #,##0.00. These only display
+   // the stored <v> number with rounding/grouping. We do not render,
+   // parse the display string, round, rescale, or change raw precision.
+   // Require a directly applied, nondefault cell XF and an explicitly
+   // linked General parent. A missing/false apply or unresolved
+   // inheritance stays refused even if another implementation renders it.
+   const base=style.bases[Number(baseId)],baseApply=attr(base,'applyNumberFormat');
+   if(raw===null||raw==='0'||baseId===null||!base||attr(base,'xfId')!==null||!['1','true'].includes(apply)||baseApply!==null&&!['1','true'].includes(baseApply)||!ordinaryFormat(xf)||!ordinaryFormat(base)||!notTrue(attr(xf,'quotePrefix'))||!notTrue(attr(xf,'pivotButton'))||!notTrue(attr(base,'quotePrefix'))||!notTrue(attr(base,'pivotButton'))||!style.formattedPrecision)fail('Ambiguous applied plain number format or precision-as-displayed workbook');
+   return;
+  }
+  fail('Only unambiguous General numeric cells, explicitly applied built-in plain number formats 1–4, and plain text cells are supported; dates, times, percent and custom styles are refused');
  }
  function plainString(node){
   const t=direct(node,'t');if(kids(node).length!==1||kids(t).length)fail('Rich, phonetic or complex workbook strings are unsupported');
