@@ -1,0 +1,181 @@
+// Restricted local values-only XLSX adapter for the existing native CSV
+// proposal/review engine. Reads only the explicitly selected worksheet cells.
+// Nothing is executed, uploaded, persisted, or written to either original.
+(function(root){
+ 'use strict';
+ const common=typeof module!=='undefined'&&module.exports;
+ const Import=common?require('./pptx-import.js'):root.PptxImport;
+ const Revision=common?require('./pptx-revise.js'):root.PptxRevision;
+ const Source=common?require('./pptx-native-source.js'):root.PptxNativeSource;
+ const MiB=1024*1024,maxBytes=2*MiB,maxExpanded=8*MiB,maxRows=501,maxColumns=32;
+ const S='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/relationships',T='http://schemas.openxmlformats.org/package/2006/content-types';
+ const fail=m=>{throw Error(m)},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const kids=(node,name)=>Array.from(node?.children||[]).filter(n=>!name||n.localName===name);
+ const direct=(node,name,ns=S,optional=false)=>{const found=kids(node,name);if(optional&&!found.length)return null;if(found.length!==1||found[0].namespaceURI!==ns)fail('Missing or ambiguous '+name);return found[0]};
+ const attr=(node,key)=>node?.getAttribute(key),unsigned=v=>typeof v==='string'&&/^(0|[1-9]\d*)$/.test(v)&&Number.isSafeInteger(Number(v));
+ const hidden=node=>attr(node,'hidden')!==null&&!['0','false'].includes(attr(node,'hidden'));
+ const plainLabel=v=>typeof v==='string'&&v.length>0&&v.length<=160&&v===v.trim()&&!/[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}]/u.test(v);
+ const near=v=>v.normalize('NFKC').toLowerCase();
+ const freeze=v=>{if(v&&typeof v==='object'){Object.values(v).forEach(freeze);Object.freeze(v)}return v};
+ async function hash(bytes){if(!root.crypto?.subtle)fail('Secure SHA-256 is unavailable');return Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('')}
+ function rootCheck(node,name,ns){if(node?.localName!==name||node.namespaceURI!==ns)fail('Unexpected '+name+' namespace or structure')}
+ function checkedChildren(node,allowed,ns=S){const seen=new Set();for(const c of kids(node)){if(c.namespaceURI!==ns||!allowed.includes(c.localName)||seen.has(c.localName))fail('Unsupported or duplicate '+c.localName+' in '+node.localName);seen.add(c.localName)}}
+ const workbookPart='xl/workbook.xml';
+ const typeBase='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+ const expectedTypes={
+  [workbookPart]:typeBase+'sheet.main+xml',
+  'xl/styles.xml':typeBase+'styles+xml','xl/sharedStrings.xml':typeBase+'sharedStrings+xml',
+  'docProps/core.xml':'application/vnd.openxmlformats-package.core-properties+xml','docProps/app.xml':'application/vnd.openxmlformats-officedocument.extended-properties+xml'
+ };
+ function typeFor(part){return (Object.hasOwn(expectedTypes,part)?expectedTypes[part]:null)||(/^xl\/worksheets\/sheet[1-9]\d*\.xml$/.test(part)?typeBase+'worksheet+xml':/^xl\/theme\/theme[1-9]\d*\.xml$/.test(part)?'application/vnd.openxmlformats-officedocument.theme+xml':null)}
+ function allowedPart(name){return name==='[Content_Types].xml'||name==='_rels/.rels'||name==='xl/_rels/workbook.xml.rels'||!!typeFor(name)||['_rels/','xl/','xl/_rels/','xl/worksheets/','xl/theme/','docProps/'].includes(name)}
+ async function contentTypes(zip,names){
+  const node=await zip.xml('[Content_Types].xml');rootCheck(node,'Types',T);
+  const overrides=new Map(),defaults=new Map();
+  for(const item of kids(node)){
+   if(item.namespaceURI!==T)fail('Invalid workbook content-type namespace');
+   const content=attr(item,'ContentType');
+   if(item.localName==='Default'){
+    const ext=attr(item,'Extension');if(!['rels','xml'].includes(ext)||defaults.has(ext)||content!==(ext==='rels'?'application/vnd.openxmlformats-package.relationships+xml':'application/xml'))fail('Unsupported or duplicate workbook default content type');defaults.set(ext,content);
+   }else if(item.localName==='Override'){
+    const path=attr(item,'PartName');if(typeof path!=='string'||!path.startsWith('/')||!names.has(path.slice(1))||overrides.has(path.toLowerCase())||typeFor(path.slice(1))!==content)fail('Unsupported or duplicate workbook part content type');overrides.set(path.toLowerCase(),content);
+   }else fail('Unsupported workbook content type element');
+  }
+  for(const name of names)if(typeFor(name)&&!overrides.has('/'+name.toLowerCase()))fail('Missing exact workbook part content type: '+name);
+  if(!defaults.has('rels'))fail('Workbook relationship content type is missing');
+ }
+ async function relations(zip,path,base,allowed){
+  const doc=await zip.xml(path);rootCheck(doc,'Relationships',P);
+  const found=new Map(),targets=new Set();
+  for(const item of kids(doc)){
+   if(item.namespaceURI!==P||item.localName!=='Relationship'||kids(item).length)fail('Malformed workbook relationship');
+   const id=attr(item,'Id'),type=attr(item,'Type'),target=attr(item,'Target'),mode=attr(item,'TargetMode');
+   if(!id||!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(id)||found.has(id)||mode!==null&&mode!=='Internal'||typeof target!=='string'||!target||target.split('/').some(part=>part==='.'||part==='..')||target.includes('//')||!Object.hasOwn(allowed,type))fail('External, malformed, duplicate or unsupported workbook relationship');
+   const part=Import.safePart(base,target);
+   if(!allowed[type].test(part)||!zip.entries.has(part)||targets.has(part))fail('Missing, shared, unsafe or duplicate workbook relationship target');
+   found.set(id,{type,part});targets.add(part);
+  }
+  return found;
+ }
+ const office=R+'/officeDocument',sheetType=R+'/worksheet',styleType=R+'/styles',stringType=R+'/sharedStrings',themeType=R+'/theme';
+ const rootTypes={[office]:/^xl\/workbook\.xml$/,'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties':/^docProps\/core\.xml$/,[R+'/extended-properties']:/^docProps\/app\.xml$/};
+ const bookTypes={[sheetType]:/^xl\/worksheets\/sheet[1-9]\d*\.xml$/,[styleType]:/^xl\/styles\.xml$/,[stringType]:/^xl\/sharedStrings\.xml$/,[themeType]:/^xl\/theme\/theme[1-9]\d*\.xml$/};
+ async function context(file){
+  if(!Import||!Revision||!Source)fail('Local native source verifiers unavailable');
+  if(!file||typeof file.name!=='string'||!/\.xlsx$/i.test(file.name)||file.size<22||file.size>maxBytes)fail('Choose a standard values-only XLSX up to 2 MiB');
+  const bytes=new Uint8Array(await file.arrayBuffer());if(bytes.length>maxBytes)fail('XLSX exceeds 2 MiB');
+  const zip=Import.archive(bytes,maxExpanded),names=new Set(zip.entries.keys());
+  if(names.size>80||new Set([...names].map(n=>n.toLowerCase())).size!==names.size||[...zip.entries.values()].reduce((n,e)=>n+e.size,0)>maxExpanded)fail('Excessive or ambiguous workbook archive');
+  if([...names].some(name=>!allowedPart(name)))fail('Unsupported workbook parts (macros, external links, formulas/calc chain, comments, tables, drawings or additional structures are not supported)');
+  await contentTypes(zip,names);
+  const packageLinks=await relations(zip,'_rels/.rels','package.xml',rootTypes),rootOffice=[...packageLinks.values()].filter(x=>x.type===office);
+  if(rootOffice.length!==1||rootOffice[0].part!==workbookPart)fail('Missing or ambiguous standard workbook root');
+  const links=await relations(zip,'xl/_rels/workbook.xml.rels',workbookPart,bookTypes),workbook=await zip.xml(workbookPart);rootCheck(workbook,'workbook',S);
+  checkedChildren(workbook,['fileVersion','workbookPr','bookViews','sheets','calcPr','fileSharing','workbookProtection']);
+  if(kids(workbook,'workbookProtection').length||kids(workbook,'fileSharing').length)fail('Protected or shared workbooks are unsupported');
+  const props=direct(workbook,'workbookPr',S,true),date1904=attr(props,'date1904');
+  if(date1904!==null&&date1904!==undefined&&!['0','false'].includes(date1904))fail('1904 date-system workbook is unsupported');
+  const sheetList=direct(workbook,'sheets'),sheets=[],ids=new Set(),labels=new Set(),used=new Set();
+  if(!kids(sheetList).length||kids(sheetList).length>10)fail('Choose a workbook with 1–10 worksheets');
+  for(const sheet of kids(sheetList)){
+   rootCheck(sheet,'sheet',S);if(kids(sheet).length)fail('Malformed workbook sheet declaration');
+   const name=attr(sheet,'name'),id=attr(sheet,'sheetId'),relationIds=Array.from(sheet.attributes||[]).filter(a=>a.localName==='id'&&a.namespaceURI===R),rid=relationIds[0]?.value,state=attr(sheet,'state')===null?'visible':attr(sheet,'state'),relation=links.get(rid);
+   if(!plainLabel(name)||!unsigned(id)||id==='0'||ids.has(id)||labels.has(near(name))||relationIds.length!==1||used.has(rid)||relation?.type!==sheetType||!['visible','hidden','veryHidden'].includes(state))fail('Malformed or ambiguous workbook sheet identity');
+   ids.add(id);labels.add(near(name));used.add(rid);sheets.push({sheetId:id,name,relationshipId:rid,part:relation.part,selectable:state==='visible',...(state==='visible'?{}:{reason:'Hidden worksheet cannot be selected'})});
+  }
+  const linkedParts=new Set([...packageLinks.values(),...links.values()].map(r=>r.part));
+  for(const name of names)if(typeFor(name)&&!linkedParts.has(name))fail('Unreferenced or ambiguous workbook part');
+  if([...links].some(([id,r])=>r.type===sheetType&&!used.has(id)))fail('Unlisted worksheet relationship');
+  for(const kind of [styleType,stringType,themeType])if([...links.values()].filter(r=>r.type===kind).length>1)fail('Ambiguous workbook metadata relationships');
+  return {zip,links,sheets,sourceSHA256:await hash(bytes)};
+ }
+ async function inspect(file){const x=await context(file);return freeze({sourceSHA256:x.sourceSHA256,sheets:x.sheets.map(s=>({...s,sourceSHA256:x.sourceSHA256}))})}
+ function assertSelection(x,selection){
+  const sheet=x.sheets.find(s=>s.sheetId===selection?.sheetId);
+  if(!sheet||!sheet.selectable||!eq({...sheet,sourceSHA256:x.sourceSHA256},selection))fail('Choose a verified visible worksheet; source or selection changed');
+  return sheet;
+ }
+ function relationPart(x,kind){return [...x.links.values()].find(r=>r.type===kind)?.part}
+ async function styles(x){
+  const part=relationPart(x,styleType);if(!part)return null;
+  const node=await x.zip.xml(part);rootCheck(node,'styleSheet',S);
+  // Existing Excel default fonts/fills/borders/alignment are not interpreted.
+  // Number formats are deliberately restricted to unambiguous General.
+  checkedChildren(node,['numFmts','fonts','fills','borders','cellStyleXfs','cellXfs','cellStyles','dxfs','tableStyles','colors','extLst']);
+  const formats=direct(node,'numFmts',S,true);if(formats&&(kids(formats).length||attr(formats,'count')!==null&&attr(formats,'count')!=='0'))fail('Custom number formats are unsupported');
+  const baseNode=direct(node,'cellStyleXfs'),xfNode=direct(node,'cellXfs'),bases=kids(baseNode),xfs=kids(xfNode);
+  if([baseNode,xfNode].some(n=>attr(n,'count')!==null&&attr(n,'count')!==String(kids(n).length)))fail('Malformed workbook style counts');
+  if(!bases.length||bases.length>128||!xfs.length||xfs.length>128)fail('Excessive or missing workbook styles');
+  for(const xf of [...bases,...xfs]){rootCheck(xf,'xf',S);if(!unsigned(attr(xf,'numFmtId')))fail('Ambiguous workbook number style')}
+  return {bases,xfs};
+ }
+ function verifiedStyle(cell,kind,style){
+  const raw=attr(cell,'s');if(!style){if(raw!==null)fail('Cell style cannot be verified');return}
+  if(raw!==null&&!unsigned(raw))fail('Invalid cell style');
+  const xf=style.xfs[raw===null?0:Number(raw)],baseId=attr(xf,'xfId'),apply=attr(xf,'applyNumberFormat');
+  if(!xf||baseId!==null&&!unsigned(baseId)||!style.bases[baseId===null?0:Number(baseId)]||attr(style.bases[baseId===null?0:Number(baseId)],'numFmtId')!=='0'||apply!==null&&!['0','1','false','true'].includes(apply))fail('Ambiguous inherited cell number style');
+  const fmt=attr(xf,'numFmtId');
+  if(fmt==='0')return;
+  if(kind==='text'&&fmt==='49'&&['1','true'].includes(apply))return;
+  fail('Only unambiguous General numeric cells and plain text cells are supported; dates, times, percent and custom styles are refused');
+ }
+ function plainString(node){
+  const t=direct(node,'t');if(kids(node).length!==1||kids(t).length)fail('Rich, phonetic or complex workbook strings are unsupported');
+  const value=t.textContent;
+  if(typeof value!=='string'||!value.length||value.length>4096||/[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}]/u.test(value)||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(value)||/^\s*[=+@-]/.test(value))fail('Blank, oversized or formula-like workbook text is unsupported');
+  return value;
+ }
+ async function selectedTable(x,selection){
+  const sheet=assertSelection(x,selection),doc=await x.zip.xml(sheet.part);rootCheck(doc,'worksheet',S);
+  if(doc.getElementsByTagNameNS('*','f').length)fail('Formula cells are unsupported, even when cached');
+  if(doc.getElementsByTagNameNS('*','mergeCells').length)fail('Merged worksheet cells are unsupported');
+  checkedChildren(doc,['dimension','sheetViews','sheetFormatPr','cols','sheetData','pageMargins','pageSetup','printOptions','headerFooter','sheetPr']);
+  const columns=direct(doc,'cols',S,true);
+  for(const col of kids(columns)){rootCheck(col,'col',S);if(hidden(col)||attr(col,'style')!==null&&attr(col,'style')!=='0')fail('Hidden or custom-styled worksheet columns are unsupported')}
+  const rows=kids(direct(doc,'sheetData'));if(rows.length<2||rows.length>maxRows)fail('Worksheet must contain header plus 1–500 data rows');
+  const style=await styles(x),sharedPart=relationPart(x,stringType),shared=sharedPart?await x.zip.xml(sharedPart):null;
+  if(shared)rootCheck(shared,'sst',S);
+  const strings=kids(shared),unique=attr(shared,'uniqueCount'),count=attr(shared,'count');if(strings.length>16000||strings.some(n=>n.localName!=='si'||n.namespaceURI!==S)||unique!=null&&unique!==String(strings.length)||count!=null&&(!unsigned(count)||Number(count)<strings.length))fail('Unsupported or oversized shared string table');
+  const data=[],types=[];
+  for(const [r,row] of rows.entries()){
+   rootCheck(row,'row',S);if(attr(row,'r')!==String(r+1)||hidden(row)||attr(row,'s')!==null&&attr(row,'s')!=='0'||['1','true'].includes(attr(row,'customFormat')))fail('Missing, hidden or custom-styled worksheet row');
+   const cells=kids(row),values=[],kind=[];
+   if(cells.length<2||cells.length>maxColumns||r>0&&cells.length!==data[0].length)fail('Worksheet must be a contiguous rectangular A1 table of 2–32 columns');
+   for(const [c,cell] of cells.entries()){
+    rootCheck(cell,'c',S);const column=c<26?String.fromCharCode(65+c):'A'+String.fromCharCode(65+c-26);
+    if(attr(cell,'r')!==column+(r+1)||attr(cell,'cm')!==null||attr(cell,'vm')!==null||attr(cell,'ph')!==null)fail('Missing, duplicate or unsupported worksheet cell identity');
+    const cellType=attr(cell,'t'),t=cellType===null?'n':cellType;let value;
+    if(t==='n'){verifiedStyle(cell,'numeric',style);const v=direct(cell,'v');if(kids(cell).length!==1||kids(v).length)fail('Ambiguous raw numeric cell');value=v.textContent;Revision.parseNumericEdit(value);kind.push('numeric')}
+    else if(t==='inlineStr'){verifiedStyle(cell,'text',style);if(kids(cell).length!==1)fail('Ambiguous inline text cell');value=plainString(direct(cell,'is'));kind.push('text')}
+    else if(t==='s'){verifiedStyle(cell,'text',style);const v=direct(cell,'v'),raw=v.textContent;if(kids(cell).length!==1||kids(v).length||!unsigned(raw)||!strings[Number(raw)])fail('Invalid shared string reference');value=plainString(strings[Number(raw)]);kind.push('text')}
+    else fail('Unsupported worksheet cell type (formula, date, error or Boolean)');
+    values.push(value);
+   }
+   data.push(values);types.push(kind);
+  }
+  const dimensions=direct(doc,'dimension',S,true),last=data[0].length-1,lastColumn=last<26?String.fromCharCode(65+last):'A'+String.fromCharCode(65+last-26);
+  if(dimensions&&attr(dimensions,'ref')!=='A1:'+lastColumn+data.length)fail('Worksheet dimension does not match the contiguous source table');
+  const headers=data[0],keys=new Set();
+  for(const [i,h] of headers.entries()){if(types[0][i]!=='text'||!plainLabel(h)||keys.has(near(h)))fail('Worksheet headers must be unique plain text without ambiguous or invisible characters');keys.add(near(h))}
+  // Quote every decoded field and verify the exact lexical table round trip.
+  // Numeric cells remain their original XML <v> strings, not Number() output.
+  const csv=data.map(row=>row.map(value=>'"'+value.replace(/"/g,'""')+'"').join(',')).join('\n');
+  if(!eq(Source.parseCSV(csv),data))fail('Worksheet lexical table cannot be represented exactly');
+  return {data,types,csv,selection:{...sheet,sourceSHA256:x.sourceSHA256}};
+ }
+ async function readSelected(file,selection){const x=await context(file),table=await selectedTable(x,structuredClone(selection));return freeze({selection:table.selection,headers:table.data[0],rows:table.data.slice(1),types:table.types.slice(1)})}
+ async function prepare(plan,file,selection,mapping){
+  const target=structuredClone(plan),bind=structuredClone(mapping),selected=structuredClone(selection),x=await context(file),table=await selectedTable(x,selected);
+  const headers=table.data[0],key=headers.indexOf(bind?.sourceKey),metric=headers.indexOf(bind?.sourceMetric);
+  if(key<0||metric<0||key===metric||table.types.slice(1).some(row=>row[key]!=='text'||row[metric]!=='numeric'))fail('Map an explicit text category column and raw finite numeric metric column');
+  const sourceProposal=await Source.preview(target,table.csv,bind),proposal=freeze({format:'xlsx',sourceSHA256:x.sourceSHA256,selection:table.selection,sourceProposal});
+  return {target,bind,table,proposal};
+ }
+ async function preview(plan,file,selection,mapping){return (await prepare(plan,file,selection,mapping)).proposal}
+ async function stageSelection(plan,file,selection,mapping,proposal,selectedIds,options={}){
+  const reviewed=structuredClone(proposal),chosen=structuredClone(selectedIds),ack=options.acknowledgeOthers===true,current=await prepare(plan,file,selection,mapping);
+  if(!eq(reviewed,current.proposal))fail('Workbook, worksheet, mapping or proposal changed; preview and review again');
+  return Source.stageSelection(current.target,current.table.csv,current.bind,current.proposal.sourceProposal,chosen,{acknowledgeOthers:ack});
+ }
+ const api=Object.freeze({inspect,readSelected,preview,stageSelection});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
+})(globalThis);
