@@ -2548,6 +2548,7 @@ function editMotionPath(track){
  };
  document.body.append(dialog);paint();dialog.showModal();
 }
+let renderedMotionTracks=null;
 function syncElementMotion(){
  $('slideEffect').value=state.slideEffect||'none';
  $('slideSpeed').value=state.slideSpeed||'400';
@@ -2562,8 +2563,13 @@ function syncElementMotion(){
  $('motionDurationLabel').textContent=building?'Seconds per element':'Duration (seconds)';
  $('elementMotionHint').textContent=chartBuildTypes.includes(state.type)?'Set a separate effect and sequence position for each chart element':state.infographic?'Animate each infographic block with its own effect and order':'Choose a column, bar, stacked, line, step, area, combo, waterfall, pie, donut, heatmap, histogram, funnel or box plot for element builds';
  $('elementMotionEstimate').textContent=plan.steps+' '+(state.motionSequence==='together'?'build':plan.steps===1?'step':'steps')+' · '+chartBuildDuration(state)+' '+(chartBuildDuration(state)===1?'second':'seconds')+' total';
- const list=$('elementMotionList');list.replaceChildren();
- if(!building)return;
+ const list=$('elementMotionList');
+ if(!building){if(list.childElementCount)list.replaceChildren();renderedMotionTracks=null;return;}
+ // Title/appearance edits still render the chart and compute a fresh full plan.
+ // Keep the inspector controls (and keyboard focus) only when every track's
+ // identity, order, labels, effect and route are unchanged.
+ if(renderedMotionTracks!==null&&list.childElementCount===plan.tracks.length&&JSON.stringify(renderedMotionTracks)===JSON.stringify(plan.tracks))return;
+ renderedMotionTracks=plan.tracks;list.replaceChildren();
  for(const [index,track] of plan.tracks.entries()){
   const item=document.createElement('li'),label=document.createElement('label'),include=document.createElement('input'),name=document.createElement('span');
   include.type='checkbox';include.checked=track.enabled;include.setAttribute('aria-label','Animate '+track.name);name.textContent=track.name;label.append(include,name);
