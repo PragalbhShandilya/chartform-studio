@@ -398,7 +398,7 @@
   }catch{return null}};
   const xml=decoder.decode(await x.zip.part(x.slidePart,outerLimit)),results=[],rects=new Map();
   for(const [index,ph] of placeholders.entries()){
-   const desc={index:index+1,placement:null};
+   const desc={index:index+1,placement:null,...(stock?{placeholderKind:'nativeContent',placeholderIdx:stock.proof.placeholderIdx}:{})};
    try{
     if(ph.namespaceURI!==pNS||kids(ph).length)fail('Unsupported native body placeholder');
     const shape=one(kids(x.tree,'sp').filter(s=>all(s,'ph').includes(ph)),'Body must be a top-level shape');
