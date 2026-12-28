@@ -5067,7 +5067,71 @@ async function waitForDatasetImports(signal,progress){
 }
 // Read only visible Office content. Never run macros, fetch external resources,
 // or extract archive paths onto disk. Limit compressed and expanded work separately.
+// Meeting-note input needs exact paragraph scope and visible text. The older
+// generic report importer intentionally keeps its original section behavior.
+async function readStrictMeetingDocx(file){
+ const max=12*1024*1024,ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main',opc='http://schemas.openxmlformats.org/package/2006/relationships',relNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships',ctNS='http://schemas.openxmlformats.org/package/2006/content-types',mime='application/vnd.openxmlformats-officedocument.wordprocessingml.';
+ const fail=()=>{throw Error('Use ordinary DOCX text paragraphs without tables, fields, hidden text or embedded content for meeting notes.')},styleFail=()=>{throw Error('DOCX text visibility cannot be verified: unsupported, hidden, missing or ambiguous styles.')};
+ if(!file||typeof file.name!=='string'||!/\.docx$/i.test(file.name)||!Number.isSafeInteger(file.size)||file.size<22||file.size>25*1024*1024)throw Error('Use an unlocked DOCX report under 25 MB.');
+ const raw=await file.arrayBuffer();if(!(raw instanceof ArrayBuffer)||raw.byteLength!==file.size)throw Error('DOCX file changed while reading.');
+ const zip=PptxImport.archive(new Uint8Array(raw),max),names=[...zip.entries.keys()];if(new Set(names.map(n=>n.toLowerCase())).size!==names.length||[...zip.entries.values()].reduce((sum,e)=>sum+e.size,0)>max)throw Error('Ambiguous or oversized DOCX archive.');
+ // Verify CRC/size for every bounded local entry, including the unselected
+ // parts. No XML from unrelated parts is interpreted or retained as notes.
+ for(const name of names)await zip.part(name,max);
+ async function xml(name){if(!zip.entries.has(name))throw Error('Missing required DOCX document part.');let s;try{s=new TextDecoder('utf-8',{fatal:true}).decode(await zip.part(name,max))}catch{throw Error('Use a valid UTF-8 DOCX document.')}
+  if(/<!DOCTYPE|<!ENTITY/i.test(s))throw Error('Unsupported XML in report.');const d=new DOMParser().parseFromString(s,'application/xml');if(d.getElementsByTagName('parsererror').length||d.getElementsByTagNameNS('*','parsererror').length)throw Error('Unreadable report XML.');return d.documentElement}
+ const is=(n,name,space=ns)=>n?.namespaceURI===space&&n.localName===name;
+ const elements=(n,error=fail)=>{if(Array.from(n?.childNodes||[]).some(c=>(c.nodeType===3||c.nodeType===4)&&c.textContent.trim()))error();return Array.from(n?.children||[])};
+ const one=(n,name,error=styleFail)=>{const a=elements(n,error).filter(c=>c.localName===name);if(a.length>1||a.some(c=>!is(c,name)))error();return a[0]||null};
+ const val=(n,key,error=styleFail)=>{const a=Array.from(n.attributes||[]).filter(c=>c.localName===key);if(a.length>1||a.some(c=>c.namespaceURI!==ns))error();return a[0]?.value??null};
+ async function relationships(name){const root=await xml(name),ids=new Set(),out=[];if(!is(root,'Relationships',opc))fail();for(const n of elements(root)){const id=n.getAttribute('Id'),type=n.getAttribute('Type'),target=n.getAttribute('Target'),mode=n.getAttribute('TargetMode');if(!is(n,'Relationship',opc)||elements(n).length||!id||ids.has(id)||!type||!target||![null,'Internal','External'].includes(mode))fail();ids.add(id);out.push({type,target,mode})}return out}
+ const rootRels=(await relationships('_rels/.rels')).filter(r=>r.type===relNS+'/officeDocument');if(rootRels.length!==1||rootRels[0].mode==='External'||PptxImport.safePart('',rootRels[0].target)!=='word/document.xml')fail();
+ const ct=await xml('[Content_Types].xml'),overrides=new Map();if(!is(ct,'Types',ctNS))fail();for(const n of elements(ct)){if(is(n,'Override',ctNS)){const name=n.getAttribute('PartName'),kind=n.getAttribute('ContentType');if(!name||!kind||overrides.has(name.toLowerCase()))fail();overrides.set(name.toLowerCase(),{name,kind})}else if(!is(n,'Default',ctNS))fail()}
+ const exactType=(name,kind)=>{const d=overrides.get('/'+name.toLowerCase());if(!d||d.name!=='/'+name||d.kind!==kind)fail()};exactType('word/document.xml',mime+'document.main+xml');
+ const docRels=zip.entries.has('word/_rels/document.xml.rels')?await relationships('word/_rels/document.xml.rels'):[],styleRels=docRels.filter(r=>r.type===relNS+'/styles');
+ // No unresolved alternative style provider. We only support the ordinary
+ // WordprocessingML style part and never fetch external templates/resources.
+ if(styleRels.length>1||docRels.some(r=>/\/stylesWithEffects$/i.test(r.type))||names.some(n=>/^word\/stylesWithEffects\.xml$/i.test(n)))styleFail();
+ let styleRoot=null;if(styleRels.length){const r=styleRels[0];if(r.mode==='External'||PptxImport.safePart('word/document.xml',r.target)!=='word/styles.xml')styleFail();exactType('word/styles.xml',mime+'styles+xml');styleRoot=await xml('word/styles.xml')}else if(zip.entries.has('word/styles.xml'))styleFail();
+ const hidden=new Set(['vanish','webHidden','specVanish','hidden']),styles=new Map(),folded=new Set(),defaults=new Map(),checked=new Set();
+ const rNormal=new Set('rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout'.split(' '));
+ const pNormal=new Set('pStyle keepNext keepLines pageBreakBefore widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment outlineLvl divId rPr'.split(' '));
+ const metadata=new Set('name aliases basedOn next link autoRedefine uiPriority semiHidden unhideWhenUsed qFormat locked personal personalCompose personalReply rsid pPr rPr'.split(' '));
+ const safeId=s=>typeof s==='string'&&s.length>0&&s.length<=160&&s===s.trim()&&!/[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}]/u.test(s);
+ const styleRef=n=>{const id=val(n,'val');if(!safeId(id)||elements(n,styleFail).length)styleFail();return id};
+ function rejectHidden(n){if(hidden.has(n.localName)||Array.from(n.getElementsByTagNameNS('*','*')).some(c=>hidden.has(c.localName)))styleFail()}
+ function properties(n,kind,allowRefs){
+  if(!is(n,kind==='paragraph'?'pPr':'rPr'))styleFail();rejectHidden(n);const seen=new Set(),allowed=kind==='paragraph'?pNormal:rNormal;
+  for(const c of elements(n,styleFail)){const key=c.localName;if(c.namespaceURI!==ns||!allowed.has(key)||seen.has(key))styleFail();seen.add(key);
+   if(key==='pStyle'||key==='rStyle'){if(!allowRefs)styleFail();resolveStyle(styleRef(c),key==='pStyle'?'paragraph':'character');continue}
+   if(key==='rPr'){if(kind!=='paragraph')styleFail();properties(c,'character',allowRefs);continue}
+   for(const node of c.getElementsByTagNameNS('*','*')){if(node.namespaceURI!==ns||['rStyle','pStyle','rPr','pPr','sectPr','rPrChange','pPrChange','numberingChange','ins','del','fldChar','instrText','t'].includes(node.localName))styleFail();elements(node,styleFail)}elements(c,styleFail);
+  }
+ }
+ function resolveStyle(id,kind,active=new Set(),checkLink=true){
+  if(!safeId(id))styleFail();const key=id+'\u0000'+kind+'\u0000'+checkLink;if(checked.has(key))return;if(active.has(id)||active.size>=128)styleFail();const item=styles.get(id);if(!item||item.kind!==kind)styleFail();const next=new Set(active).add(id),n=item.node;rejectHidden(n);
+  const seen=new Set();for(const c of elements(n,styleFail)){const k=c.localName;if(c.namespaceURI!==ns||!metadata.has(k)||seen.has(k))styleFail();seen.add(k)}
+  const parent=one(n,'basedOn');if(parent)resolveStyle(styleRef(parent),kind,next,checkLink);
+  const pp=one(n,'pPr'),rp=one(n,'rPr');if(pp){if(kind!=='paragraph')styleFail();properties(pp,'paragraph',false)}if(rp)properties(rp,'character',false);
+  // Linked paragraph/character styles are not inherited as a basedOn chain;
+  // nevertheless validate a declared associated style once, without following
+  // reciprocal links, so unsupported/hidden counterpart formatting is held.
+  const linked=one(n,'link');if(linked){const other=styleRef(linked),type=kind==='paragraph'?'character':'paragraph';if(styles.get(other)?.kind!==type)styleFail();if(checkLink)resolveStyle(other,type,new Set(),false)}
+  checked.add(key);
+ }
+ if(styleRoot){if(!is(styleRoot,'styles'))styleFail();let documentDefaults=null,latent=false;for(const n of elements(styleRoot,styleFail)){if(is(n,'docDefaults')){if(documentDefaults)styleFail();documentDefaults=n;continue}if(is(n,'latentStyles')){if(latent)styleFail();latent=true;continue}if(!is(n,'style'))styleFail();const id=val(n,'styleId'),kind=val(n,'type'),d=val(n,'default');if(!safeId(id)||folded.has(id.normalize('NFKC').toLowerCase())||!['paragraph','character','table','numbering'].includes(kind)||![null,'1','0','true','false','on','off'].includes(d))styleFail();folded.add(id.normalize('NFKC').toLowerCase());styles.set(id,{node:n,kind});if(['1','true','on'].includes(d)){if(defaults.has(kind))styleFail();defaults.set(kind,id)}}
+  if(documentDefaults){rejectHidden(documentDefaults);const seen=new Set();for(const n of elements(documentDefaults,styleFail)){const k=n.localName;if(n.namespaceURI!==ns||!['pPrDefault','rPrDefault'].includes(k)||seen.has(k))styleFail();seen.add(k);const type=k==='pPrDefault'?'paragraph':'character',list=elements(n,styleFail);if(list.length>1||list.length===1&&!is(list[0],type==='paragraph'?'pPr':'rPr'))styleFail();if(list.length)properties(list[0],type,false)}}
+  for(const kind of ['paragraph','character']){if(!defaults.has(kind))styleFail();resolveStyle(defaults.get(kind),kind)}
+ }
+ const root=await xml('word/document.xml'),bodies=elements(root).filter(n=>is(n,'body'));if(!is(root,'document')||bodies.length!==1||elements(root).length!==1)throw Error('Unreadable DOCX meeting notes.');
+ const markers=new Set(['proofErr','bookmarkStart','bookmarkEnd','commentRangeStart','commentRangeEnd']);
+ function run(n){let text='',seenProperties=false;for(const [index,part] of elements(n).entries()){if(is(part,'rPr')){if(seenProperties||index!==0)styleFail();seenProperties=true;properties(part,'character',true)}else if(is(part,'t')){if(part.children.length)fail();text+=part.textContent}else if(is(part,'br')||is(part,'cr')){if(elements(part).length||is(part,'br')&&val(part,'type',fail)&&val(part,'type',fail)!=='textWrapping')fail();text+='\n'}else if(is(part,'tab')){if(elements(part).length)fail();text+='\t'}else if(is(part,'lastRenderedPageBreak')){if(elements(part).length)fail()}else fail()}return text}
+ function paragraph(n){let text='',seenProperties=false;for(const [index,item] of elements(n).entries()){if(is(item,'pPr')){if(seenProperties||index!==0)styleFail();seenProperties=true;properties(item,'paragraph',true)}else if(is(item,'r'))text+=run(item);else if(is(item,'hyperlink')){for(const child of elements(item)){if(!is(child,'r'))fail();text+=run(child)}}else if(item.namespaceURI===ns&&markers.has(item.localName)){if(elements(item).length)fail()}else fail()}return text}
+ const paragraphs=[],children=elements(bodies[0]);let count=0;for(const [i,n] of children.entries()){if(is(n,'sectPr')){if(i!==children.length-1)fail();rejectHidden(n);continue}if(!is(n,'p'))fail();const text=paragraph(n);count+=text.length+(paragraphs.length?1:0);if(count>24000)throw Error('Use a note excerpt up to 24,000 characters.');paragraphs.push(text)}
+ return [{text:PptxMeetingLocal.validateNoteText(paragraphs.join('\n'),24000)}];
+}
 async function readReport(file,{meetingNotes=false}={}){
+ if(meetingNotes)return readStrictMeetingDocx(file);
  if(file.size>25*1024*1024)throw Error('Choose a report under 25 MB.');
  if(/\.(txt|md)$/i.test(file.name)){
   const text=(await file.text()).trim();
@@ -5083,7 +5147,6 @@ async function readReport(file,{meetingNotes=false}={}){
  for(let i=0,p=u32(end+16);i<u16(end+10);i++){
   if(u32(p)!==0x02014b50)throw Error('Invalid Office archive.');
   const name=decoder.decode(bytes.subarray(p+46,p+46+u16(p+28)));
-  if(meetingNotes&&entries.has(name))throw Error('Ambiguous Office archive.');
   entries.set(name,p);
   p+=46+u16(p+28)+u16(p+30)+u16(p+32);
  }
@@ -5106,7 +5169,7 @@ async function readReport(file,{meetingNotes=false}={}){
  }
  async function xml(name){
   const blob=await part(name);if(!blob)return null;
-  let source;if(meetingNotes){try{source=new TextDecoder('utf-8',{fatal:true}).decode(await blob.arrayBuffer())}catch{throw Error('Use a valid UTF-8 DOCX document.')}}else source=await blob.text();
+  const source=await blob.text();
   if(/<!DOCTYPE|<!ENTITY/i.test(source))throw Error('Unsupported XML in report.');
   const doc=new DOMParser().parseFromString(source,'application/xml');
   if(doc.querySelector('parsererror'))throw Error('Unreadable report XML.');
@@ -5119,23 +5182,6 @@ async function readReport(file,{meetingNotes=false}={}){
  const sections=[];
  if(/\.docx$/i.test(file.name)){
   const doc=await xml('word/document.xml');
-  if(meetingNotes){
-   // Meeting scope depends on blank lines. Unlike report sections, preserve
-   // every paragraph and explicit line break, never join across missing or
-   // unsupported content. Formatting-only runs do not create extra text.
-   const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main',is=(node,name)=>node?.namespaceURI===ns&&node.localName===name,root=doc?.documentElement;
-   const fail=()=>{throw Error('Use ordinary DOCX text paragraphs without tables, fields, hidden text or embedded content for meeting notes.')};
-   const bodies=Array.from(root?.children||[]).filter(el=>is(el,'body'));
-   if(!is(root,'document')||bodies.length!==1)throw Error('Unreadable DOCX meeting notes.');
-   const markers=new Set(['proofErr','bookmarkStart','bookmarkEnd','commentRangeStart','commentRangeEnd']);
-   const elements=el=>{if(Array.from(el.childNodes).some(n=>(n.nodeType===3||n.nodeType===4)&&n.textContent.trim()))fail();return Array.from(el.children)};
-   const property=el=>{if(all(el,'vanish').length||all(el,'webHidden').length||all(el,'sectPr').length)fail()};
-   function run(el){let text='';for(const part of elements(el)){if(is(part,'rPr'))property(part);else if(is(part,'t')){if(part.children.length)fail();text+=part.textContent}else if(is(part,'br')||is(part,'cr')){if(elements(part).length||is(part,'br')&&attr(part,'type')&&attr(part,'type')!=='textWrapping')fail();text+='\n'}else if(is(part,'tab'))text+='\t';else if(is(part,'lastRenderedPageBreak')){if(elements(part).length)fail()}else fail()}return text}
-   function paragraph(el){let text='';for(const item of elements(el)){if(is(item,'pPr'))property(item);else if(is(item,'r'))text+=run(item);else if(is(item,'hyperlink')){for(const child of elements(item)){if(!is(child,'r'))fail();text+=run(child)}}else if(item.namespaceURI===ns&&markers.has(item.localName)){if(elements(item).length)fail()}else fail()}return text}
-   const paragraphs=[],children=elements(bodies[0]);let count=0;
-   for(const [i,el] of children.entries()){if(is(el,'sectPr')){if(i!==children.length-1)fail();continue}if(!is(el,'p'))fail();const text=paragraph(el);count+=text.length+(paragraphs.length?1:0);if(count>24000)throw Error('Use a note excerpt up to 24,000 characters.');paragraphs.push(text)}
-   return [{text:PptxMeetingLocal.validateNoteText(paragraphs.join('\n'),24000)}];
-  }
   let lines=[];
   for(const el of all(doc,'body')[0]?.children||[]){
    if(el.localName==='tbl'){
