@@ -135,9 +135,9 @@
   if(texts.length!==1||all(title,'fld').length||all(title,'hlinkClick').length||!safeText(texts[0].textContent))return {supported:false,reason:'Selected chart title is missing, complex or not a single bounded text run'};
   return {kind:'chart',text:texts[0].textContent,supported:true};
  }
- async function inspectTarget(file,slideNumber,selector,readInspection){
+ async function inspectTarget(file,slideNumber,selector){
   const context=await slideContext(file,slideNumber),{bytes,zip,slideRoot,tree}=context;
-  const inspection=readInspection?await readInspection(context,file):await importer.inspect(file);
+  const inspection=await importer.inspect(file);
   let slide=inspection.slides.find(s=>s.index===slideNumber),parts;
   if(selector){
    parts=await explicitFrame(context,selector);
@@ -180,34 +180,6 @@
  }
  async function previewResult(x){let series=await annotateRawSources(x);if(['pie','donut'].includes(x.slide.project.type)&&series.some(s=>s.sourceErrors.some(Boolean)))series=series.map(s=>({...s,sourceErrors:s.values.map(()=> 'Circular data revision requires every existing value to be verified exactly')}));return {identity:x.identity,title:x.title,series,...(['pie','donut'].includes(x.slide.project.type)?{valueConstraint:'nonnegative-positive-total'}:{}),axisBounds:{min:x.slide.project.valueMin??null,max:x.slide.project.valueMax??null},coverage:x.inspection.slides.map(s=>({index:s.index,...(s.index===x.identity.slideNumber&&Object.hasOwn(x.identity,'chartRelId')?{title:x.slide.title,selectedFrameId:x.identity.frameId}:s.error?{unsupported:s.error}:{title:s.title})}))}}
  async function preview(file,slideNumber){return previewResult(await inspectTarget(file,slideNumber))}
- // Opt-in preview-only session. A fresh slideContext still checks package bounds,
- // protection, relationships and the actual SHA on every request. No archive,
- // raw bytes, or caller-visible mutable inspection is retained. Never pass this
- // hook to a revision, review, export, or final verification path.
- function createPreviewSession(){
-  let entry=null,generation=0,closed=false;
-  function clear(){generation++;entry=null;}
-  function close(){clear();closed=true;}
-  async function sessionPreview(file,slideNumber){
-   if(closed)fail('Preview session closed');
-   if(entry&&entry.file!==file)clear();
-   const token=++generation;
-   const readInspection=async(context,source)=>{
-    if(closed||token!==generation)fail('Preview session superseded');
-    if(context.bytes.byteLength!==source.size||context.bytes.byteLength>25*MiB)fail('Presentation size changed during preview');
-    if(entry&&entry.file===source&&entry.sha256===context.sha256)return structuredClone(entry.inspection);
-    // Inspect the exact freshly hashed snapshot, not a second read of a file.
-    const inspection=await importer.inspect(new File([context.bytes],source.name,{type:source.type}));
-    if(closed||token!==generation)fail('Preview session superseded');
-    entry={file:source,sha256:context.sha256,inspection:structuredClone(inspection)};
-    return inspection;
-   };
-   const result=await previewResult(await inspectTarget(file,slideNumber,undefined,readInspection));
-   if(closed||token!==generation)fail('Preview session superseded');
-   return result;
-  }
-  return Object.freeze({preview:sessionPreview,clear,close});
- }
  async function previewFrame(file,selector){if(!selector||typeof selector.chartRelId!=='string')fail('Choose an explicit native chart frame identity');return previewResult(await inspectTarget(file,selector.slideNumber,selector))}
 
  // The browser DOM is used for semantic validation. Independently index the
@@ -527,5 +499,5 @@
   }
   return {identity:plan.identity,change,report};
  }
- const api={preview,createPreviewSession,previewFrame,listChartFrames,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
+ const api={preview,previewFrame,listChartFrames,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
 })();
