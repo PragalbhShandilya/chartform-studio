@@ -16282,17 +16282,35 @@ function paintSlideGroup(){
  tools.id='slideCommands';tools.setAttribute('role','tabpanel');
  bar.append(tabs,tools);
  const studio=$('studioView'),dock=studio.querySelector('.right-dock');
+ let drawerOpener=null;
+ function rememberDrawerOpener(){
+  const active=document.activeElement;
+  if(bar.contains(active)||active===$('toggleInspector'))drawerOpener=active;
+ }
+ function canRestoreDrawerFocus(el){
+  return el?.isConnected&&!el.disabled&&!el.closest('[inert]')&&el.getClientRects().length>0&&getComputedStyle(el).visibility==='visible';
+ }
  function drawer(open){
   studio.classList.toggle('inspector-collapsed',!open);
   $('toggleInspector').setAttribute('aria-pressed',String(open));
-  if(!open)dock.dataset.panel='';
+  if(!open){dock.dataset.panel='';drawerOpener=null}
   if(!open&&!$('partEditor').hidden)$('partToggle').click();
   requestAnimationFrame(fitChartCanvas);
  }
  const close=document.createElement('button');
- close.textContent='×';close.type='button';close.setAttribute('aria-label','Close tools');close.onclick=()=>drawer(false);
+ close.textContent='×';close.type='button';close.setAttribute('aria-label','Close tools');close.onclick=event=>{
+  const opener=drawerOpener;
+  drawer(false);
+  // Explicit keyboard closure returns to the originating tool. Pointer and
+  // automatic drawer closures retain their existing focus behaviour.
+  if(event.detail===0){
+   const target=canRestoreDrawerFocus(opener)?opener:tabs.querySelector('[aria-selected="true"]');
+   if(canRestoreDrawerFocus(target))target.focus();
+  }
+ };
  $('inspectorHeading').parentElement.append(close);
  const section=id=>{
+  rememberDrawerOpener();
   if(!$('partEditor').hidden)$('partToggle').click();
   dock.dataset.panel=id;
   drawer(true);$('inspectorSection').value=id;showDockPanel($('inspectorSection'));syncInfographicControls();
@@ -16303,8 +16321,8 @@ function paintSlideGroup(){
  new MutationObserver(()=>{if(!$('liveEditor').hidden){dock.dataset.panel='live';$('inspectorHeading').textContent='Live text';drawer(true)}}).observe($('liveEditor'),{attributes:true,attributeFilter:['hidden']});
  $('liveDone').addEventListener('click',()=>{if($('liveEditor').hidden)drawer(false)});
  const calc=()=>{section('formatPanel');dock.dataset.panel='calculation';$('inspectorHeading').textContent='Calculations';$('valuePanel').open=true;$('valuePanel').scrollIntoView({block:'nearest'})};
- const elements=()=>{drawer(true);dock.dataset.panel='elements';$('inspectorHeading').textContent='Elements';if($('partEditor').hidden)$('partToggle').click()};
- $('toggleInspector').addEventListener('click',()=>{dock.dataset.panel='';$('inspectorHeading').textContent='Tools'});
+ const elements=()=>{rememberDrawerOpener();drawer(true);dock.dataset.panel='elements';$('inspectorHeading').textContent='Elements';if($('partEditor').hidden)$('partToggle').click()};
+ $('toggleInspector').addEventListener('click',()=>{if(studio.classList.contains('inspector-collapsed'))drawerOpener=null;else rememberDrawerOpener();dock.dataset.panel='';$('inspectorHeading').textContent='Tools'});
  $('inspectorSection').addEventListener('change',()=>{$('inspectorHeading').textContent=$('inspectorSection').selectedOptions[0].textContent});
  // Let the ribbon own its height. Restored scroll positions from a previous
  // layout can otherwise put the slide heading behind the sticky controls.
