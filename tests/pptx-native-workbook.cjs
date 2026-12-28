@@ -77,6 +77,8 @@ async function main(){
   [s=>s.replace('A1:B4','A1:B5'),/dimension/],
   [s=>s.replace('</worksheet>','<mergeCells count="1"><mergeCell ref="A2:B2"/></mergeCells></worksheet>'),/Merged/],
   [s=>s.replace('</worksheet>','<cols><col min="1" max="1" hidden="1"/></cols></worksheet>'),/Hidden/],
+ [s=>s.replace('</worksheet>','<sheetFormatPr zeroHeight="1"/></worksheet>'),/Hidden/],
+ [s=>s.replace('</worksheet>','<sheetPr filterMode="1"/></worksheet>'),/filtered/],
   [s=>s.replace('<c r="B3"><v>7.0e0</v></c>',stringCell('B3','7')),/numeric metric/],
   [s=>s.replace('<c r="A3" t="s"><v>2</v></c>',numberCell('A3','2')),/text category/],
   [s=>s.replace('<c r="A3" t="s"><v>2</v></c>',stringCell('A3','Feb\u200f')),/formula-like|invalid or untrimmed/],
