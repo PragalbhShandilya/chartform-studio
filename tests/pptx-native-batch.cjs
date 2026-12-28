@@ -52,7 +52,7 @@ async function main(){
  const shared=await mutate(original,async z=>{const parts=plans[3].identity.chartPart.split('/'),leaf=parts.pop(),rel=[...parts,'_rels',leaf+'.rels'].join('/'),xml=await z.file(rel).async('string');z.file(rel,xml.replace(/(?:\.\.\/embeddings\/|\/ppt\/embeddings\/)[^" ]+\.xlsx/,'../embeddings/'+plans[1].identity.workbookPart.split('/').pop()))});
  const sf=asFile(shared),sp1=await Revision.preview(sf,1),sp2=await Revision.preview(sf,2);await assert.rejects(()=>Batch.reviseBatch(sf,[{...title,identity:sp1.identity},{...cost,identity:sp2.identity}],{JSZip:Zip}),/independently verified|shared/);
  const duplicate=await mutate(original,async z=>z.file('PPT/slides/slide1.xml','ambiguous'));await assert.rejects(()=>Batch.reviseBatch(asFile(duplicate),[title,cost],{JSZip:Zip}),/Ambiguous/);
- await assert.rejects(()=>Batch.reviseBatch(asFile(new Uint8Array(24)),[title,cost],{JSZip:Zip}),/Office archive/);
+ await assert.rejects(()=>Batch.reviseBatch(asFile(new Uint8Array(24)),[title,cost],{JSZip:Zip}),/Office archive|standard PPTX archive/);
  console.log('Atomic native batch: invalid later draft, hidden/unsupported, stale hash/frame/value, precision and shared workbook refused; no partial output.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1}).finally(()=>delete global.DOMParser);
