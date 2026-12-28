@@ -11,6 +11,11 @@ function zip(name,content,{declared=Buffer.byteLength(content),flags=0,badCRC=fa
  const pNS='http://schemas.openxmlformats.org/presentationml/2006/main',make=(localName,children=[],hidden=null)=>{const item={localName,namespaceURI:pNS,children,getAttribute:k=>k==='hidden'?hidden:null};for(const c of children)c.parentElement=item;return item};
  for(const [hidden,visible] of [[null,true],['0',true],['false',true],['1',false],['true',false],['',false],['invalid',false]]){const frame=make('graphicFrame',[make('nvGraphicFramePr',[make('cNvPr',[],hidden)])]);assert.equal(objectVisible(frame),visible);make('spTree',[make('nvGrpSpPr',[make('cNvPr',[],'true')]),frame]);assert.equal(objectVisible(frame),false)}
  assert.equal(objectVisible(make('sp',[make('nvSpPr',[make('cNvPr'),make('cNvPr')])])),false);
+ for(const shown of [null,'1']){const root={getAttribute:k=>k==='show'?shown:null,attributes:[{localName:'show',namespaceURI:pNS,name:'p:show',value:'0'}]};assert.equal(slideVisibility(root),'invalid')}
+ const prop=make('cNvPr');prop.attributes=[{localName:'hidden',namespaceURI:pNS,name:'p:hidden',value:'1'}];assert.equal(objectVisible(make('graphicFrame',[make('nvGraphicFramePr',[prop])])),false);
+ assert.equal(objectVisible(make('sp',[make('nvSpPr',[make('cNvPr'),make('nvPr',[make('cNvPr',[],'1')])])])),false);
+ assert.equal(objectVisible(make('sp',[make('nvSpPr',[make('cNvPr')]),make('spPr',[make('cNvPr')])])),false);
+ const ordinary=make('graphicFrame',[make('nvGraphicFramePr',[make('cNvPr',[make('extLst',[make('ext',[make('creationId')])])])])]);make('spTree',[make('nvGrpSpPr',[make('cNvPr')]),ordinary,make('sp',[make('nvSpPr',[make('cNvPr')])])]);assert.equal(objectVisible(ordinary),true);
  assert.deepEqual(range("'FY 26''s data'!$A$2:$A$4"),{sheet:"FY 26's data",cells:['A2','A3','A4'],header:'A1'});
  assert.deepEqual(range('Sheet1!$B$1:$D$1'),{sheet:'Sheet1',cells:['B1','C1','D1'],header:'A1'});
  assert.deepEqual(range('Sheet1!A1'),{sheet:'Sheet1',cells:['A1'],header:null});

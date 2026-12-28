@@ -10,17 +10,39 @@
  const val=(el,key='val')=>el?.getAttribute(key);
  // OOXML xsd:boolean: omitted show defaults visible; only explicit valid
  // true/1 is visible. Unknown lexical values must never show by default.
- const slideVisibility=root=>{const show=val(root,'show');return [null,'1','true'].includes(show)?'visible':['0','false'].includes(show)?'hidden':'invalid'};
+ // The schema uses unqualified attributes. A qualified or conflicting
+ // same-local-name attribute is malformed, not an omitted/default value.
+ const sameNamedAttrs=(el,key)=>Array.from(el?.attributes||[]).filter(a=>a.localName===key);
+ function unqualifiedVisibility(el,key){
+  if(!el)return undefined;const attrs=sameNamedAttrs(el,key);
+  if(attrs.length>1||attrs.some(a=>a.namespaceURI!=null||a.prefix||typeof a.name==='string'&&a.name!==key))return undefined;
+  return val(el,key);
+ }
+ const slideVisibility=root=>{const show=unqualifiedVisibility(root,'show');return [null,'1','true'].includes(show)?'visible':['0','false'].includes(show)?'hidden':'invalid'};
  const slideVisible=root=>slideVisibility(root)==='visible';
  // Nonvisual object hidden is the inverse of slide show, and defaults
  // false. Require an unambiguous native nonvisual record, including the
  // root/group ancestors; never rebuild or target hidden/invalid objects.
  const objectNonvisual={sp:'nvSpPr',graphicFrame:'nvGraphicFramePr',grpSp:'nvGrpSpPr',spTree:'nvGrpSpPr'};
+ const nonvisualNames=new Set([...Object.values(objectNonvisual),'nvPicPr','nvCxnSpPr','nvContentPartPr']);
+ const groupObjects=new Set(['sp','graphicFrame','grpSp','pic','cxnSp','contentPart']);
+ function uniqueObjectNonvisual(item,container,prop,pNS){
+  // Count all relevant records within this object, not merely direct ones.
+  // A normal group has separate child objects with their own records.
+  const group=item.localName==='spTree'||item.localName==='grpSp';
+  const pending=kids(item).filter(n=>!group||n.namespaceURI!==pNS||!groupObjects.has(n.localName));
+  let containers=0,props=0;
+  while(pending.length){const n=pending.pop();
+   if(nonvisualNames.has(n.localName)){if(n!==container)return false;containers++}
+   if(n.localName==='cNvPr'){if(n!==prop)return false;props++}
+   pending.push(...kids(n));
+  }return containers===1&&props===1;
+ }
  function objectVisible(node){
   const pNS='http://schemas.openxmlformats.org/presentationml/2006/main';if(!node||!Object.hasOwn(objectNonvisual,node.localName))return false;
   for(let item=node;item;item=item.parentElement){if(!Object.hasOwn(objectNonvisual,item.localName))continue;
    const nvs=kids(item,objectNonvisual[item.localName]),props=kids(nvs[0],'cNvPr');
-   if(item.namespaceURI!==pNS||nvs.length!==1||nvs[0].namespaceURI!==pNS||props.length!==1||props[0].namespaceURI!==pNS||![null,'0','false'].includes(val(props[0],'hidden')))return false;
+   if(item.namespaceURI!==pNS||nvs.length!==1||nvs[0].namespaceURI!==pNS||props.length!==1||props[0].namespaceURI!==pNS||![null,'0','false'].includes(unqualifiedVisibility(props[0],'hidden'))||!uniqueObjectNonvisual(item,nvs[0],props[0],pNS))return false;
   }return true;
  }
  const rid=el=>Array.from(el?.attributes||[]).find(a=>a.localName==='id'&&a.namespaceURI?.endsWith('/relationships'))?.value;
