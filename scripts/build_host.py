@@ -25,6 +25,7 @@ CLIENT_ASSETS = (
     "pptx-native-source.js",
     "pptx-native-workbook.js",
     "pptx-native-recipe.js",
+    "pptx-native-donut-xlsx.js",
     "pptx-revise-ui.js",
     "pptx-native-xlsx-batch.js",
     "pptx-native-frame-xlsx-batch.js",
