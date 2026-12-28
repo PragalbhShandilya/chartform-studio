@@ -122,11 +122,12 @@
   for(const name of names)if(typeFor(name)&&!linkedParts.has(name))fail('Unreferenced or ambiguous workbook part');
   if([...links].some(([id,r])=>r.type===sheetType&&!used.has(id)))fail('Unlisted worksheet relationship');
   for(const kind of [styleType,stringType,themeType])if([...links.values()].filter(r=>r.type===kind).length>1)fail('Ambiguous workbook metadata relationships');
-  // This flag affects Excel's precision-as-displayed behavior. Do not
-  // infer a formatted numeric cell's original precision in that mode.
+  // Precision-as-displayed can have already rounded stored numeric data,
+  // even if the selected cell currently uses General. Fail closed for all
+  // selected numeric cells if the workbook setting is false or ambiguous.
   const calc=direct(workbook,'calcPr',S,true),fullPrecision=attr(calc,'fullPrecision');
-  const formattedPrecision=(!calc||!kids(calc).length&&Array.from(calc.attributes||[]).every(a=>!a.namespaceURI||a.namespaceURI==='http://www.w3.org/2000/xmlns/'))&&(fullPrecision==null||['1','true'].includes(fullPrecision));
-  return {zip,links,sheets,formattedPrecision,sourceSHA256:await hash(bytes)};
+  const numericPrecision=(!calc||!kids(calc).length&&Array.from(calc.attributes||[]).every(a=>!a.namespaceURI||a.namespaceURI==='http://www.w3.org/2000/xmlns/'))&&(fullPrecision==null||['1','true'].includes(fullPrecision));
+  return {zip,links,sheets,numericPrecision,sourceSHA256:await hash(bytes)};
  }
  async function inspect(file){const x=await context(file);return freeze({sourceSHA256:x.sourceSHA256,sheets:x.sheets.map(s=>({...s,sourceSHA256:x.sourceSHA256}))})}
  function assertSelection(x,selection){
@@ -149,7 +150,7 @@
   if([baseNode,xfNode].some(n=>attr(n,'count')!==null&&attr(n,'count')!==String(kids(n).length)))fail('Malformed workbook style counts');
   if(!bases.length||bases.length>128||!xfs.length||xfs.length>128)fail('Excessive or missing workbook styles');
   for(const xf of [...bases,...xfs]){rootCheck(xf,'xf',S);checkedChildren(xf,['alignment','protection']);if(!unsigned(attr(xf,'numFmtId')))fail('Ambiguous workbook number style')}
-  return {bases,xfs,formattedPrecision:x.formattedPrecision};
+  return {bases,xfs};
  }
  const plainFormatAttrs=new Set(['numFmtId','fontId','fillId','borderId','xfId','applyNumberFormat','applyFont','applyFill','applyBorder','applyAlignment','applyProtection','pivotButton','quotePrefix']);
  const ordinaryFormat=record=>Array.from(record.attributes||[]).every(a=>a.namespaceURI==='http://www.w3.org/2000/xmlns/'||!a.namespaceURI&&plainFormatAttrs.has(a.localName)&&(/^(?:numFmtId|fontId|fillId|borderId|xfId)$/.test(a.localName)?unsigned(a.value):bool(a.value)))&&kids(record).every(c=>!kids(c).length);
@@ -170,7 +171,7 @@
    // linked General parent. A missing/false apply or unresolved
    // inheritance stays refused even if another implementation renders it.
    const base=style.bases[Number(baseId)],baseApply=attr(base,'applyNumberFormat');
-   if(raw===null||raw==='0'||baseId===null||!base||attr(base,'xfId')!==null||!['1','true'].includes(apply)||baseApply!==null&&!['1','true'].includes(baseApply)||!ordinaryFormat(xf)||!ordinaryFormat(base)||!notTrue(attr(xf,'quotePrefix'))||!notTrue(attr(xf,'pivotButton'))||!notTrue(attr(base,'quotePrefix'))||!notTrue(attr(base,'pivotButton'))||!style.formattedPrecision)fail('Ambiguous applied plain number format or precision-as-displayed workbook');
+   if(raw===null||raw==='0'||baseId===null||!base||attr(base,'xfId')!==null||!['1','true'].includes(apply)||baseApply!==null&&!['1','true'].includes(baseApply)||!ordinaryFormat(xf)||!ordinaryFormat(base)||!notTrue(attr(xf,'quotePrefix'))||!notTrue(attr(xf,'pivotButton'))||!notTrue(attr(base,'quotePrefix'))||!notTrue(attr(base,'pivotButton')))fail('Ambiguous applied plain number format');
    return;
   }
   fail('Only unambiguous General numeric cells, explicitly applied built-in plain number formats 1–4, and plain text cells are supported; dates, times, percent and custom styles are refused');
@@ -204,7 +205,7 @@
     rootCheck(cell,'c',S);const column=c<26?String.fromCharCode(65+c):'A'+String.fromCharCode(65+c-26);
     if(attr(cell,'r')!==column+(r+1)||attr(cell,'cm')!==null||attr(cell,'vm')!==null||attr(cell,'ph')!==null)fail('Missing, duplicate or unsupported worksheet cell identity');
     const cellType=attr(cell,'t'),t=cellType===null?'n':cellType;let value;
-    if(t==='n'){verifiedStyle(cell,'numeric',style);const v=direct(cell,'v');if(kids(cell).length!==1||kids(v).length)fail('Ambiguous raw numeric cell');value=v.textContent;Revision.parseNumericEdit(value);kind.push('numeric')}
+    if(t==='n'){if(!x.numericPrecision)fail('Precision-as-displayed or ambiguous workbook calculation precision is unsupported for numeric data');verifiedStyle(cell,'numeric',style);const v=direct(cell,'v');if(kids(cell).length!==1||kids(v).length)fail('Ambiguous raw numeric cell');value=v.textContent;Revision.parseNumericEdit(value);kind.push('numeric')}
     else if(t==='inlineStr'){verifiedStyle(cell,'text',style);if(kids(cell).length!==1)fail('Ambiguous inline text cell');value=plainString(direct(cell,'is'));kind.push('text')}
     else if(t==='s'){verifiedStyle(cell,'text',style);const v=direct(cell,'v'),raw=v.textContent;if(kids(cell).length!==1||kids(v).length||!unsigned(raw)||!strings[Number(raw)])fail('Invalid shared string reference');value=plainString(strings[Number(raw)]);kind.push('text')}
     else fail('Unsupported worksheet cell type (formula, date, error or Boolean)');

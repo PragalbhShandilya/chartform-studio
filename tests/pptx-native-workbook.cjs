@@ -197,8 +197,31 @@ async function main(){
   s=>s.replace('<fonts','<numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts><fonts'),
  ])await rejectFormat(await withFmt('2',edit));
  const booleanFormat=await withFmt('2',s=>s.replace('applyNumberFormat="1"','applyNumberFormat="true"')),booleanSel=(await Workbook.inspect(booleanFormat)).sheets[0];assert.equal((await Workbook.preview(plan,booleanFormat,booleanSel,mapping)).sourceProposal.candidates[0].after,7.2345);
- for(const val of ['0','false','maybe'])await rejectFormat(asXlsx(await editXlsx(await formatPlans[1].f.arrayBuffer().then(b=>new Uint8Array(b)),'xl/workbook.xml',s=>s.replace('calcId="191029"','calcId="191029" fullPrecision="'+val+'"'))));
  const formattedInput=new Uint8Array(await formatPlans[1].f.arrayBuffer());
+ // Global precision setting is workbook-wide even for General. It must be
+ // absent/a valid true declaration for any selected numeric worksheet.
+ const withPrecision=(bytes,val)=>editXlsx(bytes,'xl/workbook.xml',s=>s.replace('calcId="191029"','calcId="191029" fullPrecision="'+val+'"'));
+ for(const bytes of [raw,formattedInput,excelMeta]){
+  for(const val of ['0','false','maybe','','off','TRUE']){
+   const altered=asXlsx(await withPrecision(bytes,val)),sel=(await Workbook.inspect(altered)).sheets[0];
+   await assert.rejects(()=>Workbook.readSelected(altered,sel),/Precision-as-displayed/);
+   await assert.rejects(()=>Workbook.preview(plan,altered,sel,mapping),/Precision-as-displayed/);
+  }
+  for(const val of ['1','true']){
+   const accepted=await withPrecision(bytes,val),f=asXlsx(accepted),sel=(await Workbook.inspect(f)).sheets[0],t=await Workbook.readSelected(f,sel);
+   assert.equal(sel.sourceSHA256,require('node:crypto').createHash('sha256').update(accepted).digest('hex'));
+   assert.deepEqual(t.rows,bytes===formattedInput?[['Mar','0'],['Feb','7.2345'],['Jan','20']]:table.rows);
+   const fresh=await Workbook.preview(plan,f,sel,mapping);assert.equal(fresh.sourceProposal.candidates[0].raw,bytes===formattedInput?'7.2345':'7.0e0');
+  }
+ }
+ const absentCalc=asXlsx(await editXlsx(raw,'xl/workbook.xml',s=>s.replace('<calcPr calcId="191029"/>',''))),absentSel=(await Workbook.inspect(absentCalc)).sheets[0];assert.deepEqual((await Workbook.readSelected(absentCalc,absentSel)).rows,table.rows);
+ const generalUnsafe=asXlsx(await withPrecision(raw,'false')),generalUnsafeSel=(await Workbook.inspect(generalUnsafe)).sheets[0];
+ await assert.rejects(()=>Workbook.stageSelection(plan,generalUnsafe,selected,mapping,p,['row-1']),/source or selection changed/);
+ await assert.rejects(()=>Workbook.stageSelection(plan,generalUnsafe,generalUnsafeSel,mapping,p,['row-1']),/Precision-as-displayed/);
+ for(const mutation of [
+  s=>s.replace('<calcPr calcId="191029"/>','<calcPr calcId="191029" xmlns:x="urn:ambiguous" x:fullPrecision="false"/>'),
+  s=>s.replace('<calcPr calcId="191029"/>','<calcPr calcId="191029"><unsupported/></calcPr>'),
+ ])await rejectFormat(asXlsx(await editXlsx(raw,'xl/workbook.xml',mutation)),/Precision-as-displayed/);
  for(const [mutate,re] of [
   [s=>s.replace('7.2345','7.000000000000001'),/15 significant/],
   [s=>s.replace('7.2345','3e-324'),/normal range/],
