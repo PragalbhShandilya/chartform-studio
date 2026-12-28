@@ -10300,17 +10300,18 @@ function beginRehearsal(){
 function syncRehearsalSlide(){if(rehearsal)rehearsal.cue.value=rehearsal.cues.get(showing)||''}
 function showNeighbor(direction){return showOrder[showOrder.indexOf(showing)+direction]}
 function showProject(index){return showScopedProjects?showScopedProjects.get(index):slideDeck[index]?.project}
-function drawSlide(index){
+function drawSlide(index,{completeBuild=false}={}){
  const direction=deckDialog.open&&index<showing?-1:1;
  showing=index;
  const project=showProject(index);
  showPlan=project.motion==='build'&&project.motionTrigger==='click'?chartBuildPlan(project):null;
- showStep=0;
+ showStep=completeBuild?(showPlan?.steps||0):0;
+ const buildProgress=showPlan?.steps?showStep/showPlan.steps:null;
  const autoplay=!showPlan&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
- deckStage.innerHTML=svg(-1,project,autoplay,showPlan?.steps?0:null,false,showPlan);
+ deckStage.innerHTML=svg(-1,project,autoplay,buildProgress,false,showPlan);
  slideEntrance(deckStage.firstElementChild,project,direction);
  deckStage.querySelectorAll('[data-chart-row],[data-hover-value]').forEach(mark=>mark.setAttribute('tabindex','0'));
- if(showPlan?.steps)applyChartBuildPlan(deckStage,showPlan,0,motionKey(project));
+ if(showPlan?.steps)applyChartBuildPlan(deckStage,showPlan,buildProgress,motionKey(project));
  $('showCount').textContent=(showOrder.indexOf(index)+1)+' / '+showOrder.length;
  $('showCount').title=showScopedProjects?'Original slide '+(index+1):'';
  syncRehearsalSlide();syncShowArrows();
@@ -10327,7 +10328,10 @@ function stepShow(direction){
  if(showPlan?.steps&&step>=0&&step<=showPlan.steps){
   showStep=step;syncShowArrows();
   applyChartBuildPlan(deckStage,showPlan,step/showPlan.steps,motionKey(showProject(showing)));
- }else if(showNeighbor(direction)!==undefined)drawSlide(showNeighbor(direction));
+ }else if(showNeighbor(direction)!==undefined){
+  // Returning across a slide boundary should reveal the completed build.
+  drawSlide(showNeighbor(direction),{completeBuild:direction<0});
+ }
 }
 function presentationProjects(){return slideDeck.map((s,i)=>i===activeSlide?currentSlideProject():s.project)}
 function presentationSelection(){
