@@ -35,6 +35,8 @@ context.document = {
   },
  },
 };
+// Match production script order so point/series colours use the real resolver.
+runInContext(readFileSync(join(root, 'category-layout.js'), 'utf8'), context, {filename: 'category-layout.js'});
 runInContext(readFileSync(join(root, 'deck-export.js'), 'utf8'), context, {filename: 'deck-export.js'});
 
 // Use several slides so sequence and media references can be checked separately.
@@ -207,6 +209,10 @@ async function check() {
  assert.equal(pointLabels.length,4);for(const item of pointLabels.slice(0,2))expectFlags(item,{showVal:0,showCatName:1,showSerName:0,showPercent:1});for(const item of pointLabels.slice(2))expectFlags(item,{showVal:0,showCatName:0,showSerName:0,showPercent:0});
  const groupOnly=pieLabels.replace(/<c:dLbl>[\s\S]*?<\/c:dLbl>/g,'');expectFlags(groupOnly,{showVal:0,showCatName:1,showSerName:0,showPercent:1});assert.match(groupOnly,/<c:numFmt formatCode="0%"/);assert.match(groupOnly,/<c:separator> · <\/c:separator>/);
  for(const [cell,value] of [['B2',20],['B3',60],['B4',0]])assert.match(pie.sheet,new RegExp('<c r="'+cell+'"><v>'+value+'<\\/v>'));assert.match(pie.sheet,/<c r="B5"><v><\/v>/);
+ const pointFills=chart=>Array.from(chart.matchAll(/<c:dPt>[\s\S]*?<\/c:dPt>/g),match=>{const point=match[0];return [Number(point.match(/<c:idx val="(\d+)"/)[1]),point.match(/<a:srgbClr val="([0-9a-f]{6})"/i)[1].toUpperCase()]});
+ assert.deepEqual(pointFills(pie.chart),[[0,'5566CC'],[1,'208A9E'],[2,'D56937'],[3,'9956BC']]);
+ const customDonut=await nativeLabelFixture({...pieData,type:'donut',pointColors:{'1:0':'#ff3300'}});
+ assert.deepEqual(pointFills(customDonut.chart),[[0,'5566CC'],[1,'FF3300'],[2,'D56937'],[3,'9956BC']]);
  const donut=await nativeLabelFixture({...pieData,type:'donut',dataLabels:false});expectFlags(donut.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/)[0],{showVal:0,showCatName:0,showSerName:0,showPercent:0});
  const barLabels=await nativeLabelFixture({...pieData,type:'bar',dataLabelContent:'categoryValue',decimals:2});for(const group of barLabels.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g)){expectFlags(group,{showVal:1,showCatName:1,showSerName:0,showPercent:0});assert.match(group,/<c:numFmt formatCode="#,##0\.##"/);assert.match(group,/<c:separator> · <\/c:separator>/)}
  const seriesLabels=await nativeLabelFixture({...pieData,type:'line',dataLabelContent:'seriesValue'});for(const group of seriesLabels.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g))expectFlags(group,{showVal:1,showCatName:0,showSerName:1,showPercent:0});
