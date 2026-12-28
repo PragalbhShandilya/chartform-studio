@@ -5074,7 +5074,21 @@ async function readStrictMeetingDocx(file){
  const fail=()=>{throw Error('Use ordinary DOCX text paragraphs without tables, fields, hidden text or embedded content for meeting notes.')},styleFail=()=>{throw Error('DOCX text visibility cannot be verified: unsupported, hidden, missing or ambiguous styles.')};
  if(!file||typeof file.name!=='string'||!/\.docx$/i.test(file.name)||!Number.isSafeInteger(file.size)||file.size<22||file.size>25*1024*1024)throw Error('Use an unlocked DOCX report under 25 MB.');
  const raw=await file.arrayBuffer();if(!(raw instanceof ArrayBuffer)||raw.byteLength!==file.size)throw Error('DOCX file changed while reading.');
- const zip=PptxImport.archive(new Uint8Array(raw),max),names=[...zip.entries.keys()];if(new Set(names.map(n=>n.toLowerCase())).size!==names.length||[...zip.entries.values()].reduce((sum,e)=>sum+e.size,0)>max)throw Error('Ambiguous or oversized DOCX archive.');
+ const bytes=new Uint8Array(raw),zip=PptxImport.archive(bytes,max),names=[...zip.entries.keys()];if(new Set(names.map(n=>n.toLowerCase())).size!==names.length||[...zip.entries.values()].reduce((sum,e)=>sum+e.size,0)>max)throw Error('Ambiguous or oversized DOCX archive.');
+ // The shared archive decoder validates central metadata, bounds, names,
+ // flags and inflated CRCs. Meeting DOCX additionally requires exact local
+ // header CRC/length agreement, or the standard signed 32-bit descriptor
+ // when bit 3 is set. Never accept ambiguous descriptor spans.
+ const view=new DataView(raw),u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true);let end=bytes.length-22;
+ while(end>=Math.max(0,bytes.length-65557)&&(u32(end)!==0x06054b50||end+22+u16(end+20)!==bytes.length))end--;
+ const central=u32(end+16),ranges=[];let at=central;
+ for(let i=0;i<u16(end+10);i++){
+  const local=u32(at+42),flags=u16(at+8),crc=u32(at+16),comp=u32(at+20),size=u32(at+24),payload=local+30+u16(local+26)+u16(local+28),localValues=[u32(local+14),u32(local+18),u32(local+22)],expected=[crc,comp,size];let stop=payload+comp;
+  if(flags&8){if(localValues.some((v,j)=>v!==0&&v!==expected[j])||stop+16>central||u32(stop)!==0x08074b50||u32(stop+4)!==crc||u32(stop+8)!==comp||u32(stop+12)!==size)throw Error('Invalid or unsupported DOCX signed data descriptor.');stop+=16}
+  else if(localValues.some((v,j)=>v!==expected[j]))throw Error('DOCX local header checksum or size does not match the directory.');
+  ranges.push([local,stop]);at+=46+u16(at+28)+u16(at+30)+u16(at+32);
+ }
+ ranges.sort((a,b)=>a[0]-b[0]);if(ranges.some((r,i)=>i>0&&r[0]<ranges[i-1][1]))throw Error('Overlapping DOCX local entries or descriptors.');
  // Verify CRC/size for every bounded local entry, including the unselected
  // parts. No XML from unrelated parts is interpreted or retained as notes.
  for(const name of names)await zip.part(name,max);
@@ -5116,7 +5130,7 @@ async function readStrictMeetingDocx(file){
   // Linked paragraph/character styles are not inherited as a basedOn chain;
   // nevertheless validate a declared associated style once, without following
   // reciprocal links, so unsupported/hidden counterpart formatting is held.
-  const linked=one(n,'link');if(linked){const other=styleRef(linked),type=kind==='paragraph'?'character':'paragraph';if(styles.get(other)?.kind!==type)styleFail();if(checkLink)resolveStyle(other,type,new Set(),false)}
+  const linked=one(n,'link');if(linked){const other=styleRef(linked),type=kind==='paragraph'?'character':'paragraph',counterpart=styles.get(other);if(counterpart?.kind!==type)styleFail();const reverse=one(counterpart.node,'link');if(!reverse||styleRef(reverse)!==id)styleFail();if(checkLink)resolveStyle(other,type,new Set(),false)}
   checked.add(key);
  }
  if(styleRoot){if(!is(styleRoot,'styles'))styleFail();let documentDefaults=null,latent=false;for(const n of elements(styleRoot,styleFail)){if(is(n,'docDefaults')){if(documentDefaults)styleFail();documentDefaults=n;continue}if(is(n,'latentStyles')){if(latent)styleFail();latent=true;continue}if(!is(n,'style'))styleFail();const id=val(n,'styleId'),kind=val(n,'type'),d=val(n,'default');if(!safeId(id)||folded.has(id.normalize('NFKC').toLowerCase())||!['paragraph','character','table','numbering'].includes(kind)||![null,'1','0','true','false','on','off'].includes(d))styleFail();folded.add(id.normalize('NFKC').toLowerCase());styles.set(id,{node:n,kind});if(['1','true','on'].includes(d)){if(defaults.has(kind))styleFail();defaults.set(kind,id)}}
