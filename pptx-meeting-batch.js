@@ -62,7 +62,7 @@
     candidates.push({...structuredClone(c),id:line.id,line:line.line,slideNumber:group.plan.identity.slideNumber,checked:false});
    }
   }
-  return {groups,proposal:freeze({notesText,targets:groups.map(g=>({identity:structuredClone(g.plan.identity),input:g.local.input})),candidates:candidates.sort((a,b)=>a.line-b.line)})};
+  return {groups,proposal:freeze({notesText,targets:groups.map(g=>({identity:structuredClone(g.plan.identity),planSnapshot:structuredClone(g.plan),input:g.local.input})),candidates:candidates.sort((a,b)=>a.line-b.line)})};
  }
  function propose(targets,notesText){return build(targets,notesText).proposal}
  function stageSelection(targets,notesText,proposal,selectedIds){
