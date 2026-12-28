@@ -50,6 +50,7 @@ ASSETS = {
             "ai-context-preview.js",
             "pptx-revise.js",
             "pptx-meeting-local.js",
+            "pptx-meeting-batch.js",
             "pptx-revise-ui.js",
             "deck-export.js",
             "infographics.js",
