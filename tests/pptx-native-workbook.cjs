@@ -2,16 +2,23 @@
 // DOM adapter for Node; browser production uses the standard DOMParser.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{spawnSync}=require('node:child_process');
 const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/qv8AAAAASUVORK5CYII=';
-const script=`import sys,json,xml.etree.ElementTree as E
+const script=`import sys,json,io,xml.etree.ElementTree as E
 try:
- root=E.fromstring(sys.stdin.buffer.read())
+ parser=E.iterparse(io.BytesIO(sys.stdin.buffer.read()),events=('start','end','start-ns'))
+ scopes={}; stack=[]; pending={}
+ for event,el in parser:
+  if event=='start-ns': pending[el[0]]=el[1]
+  elif event=='start':
+   scope={**(stack[-1] if stack else {}),**pending}; pending={}; scopes[id(el)]=scope; stack.append(scope)
+  elif event=='end': stack.pop()
+ root=parser.root
  def conv(el):
-  return {'tag':el.tag,'attributes':dict(el.attrib),'text':el.text or '','tail':el.tail or '','children':[conv(c) for c in list(el)]}
+  return {'namespaces':scopes[id(el)],'tag':el.tag,'attributes':dict(el.attrib),'text':el.text or '','tail':el.tail or '','children':[conv(c) for c in list(el)]}
  print(json.dumps(conv(root),ensure_ascii=False))
 except Exception as e:
  print(json.dumps({'error':str(e)}))`;
 function split(name){const m=name.match(/^\{([^}]+)\}(.*)$/);return m?{namespaceURI:m[1],localName:m[2]}:{namespaceURI:null,localName:name}}
-class Node{constructor(data){Object.assign(this,split(data.tag));this.tagName=this.localName;this.attributes=Object.entries(data.attributes).map(([name,value])=>({...split(name),value}));this.children=data.children.map(child=>new Node(child));this._text=data.text;this._tail=data.tail;for(const c of this.children)c.parentElement=this}getAttribute(key){return this.attributes.find(a=>a.namespaceURI===null&&a.localName===key)?.value??null}get textContent(){return this._text+this.children.map(c=>c.textContent+c._tail).join('')}getElementsByTagNameNS(ns,name){return this.children.flatMap(c=>[...(c.localName===name&&(ns==='*'||c.namespaceURI===ns)?[c]:[]),...c.getElementsByTagNameNS(ns,name)])}getElementsByTagName(name){return this.getElementsByTagNameNS('*',name)}}
+class Node{constructor(data){Object.assign(this,split(data.tag));this.tagName=this.localName;this.namespaces=data.namespaces;this.attributes=Object.entries(data.attributes).map(([name,value])=>({...split(name),value}));this.children=data.children.map(child=>new Node(child));this._text=data.text;this._tail=data.tail;for(const c of this.children)c.parentElement=this}lookupNamespaceURI(prefix){return this.namespaces[prefix]??null}getAttribute(key){return this.attributes.find(a=>a.namespaceURI===null&&a.localName===key)?.value??null}get textContent(){return this._text+this.children.map(c=>c.textContent+c._tail).join('')}getElementsByTagNameNS(ns,name){return this.children.flatMap(c=>[...(c.localName===name&&(ns==='*'||c.namespaceURI===ns)?[c]:[]),...c.getElementsByTagNameNS(ns,name)])}getElementsByTagName(name){return this.getElementsByTagNameNS('*',name)}}
 global.DOMParser=class{parseFromString(xml){const result=spawnSync('python3',['-c',script],{input:xml,encoding:'utf8',maxBuffer:16*1024*1024});if(result.error)throw result.error;const data=JSON.parse(result.stdout);if(data.error)return {getElementsByTagName:()=>[{}],getElementsByTagNameNS:()=>[{}]};const root=new Node(data);return {documentElement:root,getElementsByTagName:name=>[...(root.localName===name?[root]:[]),...root.getElementsByTagName(name)],getElementsByTagNameNS:(ns,name)=>[...(root.localName===name&&(ns==='*'||root.namespaceURI===ns)?[root]:[]),...root.getElementsByTagNameNS(ns,name)]}}};
 const Import=require('../pptx-import.js'),Revision=require('../pptx-revise.js');
 const c=vm.createContext({ArrayBuffer,Blob,Uint8Array,TextEncoder,TextDecoder,atob,btoa,console,setTimeout,clearTimeout});c.window=c;c.navigator={userAgent:''};c.document={createElement(){return {remove(){}}},head:{append(){}}};try{vm.runInContext(fs.readFileSync('vendor/pptxgen.bundle.js','utf8'),c)}catch(e){console.error(e.message);process.exit(1)}const Zip=c.JSZip;
@@ -110,6 +117,37 @@ async function main(){
  ])await assert.rejects(async()=>Workbook.inspect(asXlsx(await editXlsx(raw,part,mutator))),re);
  for(const path of ['xl/vbaProject.bin','xl/externalLinks/externalLink1.xml','xl/calcChain.xml','XL/workbook.xml']){
   const f=asXlsx(await mutate(raw,z=>z.file(path,'unsupported')));await assert.rejects(()=>Workbook.inspect(f),/Unsupported workbook parts|ambiguous workbook archive/);
+ }
+ // Strict metadata forms observed in a real blank Mac Excel values-only file.
+ const excelBookMetadata='<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:x15="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main" Requires="x15"><x15ac:absPath xmlns:x15ac="http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac" url="/synthetic/"/></mc:Choice></mc:AlternateContent><xr:revisionPtr xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision" xmlns:xr6="http://schemas.microsoft.com/office/spreadsheetml/2016/revision6" xmlns:xr10="http://schemas.microsoft.com/office/spreadsheetml/2016/revision10" revIDLastSave="0" documentId="8_{00000000-0000-0000-0000-000000000000}" xr6:coauthVersionLast="47" xr6:coauthVersionMax="47" xr10:uidLastSave="{00000000-0000-0000-0000-000000000000}"/><extLst><ext uri="{140A7094-0E35-4892-8432-C4D2E57EDEB5}"><x15:workbookPr xmlns:x15="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main" chartTrackingRefBase="1"/></ext><ext uri="{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}"><cf:calcFeatures xmlns:cf="http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures"><cf:feature name="microsoft.com:RD"/></cf:calcFeatures></ext><ext uri="{D14903EA-33C4-47F7-8F05-3474C54BE107}"><wc:version xmlns:wc="http://schemas.microsoft.com/office/spreadsheetml/2024/workbookCompatibilityVersion" setVersion="2"/></ext></extLst>';
+ const excelStyleMetadata='<extLst><ext uri="{EB79DEF2-80B8-43e5-95BD-54CBDDF9020C}"><x14:slicerStyles xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" defaultSlicerStyle="SlicerStyleLight1"/></ext><ext uri="{9260A510-F301-46a8-8635-F512D64BE5F5}"><x15:timelineStyles xmlns:x15="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main" defaultTimelineStyle="TimeSlicerStyleLight1"/></ext></extLst>';
+ const excelMeta=await editXlsx(await editXlsx(raw,'xl/workbook.xml',s=>s.replace('</workbook>',excelBookMetadata+'</workbook>')),'xl/styles.xml',s=>s.replace('</styleSheet>',excelStyleMetadata+'</styleSheet>'));
+ const metaFile=asXlsx(excelMeta),metaSel=(await Workbook.inspect(metaFile)).sheets[0];assert.deepEqual((await Workbook.readSelected(metaFile,metaSel)).rows,table.rows);
+ assert(!JSON.stringify(metaSel).includes('/synthetic/'));
+ for(const mutation of [
+  s=>s.replace('url="/synthetic/"','url="https://example.invalid/"'),
+  s=>s.replace('Requires="x15"','Requires="unknown"'),
+  s=>s.replace('<mc:Choice xmlns:x15="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main"','<mc:Choice xmlns:x15="urn:unrelated"'),
+  s=>s.replace('url="/synthetic/"','url="//network/synthetic/"'),
+  s=>s.replace('</mc:Choice>','extra text</mc:Choice>'),
+  s=>s.replace('revIDLastSave="0"','revIDLastSave="x"'),
+  s=>s.replace('chartTrackingRefBase="1"','chartTrackingRefBase="yes"'),
+  s=>s.replace('microsoft.com:RD','unknownFeature'),
+  s=>s.replace('setVersion="2"','setVersion="3"'),
+  s=>s.replace('x15ac:absPath','x15ac:externalPath'),
+  s=>s.replace('</mc:Choice>','<mc:Fallback/></mc:Choice>'),
+  s=>s.replace('</extLst>','<ext uri="{00000000-0000-0000-0000-000000000000}"/></extLst>'),
+ ])await assert.rejects(async()=>Workbook.inspect(asXlsx(await editXlsx(excelMeta,'xl/workbook.xml',mutation))),/metadata|Missing or ambiguous|Unexpected/i);
+ for(const mutation of [s=>s.replace('SlicerStyleLight1','UnknownStyle'),s=>s.replace('defaultTimelineStyle="TimeSlicerStyleLight1"','defaultTimelineStyle="TimeSlicerStyleLight1" extra="yes"'),s=>s.replace('</extLst>','<ext uri="{00000000-0000-0000-0000-000000000000}"/></extLst>')]){
+  const f=asXlsx(await editXlsx(excelMeta,'xl/styles.xml',mutation)),sel=(await Workbook.inspect(f)).sheets[0];await assert.rejects(()=>Workbook.readSelected(f,sel),/metadata/i);
+ }
+ // Optional local actual-Excel proof; never store or commit the workbook.
+ if(process.env.CHARTFORM_ACTUAL_EXCEL_FIXTURE){
+  const actualBytes=fs.readFileSync(process.env.CHARTFORM_ACTUAL_EXCEL_FIXTURE),actual=asXlsx(actualBytes),catalog=await Workbook.inspect(actual),sel=catalog.sheets[0],actualTable=await Workbook.readSelected(actual,sel);
+  assert.equal(catalog.sourceSHA256,require('node:crypto').createHash('sha256').update(actualBytes).digest('hex'));assert.deepEqual(actualTable.headers,['Category','Volume']);assert.deepEqual(actualTable.rows,[['Jan','20'],['Feb','7'],['Mar','30']]);assert.deepEqual(actualTable.types,[['text','numeric'],['text','numeric'],['text','numeric']]);
+  const actualMap={...mapping,sourceKey:'Category',sourceMetric:'Volume'},proposal=await Workbook.preview(plan,actual,sel,actualMap);assert.deepEqual(proposal.sourceProposal.summary,{matched:3,changed:2,unchanged:1});
+  const actualStage=await Workbook.stageSelection(plan,actual,sel,actualMap,proposal,['row-1','row-2']);assert.deepEqual(actualStage.change.edits,[{rowIndex:1,expected:8,value:7},{rowIndex:2,expected:0,value:30}]);
+  const actualResult=await Revision.revise(deck,actualStage,{JSZip:Zip}),out=new Uint8Array(await actualResult.file.arrayBuffer());await bytesIdenticalExcept(deckBytes,out,[plan.identity.chartPart,plan.identity.workbookPart]);const final=await Revision.preview(asFile(out),1);assert.deepEqual(final.series[0].values,[20,7,30]);assert.deepEqual(final.series[1].values,[30,40,50]);assert.deepEqual(fs.readFileSync(process.env.CHARTFORM_ACTUAL_EXCEL_FIXTURE),actualBytes);assert.deepEqual(Buffer.from(await deck.arrayBuffer()),Buffer.from(deckBytes));console.log('ACTUAL EXCEL source and native roundtrip PASS: '+catalog.sourceSHA256);
  }
  const rich=asXlsx(await editXlsx(raw,'xl/sharedStrings.xml',s=>s.replace('<si><t>Feb</t></si>','<si><r><t>Feb</t></r></si>'))),richSel=(await Workbook.inspect(rich)).sheets[0];await assert.rejects(()=>Workbook.preview(plan,rich,richSel,mapping),/Missing or ambiguous t|Complex|complex/);
  const custom=asXlsx(await editXlsx(raw,'xl/styles.xml',s=>s.replace('<fonts','<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts><fonts'))),cs=(await Workbook.inspect(custom)).sheets[0];await assert.rejects(()=>Workbook.preview(plan,custom,cs,mapping),/Custom number/);
