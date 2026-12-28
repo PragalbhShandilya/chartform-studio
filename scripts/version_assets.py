@@ -19,6 +19,7 @@ VERSIONED_ASSETS = (
     "pptx-revise.js",
     "pptx-meeting-local.js",
     "pptx-native-batch.js",
+    "pptx-native-source.js",
     "pptx-revise-ui.js",
     "deck-export.js",
     "vendor/pptxgen.bundle.js",
