@@ -55,6 +55,18 @@ const root=path.resolve(__dirname,'..');
  ['embedded formula','xl/worksheets/sheet1.xml',s=>s.replace('<v>376</v>','<f>1+375</f><v>376</v>'),true],
  ['embedded styled numeric cell','xl/worksheets/sheet1.xml',s=>s.replace('<c r="B2">','<c r="B2" s="1">'),true]
  ]){const f=await mutate(part,fn,isInner);await bad(name,()=>api.inspect(f,1),rx)}
+ // Independent follow-up: malformed *unchanged* value leaves must be
+ // rejected, not simply ignored because this row is absent from the edit set.
+ const structural=[
+ ['unchanged B4 nested unknown value leaf','xl/worksheets/sheet1.xml',s=>s.replace('<c r="B4"><v>0</v></c>','<c r="B4"><v><q:unknown xmlns:q="urn:qa">0</q:unknown></v></c>'),true,/worksheet value leaf/],
+ ['unchanged B4 qualified unknown value attribute','xl/worksheets/sheet1.xml',s=>s.replace('<c r="B4"><v>0</v></c>','<c r="B4"><v xmlns:q="urn:qa" q:unknown="yes">0</v></c>'),true,/worksheet value leaf/],
+ ['invalid delete inside first native series',cp,s=>s.replace('</c:ser>','<c:delete val="1"/></c:ser>'),false,/chart delete placement|native chart delete placement|unsupported/i],
+ ['qualified conflicting frame x',slide,s=>s.replace(/<a:off x="([1-9][0-9]*)"/,'<a:off xmlns:q="urn:qa" q:x="999" x="$1"'),false,/geometry transform/],
+ ['qualified conflicting frame extent',slide,s=>s.replace(/<a:ext cx="([1-9][0-9]*)"/,'<a:ext xmlns:q="urn:qa" q:cx="999" cx="$1"'),false,/geometry transform/],
+ ['qualified conflicting presentation slide width','ppt/presentation.xml',s=>s.replace(/<p:sldSz cx="([1-9][0-9]*)"/,'<p:sldSz xmlns:q="urn:qa" q:cx="999" cx="$1"'),false,/geometry transform/],
+ ['unknown inline header leaf attr','xl/worksheets/sheet1.xml',s=>s.replace('<t xml:space="preserve">Year</t>','<t xmlns:q="urn:qa" q:unknown="yes" xml:space="preserve">Year</t>'),true,/inline category header/],
+ ['invalid cross axis inside group',cp,s=>s.replace('</c:barChart>','<c:crossAx val="1"/></c:barChart>'),false,/placement|structure/]
+ ];for(const [name,part,fn,isInner,reason] of structural){const f=await mutate(part,fn,isInner),t={...target,identity:{...target.identity,sha256:await hash(f)}};await bad(name,()=>api.inspect(f,1),reason);if(structural.indexOf(structural.find(x=>x[0]===name))<4){await bad(name+' preview',()=>api.preview(f,source,t),reason);await bad(name+' stage',()=>api.stageSelection(f,source,t,review,ids),reason);await bad(name+' final',()=>api.revise(f,source,t,review,staged,{approveAll:true,JSZip}),reason)}}
  const rawSource=await source.arrayBuffer(),rawOriginal=await original.arrayBuffer();for(const [name,file,raw] of [['source',source,rawSource],['original',original,rawOriginal]]){const different=raw.slice(0);new Uint8Array(different)[10]^=1;let reads=0;const handle={name:file.name,size:file.size,arrayBuffer:async()=>++reads===1?raw.slice(0):different.slice(0)};await bad('late same-reference '+name,()=>api.revise(name==='original'?handle:original,name==='source'?handle:source,target,review,staged,{approveAll:true,JSZip}),/changed during final verification/);ok(reads===2,'Final raw caller not reread')}
  return {originalHash,sourceHash,proposalSHA256:review.proposalSHA256,unchanged,inner,values:after.series.map(s=>s.values),refused};
  });assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('PASS conformant own-generated dual-axis refresh',JSON.stringify(proof));
