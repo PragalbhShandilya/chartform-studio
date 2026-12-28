@@ -5067,7 +5067,7 @@ async function waitForDatasetImports(signal,progress){
 }
 // Read only visible Office content. Never run macros, fetch external resources,
 // or extract archive paths onto disk. Limit compressed and expanded work separately.
-async function readReport(file){
+async function readReport(file,{meetingNotes=false}={}){
  if(file.size>25*1024*1024)throw Error('Choose a report under 25 MB.');
  if(/\.(txt|md)$/i.test(file.name)){
   const text=(await file.text()).trim();
@@ -5083,6 +5083,7 @@ async function readReport(file){
  for(let i=0,p=u32(end+16);i<u16(end+10);i++){
   if(u32(p)!==0x02014b50)throw Error('Invalid Office archive.');
   const name=decoder.decode(bytes.subarray(p+46,p+46+u16(p+28)));
+  if(meetingNotes&&entries.has(name))throw Error('Ambiguous Office archive.');
   entries.set(name,p);
   p+=46+u16(p+28)+u16(p+30)+u16(p+32);
  }
@@ -5105,7 +5106,7 @@ async function readReport(file){
  }
  async function xml(name){
   const blob=await part(name);if(!blob)return null;
-  const source=await blob.text();
+  let source;if(meetingNotes){try{source=new TextDecoder('utf-8',{fatal:true}).decode(await blob.arrayBuffer())}catch{throw Error('Use a valid UTF-8 DOCX document.')}}else source=await blob.text();
   if(/<!DOCTYPE|<!ENTITY/i.test(source))throw Error('Unsupported XML in report.');
   const doc=new DOMParser().parseFromString(source,'application/xml');
   if(doc.querySelector('parsererror'))throw Error('Unreadable report XML.');
@@ -5118,6 +5119,23 @@ async function readReport(file){
  const sections=[];
  if(/\.docx$/i.test(file.name)){
   const doc=await xml('word/document.xml');
+  if(meetingNotes){
+   // Meeting scope depends on blank lines. Unlike report sections, preserve
+   // every paragraph and explicit line break, never join across missing or
+   // unsupported content. Formatting-only runs do not create extra text.
+   const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main',is=(node,name)=>node?.namespaceURI===ns&&node.localName===name,root=doc?.documentElement;
+   const fail=()=>{throw Error('Use ordinary DOCX text paragraphs without tables, fields, hidden text or embedded content for meeting notes.')};
+   const bodies=Array.from(root?.children||[]).filter(el=>is(el,'body'));
+   if(!is(root,'document')||bodies.length!==1)throw Error('Unreadable DOCX meeting notes.');
+   const markers=new Set(['proofErr','bookmarkStart','bookmarkEnd','commentRangeStart','commentRangeEnd']);
+   const elements=el=>{if(Array.from(el.childNodes).some(n=>(n.nodeType===3||n.nodeType===4)&&n.textContent.trim()))fail();return Array.from(el.children)};
+   const property=el=>{if(all(el,'vanish').length||all(el,'webHidden').length||all(el,'sectPr').length)fail()};
+   function run(el){let text='';for(const part of elements(el)){if(is(part,'rPr'))property(part);else if(is(part,'t')){if(part.children.length)fail();text+=part.textContent}else if(is(part,'br')||is(part,'cr')){if(elements(part).length||is(part,'br')&&attr(part,'type')&&attr(part,'type')!=='textWrapping')fail();text+='\n'}else if(is(part,'tab'))text+='\t';else if(is(part,'lastRenderedPageBreak')){if(elements(part).length)fail()}else fail()}return text}
+   function paragraph(el){let text='';for(const item of elements(el)){if(is(item,'pPr'))property(item);else if(is(item,'r'))text+=run(item);else if(is(item,'hyperlink')){for(const child of elements(item)){if(!is(child,'r'))fail();text+=run(child)}}else if(item.namespaceURI===ns&&markers.has(item.localName)){if(elements(item).length)fail()}else fail()}return text}
+   const paragraphs=[],children=elements(bodies[0]);let count=0;
+   for(const [i,el] of children.entries()){if(is(el,'sectPr')){if(i!==children.length-1)fail();continue}if(!is(el,'p'))fail();const text=paragraph(el);count+=text.length+(paragraphs.length?1:0);if(count>24000)throw Error('Use a note excerpt up to 24,000 characters.');paragraphs.push(text)}
+   return [{text:PptxMeetingLocal.validateNoteText(paragraphs.join('\n'),24000)}];
+  }
   let lines=[];
   for(const el of all(doc,'body')[0]?.children||[]){
    if(el.localName==='tbl'){

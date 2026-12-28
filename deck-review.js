@@ -221,14 +221,14 @@
   for(const candidate of candidates){
    const id=pathId(candidate.path),old=byPath.get(id),sidePaths=new Map();
    for(const path of [...(old?.sidePaths||[]),...(candidate.sidePaths||[])])sidePaths.set(pathId(path),path);
-   byPath.set(id,{...candidate,id,sidePaths:[...sidePaths.values()]});
+   byPath.set(id,{...candidate,id,sidePaths:[...sidePaths.values()],...(old?.noteLines||candidate.noteLines?{noteLines:[...new Set([...(old?.noteLines||[]),...(candidate.noteLines||[])])]}:{})});
   }
   const changes=[...byPath.values()].map(change=>({...change,before:pathValue(before,change.path),after:pathValue(after,change.path)})).filter(change=>!equal(change.before,change.after));
   // Drop incidental changes attached to net-zero edits (e.g. a legend
   // moved back to its original position) and any temporary containers.
   return selectRevision({before,after,changes},new Set(changes.map(change=>change.id)));
  }
- function proposeMeeting(text,projects){
+ function proposeMeeting(text,projects,{includeEvidence=false}={}){
   const {groups,unmapped}=parseMeeting(text,projects);
   const records=projects.map((before,index)=>{
    let after=structuredClone(before);
@@ -251,7 +251,7 @@
       const change=editAppearance(candidate,d);
       if(change)changes.push(change);
      }
-     if(changes.length){after=candidate;candidates.push(...changes.map(change=>({...change,origin:'explicit'})))}
+     if(changes.length){after=candidate;candidates.push(...changes.map(change=>({...change,origin:'explicit',...(includeEvidence?{noteLines:[line]}:{})})))}
     }catch(error){pending.push({line,reason:error.message,canInterpret:!d})}
    }
    return {...netRevisions(before,after,candidates),index,pending};
@@ -362,7 +362,7 @@
   '#meetingRevisions article{padding:12px;background:#24242a;border:1px solid #383840;border-radius:10px;overflow-wrap:anywhere}#meetingRevisions article label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;margin-bottom:8px}#meetingRevisions article input[type=checkbox]{width:auto;margin:0;flex:0 0 auto}#meetingRevisions article .mrEdit{align-items:flex-start;font-weight:400;padding-left:12px;margin:6px 0;gap:8px}#meetingRevisions .mrEdit span{min-width:0;overflow-wrap:anywhere}#meetingRevisions article div{font-size:13px;line-height:1.5;margin:5px 0}#meetingRevisions .mrPending{color:#e5c497}#meetingRevisions footer{position:sticky;bottom:0;margin:15px 0 -9px;padding:10px 0 9px;justify-content:flex-end;background:#19191d;border-top:1px solid #383840}#meetingRevisions [hidden]{display:none!important}</style>'+
   '<header><h2>Meeting revisions</h2><button data-close style="margin-left:auto" aria-label="Close">×</button></header>'+
   (demoMode?'<div class="mrSample"><span>Synthetic deck · No AI calls · Download to keep</span></div>':'<div class="mrSample"><span>Try the workflow without changing your current deck.</span><a data-demo target="_blank" rel="noopener noreferrer">Open sample ↗</a></div>')+
-  '<p>Upload or paste notes. TXT/MD: up to 24,000 characters; review after loading. Number each slide; blank lines or unnumbered headings end a slide’s group. This review changes text and appearance, not chart data.</p>'+
+  '<p>Upload or paste notes. TXT/MD/DOCX: up to 24,000 characters; review after loading. Number each slide; blank lines or unnumbered headings end a slide’s group. This review changes text and appearance, not chart data.</p>'+
   '<input type="file" accept=".txt,.md,.docx,text/plain,text/markdown" aria-label="Upload meeting notes">'+
   '<small data-upload-status role="status" hidden></small>'+
   '<textarea aria-label="Meeting notes" maxlength="24000" placeholder="Slide 1: Title: Market overview&#10;Slide 2: Move legend to bottom&#10;All slides: Replace &quot;FY25&quot; with &quot;FY26&quot;"></textarea>'+
@@ -416,7 +416,7 @@
      editLabel.className='mrEdit';control.type='checkbox';control.dataset.editIndex=i;control.checked=selected.has(id);control.disabled=!!controller;
      copy.textContent=(change.origin==='ai'?'AI · ':'')+change.label+': '+displayValue(change.before)+' → '+displayValue(change.after);
      control.onchange=()=>{if(control.checked)selected.add(id);else selected.delete(id);syncSelection()};
-     editLabel.append(control,copy);card.append(editLabel);
+     editLabel.append(control,copy);card.append(editLabel);if(importedText)for(const line of change.noteLines||[])text(card,'Instruction: ',line,'mrPending');
     }
     for(const pending of record.pending)text(card,'Needs review: ',pending.line+' · '+pending.reason,'mrPending');
     if(!aiAvailable&&record.pending.some(p=>p.canInterpret))text(card,'Try: ','Rewrite with an exact title, text replacement, legend/grid/label or formatting instruction. Edit data in Studio.','mrPending');
@@ -439,7 +439,7 @@
   function reviewNotes(){
    if(pendingTextUpload||!prepareSlideChange())return;
    uploadMessage('');
-   try{snapshot=structuredClone(deckSnapshot());lastError='';plan=proposeMeeting(notes.value,snapshot);selected=new Set(importedText?[]:plan.records.flatMap(record=>record.changes.map(change=>choiceKey(record,change))));draw()}
+   try{snapshot=structuredClone(deckSnapshot());lastError='';plan=proposeMeeting(notes.value,snapshot,{includeEvidence:importedText});selected=new Set(importedText?[]:plan.records.flatMap(record=>record.changes.map(change=>choiceKey(record,change))));draw()}
    catch(error){invalidate();status.textContent=error.message}
   }
   function uploadMessage(message){uploadStatus.textContent=message;uploadStatus.hidden=!message}
@@ -449,18 +449,18 @@
   file.onchange=async()=>{
    const chosen=file.files[0];if(!chosen)return;
    stopUpload();const id=uploadId;
-   const plainText=/\.(txt|md)$/i.test(chosen.name);
-   if(plainText){
+   const plainText=/\.(txt|md)$/i.test(chosen.name),docx=/\.docx$/i.test(chosen.name);
+   if(plainText||docx){
     // Local text intake never parses, selects, applies or sends notes. A
     // replacement invalidates only the now-stale unapplied review.
     file.value='';invalidate();
     const before=notes.value,refs=deckSnapshot(),slide=activeSlide,route=location.hash;
     let deck;try{deck=structuredClone(refs)}catch{uploadMessage('Could not read the current deck. Review your slides and try again.');return}
-    const read={id};pendingTextUpload=read;review.disabled=true;uploadMessage('Reading local TXT/MD notes…');
+    const read={id};pendingTextUpload=read;review.disabled=true;uploadMessage('Reading local '+(docx?'DOCX':'TXT/MD')+' notes…');
     const current=()=>currentDialog()&&pendingTextUpload===read&&uploadId===id&&notes.value===before;
     const sameSource=()=>location.hash===route&&activeSlide===slide&&deckSnapshot().every((p,i)=>p===refs[i])&&sameDeck(deck);
     try{
-     const value=await PptxMeetingLocal.readNoteFile(chosen,24000);
+     const value=docx?(await readReport(chosen,{meetingNotes:true}))[0].text:await PptxMeetingLocal.readNoteFile(chosen,24000);
      if(!current())return;
      if(!sameSource()){uploadMessage('The deck changed while reading. Choose the notes again.');return}
      pendingTextUpload=null;notes.value=value;importedText=true;invalidate();
@@ -470,16 +470,7 @@
     finally{if(currentDialog()&&pendingTextUpload===read){pendingTextUpload=null;review.disabled=false}}
     return
    }
-   if(!/\.docx$/i.test(chosen.name)){file.value='';invalidate();uploadMessage('Choose TXT, MD or DOCX.');return}
-   // Preserve the established DOCX extraction and review workflow.
-   importedText=false;invalidate();notes.value='';status.textContent='Reading notes…';
-   try{
-    const sections=await readReport(chosen);
-    if(!currentDialog()||id!==uploadId)return;
-    const value=sections.map(item=>item.text).join('\n\n');
-    if(value.length>24000)throw Error('Use a note excerpt up to 24,000 characters.');
-    notes.value=value;invalidate();reviewNotes();
-   }catch(error){if(currentDialog()&&id===uploadId)status.textContent=error.message}
+   file.value='';invalidate();uploadMessage('Choose TXT, MD or DOCX.');
   };
   review.onclick=reviewNotes;
   ai.onclick=async()=>{

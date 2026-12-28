@@ -131,7 +131,9 @@ assert.equal(missingScope.unmapped.length,2);assert.ok(missingScope.unmapped.eve
 // and repeated replacements do not produce false proposals or warnings.
 const repeats=proposeMeeting('Slide 1: Title: New\nTitle: New\nTitle: FY25 sales\nReplace "FY25" with "FY26"\nReplace "FY25" with "FY26"',meetingDeck);
 assert.equal(repeats.records[0].pending.length,0);
-assert.equal(repeats.records[0].changes.length,2); // title + unlocked overlay
+assert.equal(repeats.records[0].changes.length,2);
+assert.ok(repeats.records[0].changes.every(c=>!Object.hasOwn(c,'noteLines')),'Manual review retains its existing provenance shape.');
+const importedChain=proposeMeeting('Slide 1: Title: Draft\nTitle: Final',[meetingDeck[0]],{includeEvidence:true}).records[0];assert.deepEqual(importedChain.changes[0].noteLines,['Title: Draft','Title: Final']);assert.equal(importedChain.after.title,'Final');assert.equal(meetingDeck[0].title,'FY25 sales');assert(!Object.hasOwn(importedChain.after,'noteLines')); // title + unlocked overlay
 assert.ok(repeats.records[0].changes.every(c=>c.before.includes('FY25')&&c.after.includes('FY26')));
 const original=meetingDeck[0],manualLegend={...original,legendPositions:{Revenue:{x:120,y:30,size:14}}};
 const reverted=proposeMeeting('Slide 1: Title: Temporary\nTitle: FY25 sales\nMove legend to bottom\nMove legend to top',[manualLegend]);

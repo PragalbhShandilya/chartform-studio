@@ -147,6 +147,10 @@
   let bytes;try{bytes=await file.arrayBuffer()}catch{fail('Could not read this local note file.')}
   if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==file.size||bytes.byteLength>maxChars*4+3)fail('The note file changed or is too large.');
   let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{fail('Use a valid UTF-8 text file.')}
+  return validateNoteText(text,maxChars);
+ }
+ function validateNoteText(text,maxChars){
+  if(typeof text!=='string'||![6000,12000,24000].includes(maxChars))fail('Choose a valid local note excerpt.');
   text=text.replace(/\r\n/g,'\n');
   if(!text.trim()||text.length>maxChars)fail('Use a non-empty note excerpt up to '+maxChars.toLocaleString('en-US')+' characters.');
   if(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}\ufffd]/u.test(text))fail('Remove control or invisible characters from the note excerpt.');
@@ -155,5 +159,5 @@
   if(maxChars===24000&&!text.replace(/[\p{White_Space}\p{M}\u2800]/gu,''))fail('Use a note excerpt with visible text.');
   return text
  }
- const api=Object.freeze({propose,stageSelection,readNoteFile});if(common)module.exports=api;else root.PptxMeetingLocal=api;
+ const api=Object.freeze({propose,stageSelection,readNoteFile,validateNoteText});if(common)module.exports=api;else root.PptxMeetingLocal=api;
 })(globalThis);
