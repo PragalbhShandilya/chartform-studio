@@ -6,6 +6,7 @@ import {mkdtempSync,copyFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {generateChart} from '../scripts/chart-ai.mjs';
 const tmp=mkdtempSync(join(tmpdir(),'chartform-provider-scope-'));
 const chart={title:'Forecast',subtitle:'Synthetic',type:'bar',headers:['Quarter','Revenue'],rows:[['Q1',24],['Q2',31]],color:'#849cff',background:'#000000',grid:true,legend:true,motion:'none'};
 const dataset={id:'forecast-0',name:'forecast.xlsx · North',columns:chart.headers,rows:chart.rows,rowCount:2,complete:true};
@@ -84,6 +85,30 @@ try{
  const denied=await invoke(scoped);assert.equal(denied.dataOrigin,'clarification');assert.equal(denied.chart,null);
  const mixed=await invoke({...scoped,prompt:'Chart forecast.xlsx with a public benchmark'});assert.equal(mixed.dataOrigin,'mixed');assert.ok(captures.at(-1).tools.some(tool=>tool.type==='web_search'));
  reply=publicResult;const publicChart=await invoke({prompt:'Chart the public population statistics',destination:'new',chart:null,slides:[],conversation:[]});assert.equal(publicChart.dataOrigin,'web');assert.ok(captures.at(-1).tools.some(tool=>tool.type==='web_search'));
+ // A meeting appearance-only request must use the smaller, exact schema
+ // in the compiled hosted Worker as well as the source module.
+ const meeting={meetingRevision:true,prompt:'Propose a clearer title',chart,slides:[{id:'other-slide'}],datasets:[dataset],conversation:[{role:'user',message:'Private previous message'}]};
+ reply={message:'Title proposal',chart:null,dataOrigin:'provided',currentDataUse:'unchanged',sources:[],rowSources:[],datasetReferences:[],referenceSlides:[],pointStylesOnly:false,pointStyleEdits:[],overlayEdits:[],
+  appearanceEdits:[{blockId:'',field:'title',value:'Updated title'}]};
+ observed=[];
+ let directRequest;
+ const directMeeting=await generateChart(meeting,{key:'test-only',model:'test-model',fetcher:async(url,{body})=>{
+  assert.equal(url,'https://api.openai.com/v1/responses');directRequest=JSON.parse(body);return new Response(JSON.stringify(response(reply)));
+ }});
+ const hostedMeeting=await invoke(meeting);
+ assert.deepEqual(hostedMeeting,directMeeting);assert.deepEqual(captures.at(-1),directRequest);
+ const meetingFormat=directRequest.text.format,fullFormat=captures[0].text.format;
+ assert.equal(meetingFormat.name,'chartform_meeting_revision');assert.equal(meetingFormat.strict,true);
+ assert.deepEqual(meetingFormat.schema.required,fullFormat.schema.required);
+ assert.deepEqual(meetingFormat.schema.properties.appearanceEdits,fullFormat.schema.properties.appearanceEdits);
+ assert.equal(meetingFormat.schema.properties.chart.type,'null');assert.equal(meetingFormat.schema.properties.sources.maxItems,0);
+ assert.equal(meetingFormat.schema.properties.overlayEdits.maxItems,0);
+ assert.equal(directRequest.tools,undefined);assert.equal(directRequest.include,undefined);assert.equal(directRequest.store,false);
+ assert.deepEqual(JSON.parse(directRequest.input).chart.rows,[]);assert.deepEqual(JSON.parse(directRequest.input).slides,[]);
+ assert.equal(JSON.parse(directRequest.input).datasets,undefined);assert.deepEqual(JSON.parse(directRequest.input).conversation,[]);
+ const meetingStream=await invoke({...meeting,stream:true});assert.match(meetingStream,/event: done/);assert.match(meetingStream,/Updated title/);assert.doesNotMatch(meetingStream,/event: error/);
+ assert.deepEqual(captures.at(-1).text.format,meetingFormat);
+ assert.ok(!JSON.stringify(captures.at(-1)).includes('Private previous message'));
  // Same actual bridge file that Python starts, in a fresh process with only a
  // test provider key; an injected mock fetch makes external calls impossible.
  const bridge=(payload,expectCall)=>{

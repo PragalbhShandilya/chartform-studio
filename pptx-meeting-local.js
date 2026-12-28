@@ -138,5 +138,19 @@
   if((current.unresolved.length||selectedIds.length!==current.candidates.length)&&acknowledgeOthers!==true)fail('Acknowledge that other notes or suggestions will remain unchanged.');
   return Revision.stageNotes(plan,current.candidates.filter(c=>selectedIds.includes(c.id)).map(c=>c.directive).join('\n'));
  }
- const api=Object.freeze({propose,stageSelection});if(common)module.exports=api;else root.PptxMeetingLocal=api;
+ // Local file intake does not parse notes or create a proposal.
+ async function readNoteFile(file,maxChars){
+  if(![6000,12000].includes(maxChars)||!file||typeof file.name!=='string'||typeof file.arrayBuffer!=='function')fail('Choose a TXT or MD note excerpt.');
+  const name=file.name.split(/[\\/]/).at(-1);
+  if(!name||!/\.(txt|md)$/i.test(name))fail('Choose a TXT or MD note excerpt.');
+  if(!Number.isSafeInteger(file.size)||file.size<1||file.size>maxChars*4+3)fail('Choose a note excerpt up to '+maxChars.toLocaleString('en-US')+' characters.');
+  let bytes;try{bytes=await file.arrayBuffer()}catch{fail('Could not read this local note file.')}
+  if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==file.size||bytes.byteLength>maxChars*4+3)fail('The note file changed or is too large.');
+  let text;try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{fail('Use a valid UTF-8 text file.')}
+  text=text.replace(/\r\n/g,'\n');
+  if(!text.trim()||text.length>maxChars)fail('Use a non-empty note excerpt up to '+maxChars.toLocaleString('en-US')+' characters.');
+  if(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}\ufffd]/u.test(text))fail('Remove control or invisible characters from the note excerpt.');
+  return text
+ }
+ const api=Object.freeze({propose,stageSelection,readNoteFile});if(common)module.exports=api;else root.PptxMeetingLocal=api;
 })(globalThis);

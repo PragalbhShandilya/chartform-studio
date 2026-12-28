@@ -30,6 +30,7 @@ console.log('AI boundary checks passed: validation, missing credentials, structu
 await assert.rejects(()=>generateChart({prompt:'Plot revenue'},{key:'test-only',fetcher:async()=>new Response(JSON.stringify({error:{code:'credit_balance_exhausted',type:'insufficient_quota'}}),{status:429})}),error=>error.status===429&&error.message.includes('no available API credits'));
 
 assert.equal(request.body.text.format.schema.properties.chart.anyOf[1].properties.color.pattern,'^#[0-9a-fA-F]{6}$');
+const fullVisualFormat=structuredClone(request.body.text.format);
 
 const {attachWebEvidence}=await import('../scripts/chart-ai.mjs');
 const webResult={message:'Found published values',chart,dataOrigin:'web',sources:[{title:'Official data',url:'https://example.gov/data'}],rowSources:[['https://example.gov/data'],['https://example.gov/data']]};
@@ -75,6 +76,7 @@ function datasetTurn(reply=mixedReply, context=datasets, observed=evidence.outpu
   assert.ok(body.tools.some(tool=>tool.type==='web_search'),'An explicitly requested mixed public benchmark retains web research');
   assert.ok(body.instructions.includes('Use Python code_interpreter'));
   assert.ok(body.text.format.schema.required.includes('datasetReferences'));
+  assert.deepEqual(body.text.format,fullVisualFormat);
   assert.ok(body.instructions.includes('Web searches may use public research terms only'));
   return new Response(JSON.stringify({status:'completed',output:[...observed,...providerPayload(reply).output]}));
  }});
@@ -117,6 +119,7 @@ assert.deepEqual(structuredRows.chart.rows,chart.rows);
   assert.equal(request.reasoning.effort,'medium');
   assert.equal(request.max_output_tokens,48000);
   assert.ok(request.text.format.schema.properties.chart.anyOf[1].required.includes('seriesPalette'));
+  assert.deepEqual(request.text.format,fullVisualFormat);
   return mockProviderJSON({message:'Recreated.',chart:{...grouped,infographic:blocks?{format:'landscape',blocks}:null},
    pointStyleEdits,overlayEdits,...extra});
  }});
@@ -1019,6 +1022,7 @@ for(const name of ['Clustered Columns','grouped_column_chart','invalid layout'])
   key:'test',fetcher:async(_,request)=>{
    const body=JSON.parse(request.body),input=JSON.parse(body.input);
    assert.match(body.instructions,/Read-only analysis/);
+    assert.deepEqual(body.text.format,fullVisualFormat);
    assert.equal(input.outputMode,'slide');
    assert.equal(input.evidence.length,2);
    assert.equal(input.evidence[0].lastMinusFirst,7);
@@ -1055,6 +1059,23 @@ assert.deepEqual(JSON.parse(meetingRequest.input).slides,[]);
 assert.equal(JSON.parse(meetingRequest.input).datasets,undefined);
 assert.equal(meetingRequest.tools,undefined);
 assert.equal(meetingRequest.include,undefined);
+const meetingFormat=meetingRequest.text.format,meetingSchema=meetingFormat.schema,visualSchema=fullVisualFormat.schema;
+assert.equal(meetingFormat.name,'chartform_meeting_revision');assert.equal(meetingFormat.strict,true);
+assert.deepEqual(meetingSchema.required,visualSchema.required);
+assert.deepEqual(Object.keys(meetingSchema.properties),Object.keys(visualSchema.properties));
+assert.equal(meetingSchema.required.length,12);assert.equal(meetingSchema.additionalProperties,false);
+for(const field of ['message','dataOrigin','appearanceEdits'])assert.deepEqual(meetingSchema.properties[field],visualSchema.properties[field]);
+assert.deepEqual(meetingSchema.properties.chart,{type:'null'});
+for(const field of ['sources','rowSources','datasetReferences','referenceSlides','pointStyleEdits','overlayEdits']){
+ assert.deepEqual(meetingSchema.properties[field],{type:'array',items:{type:'string'},maxItems:0});
+}
+assert.deepEqual(meetingSchema.properties.currentDataUse,{type:'string',enum:['unchanged']});
+assert.deepEqual(meetingSchema.properties.pointStylesOnly,{type:'boolean',enum:[false]});
+assert.equal(meetingRequest.max_output_tokens,6000);assert.equal(meetingRequest.reasoning.effort,'low');assert.equal(meetingRequest.store,false);
+const schemaBytes=value=>new TextEncoder().encode(JSON.stringify(value)).byteLength;
+assert.ok(schemaBytes(meetingSchema)<schemaBytes(visualSchema)*0.2,'Meeting grammar should be materially smaller without reducing appearance fields.');
+console.log('Meeting-only structured schema bytes '+schemaBytes(visualSchema)+' -> '+schemaBytes(meetingSchema)+' (serialized bytes, not tokens).');
+
 assert.equal(meetingResult.appearanceEdits[0].value,'Updated title');
 assert.equal(meetingResult.chart,null);
 await assert.rejects(()=>generateChart({meetingRevision:true,prompt:'Create a new chart',chart},{
@@ -1065,6 +1086,42 @@ const clarificationOnly=await generateChart({meetingRevision:true,prompt:'Make t
  key:'test-only',fetcher:async(_url,options)=>{const r=JSON.parse(options.body);assert.equal(r.tools,undefined);assert.deepEqual(JSON.parse(r.input).chart.rows,[]);assert.match(r.instructions,/appearanceEdits:\[\].*clarification question or limitation up to 400 characters/);return mockProviderJSON({message:clarificationQuestion,chart:null,dataOrigin:'clarification',currentDataUse:'unchanged',sources:[],rowSources:[],appearanceEdits:[],pointStyleEdits:[],overlayEdits:[]})}
 });
 assert.equal(clarificationOnly.message,clarificationQuestion);assert.equal(clarificationOnly.chart,null);assert.deepEqual(clarificationOnly.appearanceEdits,[]);
+const exactMeetingReply={message:'Proposed appearance changes only',chart:null,dataOrigin:'provided',currentDataUse:'unchanged',
+ sources:[],rowSources:[],datasetReferences:[],referenceSlides:[],pointStylesOnly:false,pointStyleEdits:[],overlayEdits:[],
+ appearanceEdits:[appearance('title','Updated title'),appearance('legend',false),appearance('titleFontSize',24),appearance('showYAxis',false)]};
+const meetingSnapshot=JSON.stringify(chart);
+const runMeeting=fetcher=>generateChart({meetingRevision:true,prompt:'Propose the requested appearance edits',chart,slides:[{id:'other-slide'}],datasets:[{name:'private'}]},{
+ key:'test-only',fetcher:async(url,options)=>{const req=JSON.parse(options.body);assert.equal(url,'https://api.openai.com/v1/responses');
+  assert.deepEqual(req.text.format,meetingFormat);assert.equal(req.tools,undefined);assert.equal(req.include,undefined);
+  assert.equal(req.max_output_tokens,6000);assert.equal(req.reasoning.effort,'low');assert.equal(req.store,false);
+  const input=JSON.parse(req.input);assert.deepEqual(input.chart.rows,[]);assert.deepEqual(input.slides,[]);assert.equal(input.datasets,undefined);
+  return fetcher(req);
+ }});
+assert.deepEqual((await runMeeting(()=>mockProviderJSON(exactMeetingReply))).appearanceEdits,exactMeetingReply.appearanceEdits);
+for(const bad of [{chart},{overlayEdits:[{operation:'add'}]},{pointStyleEdits:[{color:'#123456'}]},{currentDataUse:'derived'}]){
+ let attempts=0;
+ await assert.rejects(()=>runMeeting(()=>{attempts++;return mockProviderJSON({...exactMeetingReply,...bad})}),/appearance-only/);
+ assert.equal(attempts,2,'Keep the existing bounded single repair');
+}
+let deniedAttempts=0;
+const deniedMeeting=await runMeeting(()=>{deniedAttempts++;return mockProviderJSON({...exactMeetingReply,dataOrigin:'web',sources:[{title:'Unexpected',url:'https://example.invalid'}]})});
+assert.equal(deniedMeeting.chart,null);assert.equal(deniedMeeting.dataOrigin,'clarification');assert.equal(deniedMeeting.appearanceEdits,undefined);assert.equal(deniedAttempts,1);
+let invalidCount=0;
+await assert.rejects(()=>runMeeting(()=>{invalidCount++;return mockProviderJSON({...exactMeetingReply,appearanceEdits:[appearance('titleFontSize',1)]})}),/appearance edit cannot be applied/i);
+assert.equal(invalidCount,2);
+let malformedCount=0;
+await assert.rejects(()=>runMeeting(()=>{malformedCount++;return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:'{'}]}]}));}),/after two attempts/);
+assert.equal(malformedCount,2);
+let incompleteCount=0;
+await assert.rejects(()=>runMeeting(()=>{incompleteCount++;return new Response(JSON.stringify({status:'incomplete',incomplete_details:{reason:'max_output_tokens'}}));}),/response budget/);
+assert.equal(incompleteCount,1);
+assert.equal(JSON.stringify(chart),meetingSnapshot,'Meeting proposals and failures must not edit source chart.');
+// An ordinary request after meeting use must still see the exact original visual schema.
+await generateChart({prompt:'Plot Q1 24, Q2 31',chart,conversation:[]},{key:'test-only',fetcher:async(_,options)=>{
+ assert.deepEqual(JSON.parse(options.body).text.format,fullVisualFormat);
+ return mockProviderJSON({message:'Created',chart});
+}});
+
 console.log('Meeting proposal provider boundary passed (mock only).');
 let mappingRequest;
 const mappingPayload={meetingMapping:true,prompt:'Map notes',meetingNotes:['Forecast title needs work'],meetingSlides:[{number:1,title:'Sales',panels:[]},{number:2,title:'Forecast',panels:[]}]};
