@@ -30,6 +30,7 @@ CLIENT_ASSETS = (
     "pptx-native-pie-xlsx.js",
     "pptx-native-two-series-xlsx.js",
     "pptx-native-two-series-recipe.js",
+    "pptx-native-category-rollover.js",
     "pptx-revise-ui.js",
     "pptx-native-xlsx-batch.js",
     "pptx-native-frame-xlsx-batch.js",

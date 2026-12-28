@@ -112,7 +112,7 @@ class PreviewServerTests(unittest.TestCase):
         # Explicitly allow the shipped native-revision modules, not a prefix or directory.
         names = ("pptx-meeting-batch.js", "pptx-native-batch.js", "pptx-native-source.js",
                  "pptx-native-workbook.js", "pptx-native-recipe.js",
-                 "pptx-native-xlsx-batch.js", "pptx-native-frame-xlsx-batch.js", "pptx-native-large-xlsx-batch.js", "pptx-native-xlsx-batch-ui.js", "pptx-native-circular-xlsx.js", "pptx-native-donut-xlsx.js", "pptx-native-pie-xlsx.js", "pptx-native-two-series-xlsx.js", "pptx-native-two-series-recipe.js")
+                 "pptx-native-xlsx-batch.js", "pptx-native-frame-xlsx-batch.js", "pptx-native-large-xlsx-batch.js", "pptx-native-xlsx-batch-ui.js", "pptx-native-circular-xlsx.js", "pptx-native-donut-xlsx.js", "pptx-native-pie-xlsx.js", "pptx-native-two-series-xlsx.js", "pptx-native-two-series-recipe.js", "pptx-native-category-rollover.js")
         for name in names:
             with self.subTest(asset=name):
                 data = ("// fixture " + name).encode()
