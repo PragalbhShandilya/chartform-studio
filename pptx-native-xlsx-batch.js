@@ -84,7 +84,7 @@
  async function buildStage(current,reviewed,selectedIds){
   if(!eq(current.proposal,reviewed))fail('Original, source worksheet, mapping or proposal changed; preview and review again.');
   const wanted=current.proposal.candidates.map(c=>c.id),chosen=selectedIds;
-  if(!Array.isArray(chosen)||chosen.length!==wanted.length||new Set(chosen).size!==chosen.length||chosen.some(id=>!wanted.includes(id)))fail('Explicitly approve every proposed cell on every chosen slide; no partial batch can be staged.');
+  Workbook.validateApprovalIds(chosen,wanted,{requireAll:true,message:'Explicitly approve every proposed cell on every chosen slide; no partial batch can be staged.'});
   const drafts=[];
   for(const {target,plan,current:sheetProposal} of current.entries){
    const number=target.identity.slideNumber,prefix='slide-'+number+':';
@@ -97,11 +97,12 @@
    selectedIds:wanted,drafts});
  }
  async function stageSelection(pptx,xlsx,targets,proposal,selectedIds){
-  const reviewed=structuredClone(proposal),chosen=structuredClone(selectedIds),current=await prepare(pptx,xlsx,targets);
+  const reviewed=structuredClone(proposal),chosen=Workbook.validateApprovalIds(selectedIds,null,{message:'Explicitly approve every proposed cell on every chosen slide; no partial batch can be staged.'}),current=await prepare(pptx,xlsx,targets);
   return buildStage(current,reviewed,chosen);
  }
  async function reviseBatch(pptx,xlsx,targets,proposal,staged,{approveBatch=false,JSZip=globalThis.JSZip}={}){
   if(approveBatch!==true)fail('Explicitly approve the complete current batch before downloading a revised copy.');
+  Workbook.validateApprovalIds(staged?.selectedIds,null,{message:'Explicitly approve every proposed cell on every chosen slide; no partial batch can be staged.'});
   const reviewed=structuredClone(proposal),approved=structuredClone(staged),current=await prepare(pptx,xlsx,targets);
   const fresh=await buildStage(current,reviewed,approved?.selectedIds);
   if(!eq(approved,fresh))fail('Final batch review changed; stage and approve again.');

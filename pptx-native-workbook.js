@@ -275,7 +275,7 @@
  }
  async function preview(plan,file,selection,mapping,options={}){return (await prepare(plan,file,selection,mapping,precisionMode(options))).proposal}
  async function stageSelection(plan,file,selection,mapping,proposal,selectedIds,options={}){
-  const reviewed=structuredClone(proposal),chosen=structuredClone(selectedIds),ack=options.acknowledgeOthers===true,mode=precisionMode(options);
+  const reviewed=structuredClone(proposal),chosen=Source.validateApprovalIds(selectedIds),ack=options.acknowledgeOthers===true,mode=precisionMode(options);
   const current=await prepare(plan,file,selection,mapping,mode);
   if(current.proposal.binary64Evidence?.length&&options.acknowledgeBinary64Equivalent!==true)fail('Explicitly acknowledge identical stored binary64 values, not identical decimal spellings or displayed numbers');
   if(!eq(reviewed,current.proposal))fail('Workbook, worksheet, mapping or proposal changed; preview and review again');
@@ -293,5 +293,5 @@
   if(key<0||metric<0||key===metric||table.types.some(row=>row[key]!=='text'||row[metric]!=='numeric'))fail('Verified worksheet mapping differs from declared columns');
   return freeze({category:{label:mapping.sourceKey,columnIndex:key+1,type:'text'},metric:{label:mapping.sourceMetric,columnIndex:metric+1,type:'numeric',numericMode}});
  }
- const api=Object.freeze({inspect,readSelected,readSelectedGeneral,inspectPrecisionColumns,preview,stageSelection,reviewFingerprint,mappingEvidence});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
+ const api=Object.freeze({inspect,readSelected,readSelectedGeneral,inspectPrecisionColumns,preview,stageSelection,reviewFingerprint,mappingEvidence,validateApprovalIds:Source.validateApprovalIds});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
 })(globalThis);

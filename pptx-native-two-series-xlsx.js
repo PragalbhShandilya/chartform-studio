@@ -100,12 +100,12 @@
  async function preview(pptx,xlsx,input){return (await prepare(pptx,xlsx,input)).proposal}
  async function buildStage(current,reviewed,ids){
   if(!eq(current.proposal,reviewed))fail('Original, source, frame, series, mapping or proposal changed; preview again');
-  const wanted=current.proposal.candidates.map(c=>c.id);if(!Array.isArray(ids)||ids.length!==wanted.length||new Set(ids).size!==ids.length||ids.some(id=>!wanted.includes(id)))fail('Explicitly approve every changed cell of both selected series; no partial batch');
+  const wanted=current.proposal.candidates.map(c=>c.id);Workbook.validateApprovalIds(ids,wanted,{requireAll:true,message:'Explicitly approve every changed cell of both selected series; no partial batch'});
   const drafts=[];for(const entry of current.entries){const local=entry.verified.sourceProposal.candidates.map(c=>c.id),draft=await Workbook.stageSelection(current.plan,current.source,current.target.selection,entry.mapping,entry.verified,local);
    if(!same(draft.identity,current.target.identity)||draft.change.kind!=='seriesValues'||draft.change.seriesId!==entry.seriesId||!eq(draft.change.edits,entry.edits))fail('Fresh source draft no longer matches approved series rows');drafts.push(draft)}
   return freeze({kind:'nativeOneChartTwoSeriesGeneralXlsxReview',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,reviewedProposalSHA256:await Workbook.reviewFingerprint(current.proposal),selectedIds:wanted,drafts});
  }
- async function stageSelection(pptx,xlsx,input,proposal,selectedIds){const reviewed=structuredClone(proposal),ids=structuredClone(selectedIds),current=await prepare(pptx,xlsx,input);return buildStage(current,reviewed,ids)}
+ async function stageSelection(pptx,xlsx,input,proposal,selectedIds){const reviewed=structuredClone(proposal),ids=Workbook.validateApprovalIds(selectedIds,null,{message:'Explicitly approve every changed cell of both selected series; no partial batch'}),current=await prepare(pptx,xlsx,input);return buildStage(current,reviewed,ids)}
  async function compareParts(before,after,allowed,max){
   const names=[...before.entries.keys()].sort();if(!eq(names,[...after.entries.keys()].sort()))fail('Package part list changed');
   const set=new Set(allowed);if(set.size!==allowed.length)fail('Ambiguous approved parts');
@@ -122,6 +122,7 @@
  }
  async function reviseBatch(pptx,xlsx,input,reviewed,staged,{approveAll=false,JSZip=root.JSZip}={}){
   if(approveAll!==true)fail('Explicitly approve the complete current two-series refresh before download');
+  Workbook.validateApprovalIds(staged?.selectedIds,null,{message:'Explicitly approve every changed cell of both selected series; no partial batch'});
   const review=structuredClone(reviewed),approval=structuredClone(staged),current=await prepare(pptx,xlsx,input),fresh=await buildStage(current,review,approval?.selectedIds);
   if(!eq(fresh,approval))fail('Final review changed; stage and approve again');
   const allowed=[current.target.identity.chartPart,current.target.identity.workbookPart],sheet=[current.physical.sheetPart],dry=[];

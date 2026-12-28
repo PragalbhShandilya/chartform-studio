@@ -113,12 +113,30 @@
   const [sourceSHA256,planSHA256]=await Promise.all([digest(csvText),digest(JSON.stringify(target))]);
   return freeze({identity:structuredClone(target.identity),sourceSHA256,planSHA256,mapping:bind,summary:{matched:rows.length,changed:candidates.length,unchanged},candidates,warnings:['Unit and period declarations are user-confirmed, not independently verified.','The original slide footnotes, source text and all unrelated content remain unchanged; review whether their wording is still accurate.']});
  }
+ // A sparse array has a length but no own ID at every index. Array.some
+ // skips holes, and Set treats one hole as a distinct undefined entry.
+ // Validate own dense string choices before calculating omissions or drafts.
+ function validateApprovalIds(ids,wanted=null,{requireAll=false,message=null}={}){
+  const invalid=()=>fail(message||'Choose at least one distinct proposed cell.');
+  if(!Array.isArray(ids)||!ids.length||ids.length>1500||Reflect.ownKeys(ids).length!==ids.length+1)invalid();
+  const chosen=[],seen=new Set();for(let i=0;i<ids.length;i++){
+   const own=Object.getOwnPropertyDescriptor(ids,String(i));if(!own||!Object.hasOwn(own,'value')||typeof own.value!=='string'||!own.value||seen.has(own.value))invalid();
+   seen.add(own.value);chosen.push(own.value);
+  }
+  if(wanted!==null){
+   if(!Array.isArray(wanted)||wanted.length>1500||Reflect.ownKeys(wanted).length!==wanted.length+1)invalid();
+   const known=new Set();for(let i=0;i<wanted.length;i++){if(!Object.hasOwn(wanted,i)||typeof wanted[i]!=='string'||!wanted[i]||known.has(wanted[i]))invalid();known.add(wanted[i])}
+   if(chosen.some(id=>!known.has(id)))fail(message||'Choose only proposed cells.');
+   if(requireAll&&(chosen.length!==known.size||wanted.some(id=>!seen.has(id))))invalid();
+  }else if(requireAll)invalid();
+  return chosen;
+ }
  async function stageSelection(plan,csvText,mapping,proposal,selectedIds,{acknowledgeOthers=false}={}){
-  if(!Array.isArray(selectedIds)||!selectedIds.length||new Set(selectedIds).size!==selectedIds.length)fail('Choose at least one distinct proposed cell.');
-  const target=structuredClone(plan),bound=structuredClone(mapping),reviewed=structuredClone(proposal),selected=selectedIds.slice();
+  const selected=validateApprovalIds(selectedIds);if(selected.length>maxRows)fail('Choose at most 500 distinct proposed cells.');
+  const target=structuredClone(plan),bound=structuredClone(mapping),reviewed=structuredClone(proposal);
   const current=await preview(target,csvText,bound);
   if(JSON.stringify(current)!==JSON.stringify(reviewed))fail('Chart, CSV, mapping or proposal changed; preview and review again.');
-  if(selected.some(id=>!current.candidates.some(c=>c.id===id)))fail('Choose only proposed cells.');
+  validateApprovalIds(selected,current.candidates.map(c=>c.id));
   if(selected.length!==current.candidates.length&&acknowledgeOthers!==true)fail('Acknowledge that other proposed cells will remain unchanged.');
   const edits=current.candidates.filter(c=>selected.includes(c.id)),series=verifyPlan(target,current.mapping);
   validateCircular(target,series,edits);
@@ -131,5 +149,5 @@
   const first=staged[0];
   return {identity:first.identity,change:{...first.change,edits:staged.flatMap(s=>s.change.edits)},report:staged.flatMap((s,i)=>s.report.map(row=>({...row,line:edits[i].sourceRecord})))};
  }
- const api=Object.freeze({parseCSV,preview,stageSelection});if(common)module.exports=api;else root.PptxNativeSource=api;
+ const api=Object.freeze({parseCSV,preview,stageSelection,validateApprovalIds});if(common)module.exports=api;else root.PptxNativeSource=api;
 })(globalThis);

@@ -71,6 +71,7 @@ async function main(){
  await assert.rejects(()=>Source.stageSelection(plan,csv,mapping,p,['row-0']),/only proposed/);
  await assert.rejects(()=>Source.stageSelection(plan,csv,mapping,p,['row-1','row-1']),/distinct/);
  const multi=good.replace('Jan,20','Jan,21'),mp=await Source.preview(plan,multi,mapping);await assert.rejects(()=>Source.stageSelection(plan,multi,mapping,mp,['row-1']),/Acknowledge/);
+ const sparse=mp.candidates.map(c=>c.id);delete sparse[0];assert.equal(sparse.length,2);assert(!(0 in sparse));await assert.rejects(()=>Source.stageSelection(plan,multi,mapping,mp,sparse),/distinct proposed/);await assert.rejects(()=>Source.stageSelection(plan,multi,mapping,mp,sparse,{acknowledgeOthers:true}),/distinct proposed/);await assert.rejects(()=>Source.stageSelection(plan,multi,mapping,mp,[undefined,'row-1']),/distinct proposed/);
  assert.deepEqual((await Source.stageSelection(plan,multi,mapping,mp,['row-1'],{acknowledgeOthers:true})).change.edits,[{rowIndex:1,expected:8,value:7}]);
  assert.equal((await Source.preview(plan,good.replace('Feb,7','Feb,8e0'),mapping)).candidates.length,0);
  // 500 records/changes, all distinct exact keys, exercises the stage contract

@@ -2,6 +2,9 @@
 const assert=require('node:assert/strict'),crypto=require('node:crypto');
 const Workbook=require('../pptx-native-workbook.js');
 (async()=>{
+ const wanted=['row-0','row-1','row-2'],sparse=wanted.slice();delete sparse[1];const access=wanted.slice();Object.defineProperty(access,'1',{get(){return 'row-1'},enumerable:true,configurable:true});const extended=wanted.slice();extended.extra='row-1';const hidden=wanted.slice();Object.defineProperty(hidden,'extra',{value:'row-1'});const inherited=wanted.slice();delete inherited[1];Object.setPrototypeOf(inherited,Object.assign(Object.create(Array.prototype),{1:'row-1'}));
+ assert.deepEqual(Workbook.validateApprovalIds(wanted.slice().reverse(),wanted,{requireAll:true}),wanted.slice().reverse());assert.deepEqual(Workbook.validateApprovalIds(['row-1'],wanted),['row-1']);
+ for(const invalid of [sparse,access,extended,hidden,inherited,[undefined,'row-1','row-2'],[1,'row-1','row-2'],['row-0','row-0','row-2'],['row-0','row-1','unknown'],['row-0','row-1'],[...wanted,'unknown']])assert.throws(()=>Workbook.validateApprovalIds(invalid,wanted,{requireAll:true,message:'Explicitly approve every cell'}),/approve every/);
  const table={headers:['Category','Actual','Identical alternative'],types:[['text','numeric','numeric'],['text','numeric','numeric']]},mapping={seriesId:'0',seriesName:'Revenue',formula:'Sheet1!$B$2:$B$3',sourceKey:'Category',sourceMetric:'Actual',chartUnit:'USDm',sourceUnit:'USDm',chartPeriod:'2027-01',sourcePeriod:'2027-01'};
  const evidence=Workbook.mappingEvidence(table,mapping,'general');assert.deepEqual(evidence,{category:{label:'Category',columnIndex:1,type:'text'},metric:{label:'Actual',columnIndex:2,type:'numeric',numericMode:'general'}});assert(Object.isFrozen(evidence.metric));
  assert.equal(Workbook.mappingEvidence(table,{...mapping,sourceMetric:'Identical alternative'},'general').metric.columnIndex,3);

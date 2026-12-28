@@ -57,6 +57,11 @@ const root=path.resolve(__dirname,'..');
   await equivalent(source,target,{...target,mapping:{...mapping,chartPeriod:'2030-12',sourcePeriod:'2030-12'}},'same numeric values stale period fresh proposal');
   const aliasSource=await sourceFile({rows:[['Category','Weight','Alias'],['C','65','65'],['A','0','0'],['B','35','35']]}),aliasPrior={...target,selection:(await W.inspect(aliasSource)).sheets[0]};await equivalent(aliasSource,aliasPrior,{...aliasPrior,mapping:{...mapping,sourceMetric:'Alias'}},'same numeric values stale alternate metric fresh proposal');
 
+  const sparseIds=ids.slice();delete sparseIds[1];ok(sparseIds.length===ids.length&&!(1 in sparseIds),'actual sparse approval fixture required');
+  await bad('sparse approval stage',()=>api.stageSelection(original,source,target,review,sparseIds),/approve every/);
+  await bad('sparse final approval',()=>api.revise(original,source,target,review,{...staged,selectedIds:sparseIds},{approveAll:true,JSZip}),/approve every/);
+  await bad('explicit undefined approval',()=>api.stageSelection(original,source,target,review,ids.map((id,i)=>i===1?undefined:id)),/approve every/);
+  await bad('unknown extra approval',()=>api.stageSelection(original,source,target,review,[...ids,'unreviewed-id']),/approve every/);
   await bad('partial approvals',()=>api.stageSelection(original,source,target,review,ids.slice(1)),/approve every/);
   await bad('duplicate approvals',()=>api.stageSelection(original,source,target,review,[ids[0],ids[0],ids[1]]),/approve every/);
   await bad('final approval absent',()=>api.revise(original,source,target,review,staged,{JSZip}),/approve the complete/);

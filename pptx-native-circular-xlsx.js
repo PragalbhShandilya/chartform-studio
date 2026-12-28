@@ -63,11 +63,11 @@
  async function buildStage(current,reviewed,ids){
   if(!eq(current.proposal,reviewed))fail('Original, source, chart frame, mapping or proposal changed; preview again');
   const wanted=current.proposal.candidates.map(c=>c.id);
-  if(!Array.isArray(ids)||ids.length!==wanted.length||new Set(ids).size!==ids.length||ids.some(id=>!wanted.includes(id)))fail('Explicitly approve every changed weight; no partial subset');
+  Workbook.validateApprovalIds(ids,wanted,{requireAll:true,message:'Explicitly approve every changed weight; no partial subset'});
   const m=current.target.mapping;
   return freeze({kind:kind+'Review',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,reviewedProposalSHA256:await Workbook.reviewFingerprint(current.proposal),selectedIds:wanted,draft:{identity:current.target.identity,change:{kind:'seriesValues',seriesId:m.seriesId,seriesName:m.seriesName,formula:m.formula,edits:current.proposal.candidates.map(c=>({rowIndex:c.rowIndex,expected:c.before,value:c.after}))}}});
  }
- async function stageSelection(pptx,xlsx,input,review,ids){const reviewed=structuredClone(review),selected=structuredClone(ids),current=await prepare(pptx,xlsx,input);return buildStage(current,reviewed,selected)}
+ async function stageSelection(pptx,xlsx,input,review,ids){const reviewed=structuredClone(review),selected=Workbook.validateApprovalIds(ids,null,{message:'Explicitly approve every changed weight; no partial subset'}),current=await prepare(pptx,xlsx,input);return buildStage(current,reviewed,selected)}
  // Independent raw lexical proof on ordinary XML prefix consistency. Refuse
  // unusual encodings/structures if we cannot show that ONLY the approved
  // value-cache strings changed, not labels, format, hole size, colours etc.
@@ -96,6 +96,7 @@
  }
  async function revise(pptx,xlsx,input,review,staged,{approveAll=false,JSZip=root.JSZip}={}){
   if(approveAll!==true)fail('Explicitly approve the complete current '+label+' refresh before download');
+  Workbook.validateApprovalIds(staged?.selectedIds,null,{message:'Explicitly approve every changed weight; no partial subset'});
   const reviewed=structuredClone(review),approval=structuredClone(staged),current=await prepare(pptx,xlsx,input),fresh=await buildStage(current,reviewed,approval?.selectedIds);
   if(!eq(fresh,approval))fail('Final review changed; stage and approve again');
   const i=current.target.identity,allowed=[i.chartPart,i.workbookPart];

@@ -106,10 +106,10 @@
  async function buildStage(current,reviewed,ids){
   if(!eq(current.proposal,reviewed))fail('Original, source, frame, geometry, mapping or proposal changed; preview again');
   const wanted=current.proposal.candidates.map(c=>c.id);
-  if(!Array.isArray(ids)||ids.length!==wanted.length||new Set(ids).size!==ids.length||ids.some(id=>!wanted.includes(id)))fail('Explicitly approve every proposed cell in every selected frame; no partial batch');
+  Workbook.validateApprovalIds(ids,wanted,{requireAll:true,message:'Explicitly approve every proposed cell in every selected frame; no partial batch'});
   return freeze({kind:'nativeSameSlideFrameXlsxBatchReview',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,reviewedProposalSHA256:await Workbook.reviewFingerprint(current.proposal),selectedIds:wanted,drafts:current.entries.map(({target,candidates})=>({identity:target.identity,change:{kind:'seriesValues',seriesId:target.mapping.seriesId,seriesName:target.mapping.seriesName,formula:target.mapping.formula,edits:candidates.map(c=>({rowIndex:c.rowIndex,expected:c.before,value:c.after}))}}))});
  }
- async function stageSelection(pptx,xlsx,input,proposal,selectedIds){const reviewed=structuredClone(proposal),ids=structuredClone(selectedIds),current=await prepare(pptx,xlsx,input);return buildStage(current,reviewed,ids)}
+ async function stageSelection(pptx,xlsx,input,proposal,selectedIds){const reviewed=structuredClone(proposal),ids=Workbook.validateApprovalIds(selectedIds,null,{message:'Explicitly approve every proposed cell in every selected frame; no partial batch'}),current=await prepare(pptx,xlsx,input);return buildStage(current,reviewed,ids)}
  const comparable=plan=>{const {identity,coverage,...data}=plan,{sha256,...target}=identity;return {target,data}};
  const asFile=blob=>new File([blob],'original.pptx',{type:pptxType});
  async function verifiedAfter(file,entry,newSha){
@@ -120,6 +120,7 @@
  function expectedParts(entry){return [entry.target.identity.chartPart,entry.target.identity.workbookPart]}
  async function reviseBatch(pptx,xlsx,input,reviewed,staged,{approveBatch=false,JSZip=root.JSZip}={}){
   if(approveBatch!==true)fail('Explicitly approve the complete current batch before download');
+  Workbook.validateApprovalIds(staged?.selectedIds,null,{message:'Explicitly approve every proposed cell in every selected frame; no partial batch'});
   const proposal=structuredClone(reviewed),approval=structuredClone(staged),current=await prepare(pptx,xlsx,input),fresh=await buildStage(current,proposal,approval?.selectedIds);
   if(!eq(approval,fresh))fail('Final batch review changed; stage and approve again');
   // Independent dry-runs against the original verify every edit before
