@@ -22,6 +22,7 @@ CLIENT_ASSETS = (
     "pptx-meeting-local.js",
     "pptx-native-batch.js",
     "pptx-native-source.js",
+    "pptx-native-workbook.js",
     "pptx-revise-ui.js",
     "deck-export.js",
     "vendor/pptxgen.bundle.js",
