@@ -48,7 +48,14 @@
    const match=new RegExp('^('+prefix+head+')('+content+')'+tail+end,'u').exec(text);
    if(match){const literal=match[2],start=match[1].length;options.push({row,literal,start,end:start+literal.length,explicitSeries})}
   };
+  const captureCompare=(row,head,explicitSeries=false)=>{
+   // Both operands must be complete numeric tokens, and the previous
+   // value's evidence is retained separately from the replacement.
+   const match=new RegExp('^('+prefix+head+' +from +)('+numericToken+')( +to +)('+numericToken+')'+end,'u').exec(text);
+   if(match){const oldStart=match[1].length,start=oldStart+match[2].length+match[3].length;options.push({row,literal:match[4],start,end:start+match[4].length,explicitSeries,previous:{literal:match[2],start:oldStart,end:oldStart+match[2].length}})}
+  };
   const action='(?:[Ss]et|[Cc]hange|[Uu]pdate|[Mm]ake)';
+  const compareAction='(?:[Ss]et|[Cc]hange|[Uu]pdate)';
   if(scope.mode==='title'){
    const head='(?:(?:[Ss]et|[Cc]hange|[Uu]pdate|[Rr]ename) +(?:the +)?[Tt]itle +to +|[Tt]itle: +)';
    capture(null,head+'"','[^"“”]+','"');capture(null,head+'“','[^"“”]+','”');
@@ -56,6 +63,8 @@
    const series=named(scope.seriesLabel);
    for(const row of scope.rows){const category=named(row.label);
     capture(row,action+' +'+category+' +(?:to +|= +)',numericToken,'');
+    captureCompare(row,compareAction+' +'+category);
+    captureCompare(row,compareAction+' +'+series+' +(?:for|in) +'+category,true);
     capture(row,'[Mm]ake +'+category+' +',numericToken,'');
     capture(row,'[Ff]or +'+category+', +'+action+' +(?:the +)?'+series+' +(?:to +|= +)?',numericToken,'',true);
     capture(row,action+' +'+series+' +(?:for|in) +'+category+' +(?:to +|= +)',numericToken,'',true);
@@ -110,10 +119,11 @@
      directive=prefix+'Title: '+JSON.stringify(evidence.literal);
     }else{
      const value=Revision.parseNumericEdit(evidence.literal);
+     if(evidence.previous&&Revision.parseNumericEdit(evidence.previous.literal)!==evidence.row.before)fail('Previous value in the note does not exactly match the verified source cell.');
      directive=prefix+'Series '+JSON.stringify(scope.seriesLabel)+', Category '+JSON.stringify(evidence.row.label)+', Value: '+String(value);
     }
     const staged=Revision.stageNotes(plan,directive),edit=staged.report[0];
-    candidates.push({id:note.id,line:note.line,text:note.text,checked:false,kind:scope.mode,...(evidence.row?{seriesId:scope.seriesId,category:evidence.row.label,rowIndex:evidence.row.rowIndex}:{}),evidence:{literal:evidence.literal,start:evidence.start,end:evidence.end},before:edit.before,after:edit.after,directive});
+    candidates.push({id:note.id,line:note.line,text:note.text,checked:false,kind:scope.mode,...(evidence.row?{seriesId:scope.seriesId,category:evidence.row.label,rowIndex:evidence.row.rowIndex}:{}),evidence:{literal:evidence.literal,start:evidence.start,end:evidence.end,...(evidence.previous?{previous:evidence.previous}:{})},before:edit.before,after:edit.after,directive});
    }catch(error){hold(note,error.message)}
   }
   return freeze({identity:structuredClone(plan.identity),input:canonical,candidates,unresolved});
