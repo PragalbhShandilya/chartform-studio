@@ -175,6 +175,21 @@ for(const bad of [{...clarification,chart:undefined},{...clarification,currentDa
 assert.throws(()=>interpretMeetingResult({...clarifyRecord,pending:[]},clarification),/No safe appearance-only/);
 for(const message of ['¿Qué gráfico?','कौन-सी श्रेणी?','Ποιο γράφημα;','<em>Confirm target.</em>'])assert.equal(interpretMeetingResult(clarifyRecord,{...clarification,message}).clarification,message);
 assert.equal(clarifyRecord.pending[0].canInterpret,true);
+// Provider-only text guard preserves a previously reviewed explicit edit and
+// the exact unresolved note when any member of a mixed AI response is unsafe.
+const textRecord=proposeMeeting('Slide 1: Move legend to bottom\nSlide 1: Make the heading clearer.',meetingDeck).records[0],textSnapshot=structuredClone(textRecord);
+const aiText=value=>({chart:null,currentDataUse:'unchanged',message:'Heading proposal',appearanceEdits:[{blockId:'',field:'title',value}]});
+for(const value of ['\u200b','\u3164','\u034f','\ufe0f','\u0301','\u2800',' \t\n','Revenue \u202e123','Revenue \u202a123','Revenue \u2066123\u2069','x\u0000y','x\u0085y','x\ud800y','x\ufdd0y','x\ufffdy']){
+ assert.throws(()=>interpretMeetingResult(textRecord,{...aiText(value),appearanceEdits:[{blockId:'',field:'background',value:'#123456'},...aiText(value).appearanceEdits]}),/visually blank or contains unsafe characters/);
+ assert.deepEqual(textRecord,textSnapshot);assert.equal(textRecord.pending[0].canInterpret,true);
+}
+for(const field of ['subtitle','xTitle','yTitle','secondaryTitle','body'])assert.throws(()=>interpretMeetingResult(textRecord,{...aiText('x'),appearanceEdits:[{blockId:'',field,value:'\u200b'}]}),/visually blank or contains unsafe characters/);
+for(const value of ['','Revenue — revised','e\u0301vénements','क्\u200dषेत्र','می\u200cتوان','👩\u200d💻','—','العائدات \u200e2026']){
+ const revised=interpretMeetingResult(textRecord,aiText(value));assert.equal(revised.after.title,value);assert.ok(revised.changes.some(c=>c.origin==='explicit'));assert.ok(revised.changes.some(c=>c.origin==='ai'));assert.deepEqual(textRecord,textSnapshot);
+ const explicitOnly=selectRevision(revised,new Set(revised.changes.filter(c=>c.origin==='explicit').map(c=>c.id)));assert.equal(explicitOnly.after.title,textRecord.before.title);
+}
+const textPanel=proposeMeeting('Slide 1: Make commentary clearer.',[second]).records[0],bodyValue='خط أول\nFY25 {{hoverValue}} — 👩\u200d💻';
+const bodyEdit=interpretMeetingResult(textPanel,{chart:null,currentDataUse:'unchanged',appearanceEdits:[{blockId:'text-a',field:'body',value:bodyValue}]});assert.equal(bodyEdit.after.infographic.blocks[0].body,bodyValue);assert.equal(textPanel.before.infographic.blocks[0].body,second.infographic.blocks[0].body);
 console.log('Meeting review safety passed: blank/new headings never inherit slide scope, explicit shorthand survives, no-op chains collapse, individual final-field selection and AI conflicts are protected.');
 
 // The first-time demo is deterministic, editable and does not mutate its foundation.

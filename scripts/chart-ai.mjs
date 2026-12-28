@@ -150,6 +150,14 @@ schema.properties.chart.anyOf[1].required.push('infographic');
 // edits. Keep the common response keys and the full appearance-edit grammar,
 // but avoid sending unreachable chart-generation and artwork definitions.
 const meetingEmptyArray={type:'array',items:{type:'string'},maxItems:0};
+// AI meeting revisions are human-reviewed: text must not become visually
+// blank or reorder the before/after evidence via directional controls.
+// Keep actual empty strings (supported clearing) and meaningful multilingual
+// text including combining marks, emoji joiners and shaping characters.
+const meetingTextFields=new Set(['title','subtitle','xTitle','yTitle','secondaryTitle','body']);
+function safeMeetingEditText(value){
+ return typeof value==='string'&&(value===''||(!/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\p{Cs}\p{Noncharacter_Code_Point}\ufffd]/u.test(value)&&/[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{M}\u2800]/u.test(value)));
+}
 const meetingRevisionSchema={...schema,properties:{...schema.properties,
  chart:{type:'null'},sources:meetingEmptyArray,rowSources:meetingEmptyArray,
  datasetReferences:meetingEmptyArray,referenceSlides:meetingEmptyArray,
@@ -2065,6 +2073,7 @@ export async function generateChart(body,{key,model='gpt-6-luna',fetcher=fetch,o
   const responseData=parseVisualResponse(text);
   if(!toolScope.web&&(usesWebEvidence(responseData.dataOrigin)||responseData.sources?.length||responseData.rowSources?.some(row=>row?.length)))return restrictedSourceReply();
   if(meetingRevision&&(responseData.chart||responseData.overlayEdits?.length||responseData.pointStyleEdits?.length||responseData.currentDataUse&&responseData.currentDataUse!=='unchanged'))throw Error('Meeting revision requires appearance-only changes.');
+  if(meetingRevision&&Array.isArray(responseData.appearanceEdits)&&responseData.appearanceEdits.some(edit=>meetingTextFields.has(edit?.field)&&!safeMeetingEditText(edit.value)))throw Error('A meeting text edit is visually blank or contains unsafe characters. Return explicit visible text or ask for clarification.');
   if(readOnly&&(responseData.chart||responseData.appearanceEdits?.length||responseData.pointStyleEdits?.length||responseData.overlayEdits?.length))throw Error('Read-only analysis requires a conversational answer with chart:null and no edits.');
   const parsed=groundRankedOverlay(responseData,input);
   if(!image)prepareGeneratedVisual(parsed,{fresh:!input.chart||input.destination==='new',prompt:body.prompt});

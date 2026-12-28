@@ -9241,23 +9241,35 @@ function normalizeProjectFileSlide(project){
   ?{infographic:InfographicStudio.decodeReferenceLineBreaks(project.infographic)}:{};
  return {...project,...data,...infographic,markers,overlays,transparentBackground:project.transparentBackground===true,link:typeof project.link==='string'?project.link:''};
 }
+// The newest file choice owns this asynchronous open. Capture the whole
+// visible deck, not just the active chart, so a sibling edit cannot be lost.
+let projectFileOpenId=0;
 $('projectFile').onchange=async event=>{
- const input=event.target,file=input.files[0],original=state;
+ const input=event.target,file=input.files[0];
  if(!file)return;
+ const openId=++projectFileOpenId,original=state,deck=slideDeck,active=activeSlide,route=location.hash;
+ const slides=deck.map(entry=>({entry,project:entry.project}));
+ input.value=''; // Allow choosing the same file again while an older read is pending.
+ const current=()=>openId===projectFileOpenId;
+ const unchanged=()=>state===original&&slideDeck===deck&&activeSlide===active&&location.hash===route&&deck.length===slides.length&&deck.every((entry,index)=>entry===slides[index].entry&&entry.project===slides[index].project);
  try{
   if(hasFormulaDrafts())throw Error('Apply or discard formula edits before opening a project');
   if(hasWorkingDataDraft())throw Error('Apply or discard data edits before opening a project');
-   const project=JSON.parse(await file.text());
-  if(state!==original||hasWorkingDataDraft()||hasFormulaDrafts())throw Error('Review your current chart edits before opening this project');
+  if(assistantRequest||editingInfoChart)throw Error('Finish pending chart or panel edits before opening a project');
+  const text=await file.text();
+  if(!current())return;
+  if(!unchanged()||hasWorkingDataDraft()||hasFormulaDrafts()||assistantRequest||editingInfoChart)throw Error('Review your current deck edits before opening this project');
+  const project=JSON.parse(text);
   openDeckProject(project,normalizeProjectFileSlide);
   const inAI=location.hash==='#ai';
   if(inAI){aiHasResult=true;aiChartDismissed=false;}
   if(inAI){renderAIChart();$('aiStatus').textContent='Project opened';}
   else{selectStudioSection('preview');notice('Project opened.');}
  }catch(error){
+  if(!current())return;
   if(location.hash==='#ai')$('aiStatus').textContent=error.message;
   else notice(error.message);
- }finally{input.value='';}
+ }
 };
 function normalizeStyle(value){
  if(!value||typeof value!=='object')return {};

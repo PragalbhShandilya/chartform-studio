@@ -258,6 +258,12 @@
   });
   return {records,unmapped};
  }
+ // Defensive mirror of the meeting-only server guard. Nonempty invisible
+ // text and bidi embedding/override/isolate controls cannot be reviewed
+ // meaningfully; legitimate joiners/marks in visible text are preserved.
+ function safeMeetingEditText(value){
+  return typeof value==='string'&&(value===''||(!/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\p{Cs}\p{Noncharacter_Code_Point}\ufffd]/u.test(value)&&/[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{M}\u2800]/u.test(value)));
+ }
  // A provider response is also untrusted. Accept only explicit whitelisted
  // appearance operations, never a replacement chart or data/overlay changes.
  function interpretMeetingResult(record,result){
@@ -277,6 +283,7 @@
    return {...record,pending:record.pending.map(p=>p.canInterpret?{...p,reason:'Clarification needed — revise the note and review again.',canInterpret:false}:p),interpretation:'',clarification:message};
   }
   if(result.currentDataUse&&result.currentDataUse!=='unchanged')throw Error('Data changes require manual review.');
+  if(result.appearanceEdits.some(edit=>Object.hasOwn(textLimits,edit?.field)&&!safeMeetingEditText(edit.value)))throw Error('AI text revision is visually blank or contains unsafe characters. Revise the note and review again.');
   const candidate=structuredClone(record.after),changes=[],seen=new Set();
   for(const edit of result.appearanceEdits){
    const key=edit.blockId+'\0'+edit.field;

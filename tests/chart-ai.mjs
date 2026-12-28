@@ -1109,6 +1109,21 @@ assert.equal(deniedMeeting.chart,null);assert.equal(deniedMeeting.dataOrigin,'cl
 let invalidCount=0;
 await assert.rejects(()=>runMeeting(()=>{invalidCount++;return mockProviderJSON({...exactMeetingReply,appearanceEdits:[appearance('titleFontSize',1)]})}),/appearance edit cannot be applied/i);
 assert.equal(invalidCount,2);
+// Only meeting edit text is guarded here; no provider or source data is used.
+const unsafeMeetingText=['\u200b','\u3164','\u034f','\ufe0f','\u0301','\u2800',' \t\n','Revenue \u202e123','Revenue \u202a123','Revenue \u2066123\u2069','x\u0000y','x\u0085y','x\ud800y','x\ufdd0y','x\ufffdy'];
+for(const value of unsafeMeetingText){
+ let attempts=0;
+ await assert.rejects(()=>runMeeting(()=>{attempts++;return mockProviderJSON({...exactMeetingReply,appearanceEdits:[appearance('legend',false),appearance('title',value)]})}),/visually blank or contains unsafe characters/);
+ assert.equal(attempts,2,'Unsafe text receives only the existing bounded repair');
+}
+for(const field of ['subtitle','xTitle','yTitle','secondaryTitle','body'])await assert.rejects(()=>runMeeting(()=>mockProviderJSON({...exactMeetingReply,appearanceEdits:[appearance(field,'\u200b')]})),/visually blank or contains unsafe characters/);
+for(const value of ['','Revenue — revised','e\u0301vénements','क्\u200dषेत्र','می\u200cتوان','👩\u200d💻','—','العائدات \u200e2026']){
+ const out=await runMeeting(()=>mockProviderJSON({...exactMeetingReply,appearanceEdits:[appearance('title',value)]}));assert.equal(out.appearanceEdits[0].value,value);
+}
+let repairedTextAttempts=0;
+const repairedText=await runMeeting(()=>mockProviderJSON({...exactMeetingReply,appearanceEdits:[appearance('title',++repairedTextAttempts===1?'\u200b':'Verified heading')]}));
+assert.equal(repairedTextAttempts,2);assert.equal(repairedText.appearanceEdits[0].value,'Verified heading');
+assert.equal(JSON.stringify(chart),meetingSnapshot,'Unsafe or repaired meeting text must not change the source chart.');
 let malformedCount=0;
 await assert.rejects(()=>runMeeting(()=>{malformedCount++;return new Response(JSON.stringify({status:'completed',output:[{content:[{type:'output_text',text:'{'}]}]}));}),/after two attempts/);
 assert.equal(malformedCount,2);
