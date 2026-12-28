@@ -109,8 +109,19 @@ class PreviewServerTests(unittest.TestCase):
         status, headers, body = self.request("HEAD", "/index.html")
         self.assertEqual((status, body), (200, b""))
         self.assertEqual(headers["Content-Length"], str(len("Chart café".encode("utf-8"))))
+        # Explicitly allow the shipped native-revision modules, not a prefix or directory.
+        names = ("pptx-meeting-batch.js", "pptx-native-batch.js", "pptx-native-source.js",
+                 "pptx-native-workbook.js", "pptx-native-recipe.js")
+        for name in names:
+            with self.subTest(asset=name):
+                data = ("// fixture " + name).encode()
+                (self.root / name).write_bytes(data)
+                status, headers, body = self.request("GET", "/" + name + "?v=1")
+                self.assertEqual((status, body), (200, data))
+                self.assertEqual(headers["Content-Type"], "text/javascript; charset=utf-8")
+        (self.root / "pptx-native-secret.js").write_text(self.secret)
         (self.root / "app.js").symlink_to(".env.local")
-        for path in ("/.env.local", "/../.env.local", "/%2e%2e/.env.local", "/stub.py", "/app.js"):
+        for path in ("/.env.local", "/../.env.local", "/%2e%2e/.env.local", "/stub.py", "/app.js", "/pptx-native-secret.js", "/pptx-native-recipe.js/../.env.local"):
             with self.subTest(path=path):
                 status, _, body = self.request("GET", path)
                 self.assertEqual(status, 404)
