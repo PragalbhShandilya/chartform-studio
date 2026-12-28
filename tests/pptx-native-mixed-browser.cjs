@@ -42,6 +42,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'/Applications/ChatGPT.a
   // unchanged must also fail; the normal component verifier isn't enough.
   let calls=0;const lexicalFault={loadAsync:async(...args)=>{const z=await JSZip.loadAsync(...args);if(++calls===2){const real=z.generateAsync.bind(z);z.generateAsync=async opt=>{const xml=await z.file(t.chart.identity.chartPart).async('string');z.file(t.chart.identity.chartPart,xml.replace('<c:chart>','<c:chart>\n'));return real(opt)}}return z}};await bad('changed-part lexical fault',()=>api.revise(original,t,review,staged,{approveAll:true,JSZip:lexicalFault}),/lexical chart|changed unexpectedly/i);
   let writes=0;const combineFault={loadAsync:async(...args)=>{const z=await JSZip.loadAsync(...args);if(++writes===4){const real=z.generateAsync.bind(z);z.generateAsync=async opt=>{const n='ppt/slides/slide4.xml',xml=await z.file(n).async('string');z.file(n,xml.replace('Unrelated control','Wrong final control'));return real(opt)}}return z}};await bad('late unrelated combined package fault',()=>api.revise(original,t,review,staged,{approveAll:true,JSZip:combineFault}),/Unrelated native package part changed/);
+  // Visually empty body cannot pass even when XML would accept the codepoints.
+  for(const [label,value] of [['blank Braille','\u2800'],['combining only','\u0301'],['blank Braille and marks','\u2800\u0301'],['blank Braille spaces and marks','\u2800 \u0301\u2800'],['ignorable combining','\u034F'],['native whitespace','   ']])await bad(label,()=>preview(body({value})),/simple body/);
+  const invisibleOld=await mutate(original,async z=>{const n=t.body.identity.slidePart,xml=await z.file(n).async('string');z.file(n,xml.replace('Source: Synthetic December report','\u2800'))});await bad('visually empty old body',async()=>api.preview(invisibleOld,await target(invisibleOld),{JSZip}),/simple body/);
+  // Preserve punctuation, real Braille dots, decomposed accents and multilang text.
+  const multilingual='⠁⠀ e\u0301 — 日本語 & <growth>!';
+  for(const value of [multilingual,'!?']){
+   const target=body({value}),proof=await preview(target),selection=await api.stageSelection(original,target,proof,proof.candidates.map(c=>c.id)),result=await api.revise(original,target,proof,selection,{approveAll:true,JSZip}),out=pptx(result.file),before=await JSZip.loadAsync(await original.arrayBuffer()),after=await JSZip.loadAsync(await out.arrayBuffer()),final=await Rv.previewSlideBody(out,{...t.body.identity,sha256:result.sha256});
+   ok(final.body.text===value&&await hash(out)===result.sha256,'visible multilingual/punctuation exact native body');
+   const expected=(await before.file(t.body.identity.slidePart).async('string')).replace('Source: Synthetic December report',value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'));
+   ok(expected===await after.file(t.body.identity.slidePart).async('string'),'visible native lexical text proof');
+   await parts(before,after,result.changedParts);
+  }
   ok(await hash(original)===originalHash,'source presentation mutated');return {results,refusals};
  });assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log(JSON.stringify(proof));console.log('PASS synthetic mixed native chart direct values and separate explicit native body, atomically verified exact lexical outer/inner scope, no external/API');await ctx.close();
  }finally{server?.closeAllConnections();if(server)await new Promise(r=>server.close(r));if(browser?.isConnected())await browser.close()}
