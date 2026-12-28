@@ -39,6 +39,7 @@ CLIENT_ASSETS = (
     "pptx-native-xlsx-batch.js",
     "pptx-native-frame-xlsx-batch.js",
     "pptx-native-large-xlsx-batch.js",
+    "pptx-native-large-report-recipe.js",
     "pptx-native-xlsx-batch-ui.js",
     "deck-export.js",
     "vendor/pptxgen.bundle.js",
