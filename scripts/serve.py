@@ -57,6 +57,7 @@ ASSETS = {
             "pptx-native-recipe.js",
             "pptx-native-circular-xlsx.js",
             "pptx-native-donut-xlsx.js",
+            "pptx-native-pie-xlsx.js",
             "pptx-revise-ui.js",
             "pptx-native-xlsx-batch.js",
             "pptx-native-frame-xlsx-batch.js",
