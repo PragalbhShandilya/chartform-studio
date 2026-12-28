@@ -59,6 +59,77 @@ async function main(){
   [xml=>xml.replaceAll('<a:buNone/>',''),/buNone/],
  ];
  for(const [transform,why] of variants){const broken=await mutate(original,async z=>{const x=transform(beforeXml);assert.notEqual(x,beforeXml);z.file(plan.identity.slidePart,x)});const report=await Revision.listSlideBodies(asFile(broken),1),candidate=report.bodies[1];assert(!candidate.supported);assert.match(candidate.reason,why);await assert.rejects(async()=>Revision.previewSlideBody(asFile(broken),{...left.identity,sha256:report.sha256}),why)}
+ // Synthetic stock Office Title and Content structure. The real Mac
+ // authored p:ph idx=1 had no type. Reproduce native relationships and the
+ // absent type, but don't imply this fixture was authored by PowerPoint.
+ const stock=await mutate(original,async z=>{
+  const relPath='ppt/slides/_rels/slide1.xml.rels',rels=await z.file(relPath).async('string');
+  const lm=rels.match(/<Relationship\b[^>]*Type="[^"]+\/slideLayout"[^>]*Target="\.\.\/slideLayouts\/([^"]+)"/);assert(lm,rels);
+  const lp='ppt/slideLayouts/'+lm[1],layout=await z.file(lp).async('string');
+  const lr='ppt/slideLayouts/_rels/'+lm[1]+'.rels',lrels=await z.file(lr).async('string');
+  const mm=lrels.match(/<Relationship\b[^>]*Type="[^"]+\/slideMaster"[^>]*Target="\.\.\/slideMasters\/([^"]+)"/);assert(mm,lrels);
+  // PptxGenJS generates explicit idx values 100 and 101. Convert the left
+  // body to stock object slot 1; remove the other body from slide/layout.
+  const makeStock=xml=>xml.replace(/<p:sp(?:\s[^>]*)?>[\s\S]*?<\/p:sp>/g,shape=>{
+   if(/<p:ph\b[^>]*idx="100"/.test(shape))return '';
+   if(/<p:ph\b[^>]*idx="101"/.test(shape))return shape.replace(/<p:ph\b[^>]*\/>/,'<p:ph idx="1"/>');
+   if(/<p:ph\b[^>]*type="title"/.test(shape))return shape.replace(/<p:ph\b[^>]*\/>/,'<p:ph type="title"/>');
+   return shape;
+  });
+  z.file('ppt/slides/slide1.xml',makeStock(beforeXml));
+  z.file(lp,makeStock(layout).replace(/<p:sldLayout\b([^>]*)>/,(_,attrs)=>'<p:sldLayout'+attrs.replace(/\s+type="[^"]*"/,'')+' type="obj">'));
+ });
+ const stockFile=asFile(stock),stockCatalog=await Revision.listSlideBodies(stockFile,1);
+ assert.equal(stockCatalog.bodies.length,1);assert(stockCatalog.bodies[0].supported,JSON.stringify(stockCatalog.bodies));
+ const stockPlan=await Revision.previewSlideBody(stockFile,stockCatalog.bodies[0].identity);
+ assert.equal(stockPlan.identity.placeholderType,'obj');assert.equal(stockPlan.identity.rawPlaceholderType,null);assert.equal(stockPlan.identity.placeholderIdx,'1');assert.equal(stockPlan.body.text,'Left résumé');
+ const stockChange=value=>({identity:stockPlan.identity,change:{kind:'body',target:stockPlan.body,value}});
+ const stockRev=await Revision.reviseSlideBody(stockFile,stockChange('Updated content & safety'),{JSZip:Zip}),stockBytes=new Uint8Array(await stockRev.file.arrayBuffer());
+ assert.deepEqual(stockRev.changedParts,['ppt/slides/slide1.xml']);await bytesIdenticalExcept(stock,stockBytes,stockRev.changedParts);
+ assert.equal((await Revision.listSlideBodies(asFile(stockBytes),1)).bodies[0].text,'Updated content & safety');
+ await assert.rejects(()=>Revision.reviseSlideBody(asFile(stockBytes),stockChange('Stale'),{JSZip:Zip}),/identity changed/);
+ for(const key of ['placeholderIdx','layoutPart','layoutShapeId','masterPart','rawPlaceholderType'])await assert.rejects(()=>Revision.reviseSlideBody(stockFile,{...stockChange('Forged'),identity:{...stockPlan.identity,[key]:'forged'}},{JSZip:Zip}),/identity changed/);
+ const stockSlide='ppt/slides/slide1.xml',stockLayout=stockPlan.identity.layoutPart,stockLayoutRels=stockLayout.replace('/slideLayouts/','/slideLayouts/_rels/')+'.rels',stockSlideRels='ppt/slides/_rels/slide1.xml.rels';
+ // Same generic object type explicitly specified is equivalent, but
+ // preserve the raw attribute in the sealed preview identity. Geometry
+ // need not be fabricated for this sole semantic content target.
+ const explicitObject=await mutate(stock,async z=>{const xml=await z.file(stockSlide).async('string');z.file(stockSlide,xml.replace('<p:ph idx="1"/>','<p:ph type="obj" idx="1"/>'))});
+ const objectCatalog=await Revision.listSlideBodies(asFile(explicitObject),1);assert(objectCatalog.bodies[0].supported);assert.equal(objectCatalog.bodies[0].identity.rawPlaceholderType,'obj');
+ const noPosition=await mutate(stock,async z=>{const xml=await z.file(stockSlide).async('string');z.file(stockSlide,xml.replace(/<p:sp(?:\s[^>]*)?>[\s\S]*?<\/p:sp>/g,shape=>shape.includes('<p:ph idx="1"/>')?shape.replace(/<a:xfrm\b[^>]*>[\s\S]*?<\/a:xfrm>/,''):shape))});
+ const noPositionCatalog=await Revision.listSlideBodies(asFile(noPosition),1);assert(noPositionCatalog.bodies[0].supported);assert.equal(noPositionCatalog.bodies[0].placement,null);
+ const rejects=[
+  [stockSlide,xml=>xml.replace('<p:ph idx="1"/>','<p:ph idx="4294967295"/>')],
+  [stockSlide,xml=>xml.replace('<p:ph idx="1"/>','<p:ph idx="0"/>')],
+  [stockSlide,xml=>xml.replace('<p:ph idx="1"/>','<p:ph idx="01"/>')],
+  [stockSlide,xml=>xml.replace(/<p:sld\b/,'<p:sld show="0"')],
+  [stockSlide,xml=>xml.replace(/<p:sp(?:\s[^>]*)?>[\s\S]*?<\/p:sp>/g,shape=>shape.includes('<p:ph idx="1"/>')?'<p:grpSp>'+shape+'</p:grpSp>':shape)],
+  [stockSlide,xml=>xml.replace(/<p:sp(?:\s[^>]*)?>[\s\S]*?<\/p:sp>/g,shape=>shape.includes('<p:ph idx="1"/>')?shape+shape.replace('idx="1"','idx="2"'):shape)],
+  [stockSlide,xml=>xml.replace('<p:ph idx="1"/>','<p:ph idx="2"/>')],
+  [stockSlide,xml=>xml.replace('<p:ph idx="1"/>','<p:ph idx="1" hasCustomPrompt="1"/>')],
+  [stockSlide,xml=>xml.replace('<p:ph idx="1"/>','<p:ph type="pic" idx="1"/>')],
+  [stockSlide,xml=>xml.replace('<a:t>Left résumé</a:t>','<a:t>Ordinary text box</a:t>')],
+  [stockSlide,xml=>xml.replace('<a:t>Left résumé</a:t>','<a:t>Left</a:t></a:r><a:r><a:t> résumé</a:t>')],
+  [stockSlide,xml=>xml.replaceAll('<a:buNone/>','<a:buChar char="·"/>')],
+  [stockSlide,xml=>xml.replaceAll('<a:buNone/>','')],
+  [stockSlide,xml=>xml.replace(/<p:sp(?:\s[^>]*)?>[\s\S]*?<\/p:sp>/g,shape=>shape.includes('<p:ph idx="1"/>')?shape.replace(/<p:cNvPr\b/,'<p:cNvPr hidden="1"'):shape)],
+  [stockLayout,xml=>xml.replace('<p:ph idx="1"/>','<p:ph type="ftr" idx="1"/>')],
+  [stockLayout,xml=>xml.replace('<p:ph idx="1"/>','<p:ph idx="2"/>')],
+  [stockLayout,xml=>xml.replace(/<p:sp(?:\s[^>]*)?>[\s\S]*?<\/p:sp>/g,shape=>shape.includes('<p:ph idx="1"/>')?shape+shape:shape)],
+  [stockLayout,xml=>xml.replace('type="obj"','type="twoObj"')],
+  [stockSlideRels,xml=>xml.replace(/(Type="[^"]+\/slideLayout")/,'$1 TargetMode="External"')],
+  [stockSlideRels,xml=>xml.replace('/relationships/slideLayout','/fake/slideLayout')],
+  [stockSlideRels,xml=>xml.replace(/(<Relationship\b[^>]*Type="[^"]+\/slideLayout"[^>]*\/>)/,'$1$1')],
+  [stockSlideRels,xml=>xml.replace('http://schemas.openxmlformats.org/package/2006/relationships','urn:spoof')],
+  [stockLayoutRels,xml=>xml.replace(/(Type="[^"]+\/slideMaster")/,'$1 TargetMode="External"')],
+  [stockLayoutRels,xml=>xml.replace('/relationships/slideMaster','/fake/slideMaster')],
+  ['[Content_Types].xml',xml=>xml.replaceAll('presentationml.slideLayout+xml','presentationml.slide+xml')],
+  [stockPlan.identity.masterPart,xml=>xml.replace(/<p:sldLayoutIdLst>[\s\S]*?<\/p:sldLayoutIdLst>/,'<p:sldLayoutIdLst/>')],
+ ];
+ for(const [part,transform] of rejects){
+  const broken=await mutate(stock,async z=>{const xml=await z.file(part).async('string'),next=transform(xml);assert.notEqual(next,xml,part);z.file(part,next)});
+  try{const report=await Revision.listSlideBodies(asFile(broken),1);assert(!report.bodies.some(b=>b.supported),part+' unexpectedly supported')}catch(error){if(error.code==='ERR_ASSERTION')throw error;}
+ }
+ console.log('Experimental stock content: exact layout/master relationship and index proof, only target slide part changed; refusal and stale identity tested.');
  console.log('Native chart-free nonbullet single-run body revision passed: actual semantic placeholders, reverse visual/document order, exact selected lexical text, package/format preservation, stale/forged/placement/duplicate/complex/bullet guards.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1}).finally(()=>delete global.DOMParser);
