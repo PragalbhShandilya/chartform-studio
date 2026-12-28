@@ -90,7 +90,43 @@
  function rectangle(ref){const parts=String(ref||'').split(':');if(parts.length>2)fail('Invalid attached table range');const a=address(parts[0]),b=address(parts.at(-1));if(a.row>b.row||a.col>b.col)fail('Invalid attached table range');return {a,b}}
  const within=(v,rect)=>{const p=address(v);return p.row>=rect.a.row&&p.row<=rect.b.row&&p.col>=rect.a.col&&p.col<=rect.b.col};
  const addressName=(col,row)=>{let name='';for(;col;){col--;name=String.fromCharCode(65+col%26)+name;col=Math.floor(col/26)}return name+row};
- async function verifyWorkbook(book,wb,rels,sheetPart,sheet,ranges){
+
+ const unsignedStyle=v=>typeof v==='string'&&/^(0|[1-9]\d*)$/.test(v)&&Number.isSafeInteger(Number(v));
+ const styleBool=v=>['0','1','false','true'].includes(v),styleFalse=v=>v===null||['0','false'].includes(v);
+ async function verifyNumericStyles(book,sheet,cells,numericRange){
+  // Strict General-only equivalent to the existing source-workbook guard.
+  // Effective default, parent and selected numeric cells must agree; never
+  // infer display from cache or convert a stored value into a displayed %.
+  if(!book.entries.has('xl/styles.xml'))fail('Embedded numeric style cannot be verified');
+  const styles=await book.xml('xl/styles.xml'),format=k=>kids(styles,k),cellsWithStyle=all(sheet,'c'),rows=all(sheet,'row'),cols=all(sheet,'col'),selectedRows=new Set(numericRange.cells.map(a=>address(a).row)),selectedCols=new Set(numericRange.cells.map(a=>address(a).col));
+  if(styles.namespaceURI!==S||styles.localName!=='styleSheet')fail('Invalid embedded numeric style sheet');
+  checkChildren(styles,['numFmts','fonts','fills','borders','cellStyleXfs','cellXfs','cellStyles','dxfs','tableStyles','colors','extLst'],S);
+  const declarations=format('numFmts')[0],records=declarations?Array.from(declarations.children):[];
+  if(declarations&&(attr(declarations,'count')!==null&&attr(declarations,'count')!==String(records.length)||records.length>1||records.some(n=>n.namespaceURI!==S||n.localName!=='numFmt'||n.children.length||n.textContent.trim()||!noExtraAttrs(n,['numFmtId','formatCode'])||attr(n,'numFmtId')!=='0'||attr(n,'formatCode')!=='General')))fail('Custom or scaled embedded numeric formats are unsupported');
+  const explicitStyle=(n,k)=>attr(n,k)!==null;
+  // Pinned own-generated category workbook intentionally has no XF lists.
+  // Only the independently replayed exact stylesheet with its declared
+  // General format and absolutely no row/column/cell style reference is
+  // admitted. Absence of an arbitrary style table is never proof.
+  if(!format('cellXfs').length&&!format('cellStyleXfs').length){
+   if(await digest(await book.part('xl/styles.xml',innerLimit))!=='c737200fb789bcf5b0e8f5b7f6b689431d0ba89e975cd49711a2bbbc2ffd6044'||records.length!==1||cellsWithStyle.some(n=>explicitStyle(n,'s'))||rows.some(n=>explicitStyle(n,'s')||explicitStyle(n,'customFormat'))||cols.some(n=>explicitStyle(n,'style')))fail('Unresolved embedded numeric style reference without verified XF records');
+  }else{
+   // Office may emit these two harmless UI style defaults. No unknown
+   // extension, alternate format record, or qualified duplicate is admitted.
+   const styleExtensions=format('extLst')[0];if(styleExtensions){if(!noExtraAttrs(styleExtensions,[])||styleExtensions.textContent.trim())fail('Unexpected embedded style extension');const found=new Set(),known={'{EB79DEF2-80B8-43e5-95BD-54CBDDF9020C}':['http://schemas.microsoft.com/office/spreadsheetml/2009/9/main','slicerStyles','defaultSlicerStyle','SlicerStyleLight1'],'{9260A510-F301-46a8-8635-F512D64BE5F5}':['http://schemas.microsoft.com/office/spreadsheetml/2010/11/main','timelineStyles','defaultTimelineStyle','TimeSlicerStyleLight1']};for(const ext of styleExtensions.children){const uri=attr(ext,'uri'),expected=known[uri],child=ext.children[0];if(ext.namespaceURI!==S||ext.localName!=='ext'||!expected||found.has(uri)||!noExtraAttrs(ext,['uri'])||ext.children.length!==1||ext.textContent.trim()||child.namespaceURI!==expected[0]||child.localName!==expected[1]||child.children.length||!noExtraAttrs(child,[expected[2]])||attr(child,expected[2])!==expected[3])fail('Unsupported embedded style extension');found.add(uri)}}
+   const baseNode=direct(styles,'cellStyleXfs',S),xfNode=direct(styles,'cellXfs',S),bases=Array.from(baseNode.children),xfs=Array.from(xfNode.children);
+   if(!bases.length||bases.length>128||!xfs.length||xfs.length>128||[baseNode,xfNode].some(n=>!noExtraAttrs(n,['count'])||n.textContent.trim()||attr(n,'count')!==null&&attr(n,'count')!==String(n.children.length)))fail('Malformed embedded numeric style counts');
+   const numericAttrs=new Set(['numFmtId','fontId','fillId','borderId','xfId']),boolAttrs=new Set(['applyNumberFormat','applyFont','applyFill','applyBorder','applyAlignment','applyProtection','pivotButton','quotePrefix']);
+   for(const xf of [...bases,...xfs]){if(xf.namespaceURI!==S||xf.localName!=='xf'||!unsignedStyle(attr(xf,'numFmtId'))||!Array.from(xf.attributes).every(a=>a.namespaceURI==='http://www.w3.org/2000/xmlns/'||a.namespaceURI===null&&(numericAttrs.has(a.localName)&&unsignedStyle(a.value)||boolAttrs.has(a.localName)&&styleBool(a.value)))||xf.textContent.trim())fail('Ambiguous embedded XF number style');checkChildren(xf,['alignment','protection'],S);if(Array.from(xf.children).some(n=>n.children.length||n.textContent.trim()))fail('Unsupported nested numeric style')}
+   const verifyGeneral=index=>{if(!unsignedStyle(index)||Number(index)>=xfs.length)fail('Missing or invalid embedded numeric cell style');const xf=xfs[Number(index)],parent=attr(xf,'xfId');if(parent!==null&&!unsignedStyle(parent)||Number(parent??'0')>=bases.length)fail('Missing inherited embedded numeric style');const base=bases[Number(parent??'0')];if(attr(xf,'numFmtId')!=='0'||attr(base,'numFmtId')!=='0'||attr(base,'xfId')!==null||!styleFalse(attr(xf,'quotePrefix'))||!styleFalse(attr(xf,'pivotButton'))||!styleFalse(attr(base,'quotePrefix'))||!styleFalse(attr(base,'pivotButton')))fail('Only verified General embedded numeric cells are supported; percent, date and custom styles are refused')};
+   verifyGeneral('0');
+   for(const col of cols){if([...selectedCols].some(c=>c>=Number(attr(col,'min'))&&c<=Number(attr(col,'max')))&&![null,'0'].includes(attr(col,'style')))fail('Unsupported inherited embedded numeric column style')}
+   for(const row of rows){if(selectedRows.has(Number(attr(row,'r')))&&(![null,'0'].includes(attr(row,'s'))||!styleFalse(attr(row,'customFormat'))))fail('Unsupported inherited embedded numeric row style')}
+   for(const coord of numericRange.cells){const cell=cells.get(coord);if(!cell)fail('Missing embedded numeric style target');verifyGeneral(attr(cell,'s')??'0')}
+  }
+  for(const coord of numericRange.cells){const cell=cells.get(coord);if(!cell||![null,'n'].includes(attr(cell,'t'))||['cm','vm','ph'].some(k=>attr(cell,k)!==null)||cell.children.length!==1||direct(cell,'v',S).children.length)fail('Unsupported embedded numeric cell style or metadata')}
+ }
+ async function verifyWorkbook(book,wb,rels,sheetPart,sheet,ranges,numericRange){
   // No arbitrary workbook feature/dependency claims. One ordinary visible sheet
   // with complete physical chart cells and either one explicit attached table
   // or no table. Unknown parts, links, extensions and dependencies refuse.
@@ -119,7 +155,7 @@
   const dim=rectangle(attr(direct(sheet,'dimension',S),'ref')),cells=new Map(),seenRows=new Set();
   for(const row of direct(sheet,'sheetData',S).children){const id=attr(row,'r');if(row.namespaceURI!==S||row.localName!=='row'||!boundedInt(id,1048576)||seenRows.has(id))fail('Invalid physical worksheet row identity');seenRows.add(id);if((!visibility(row,'hidden')||attr(row,'ht')!==null&&(!(Number(attr(row,'ht'))>0)||!Number.isFinite(Number(attr(row,'ht')))))&&rows.has(+id))fail('Hidden embedded chart row');
    for(const cell of row.children){const addr=attr(cell,'r');if(cell.namespaceURI!==S||cell.localName!=='c'||cells.has(addr)||address(addr).row!==+id||!within(addr,dim)||cell.children.length!==1||!['v','is'].includes(cell.children[0].localName)||cell.children[0].namespaceURI!==S)fail('Invalid physical worksheet cell identity or dependency');cells.set(addr,cell)}}
-  if([...needed].some(addr=>!cells.has(addr)))fail('Missing physical chart cell');
+  if([...needed].some(addr=>!cells.has(addr)))fail('Missing physical chart cell');await verifyNumericStyles(book,sheet,cells,numericRange);
   const tableGroup=kids(sheet,'tableParts')[0];if(!hasTable){if(tableGroup)fail('Disconnected or missing embedded table');return}
   const tableLink=direct(tableGroup,'tablePart',S),tableRel=await relations(book,sheetRel,[[R+'/table','../tables/'+tablePart.split('/').at(-1)]]);if(attr(tableGroup,'count')!=='1'||tableGroup.children.length!==1||tableLink.getAttributeNS(R,'id')!==tableRel.get(R+'/table')||Array.from(tableLink.attributes).filter(a=>a.localName==='id').length!==1||tableLink.children.length)fail('Table must be explicitly attached to selected worksheet');
   const tab=await book.xml(tablePart),rect=rectangle(attr(tab,'ref')),width=rect.b.col-rect.a.col+1,height=rect.b.row-rect.a.row+1;
@@ -146,7 +182,7 @@
    if(sheet.namespaceURI!==S||sheet.localName!=='sheet'||!safeText(name,160)||names.has(fold(name))||ids.length!==1||!r||r.getAttribute('Type')!==R+'/worksheet'||![null,'Internal'].includes(r.getAttribute('TargetMode')))fail('Ambiguous physical workbook worksheet identity');
    const path=Import.safePart('xl/workbook.xml',r.getAttribute('Target'));if(!/^xl\/worksheets\/[^/]+\.xml$/i.test(path)||paths.has(path.toLowerCase())||!book.entries.has(path))fail('Aliased or missing physical worksheet');names.add(fold(name));paths.add(path.toLowerCase());if(name===range.sheet){if(![null,'visible'].includes(sheet.getAttribute('state')))fail('Selected workbook worksheet must be visible');sheetPart=path}}
   if(!sheetPart)fail('Missing selected workbook worksheet');const sheet=await book.xml(sheetPart);if(sheet.namespaceURI!==S||sheet.localName!=='worksheet')fail('Invalid native worksheet');
-  await verifyWorkbook(book,wb,rels,sheetPart,sheet,formulas.map(v=>Import.range(v)));
+  await verifyWorkbook(book,wb,rels,sheetPart,sheet,formulas.map(v=>Import.range(v)),range);
   return {root,groupTag:groups[0].localName,range,book,sheetPart,sheet};
  }
  function expectedChart(bytes,x,c){const s=decode(bytes),p=prefix(x.root,'chartSpace'),group=pathSpan(s,[[p,'chart'],[p,'plotArea'],[p,x.groupTag]]),series=spans(group.body,p,'ser').filter(v=>{const m=v.body.match(new RegExp('^\\s*<'+p+'idx\\s+val\\s*=\\s*(?:"([^"]+)"|\'([^\']+)\')\\s*/>'));return m&&(m[1]??m[2])===c.seriesId});
