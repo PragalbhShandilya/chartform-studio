@@ -81,7 +81,12 @@
   // own options, just as its Studio renderer does, not the parent slide.
   if(type==='donut'&&model.donutCenterLabel!=='none')notices.push('Donut centre total is omitted in native PowerPoint; use PDF or SVG for the visible total.');
   const markers=b?options.markers:source.markers;
-  if(Array.isArray(markers)&&markers.some(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<model.rows.length&&String(m.note??'').trim()))notices.push('Timeline chart notes are omitted in native PowerPoint; use PDF or SVG for visible notes.');
+  let visibleMarkerPositions=null;
+  if(b&&Array.isArray(markers)&&markers.length&&typeof InfographicStudio!=='undefined'&&typeof InfographicStudio.panelVisiblePositions==='function'&&typeof chartCategoryOrder==='function'){
+   const order=chartCategoryOrder({rows:source.rows,categoryOrder:options.categoryOrder});
+   visibleMarkerPositions=new Set(InfographicStudio.panelVisiblePositions(source,b,InfographicStudio.panelColumns(source,b),model.rows,order,source.infographic?.blocks||[]));
+  }
+  if(Array.isArray(markers)&&markers.some(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<model.rows.length&&(!b||visibleMarkerPositions?.has(m.index))&&String(m.note??'').trim()))notices.push('Timeline chart notes are omitted in native PowerPoint; use PDF or SVG for visible notes.');
   if(type==='normalized'){
    if(model.rows.some(row=>row.slice(1).some(v=>v<0)))return skip('Negative components require drawing fallback in 100% stacked charts');
    if(model.rows.some(row=>row.slice(1).includes(null)))notices.push('Partial composition indicator is not reproduced; source blanks remain in the workbook');

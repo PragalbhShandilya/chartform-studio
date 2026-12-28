@@ -700,6 +700,19 @@ const InfographicStudio=(()=>{
   if(selected?.length)return selected;
   return block.series?[Math.min(project.headers.length-1,Math.max(1,block.series))]:[];
  }
+ // Compact shared-sheet panels hide only rows belonging exclusively to
+ // another chart. Return positions in the pre-filter panel order, used by
+ // both the renderer and the export warning's visible-marker check.
+ function panelVisiblePositions(project,block,columns,rows,order,blocks){
+  const all=order.map((_,i)=>i);
+  if(block.chartOptions?.fullFrame||block.localTable||!columns.length||!['pie','donut','horizontal','bar','funnel','treemap'].includes(block.chartType))return all;
+  const siblings=new Set(blocks.filter(other=>other.kind==='chart'&&other.id!==block.id&&!other.localTable)
+   .flatMap(other=>panelColumns(project,other)).filter(c=>!columns.includes(c)&&
+    !order.some((r,i)=>Number.isFinite(project.rows[r][c])&&rows[i].slice(1).some(Number.isFinite))));
+  const keep=all.filter(i=>rows[i].slice(1).some(Number.isFinite)||
+   !Array.from(siblings).some(c=>Number.isFinite(project.rows[order[i]][c])));
+  return keep.length&&keep.length<all.length?keep:all;
+ }
  // Build geometric marks in block coordinates so resizing can also scale custom paths.
  // Signed rankings encode the first measure as length and print the second as text.
  // The optional split scale is only for artwork with separately scaled gainers and losers.
@@ -948,13 +961,9 @@ const InfographicStudio=(()=>{
     // to another chart is not a missing observation in this panel. Preserve
     // genuine blanks, time-series gaps and the original editor row numbers.
     let order=chartColors.chartCategoryOrder({rows:project.rows,categoryOrder:b.chartOptions?.categoryOrder});
-    if(!b.localTable&&columns.length&&['pie','donut','horizontal','bar','funnel','treemap'].includes(b.chartType)){
-     const siblings=new Set(doc.blocks.filter(other=>other.kind==='chart'&&other.id!==b.id&&!other.localTable)
-      .flatMap(other=>panelColumns(project,other)).filter(c=>!columns.includes(c)&&
-       !order.some((r,i)=>Number.isFinite(project.rows[r][c])&&mini.rows[i].slice(1).some(Number.isFinite))));
-     const keep=order.map((_,i)=>i).filter(i=>mini.rows[i].slice(1).some(Number.isFinite)||
-      !Array.from(siblings).some(c=>Number.isFinite(project.rows[order[i]][c])));
-     if(keep.length&&keep.length<order.length){
+    {
+     const keep=panelVisiblePositions(project,b,columns,mini.rows,order,doc.blocks);
+     if(keep.length<order.length){
       const index=new Map(keep.map((old,i)=>[old,i]));
       const remap=(obj,pattern)=>Object.fromEntries(Object.entries(obj||{}).flatMap(([key,value])=>{
        const match=key.match(pattern);
@@ -1708,6 +1717,6 @@ const InfographicStudio=(()=>{
   return '<script>('+runtime.toString()+')('+JSON.stringify(project.rows).replaceAll('<','\\u003c')+','+JSON.stringify(metrics).replaceAll('<','\\u003c')+','+bindFilterControls.toString()+','+updateFilter.toString()+');</script>';
  }
 
- return {frameMarkup,frameOptions,resizeFrame,snapRotatedGrip,reflowPreview,fitTextBox,fittedLettering,sizeTextBlock,hoverText,hoverLettering,normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
+ return {frameMarkup,frameOptions,resizeFrame,snapRotatedGrip,reflowPreview,fitTextBox,fittedLettering,sizeTextBlock,hoverText,hoverLettering,normalize,decodeReferenceLineBreaks,maxBlocks,shapeTypes,textFonts,minimumBlockWidth,minimumBlockHeight,chartOptions,metric,metricText,metricNotes,panelColumns,panelVisiblePositions,snapAlignment,clearAlignment,operations,formulas,number,render,flow,flowData,flowKey,cloud,interactions,bindEditor,layout,resultLayout,presets,galleryPresets,example,formats,kinds,charts,stats,exportRuntime};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=InfographicStudio;
