@@ -9,8 +9,9 @@
  const label=value=>safeLine(value)&&value.length<=150&&value===value.trim();
  const normalize=value=>String(value).normalize('NFKC').toLowerCase();
  const numericToken=String.raw`[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?`,numericLabel=new RegExp('^'+numericToken+'$');
+ const quotedYear=/^(?:19|20)[0-9]{2}$/;
  const escapeRegex=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
- const named=value=>{const e=escapeRegex(value);return '(?:'+e+'|"'+e+'"|“'+e+'”)'};
+ const named=(value,quotedOnly=false)=>{const e=escapeRegex(value);return '(?:'+(quotedOnly?'':e+'|')+'"'+e+'"|“'+e+'”)'};
  const mentions=(text,value)=>[...text.matchAll(new RegExp(String.raw`(^|[^\p{L}\p{N}\p{M}_])`+escapeRegex(value)+String.raw`(?![\p{L}\p{N}\p{M}_])`,'gu'))].length;
  const mentionsNormalized=(text,value)=>mentions(normalize(text),normalize(value))>0;
  const freeze=value=>{if(value&&typeof value==='object'){for(const item of Object.values(value))freeze(item);Object.freeze(value)}return value};
@@ -34,7 +35,7 @@
    // Keep all labels locally for conflict detection; only selected, exact,
    // unique, source-verified numeric rows may become suggested edits.
    scope.allLabels=series.categories.filter(label);
-   scope.rows=selected.filter(i=>{const name=series.categories[i];return label(name)&&counts.get(normalize(name))===1&&!numericLabel.test(normalize(name))&&normalize(name)!==normalize(series.name)&&series.sourceErrors[i]===null&&Revision.validNativeNumber(series.values[i])}).map(i=>({rowIndex:i,label:series.categories[i],before:series.values[i]}));
+   scope.rows=selected.filter(i=>{const name=series.categories[i];return label(name)&&counts.get(normalize(name))===1&&(!numericLabel.test(normalize(name))||quotedYear.test(name))&&normalize(name)!==normalize(series.name)&&series.sourceErrors[i]===null&&Revision.validNativeNumber(series.values[i])}).map(i=>({rowIndex:i,label:series.categories[i],before:series.values[i]}));
    if(scope.rows.length>100)fail('Choose at most 100 eligible source rows.');
   }
   const canonical={mode,notesText,...(scope.mode==='seriesValues'?{seriesId:scope.seriesId,...(input.rowIndexes==null?{}:{rowIndexes:[...input.rowIndexes]})}:{})};
@@ -61,7 +62,7 @@
    capture(null,head+'"','[^"“”]+','"');capture(null,head+'“','[^"“”]+','”');
   }else{
    const series=named(scope.seriesLabel);
-   for(const row of scope.rows){const category=named(row.label);
+   for(const row of scope.rows){const category=named(row.label,quotedYear.test(row.label));
     capture(row,action+' +'+category+' +(?:to +|= +)',numericToken,'');
     captureCompare(row,compareAction+' +'+category);
     captureCompare(row,compareAction+' +'+series+' +(?:for|in) +'+category,true);

@@ -42,4 +42,10 @@ assert.throws(()=>Meeting.stageSelection([series({...p1,axisBounds:{min:0,max:99
 for(const badLine of ['  - Slide 2: Set Jan to 9.','-  Slide 2: Set Jan to 9.','- * Slide 2: Set Jan to 9.','- - Slide 2: Set Jan to 9.','1. Slide 2: Set Jan to 9.','- [ ] Slide 2: Set Jan to 9.','– Slide 2: Set Jan to 9.','-\u00a0Slide 2: Set Jan to 9.','-\tSlide 2: Set Jan to 9.','- Slide 2: Set Jan to 9.\u200b','- Slide 2:','- Set Jan to 9.','- Slide 3: Set Jan to 9.','- Slide 2: Set title to "Mixed".','- Slide 2: Change Feb from 8 to 9.','- Slide 2: Set Jan to 7.\n• Slide 2: Set Jan to 9.','- Slide 2: Set Jan to 1e-324.'])assert.throws(()=>Meeting.propose([series(p1),series(p2)],'- Slide 1: Set Jan to 7.\n'+badLine),/Line|Every/,badLine);
 assert.throws(()=>Meeting.propose([series(p1),series(p2)],'- Slide 1: Set Jan to 7.\n- Slide 2:\nSet Jan to 9.'),/Line/);
 assert.throws(()=>Meeting.propose([series(p1),series(p2)],'- Slide 1: Set Jan to 7.'),/Every/);
+// Quoted numeric calendar-year categories preserve explicit cross-slide scope.
+const year=plan=>({...plan,series:plan.series.map(s=>({...s,categories:['2025','2026','2027']}))});
+const yearTargets=[series(year(p1)),series(year(p2))],yearNotes='Slide 1: Change "2026" from 8 to 7.\nSlide 2: Change "2026" from 9 to 10.';
+const yearProposal=Meeting.propose(yearTargets,yearNotes);assert.deepEqual(yearProposal.candidates.map(c=>[c.slideNumber,c.category,c.checked,c.before,c.after]),[[1,'2026',false,8,7],[2,'2026',false,9,10]]);
+assert.deepEqual(Meeting.stageSelection(yearTargets,yearNotes,yearProposal,['line-1','line-2']).map(d=>d.change.edits),[[{rowIndex:1,expected:8,value:7}],[{rowIndex:1,expected:9,value:10}]]);
+for(const bad of [yearNotes.replace('"2026"','2026'),yearNotes.replace('from 9','from 8'),yearNotes.replace('to 10','to 2027'),yearNotes+'\nSlide 2: Set "2026" to 9.'])assert.throws(()=>Meeting.propose(yearTargets,bad),/Entire batch held/,bad);
 console.log('Explicit local multi-slide routing, exact prior values, unchecked all-selection approval, conflict/refusal and identity/package checks pass. No network, storage or writes.');

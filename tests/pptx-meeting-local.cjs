@@ -67,4 +67,19 @@ p=Local.propose(plan,input('Set Jan to 7.\nSet Feb to 8.'));assert.equal(p.candi
 assert.throws(()=>Local.propose(plan,{...input('Set Jan to 7.'),seriesId:'missing'}),/one verified/);
 assert.throws(()=>Local.propose(plan,input(Array(31).fill('Set Jan to 7.').join('\n'))),/1–30/);
 assert.throws(()=>Local.propose({...plan,title:{supported:false}},title('Set title to "New".')),/supported title/);
+// Annual board-deck categories are numeric strings, not unscoped number values.
+const yearPlan={...plan,series:plan.series.map((s,j)=>({...s,categories:['2025','2026','2027','2028']}))};
+for(const raw of ['Change "2026" from 8 to 7.','Slide 1: Update Volume for “2026” from 8e0 to 7.','Set "2026" to 7.']){
+ i=input(raw);p=Local.propose(yearPlan,i);assert.equal(p.candidates.length,1,raw);const c=p.candidates[0];assert.equal(c.category,'2026');assert.equal(c.checked,false);assert.equal(c.text.slice(c.evidence.start,c.evidence.end),'7');if(c.evidence.previous)assert.equal(c.text.slice(c.evidence.previous.start,c.evidence.previous.end),c.evidence.previous.literal);assert.deepEqual(Local.stageSelection(yearPlan,i,p,[c.id]).change.edits,[{rowIndex:1,expected:8,value:7}]);
+}
+for(const raw of ['Change 2026 from 8 to 7.','Set 2026 to 7.','Change "2026" from 9 to 7.','Change "2026" from 8 to 2027.','Change "2026" from 8 to 8.','Change "2026" from 8 to 101.','Change "2026" from 8 to 7%.','Change "2026" from 8 to 7.\nSet "2026" to 9.','Change "2026" from 8 to 7.\nMaybe 2026 should stay.','Change "2027" from 0 to 7.','Change "2028" from 10 to 7.','Change Plan for "2026" from 8 to 7.','Slide 2: Change "2026" from 8 to 7.']){
+ p=Local.propose(yearPlan,input(raw));assert.equal(p.candidates.length,0,raw);
+}
+for(const name of ['1800','2100','26','2.026e3','2026.0','２０２６']){
+ const changed={...yearPlan,series:[{...yearPlan.series[0],categories:['2025',name,'2027','2028']},yearPlan.series[1]]};p=Local.propose(changed,input('Change "'+name+'" from 8 to 7.'));assert.equal(p.candidates.length,0,name);
+}
+for(const categories of [['2026','2026','2027','2028'],['２０２６','2026','2027','2028']]){
+ p=Local.propose({...yearPlan,series:[{...yearPlan.series[0],categories},yearPlan.series[1]]},input('Change "2026" from 8 to 7.'));assert.equal(p.candidates.length,0);
+}
+i=input('Change "2026" from 8 to 7.');p=Local.propose(yearPlan,i);assert.throws(()=>Local.stageSelection({...yearPlan,series:[{...yearPlan.series[0],values:[5,9,null,10]},yearPlan.series[1]]},i,p,['n0']),/changed/);
 console.log('Local natural meeting suggestions pass: exact title/series evidence, 0/decimals/exponents, unchecked selective draft, source/frame/input staleness, conflicts/scope/heading, unsupported/negation/no-op/precision, blank and source locks. No network, provider, UI or source writes.');
