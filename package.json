@@ -28,6 +28,7 @@
     "check:python": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
     "analyze:data": "python3 scripts/analyze_data.py",
     "build:host": "python3 scripts/build_host.py",
-    "check:deck-subset-browser": "node tests/deck-subset-browser.cjs"
+    "check:deck-subset-browser": "node tests/deck-subset-browser.cjs",
+    "check:native-presenter-browser": "node tests/native-presenter-browser.cjs"
   }
 }

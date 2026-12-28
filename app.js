@@ -10266,12 +10266,13 @@ function bindComparisonPreview(container,getProject){
 }
 // Present a snapshot of the current deck. Browsing it never writes editor history.
 const deckDialog=$('deckShow'),deckStage=$('deckStage');
-let showing=0,showPlan=null,showStep=0,showOrder=[];
+let showing=0,showPlan=null,showStep=0,showOrder=[],showScopedProjects=null,presentationChoices=[];
 function showNeighbor(direction){return showOrder[showOrder.indexOf(showing)+direction]}
+function showProject(index){return showScopedProjects?showScopedProjects.get(index):slideDeck[index]?.project}
 function drawSlide(index){
  const direction=deckDialog.open&&index<showing?-1:1;
  showing=index;
- const project=slideDeck[index].project;
+ const project=showProject(index);
  showPlan=project.motion==='build'&&project.motionTrigger==='click'?chartBuildPlan(project):null;
  showStep=0;
  const autoplay=!showPlan&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -10280,25 +10281,69 @@ function drawSlide(index){
  deckStage.querySelectorAll('[data-chart-row],[data-hover-value]').forEach(mark=>mark.setAttribute('tabindex','0'));
  if(showPlan?.steps)applyChartBuildPlan(deckStage,showPlan,0,motionKey(project));
  $('showCount').textContent=(showOrder.indexOf(index)+1)+' / '+showOrder.length;
+ $('showCount').title=showScopedProjects?'Original slide '+(index+1):'';
  syncShowArrows();
 }
 function syncShowArrows(){
  $('showBack').disabled=showing===showOrder[0]&&showStep===0;
  $('showForward').disabled=showing===showOrder.at(-1)&&showStep>=(showPlan?.steps||0);
+ // Replacing the SVG destroys a focused chart mark. Restore only lost focus,
+ // never steal it from an intentional chart mark or presentation control.
+ if(deckDialog.open&&!deckDialog.contains(document.activeElement))deckStage.focus({preventScroll:true});
 }
 function stepShow(direction){
  const step=showStep+direction;
  if(showPlan?.steps&&step>=0&&step<=showPlan.steps){
   showStep=step;syncShowArrows();
-  applyChartBuildPlan(deckStage,showPlan,step/showPlan.steps,motionKey(slideDeck[showing].project));
+  applyChartBuildPlan(deckStage,showPlan,step/showPlan.steps,motionKey(showProject(showing)));
  }else if(showNeighbor(direction)!==undefined)drawSlide(showNeighbor(direction));
 }
+function presentationProjects(){return slideDeck.map((s,i)=>i===activeSlide?currentSlideProject():s.project)}
+function presentationSelection(){
+ return $('presentationSelected').checked?[...$('presentationSlideList').querySelectorAll('input:checked:not(:disabled)')].map(input=>Number(input.value)):presentationChoices.flatMap((entry,i)=>entry.hidden?[]:[i]);
+}
+function presentationChoicesMatch(){
+ const projects=presentationProjects();
+ return projects.length===presentationChoices.length&&projects.every((project,i)=>project===presentationChoices[i].project&&String(project.title??'')===presentationChoices[i].title&&!!project.skipPresentation===presentationChoices[i].hidden);
+}
+function updatePresentationScope(){
+ const chosen=presentationSelection(),valid=presentationChoicesMatch();
+ $('presentationSlideChoices').hidden=!$('presentationSelected').checked;
+ $('startPresentationScope').disabled=!valid||!chosen.length;
+ $('presentationScopeStatus').textContent=!valid?'The deck changed. Close and reopen presentation options.':chosen.length?'Present '+chosen.length+' of '+presentationChoices.length+' slides.':'Choose at least one visible slide.';
+}
+function openPresentationScope(){
+ // Review the current slide list without storing changes, modifying hidden
+ // flags, or applying outstanding drafts. Existing Start performs draft guards.
+ presentationChoices=presentationProjects().map(project=>({project,title:String(project.title??''),hidden:!!project.skipPresentation}));
+ const list=$('presentationSlideList');list.replaceChildren();
+ presentationChoices.forEach((entry,i)=>{
+  const label=document.createElement('label'),input=document.createElement('input'),name=document.createElement('span');
+  input.type='checkbox';input.value=String(i);input.disabled=entry.hidden;
+  name.textContent='Slide '+(i+1)+': '+(entry.title.trim()||'Untitled slide')+(entry.hidden?' (skipped)':'');
+  label.append(input,name);list.append(label);
+ });
+ $('presentationAll').checked=true;updatePresentationScope();$('presentationScope').showModal();
+}
+$('presentOptions').onclick=openPresentationScope;
+$('presentationScopeChoices').addEventListener('change',updatePresentationScope);
+$('presentationScope').addEventListener('close',()=>{if(!$('presentationScope').open){presentationChoices=[];$('presentationSlideList').replaceChildren()}});
+$('startPresentationScope').onclick=()=>{
+ const chosen=presentationSelection();
+ if(!presentationChoicesMatch()||!chosen.length){updatePresentationScope();return}
+ startDeckShow(chosen[0],chosen);
+};
 $('presentDeck').onclick=()=>startDeckShow(activeSlide);
-function startDeckShow(start){
+function startDeckShow(start,scope=null){
  if(!prepareSlideChange())return;
  stopPlayback();pauseMotion();storeCurrentSlide();
- showOrder=slideDeck.flatMap((s,i)=>s.project.skipPresentation?[]:[i]);
- if(!showOrder.length)return notice('Include at least one slide in the presentation');
+ const visible=slideDeck.flatMap((s,i)=>s.project.skipPresentation?[]:[i]);
+ showOrder=scope===null?visible:visible.filter(i=>scope.includes(i));
+ if(!showOrder.length||scope!==null&&(new Set(scope).size!==scope.length||showOrder.length!==scope.length)){if($('presentationScope').open){$('presentationScopeStatus').textContent='Choose at least one current visible slide.';$('startPresentationScope').disabled=true;}else notice('Include at least one slide in the presentation');return;}
+ // A scoped show holds only the chosen project references in deck order. A
+ // later editor reorder cannot swap the already chosen slide for another one.
+ showScopedProjects=scope===null?null:new Map(showOrder.map(i=>[i,slideDeck[i].project]));
+ if($('presentationScope').open)$('presentationScope').close();
  drawSlide(showOrder.find(i=>i>=start)??showOrder[0]);
  deckDialog.showModal();deckStage.focus();
 };
@@ -10313,7 +10358,12 @@ $('showFull').onclick=async()=>{
  }catch{$('showFull').hidden=true}
 };
 if(!document.fullscreenEnabled)$('showFull').hidden=true;
-deckDialog.onclose=()=>{deckStage.replaceChildren();showPlan=null;if(showFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});showFullscreen=false};
+deckDialog.onclose=()=>{
+ // Native dialog close events can be queued after an immediate reopen.
+ // Never clear the newly opened presentation or its selected slide snapshot.
+ if(deckDialog.open)return;
+ deckStage.replaceChildren();showPlan=null;showScopedProjects=null;if(showFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});showFullscreen=false;
+};
 deckStage.onclick=event=>{if(!event.target.closest('[data-chart-row],[data-hover-value]'))stepShow(1)};
 deckDialog.addEventListener('keydown',event=>{
  event.stopPropagation();
@@ -10328,7 +10378,7 @@ deckDialog.addEventListener('keydown',event=>{
  }
  event.preventDefault();
 });
-bindComparisonPreview(deckStage,()=>slideDeck[showing].project);
+bindComparisonPreview(deckStage,()=>showProject(showing));
 $('aiPresent').onclick=()=>$('presentDeck').click();
 for(const [id,direction] of [['aiSlideBack',-1],['aiSlideForward',1],['slideBack',-1],['slideForward',1]]){
  $(id).onclick=()=>{
@@ -16672,7 +16722,7 @@ function paintSlideGroup(){
   },
   'Slide Show'(){
    button('From beginning',()=>startDeckShow(0));
-   button('From current slide',click('presentDeck'));divider();
+   button('From current slide',click('presentDeck'));button('Choose slides',openPresentationScope);divider();
    button('Speaker notes',click('speakerNotes'));
    const hide=button(state.skipPresentation?'Show slide':'Hide slide',click('skipSlide'),'Toggle whether the current slide is shown');
    hide.dataset.showToggle='true';hide.setAttribute('aria-pressed',String(!!state.skipPresentation));
@@ -16693,6 +16743,7 @@ function paintSlideGroup(){
   'Lock':'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   'From beginning':'M2 4h20v14H2zM6 8v6m4-6 6 3-6 3zM12 18v4',
   'From current slide':'M2 4h20v14H2zM10 8v6l5-3zM12 18v4',
+  'Choose slides':'M3 4h18v16H3zM7 9l2 2 4-4M7 15h10',
   'Speaker notes':'M4 3h16v13l-5 5H4zM15 21v-5h5M8 8h8M8 12h6',
   'Hide slide':'M3 3l18 18M6 5h15v13M3 8v11h15',
   'Find & replace':'M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
@@ -16781,7 +16832,7 @@ function paintSlideGroup(){
   Format:['Slide colour','Presets','No fill','No line'],
   Arrange:['Group','Ungroup','Parent group','Bring to front','Send to back','Lock / unlock','Match size','Align & distribute'],
   Animations:['Play','Timing','Effects','Slide entrance'],
-  'Slide Show':['From beginning','From current slide','Speaker notes','Hide slide'],
+  'Slide Show':['From beginning','From current slide','Choose slides','Speaker notes','Hide slide'],
   Review:['Find & replace','Check layout','Deck preflight','Meeting revisions']
  };
  function matchTools(){
