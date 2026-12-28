@@ -262,5 +262,45 @@
   if(await digest(await capture(file))!==x.proposal.originalSHA256)fail('Original presentation changed during final mixed revision');
   return {file:new Blob([combined],{type}),sha256:finalSHA,changedParts:x.changed.slice(),changedWorkbookParts:[x.physicalTarget.sheetPart],verifiedUnchangedParts:untouched,verifiedUnchangedWorkbookParts:inner};
  }
- const api=Object.freeze({preview,stageSelection,revise});if(common)module.exports=api;else root.PptxNativeMixed=api;
+
+ // Read-only picker evidence. The same strict source and visibility checks
+ // remain mandatory again during every actual preview, stage and revision.
+ async function pickerSource(file){const bytes=await capture(file),sha256=await digest(bytes),zip=boundedZip(bytes,limit);return {file:asFile(bytes),zip,sha256}}
+ async function pickerChart(source,slideNumber){
+  const catalog=await Revision.listChartFrames(source.file,slideNumber),frame=catalog.frames[0];
+  if(catalog.hidden||catalog.sha256!==source.sha256||catalog.frames.length!==1||!frame?.supported||frame.chartType||!keys(frame.identity,[...idKeys,'chartRelId'])||!geometry(frame.geometry)||!frame.placement)fail('Choose one verified visible ordinary native chart frame');
+  const i=frame.identity,slide=await source.zip.xml(i.slidePart);if(!visible(slide)||slide.getElementsByTagNameNS('*','chart').length!==1)fail('Choose one visible ordinary native chart frame');visibleObject(slide,'graphicFrame',i.frameId,'nvGraphicFramePr');
+  return {identity:structuredClone(i),geometry:structuredClone(frame.geometry),placement:structuredClone(frame.placement),label:frame.chartTitle||frame.frameName||'Native chart',frameName:frame.frameName||'Native chart'};
+ }
+ async function pickerBody(source,identity){
+  if(!keys(identity,bodyKeys)||identity.sha256!==source.sha256||identity.placeholderType!=='body'||identity.kind!=='slideBody'||identity.paragraphIndex!==0)fail('Choose an explicit native body paragraph');
+  const b=await Revision.previewSlideBody(source.file,identity),slide=await source.zip.xml(identity.slidePart);
+  if(!same(b.identity,identity)||!placement(b.placement)||!visibleBody(b.body?.text)||b.body?.supported!==true||!visible(slide)||slide.getElementsByTagNameNS('*','chart').length)fail('Choose an explicit visible body on a chart-free slide');
+  visibleRun(visibleObject(slide,'sp',identity.shapeId,'nvSpPr'));return {identity:structuredClone(b.identity),placement:structuredClone(b.placement),target:structuredClone(b.body)};
+ }
+ async function discoverTargets(file,slideNumbers){
+  if(!dense(slideNumbers)||!slideNumbers.length||slideNumbers.length>30||new Set(slideNumbers).size!==slideNumbers.length||slideNumbers.some(n=>!Number.isInteger(n)||n<1||n>30))fail('Invalid visible slide catalog');
+  const source=await pickerSource(file),charts=[],bodies=[];
+  for(const n of slideNumbers){
+   try{charts.push(await pickerChart(source,n));continue}catch{/* unsupported chart stays unavailable */}
+   try{const catalog=await Revision.listSlideBodies(source.file,n);if(catalog.hidden||catalog.sha256!==source.sha256)continue;const exact=[];for(const b of catalog.bodies)if(b.supported&&b.identity?.placeholderType==='body')try{exact.push({...await pickerBody(source,b.identity),label:b.shapeName||'Native body'})}catch{/* unsupported body stays unavailable */}if(exact.length)bodies.push({slideNumber:n,targets:exact})}catch{/* chart-containing, hidden or otherwise unsupported slide */}
+  }
+  if(await digest(await capture(file))!==source.sha256)fail('Original presentation changed while checking targets');
+  return freeze({originalSHA256:source.sha256,charts,bodies});
+ }
+ async function chartSeries(file,frameIdentity,expectedGeometry){
+  const source=await pickerSource(file),frame=await pickerChart(source,frameIdentity?.slideNumber);
+  if(!same(frame.identity,frameIdentity)||!same(frame.geometry,expectedGeometry))fail('Selected native chart identity changed');
+  const plan=await Revision.previewFrame(source.file,frame.identity),identity=Object.fromEntries(idKeys.map(k=>[k,frame.identity[k]])),series=[];
+  if(!same(plan.identity,frame.identity)||plan.valueConstraint||plan.hidden)fail('Choose existing ordinary numeric chart values');
+  for(const s of plan.series){
+   if(!safeText(s.name,160)||!s.values.length||s.values.length>500||s.values.some((v,k)=>!Revision.validNativeNumber(v)||Object.is(v,-0)||s.sourceErrors[k]!==null)||s.categories.some(v=>!safeText(v,160)))continue;
+   try{const checked=await physical(source.zip,{chart:{identity,frameIdentity:frame.identity,formula:s.formula}});if(checked.range.cells.length!==s.values.length)continue;series.push({id:s.id,name:s.name,formula:s.formula,values:s.values.slice(),categories:s.categories.slice(),cells:checked.range.cells.slice()})}catch{/* a series is held when any source/General check fails */}
+  }
+  if(!series.length)fail('No existing series with verified General numeric cells is available');
+  if(await digest(await capture(file))!==source.sha256)fail('Original presentation changed while checking chart');
+  return freeze({identity,frameIdentity:frame.identity,geometry:frame.geometry,axisBounds:structuredClone(plan.axisBounds),series,label:frame.label});
+ }
+ async function bodyTarget(file,identity){const source=await pickerSource(file),body=await pickerBody(source,identity);if(await digest(await capture(file))!==source.sha256)fail('Original presentation changed while checking body');return freeze(body)}
+ const api=Object.freeze({preview,stageSelection,revise,discoverTargets,chartSeries,bodyTarget});if(common)module.exports=api;else root.PptxNativeMixed=api;
 })(globalThis);
