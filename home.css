@@ -569,3 +569,15 @@
  ::view-transition-old(root),::view-transition-new(root){animation-duration:.34s}
 }
 @keyframes faq-open{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
+
+/* The two local report entry points remain accessible without hosted AI. */
+#homeView .home-report-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 22px;margin:16px auto 0;max-width:100%;pointer-events:auto}
+#homeView .home-report-links a{display:inline-flex;align-items:center;min-height:30px;padding:2px 0;margin:0;background:none;border:0;border-radius:0;color:#e9e7f5;text-decoration:underline;text-underline-offset:4px;font:500 14px/1.35 system-ui;box-shadow:none;letter-spacing:0}
+#homeView .home-report-links a:hover{color:#c9c5ff;transform:none;box-shadow:none}
+#homeView .home-report-links a:focus-visible,#homeView .question-list a:focus-visible{outline:2px solid #bcbaf5;outline-offset:4px}
+#homeView .home-ai-note{display:block;color:#aaa9ba;font-size:12px;line-height:1.4;margin-top:8px;text-align:center}
+#homeView .question-list a{color:#d5cbff;text-underline-offset:3px}
+@media(max-width:480px){#homeView .home-report-links{gap:4px 16px;margin-top:11px}#homeView .home-report-links a{font-size:13px;min-height:28px}#homeView .home-ai-note{font-size:11px;margin-top:5px}}
+
+/* Keep the revenue example below the local links on smaller screens. */
+@media(max-width:800px){#homeView .home-hero #signal{inset:59% 0 0}}

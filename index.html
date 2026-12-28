@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Chartform</title><meta name="description" content="A professional workspace for creating, editing, and exporting charts.">
+<title>Chartform | Editable PowerPoint reports from spreadsheets and notes</title><meta name="description" content="Build editable reports from spreadsheets and meeting notes. Refresh supported native PowerPoint charts locally, review every change, and export a separate copy.">
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=e04dba512baa">
-<link rel="stylesheet" href="./home.css?v=0a784bd888f8">
+<link rel="stylesheet" href="./home.css?v=2ab2eb0be76a">
 <link rel="stylesheet" href="./gallery.css?v=7025bb413434">
 </head><body>
 <button id="skipWorkspace" class="skip-workspace" type="button">Skip to content</button>
@@ -50,7 +50,7 @@
 <section class="home-hero" aria-labelledby="homeHeading">
 <div class="intro-copy">
 <h1 id="homeHeading" tabindex="-1">Data in <em>motion</em></h1>
-<p>Create editable slides from a spreadsheet, screenshot or question</p>
+<p>Build and refresh editable PowerPoint reports from spreadsheets and meeting notes.</p>
 <form id="introForm">
 <label for="introPrompt" class="visually-hidden">Describe your slide</label>
 <div class="intro-composer">
@@ -58,6 +58,8 @@
 <textarea id="introPrompt" required rows="1" placeholder="What would you like to visualize?"></textarea>
 <button class="ai-composer-icon ai-submit-icon" type="submit" aria-label="Create with Chartform AI" title="Send request (Enter)"><span aria-hidden="true">↑</span></button>
 </div></form>
+<small class="home-ai-note">Hosted AI requests require the invited workspace.</small>
+<div class="home-report-links" aria-label="Local report workflows"><a href="#studio">Open Studio ↗</a><a href="?revise=pptx#studio">Revise original PPTX ↗</a></div>
 </div>
 <figure id="signal" aria-label="Monthly revenue example">
 <canvas id="signalArt" aria-hidden="true"></canvas>
@@ -65,7 +67,7 @@
 <div id="signalPoint"><span></span><b></b></div>
 </div>
 <div class="signal-months" aria-hidden="true"></div>
-<figcaption><span>Monthly revenue</span>
+<figcaption><span>Monthly revenue · example</span>
 <span class="tour-hint">Scroll to explore ↓</span></figcaption>
 </figure>
 </section>
@@ -111,7 +113,7 @@
 <div style="--slide-offset:0"><div><svg viewBox="0 0 120 72"><path d="M15 59H105M15 36H105M15 13H105" class="scroll-chart-grid"/><path d="m17 54 22-19 22 8 22-17 21-11" class="scroll-chart-ink" stroke-width="4"/></svg></div><span>Trend</span></div>
 <div style="--slide-offset:1"><div><svg viewBox="0 0 120 72"><circle cx="60" cy="36" r="22" class="scroll-chart-grid" stroke-width="12"/><circle cx="60" cy="36" r="22" class="scroll-chart-ink" stroke-width="12" stroke-dasharray="70 140" transform="rotate(-90 60 36)"/></svg></div><span>Sales mix</span></div>
 </div></div>
-<div class="scroll-scene scroll-data-card" aria-hidden="true"><div class="scroll-demo-header">Pragalbh Shandilya  ·  Nihar Ahire</div><strong>Editing Regional sales together</strong></div>
+<div class="scroll-scene scroll-data-card" aria-hidden="true"><div class="scroll-demo-header">Analyst · Reviewer (example)</div><strong>Shared report review</strong></div>
 <div class="scroll-scene scroll-clear-card" aria-hidden="true">
 <div class="scroll-demo-header"><strong>Transparent background</strong><span>PNG · SVG</span></div>
 <div class="scroll-clear-preview"><svg viewBox="0 0 360 150"><path d="M18 128H342M18 88H342M18 48H342" class="scroll-chart-grid"/><path d="M24 118 114 91 198 101 272 58 336 29" class="scroll-chart-ink" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
@@ -127,10 +129,11 @@
 
 <section class="studio-orbit" aria-labelledby="featuresHeading">
 <div class="orbital-art" aria-hidden="true"><canvas id="lightKnot"></canvas></div>
-<div class="orbit-copy"><h2 id="featuresHeading">Inside <em>Studio</em></h2>
-<a id="homeDatasets" href="#studio"><small>01</small><span>Import data<small>Open a spreadsheet or add a PowerPoint or Word report</small></span>↗</a>
-<a id="refreshReport" href="#ai"><small>02</small><span>Refresh a report<small>Keep last year’s layout and compare it with this year’s figures</small></span>↗</a>
-<a href="#studio"><small>03</small><span>Organize slides<small>Drag slides into order and reuse layouts from your library</small></span>↗</a>
+<div class="orbit-copy"><h2 id="featuresHeading">Make reports <em>repeatable</em></h2>
+<a id="homeDatasets" href="#studio"><small>01</small><span>Create a report<small>Build editable Studio charts from spreadsheets and reusable layouts.</small></span>↗</a>
+<a href="?revise=pptx#studio"><small>02</small><span>Revise original PowerPoint<small>Refresh supported native chart values from CSV or values-only XLSX, with exact review before a separate copy.</small></span>↗</a>
+<a href="?demo=meeting#studio"><small>03</small><span>Review meeting notes<small>Try explicit instructions and individual approvals in an editable Studio demo.</small></span>↗</a>
+<a id="refreshReport" href="#ai"><small>04</small><span>Refresh with AI<small>Follow an earlier report's structure with new data in the invited AI workspace.</small></span>↗</a>
 </div></section>
 <section class="home-section" aria-labelledby="examplesHeading">
 <div class="home-section-heading"><div><h2 id="examplesHeading">Explore <em>templates</em></h2></div><a class="studio-home" href="#templates">All templates ↗</a></div>
@@ -141,12 +144,12 @@
 <section class="home-section home-questions" aria-labelledby="questionsHeading">
 <h2 id="questionsHeading">Common <em>questions</em></h2>
 <div class="question-list">
-<details name="faq"><summary>How do I make my first chart?</summary><p>Describe what you want to compare in Chartform AI. Include your figures, attach a spreadsheet or ask for public data. Open the result in Studio to adjust the design.</p></details>
-<details name="faq"><summary>Can I edit a template?</summary><p>Open a template in Studio, replace its values in the Data editor and choose Apply to chart. You can also change the colours, labels and layout.</p></details>
-<details name="faq"><summary>Can we edit the same slide together?</summary><p>In the hosted Studio, choose Share and create a link for a workspace member. Initials show which slide each editor is viewing. Full names appear above the current slide.</p></details>
-<details name="faq"><summary>How do I update an earlier report?</summary><p>Add the previous PowerPoint or Word report and your latest spreadsheet. Ask Chartform AI to follow the earlier structure and compare the two periods. Check images and custom layouts before presenting.</p></details>
-<details name="faq"><summary>Who can see my data?</summary><p>Chartform reads uploads in your browser. When you ask AI to use a file, it sends selected data and extracted content to the AI provider. Sharing a project gives workspace members with the link access to its slides and embedded data.</p></details>
-<details name="faq"><summary>What can I export?</summary><p>Download the full deck as PowerPoint or PDF. For a single slide, choose PNG or SVG with an optional transparent background. Present in Chartform to keep live hover values.</p></details>
+<details name="faq"><summary>How do I create a report?</summary><p>Open Studio, add spreadsheet data or start with a template, then edit charts, labels and layouts. Import supported PowerPoint charts to rebuild them as editable Studio slides. The invited AI workspace can also help draft slides from selected data.</p></details>
+<details name="faq"><summary>Can I revise my existing PowerPoint?</summary><p>Use <a href="?revise=pptx#studio">Revise original PowerPoint</a>. Edit a supported native chart's title or existing values, or a verified simple title or single unbulleted paragraph on a chart-free slide. The original file stays intact; unsupported or ambiguous content is left unchanged.</p></details>
+<details name="faq"><summary>How do I refresh a recurring report?</summary><p>Match existing chart categories to a local CSV or visible values-only XLSX worksheet. Declare matching units and periods, choose changes, then review before download. A reusable mapping recipe saves labels and declarations, not values or approval. Verify the declarations, source labels and footnotes separately.</p></details>
+<details name="faq"><summary>Can I apply meeting notes to PowerPoint?</summary><p>Enter explicit numbered instructions on two or three distinct visible supported chart slides, one title or series each. Approve every change before one verified separate copy; an unresolved instruction holds the entire batch. This is local exact parsing, not automatic transcript interpretation. The <a href="?demo=meeting#studio">Studio meeting demo</a> is a separate editable-project workflow.</p></details>
+<details name="faq"><summary>Who can see my data?</summary><p>Public Studio and local original-PowerPoint revisions process files on your device. Optional hosted AI requires the invited workspace and sends selected content to its configured provider. Invited workspaces support sharing with authorized members; shared projects can include embedded data.</p></details>
+<details name="faq"><summary>What can I export?</summary><p>Export Studio decks as PowerPoint or PDF, and slides as PNG or SVG. Native PowerPoint chart editability depends on chart support; other artwork is exported as drawings or images. Review export preflight before handoff.</p></details>
 </div>
 </section>
 <div class="home-outro"><section class="finish-hero"><h2>Start with a <em>question</em></h2><form id="finishForm">
@@ -155,7 +158,7 @@
 <svg class="form-spark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M10 3C11.2 10 12 11 19 12C12 13.2 11 14.2 10 21C9 14.2 8 13 1 12C8 11 9 10 10 3ZM19 0Q19.6 4.5 24 5Q19.5 5.5 19 10Q18.5 5.5 14 5Q18.5 4.5 19 0Z"/></svg>
 <textarea id="finishPrompt" required rows="1" placeholder="Ask Chartform AI a question"></textarea>
 <button class="ai-composer-icon ai-submit-icon" type="submit" aria-label="Send to Chartform AI" title="Send request (Enter)"><span aria-hidden="true">↑</span></button>
-</div></form></section>
+</div></form><small class="home-ai-note">Hosted AI requests require the invited workspace.</small><div class="home-report-links"><a href="#studio">Open Studio ↗</a><a href="?revise=pptx#studio">Revise original PPTX ↗</a></div></section>
 <footer class="home-footer"><span>Chartform</span><nav><a href="#ai">Chartform AI</a><a href="#templates">Templates</a><a href="#studio">Studio</a></nav><a href="#intro" id="backToHero">Back to top ↑</a></footer></div>
 </main>
 </div>
@@ -537,7 +540,7 @@
 <form method="dialog" class="data-actions"><button>Close</button></form>
 </dialog>
 <!-- Keep deferred scripts in dependency order. The asset versioner refreshes these query strings after source changes. -->
-<script src="./category-layout.js?v=ac98dd6629b5" defer></script><script src="./motion-build.js?v=63e703d6570b" defer></script><script src="./statistics.js?v=e58c13617ce9" defer></script><script src="./deck-export.js?v=c85110fa743d" data-pptx-src="./vendor/pptxgen.bundle.js?v=d48eef67c52a" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./source-refresh.js?v=5fbdc270fdb9" defer></script><script src="./ai-context-preview.js?v=65ef96926f49" defer></script><script src="./app.js?v=64d008997de8" defer></script><script src="./studio-library.js?v=961a84e5dd8d" defer></script><script src="./studio-arrange.js?v=6a5e24947066" defer></script><script src="./deck-review.js?v=7e443f8a700f" defer></script><script src="./pptx-import.js?v=bdb37d4018e7" defer></script><script src="./pptx-revise.js?v=5797a27e80e4" defer></script><script src="./pptx-meeting-local.js?v=b335a48eca4d" defer></script><script src="./pptx-meeting-batch.js?v=75c2d13158ea" defer></script><script src="./pptx-native-batch.js?v=f16afe5bce34" defer></script><script src="./pptx-native-source.js?v=e409f72dd6cc" defer></script><script src="./pptx-native-workbook.js?v=5a9fde0cd5c4" defer></script><script src="./pptx-native-recipe.js?v=f276a41ea71d" defer></script><script src="./pptx-revise-ui.js?v=eea05e748ce0" defer></script><script src="./deck-preflight.js?v=b1ce21436568" defer></script><script src="./deck-preflight-ui.js?v=94a4b8488122" defer></script><dialog id="sourceRefreshDialog" aria-labelledby="sourceRefreshTitle">
+<script src="./category-layout.js?v=ac98dd6629b5" defer></script><script src="./motion-build.js?v=63e703d6570b" defer></script><script src="./statistics.js?v=e58c13617ce9" defer></script><script src="./deck-export.js?v=c85110fa743d" data-pptx-src="./vendor/pptxgen.bundle.js?v=d48eef67c52a" data-pdf-src="./vendor/jspdf.umd.min.js" defer></script><script src="./source-refresh.js?v=5fbdc270fdb9" defer></script><script src="./ai-context-preview.js?v=65ef96926f49" defer></script><script src="./app.js?v=cfe2fcf86494" defer></script><script src="./studio-library.js?v=961a84e5dd8d" defer></script><script src="./studio-arrange.js?v=6a5e24947066" defer></script><script src="./deck-review.js?v=7e443f8a700f" defer></script><script src="./pptx-import.js?v=bdb37d4018e7" defer></script><script src="./pptx-revise.js?v=5797a27e80e4" defer></script><script src="./pptx-meeting-local.js?v=b335a48eca4d" defer></script><script src="./pptx-meeting-batch.js?v=75c2d13158ea" defer></script><script src="./pptx-native-batch.js?v=f16afe5bce34" defer></script><script src="./pptx-native-source.js?v=e409f72dd6cc" defer></script><script src="./pptx-native-workbook.js?v=5a9fde0cd5c4" defer></script><script src="./pptx-native-recipe.js?v=f276a41ea71d" defer></script><script src="./pptx-revise-ui.js?v=eea05e748ce0" defer></script><script src="./deck-preflight.js?v=b1ce21436568" defer></script><script src="./deck-preflight-ui.js?v=94a4b8488122" defer></script><dialog id="sourceRefreshDialog" aria-labelledby="sourceRefreshTitle">
 <div class="refresh-header"><h2 id="sourceRefreshTitle">Refresh chart data</h2><button type="button" id="closeSourceRefresh">Close</button></div>
 <p id="refreshPanelScope" hidden>This refresh updates only the selected independent panel, never the shared slide data.</p><p>Match an uploaded CSV or Excel table to the chart by its category key. Existing styles and chart order stay in place.</p>
 <div class="refresh-fields"><label>Source table<select id="refreshSourceTable"></select></label><label>Source key<select id="refreshSourceKey"></select></label></div>

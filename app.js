@@ -7208,7 +7208,7 @@ function showRoute(focus=false){
  if(fullData){setChatOpen(false);selectStudioSection('data');}
  const inTemplates=location.hash.split('?')[0]==='#templates';
  const page=fullData?['Data editor','dataHeading']:inStudio?['Studio','chart']:inAI?['Chartform AI','aiPrompt']:inTemplates?['Templates','templateSearch']:['Home','introPrompt'];
- document.title=page[0]==='Chartform AI'?'Chartform AI':page[0]+' · Chartform';
+ document.title=page[0]==='Home'?'Chartform | Editable PowerPoint reports from spreadsheets and notes':page[0]==='Chartform AI'?'Chartform AI':page[0]+' · Chartform';
  const skip=$('skipWorkspace');
  skip.textContent=fullData?'Skip to data editor':inStudio?'Skip to chart':inAI?'Skip to prompt':inTemplates?'Skip to template search':'Skip to prompt';
  skip.onclick=()=>$(page[1]).focus();
@@ -12686,8 +12686,8 @@ function createHomeCinema(stage){
     label(name,32,62,24,'left','#121323',team);
     ctx.restore();
    };
-   cursor('Pragalbh Shandilya',-290+90*reach+32*Math.sin(Math.PI*reach),-128+88*reach,'#8cdbff');
-   cursor('Nihar Ahire',mix(portrait?22:394,74,together),mix(portrait?290:-46,50,together)-57*Math.sin(Math.PI*together)+30*ramp(5.04,5.32),'#ffadd4');
+   cursor('Analyst',-290+90*reach+32*Math.sin(Math.PI*reach),-128+88*reach,'#8cdbff');
+   cursor('Reviewer',mix(portrait?22:394,74,together),mix(portrait?290:-46,50,together)-57*Math.sin(Math.PI*together)+30*ramp(5.04,5.32),'#ffadd4');
   }
   if(!portrait)label('01    /    03',0,216,22,'center','#c8baff',spread);
   label('PowerPoint     /     PDF',0,212,32,'center','#fff',share);
@@ -12702,7 +12702,7 @@ function initHomeScrollStory(){
  const cinema=createHomeCinema(stage);
  const description=$('homeScrollDescription');
  const titles=['Start with an idea','Collect web data','Drag the bars','Hover for details','Build a deck','Edit together','Go transparent','Export the slides'];
- const descriptions=['Describe the comparison you want','Chartform AI gathers a table from online sources','Move West to the top with its values attached','Move between bars to update a live text box','Arrange multiple views in a single presentation','Follow live cursors as teammates edit the same slide','Keep the chart and drop the background in PNG or SVG','Download the entire deck as PowerPoint or PDF'];
+ const descriptions=['Describe a comparison in the invited AI workspace','Review selected online sources before using the data','Move West to the top with its values attached','Move between bars to update a live text box','Arrange editable Studio slides into a reusable report','Illustrative cursors in the invited shared workspace','Keep the chart and drop the background in PNG or SVG','Export PowerPoint or PDF; native chart support varies'];
  const title=$('scrollStoryHeading');
  const rail=document.createElement('div');
  rail.className='story-rail';rail.setAttribute('role','group');rail.setAttribute('aria-label','Presentation walkthrough');
