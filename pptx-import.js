@@ -12,6 +12,17 @@
  // true/1 is visible. Unknown lexical values must never show by default.
  const slideVisibility=root=>{const show=val(root,'show');return [null,'1','true'].includes(show)?'visible':['0','false'].includes(show)?'hidden':'invalid'};
  const slideVisible=root=>slideVisibility(root)==='visible';
+ // Nonvisual object hidden is the inverse of slide show, and defaults
+ // false. Require an unambiguous native nonvisual record, including the
+ // root/group ancestors; never rebuild or target hidden/invalid objects.
+ const objectNonvisual={sp:'nvSpPr',graphicFrame:'nvGraphicFramePr',grpSp:'nvGrpSpPr',spTree:'nvGrpSpPr'};
+ function objectVisible(node){
+  const pNS='http://schemas.openxmlformats.org/presentationml/2006/main';if(!node||!Object.hasOwn(objectNonvisual,node.localName))return false;
+  for(let item=node;item;item=item.parentElement){if(!Object.hasOwn(objectNonvisual,item.localName))continue;
+   const nvs=kids(item,objectNonvisual[item.localName]),props=kids(nvs[0],'cNvPr');
+   if(item.namespaceURI!==pNS||nvs.length!==1||nvs[0].namespaceURI!==pNS||props.length!==1||props[0].namespaceURI!==pNS||![null,'0','false'].includes(val(props[0],'hidden')))return false;
+  }return true;
+ }
  const rid=el=>Array.from(el?.attributes||[]).find(a=>a.localName==='id'&&a.namespaceURI?.endsWith('/relationships'))?.value;
  const plain=el=>all(el,'t').map(t=>t.textContent).join('');
  const paragraphs=el=>all(el,'p').map(plain).filter(Boolean).join('\n').trim();
@@ -193,10 +204,12 @@
  }
  async function inspectSlide(zip,path,index,budget,root){
   const tree=child(child(root,'cSld'),'spTree');if(root.localName!=='sld'||!tree)fail('Invalid slide');
+  if(!objectVisible(tree))fail('Hidden or ambiguous visibility in the slide object tree; slide left unchanged');
   const objects=kids(tree).filter(n=>!['nvGrpSpPr','grpSpPr','extLst'].includes(n.localName));
   const chartFrames=objects.filter(n=>n.localName==='graphicFrame'&&all(n,'chart').length===1);
   if(chartFrames.length!==1){const error=Error('Requires exactly one native editable chart on the slide');error.nativeFrameCount=chartFrames.length;throw error}
   const frame=chartFrames[0];
+  if(!objectVisible(frame)||objects.some(n=>n.localName==='sp'&&!objectVisible(n)))fail('Hidden or ambiguous visibility on a chart or text object; slide left unchanged');
   const unsupported=objects.filter(n=>n!==frame&&n.localName!=='sp');if(unsupported.length)fail('Contains unsupported objects: '+[...new Set(unsupported.map(n=>n.localName))].join(', '));
   const rels=await relationships(zip,path),chartPath=related(rels,path,rid(all(frame,'chart')[0]),'chart');
   const {project,warnings}=await chartProject(zip,chartPath,budget);const chartBox=dimensions(frame),headings=[],footers=[];
@@ -238,7 +251,7 @@
   }
   return {name:file.name.slice(0,200),slides};
  }
- if(typeof document==='undefined'){module.exports={archive,range,safePart,crc32,inspect,chartProject,slideVisible,slideVisibility};return}
+ if(typeof document==='undefined'){module.exports={archive,range,safePart,crc32,inspect,chartProject,slideVisible,slideVisibility,objectVisible};return}
  const importMode=new URLSearchParams(location.search).get('import')==='pptx';
  function openTab(){const url=new URL(location.href);url.search='';url.searchParams.set('import','pptx');url.hash='studio';window.open(url.href,'_blank','noopener,noreferrer')}
  function open(){
@@ -286,6 +299,6 @@
    }catch(error){status.textContent=error.message}
   };dialog.showModal();file.focus();
  }
- window.PptxImport={open:openTab,inspect,archive,range,safePart,chartProject,slideVisible,slideVisibility};
+ window.PptxImport={open:openTab,inspect,archive,range,safePart,chartProject,slideVisible,slideVisibility,objectVisible};
  if(importMode&&!recoveredStudio&&location.hash==='#studio')open();
 })();

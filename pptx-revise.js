@@ -35,7 +35,7 @@
   const tree=child(child(slideRoot,'cSld'),'spTree'),matches=[];
   const bodyTitle=child(child(chartRoot,'chart'),'title'),chartText=all(bodyTitle,'t');
   if(chartText.map(t=>t.textContent).join('').trim()===project.title){if(chartText.length!==1||all(bodyTitle,'fld').length||all(bodyTitle,'hlinkClick').length)matches.push({error:'Chart title has complex text runs'});else matches.push({kind:'chart',text:chartText[0].textContent})}
-  for(const shape of kids(tree,'sp')){const body=child(shape,'txBody'),texts=all(body,'t');if(texts.map(t=>t.textContent).join('').trim()!==project.title)continue;const id=attr(child(child(shape,'nvSpPr'),'cNvPr'),'id');if(texts.length!==1||!/^\d+$/.test(id||'')||all(body,'fld').length||all(body,'hlinkClick').length)matches.push({error:'Slide title has complex text runs'});else matches.push({kind:'slide',shapeId:id,text:texts[0].textContent})}
+  for(const shape of kids(tree,'sp')){if(!importer.objectVisible(shape))continue;const body=child(shape,'txBody'),texts=all(body,'t');if(texts.map(t=>t.textContent).join('').trim()!==project.title)continue;const id=attr(child(child(shape,'nvSpPr'),'cNvPr'),'id');if(texts.length!==1||!/^\d+$/.test(id||'')||all(body,'fld').length||all(body,'hlinkClick').length)matches.push({error:'Slide title has complex text runs'});else matches.push({kind:'slide',shapeId:id,text:texts[0].textContent})}
   if(matches.length!==1)return {supported:false,reason:'Title is ambiguous or not a single editable run'};
   const match=matches[0];return match.error||!safeText(match.text)?{supported:false,reason:match.error||'Title must be a single bounded text run'}:{...match,supported:true};
  }
@@ -72,6 +72,7 @@
  }
  const positionKey=placement=>placement&&[placement.x,placement.y,placement.width,placement.height].map(value=>(value*100).toFixed(1)).join('/');
  async function frameParts(context,frame,explicit=false){
+  if(!importer.objectVisible(frame))fail('Hidden or ambiguous visibility on native chart frame; kept unchanged');
   const {zip,slidePart,slideRoot,slideRelations}=context;
   const chartNode=one(all(frame,'chart'),'Selected frame has ambiguous chart references'),nv=child(child(frame,'nvGraphicFramePr'),'cNvPr'),frameId=attr(nv,'id'),chartRelId=relID(chartNode);
   if(!/^\d+$/.test(frameId||'')||!chartRelId)fail('Selected chart frame has no stable ID or chart relationship');
@@ -99,6 +100,7 @@
   const frames=nativeFrames(context);if(frames.length>12)fail('Choose a slide with at most 12 top-level native chart frames');
   const budget={remaining:24*MiB},results=[];
   for(const [index,frame] of frames.entries()){
+   if(!importer.objectVisible(frame)){results.push({descriptor:{index:index+1,supported:false,reason:'Hidden or ambiguous visibility on native chart frame; kept unchanged'}});continue}
    const nv=child(child(frame,'nvGraphicFramePr'),'cNvPr'),frameId=attr(nv,'id'),frameName=(attr(nv,'name')||'').slice(0,180);
    const location=verifiedPlacement(context,frame);
    try{
@@ -266,7 +268,7 @@
   if(ph.namespaceURI!==pNS||kids(ph).length)fail('Unsupported native title placeholder');
   const candidate=kids(x.tree,'sp').filter(shape=>all(shape,'ph').includes(ph));
   const shape=one(candidate,'Native title must be a top-level shape');
-  if(shape.namespaceURI!==pNS)fail('Unsupported native title shape namespace');
+  if(shape.namespaceURI!==pNS)fail('Unsupported native title shape namespace');if(!importer.objectVisible(shape))fail('Hidden or ambiguous visibility on native title; kept unchanged');
   const nv=direct(shape,'nvSpPr',pNS),nvpr=direct(nv,'nvPr',pNS),nvshape=direct(nv,'cNvPr',pNS),shapeId=attr(nvshape,'id');
   if(direct(nvpr,'ph',pNS)!==ph||!shapeId||!Number.isSafeInteger(Number(shapeId))||Number(shapeId)<1||Number(shapeId)>0xffffffff||String(Number(shapeId))!==shapeId||all(x.slideRoot,'cNvPr').filter(n=>attr(n,'id')===shapeId).length!==1||attr(nvshape,'hidden')!=null&&!['0','false'].includes(attr(nvshape,'hidden')))fail('Title placeholder or shape identity is ambiguous');
   const body=direct(shape,'txBody',pNS),paragraph=direct(body,'p',aNS),run=direct(paragraph,'r',aNS),textNode=direct(run,'t',aNS);
@@ -404,6 +406,7 @@
     if(ph.namespaceURI!==pNS||kids(ph).length)fail('Unsupported native body placeholder');
     const shape=one(kids(x.tree,'sp').filter(s=>all(s,'ph').includes(ph)),'Body must be a top-level shape');
     if(shape.namespaceURI!==pNS)fail('Unsupported native body shape namespace');
+    if(!importer.objectVisible(shape))fail('Hidden or ambiguous visibility on native body; kept unchanged');
     const loc=position(shape);desc.placement=loc?.placement??null;if(loc)rects.set(desc.index,loc.edges);
     const nv=exact(shape,'nvSpPr',pNS),nvpr=exact(nv,'nvPr',pNS),nvshape=exact(nv,'cNvPr',pNS),shapeId=attr(nvshape,'id'),shapeNumber=number(nvshape,'id');
     desc.shapeId=shapeId;desc.shapeName=(attr(nvshape,'name')||'').slice(0,180);
