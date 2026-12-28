@@ -7837,6 +7837,7 @@ window.addEventListener('scroll',scheduleCanvasViewPlacement,{passive:true});
 $('openSavedProjects').onclick=openSavedProjects;
 $('importPptx').onclick=()=>{$('projectActions').hidePopover();window.PptxImport.open()};
 $('revisePptx').onclick=()=>{$('projectActions').hidePopover();window.PptxRevisionUI.open()};
+$('refreshPptxBatch').onclick=()=>{$('projectActions').hidePopover();window.PptxXlsxBatchUI.open()};
 if($('aiOpenProject'))$('aiOpenProject').onclick=openSavedProjects;
 $('closeSavedProjects').onclick=()=>$('savedProjectsDialog').close();
 function pickProjectFile(dialog){

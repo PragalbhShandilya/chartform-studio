@@ -111,7 +111,8 @@ class PreviewServerTests(unittest.TestCase):
         self.assertEqual(headers["Content-Length"], str(len("Chart café".encode("utf-8"))))
         # Explicitly allow the shipped native-revision modules, not a prefix or directory.
         names = ("pptx-meeting-batch.js", "pptx-native-batch.js", "pptx-native-source.js",
-                 "pptx-native-workbook.js", "pptx-native-recipe.js")
+                 "pptx-native-workbook.js", "pptx-native-recipe.js",
+                 "pptx-native-xlsx-batch.js", "pptx-native-xlsx-batch-ui.js")
         for name in names:
             with self.subTest(asset=name):
                 data = ("// fixture " + name).encode()

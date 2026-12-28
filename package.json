@@ -13,6 +13,8 @@
     "check:native-table-browser": "node tests/native-table-fidelity-browser.cjs",
     "check:pptx-category-filter-browser": "node tests/pptx-category-filter-browser.cjs",
     "check:inspector-focus-browser": "node tests/inspector-keyboard-focus-browser.cjs",
+    "check:native-xlsx-batch-browser": "node tests/pptx-native-xlsx-batch-browser.cjs",
+    "check:native-xlsx-batch-ui-browser": "node tests/pptx-native-xlsx-batch-ui-browser.cjs",
     "check:export-preview-browser": "node tests/export-preview-lifecycle-browser.cjs",
     "check:pptx-year-browser": "node tests/pptx-quoted-year-browser.cjs",
     "check:pptx-browser": "node tests/pptx-import-browser.mjs",
