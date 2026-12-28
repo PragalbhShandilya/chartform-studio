@@ -96,6 +96,29 @@ const root=path.resolve(__dirname,'..');
  // Reuse the same genuine derived hidden input through stage/final too:
  // fresh exact identity must still refuse before old review/approval matters.
  for(const [label,fn] of [['qualified slide show false',s=>s.replace('<p:sld ','<p:sld xmlns:cf="urn:fake" cf:show="false" ')],['conflicting qualified slide show',s=>s.replace('<p:sld ','<p:sld xmlns:cf="urn:fake" show="1" cf:show="0" ')]]){const [file,t]=await rebuild(plan.identity.slidePart,fn);await bad(label+' stage',()=>api.stageSelection(file,source,t,review,ids),/visible|hidden/i);await bad(label+' final',()=>api.revise(file,source,t,review,staged,{approveAll:true,JSZip}),/visible|hidden/i)}
+ // Reproduce the independent non-text fallback bypass and protect linked placeholder scope at every step.
+ ok(await api.verifyFallback(original,frame.identity)===true,'Genuine Office empty title/subtitle proof');
+ const emptyAttacks=[
+  ['arbitrary emptied shape','ppt/slides/slide1.xml',s=>s.replace('<p:ph type="ctrTitle"/>','')],
+  ['different empty placeholder','ppt/slides/slide1.xml',s=>s.replace('<p:ph type="ctrTitle"/>','<p:ph type="body"/>')],
+  ['mismatched empty placeholder layout identity','ppt/slides/slide1.xml',s=>s.replace('<p:ph type="ctrTitle"/>','<p:ph type="ctrTitle" idx="7"/>')],
+  ['duplicate empty placeholder identity','ppt/slides/slide1.xml',s=>s.replace('<p:ph type="ctrTitle"/>','<p:ph type="ctrTitle"/><p:ph type="ctrTitle"/>')],
+  ['nonempty unsupported placeholder paragraph','ppt/slides/slide1.xml',s=>s.replace('<a:endParaRPr lang="en-US"/>','<a:fld id="arbitrary"/><a:endParaRPr lang="en-US"/>')],
+  ['empty placeholder artwork','ppt/slides/slide1.xml',s=>s.replace('<p:spPr/>','<p:spPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></p:spPr>')],
+  ['linked layout placeholder no exact match','ppt/slideLayouts/slideLayout1.xml',s=>s.replace('<p:ph type="ctrTitle"/>','<p:ph type="body"/>')],
+ ];
+ for(const [name,part,fn] of emptyAttacks){const [file,t]=await rebuild(part,fn);await bad(name+' picker',()=>api.verifyFallback(file,t.frameIdentity),/placeholder|layout|scope|structure|identity|metadata/i);await bad(name+' preview',()=>api.preview(file,source,t),/placeholder|layout|scope|structure|identity|metadata/i);await bad(name+' final',()=>api.revise(file,source,t,review,staged,{approveAll:true,JSZip}),/placeholder|layout|scope|structure|identity|metadata/i)}
+ // A nonempty XML string is not necessarily a displayed category or declaration.
+ for(const [name,newLabel] of [['Braille blank','\u2800'],['combining-only','\u0301'],['blank Braille and marks','\u2800\u0301'],['ignorable mark','\u034F']]){
+  const blank=await sourceFile({rows:[['Month','Actual source','Plan source','Other'],[newLabel,'0','50','1'],['Feb','7','31','2'],['Mar','5','39','3']]}),blankTarget={...target,selection:(await W.inspect(blank)).sheets[0],positions:target.positions.map((v,k)=>k===2?{...v,newCategory:newLabel}:v)};
+  await bad(name+' new label',()=>api.preview(original,blank,blankTarget),/position labels|unique/);
+  await bad(name+' old label',()=>api.preview(original,source,{...target,positions:target.positions.map((v,k)=>k===0?{...v,oldCategory:newLabel}:v)}),/position labels|unique/);
+  await bad(name+' matching declaration',()=>api.preview(original,source,{...target,mapping:{...target.mapping,chartUnit:newLabel,sourceUnit:newLabel}}),/matching units/);
+ }
+ for(const newLabel of ['⠁⠀ e\u0301 — 日本語!','!?']){
+  const visibleSource=await sourceFile({rows:[['Month','Actual source','Plan source','Other'],[newLabel,'0','50','1'],['Feb','7','31','2'],['Mar','5','39','3']]}),visibleTarget={...target,selection:(await W.inspect(visibleSource)).sheets[0],positions:target.positions.map((v,k)=>k===2?{...v,newCategory:newLabel}:v)},proof=await api.preview(original,visibleSource,visibleTarget),approved=await api.stageSelection(original,visibleSource,visibleTarget,proof,proof.candidates.map(c=>c.id)),out=await api.revise(original,visibleSource,visibleTarget,proof,approved,{approveAll:true,JSZip}),file=pptx(out.file),f=(await Rv.listChartFrames(file,1)).frames[0],actual=await Rv.previewFrame(file,f.identity);
+  ok(eq(actual.series[0].categories,['Feb','Mar',newLabel])&&eq(actual.series[0].values,[7,5,0])&&out.verifiedUnchangedParts===40&&out.verifiedUnchangedWorkbookParts===10,'Visible Braille/multilingual/accent/punctuation exact native rollover');
+ }
  return {changed:changes,innerChanged:inner,untouched:result.verifiedUnchangedParts,innerUntouched:result.verifiedUnchangedWorkbookParts,refused,sourceHash,originalHash,proposalSHA256:review.proposalSHA256,planApprovalSHA256:planStaged.proposalSHA256};
  },[...bytes]);
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('PASS genuine Office fixed-size rollover',JSON.stringify(proof));

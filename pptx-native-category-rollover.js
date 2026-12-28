@@ -8,7 +8,7 @@
  const MiB=1024*1024,outerLimit=48*MiB,innerLimit=8*MiB,C='http://schemas.openxmlformats.org/drawingml/2006/chart',S='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/relationships';
  const fail=m=>{throw Error(m)},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),same=(a,b)=>a&&b&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k]),keys=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===k.length&&k.every(n=>Object.hasOwn(x,n));
  const freeze=x=>{if(x&&typeof x==='object'){Object.values(x).forEach(freeze);Object.freeze(x)}return x},bytesEqual=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
- const label=x=>typeof x==='string'&&x.length>0&&x.length<=160&&x===x.trim()&&!/[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}]/u.test(x),fold=x=>x.normalize('NFKC').toLowerCase(),unique=a=>a.every(label)&&new Set(a.map(fold)).size===a.length;
+ const label=x=>typeof x==='string'&&x.length>0&&x.length<=160&&x===x.trim()&&!/[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}]/u.test(x)&&/[^\p{White_Space}\p{M}\u2800]/u.test(x),fold=x=>x.normalize('NFKC').toLowerCase(),unique=a=>a.every(label)&&new Set(a.map(fold)).size===a.length;
  const kids=(n,k)=>Array.from(n?.children||[]).filter(x=>x.localName===k),all=(n,k)=>Array.from(n.getElementsByTagNameNS('*',k)),one=(a,m)=>{if(a.length!==1)fail(m);return a[0]},direct=(n,k,ns)=>{const v=one(kids(n,k),'Missing or ambiguous '+k);if(v.namespaceURI!==ns)fail('Unsupported '+k+' namespace');return v},attr=(n,k)=>n?.getAttribute(k),value=n=>attr(n,'val'),nat=s=>typeof s==='string'&&/^(0|[1-9]\d*)$/.test(s)&&Number.isSafeInteger(Number(s)),sha=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
  const dense=a=>Array.isArray(a)&&a.length<=5000&&Object.keys(a).length===a.length&&Array.from({length:a.length},(_,i)=>Object.hasOwn(a,i)).every(Boolean);
  function canonical(x){if(x===null||typeof x==='string'||typeof x==='boolean'||typeof x==='number'&&Number.isFinite(x))return JSON.stringify(x);if(Array.isArray(x)){if(!dense(x))fail('Sparse or malformed reviewed evidence');return '['+x.map(canonical).join(',')+']'}if(x&&typeof x==='object'&&Object.getPrototypeOf(x)===Object.prototype)return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}';fail('Invalid reviewed evidence')}
@@ -49,6 +49,55 @@
  function visibleFlag(node,name){const v=unqualifiedValue(node,name);if(![null,'0','false','1','true'].includes(v))fail('Malformed embedded worksheet visibility flag');return !['1','true'].includes(v)}
  function simpleString(n,ns){const t=direct(n,'t',ns);if(n.children.length!==1||t.children.length)fail('Rich or ambiguous shared category string');return t.textContent}
  function textPoints(cache,expected,numeric=false){const count=direct(cache,'ptCount',C);if(Array.from(cache.children).some(p=>p.namespaceURI!==C||!['ptCount','pt',...(numeric?['formatCode']:[])].includes(p.localName))||kids(cache,'formatCode').length>1)fail('Unexpected native cache metadata');if(value(count)!==String(expected.length))fail('Native cache count changed');const pts=kids(cache,'pt');if(pts.length!==expected.length||pts.some(p=>p.namespaceURI!==C))fail('Native cache points changed');return expected.map((v,i)=>{const p=one(pts.filter(p=>attr(p,'idx')===String(i)),'Ambiguous native cache point'),n=direct(p,'v',C);if(p.children.length!==1||n.children.length||(numeric?Revision.parseNumericEdit(n.textContent.trim())!==v:n.textContent!==v))fail('Native cache differs from expected original values');return n})}
+ // The ordinary importer intentionally declines empty shapes. Permit only a
+ // narrow Office title/subtitle placeholder exception, and never generalize
+ // an importer refusal to arbitrary non-text content. This proof is shared
+ // by the rollover picker and every native preview/stage/final operation.
+ const PN='http://schemas.openxmlformats.org/presentationml/2006/main',AN='http://schemas.openxmlformats.org/drawingml/2006/main',A16='http://schemas.microsoft.com/office/drawing/2014/main';
+ const blankNode=n=>!!n&&!n.children.length&&!n.textContent.trim();
+ function placeholderKey(ph){if(ph.namespaceURI!==PN||!blankNode(ph)||!noExtraAttrs(ph,['type','idx']))fail('Rollover requires explicit empty native title/subtitle placeholders');const type=attr(ph,'type'),idx=attr(ph,'idx');if(!['title','ctrTitle','subTitle'].includes(type)||idx!==null&&(!nat(idx)||Number(idx)>4294967295))fail('Rollover requires explicit empty native title/subtitle placeholders');return {type,idx}}
+ function emptyTitlePlaceholder(shape){
+  if(shape.namespaceURI!==PN||shape.localName!=='sp'||!Import.objectVisible(shape)||!noExtraAttrs(shape,[])||shape.textContent.trim())fail('Rollover requires a visible empty native title/subtitle placeholder');
+  checkChildren(shape,['nvSpPr','spPr','txBody'],PN);const nv=direct(shape,'nvSpPr',PN),props=direct(shape,'spPr',PN),body=direct(shape,'txBody',PN);
+  checkChildren(nv,['cNvPr','cNvSpPr','nvPr'],PN);const n=direct(nv,'cNvPr',PN),locks=direct(nv,'cNvSpPr',PN),nvpr=direct(nv,'nvPr',PN);
+  if(!noExtraAttrs(nv,[])||!noExtraAttrs(n,['id','name','hidden'])||!noExtraAttrs(locks,[])||!noExtraAttrs(nvpr,[])||!blankNode(props)||!noExtraAttrs(props,[])||!noExtraAttrs(body,[]))fail('Unsupported empty native placeholder metadata or artwork');
+  checkChildren(n,['extLst'],AN);
+  if(n.children.length){const extList=direct(n,'extLst',AN),ext=direct(extList,'ext',AN),creation=direct(ext,'creationId',A16);if(extList.children.length!==1||ext.children.length!==1||attr(ext,'uri')!=='{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}'||!noExtraAttrs(extList,[])||!noExtraAttrs(ext,['uri'])||!noExtraAttrs(creation,['id'])||!blankNode(creation)||!/^\{[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}\}$/i.test(attr(creation,'id')||''))fail('Unsupported empty native placeholder nonvisual extension')}
+  checkChildren(locks,['spLocks'],AN);if(locks.children.length){const lock=direct(locks,'spLocks',AN);if(!blankNode(lock)||!noExtraAttrs(lock,['noGrp'])||![null,'1','true'].includes(attr(lock,'noGrp')))fail('Unsupported empty native placeholder shape lock')}
+  const ph=direct(nvpr,'ph',PN);if(nvpr.children.length!==1||all(shape,'ph').length!==1)fail('Ambiguous empty native placeholder identity');const key=placeholderKey(ph);
+  checkChildren(body,['bodyPr','lstStyle','p'],AN);const bodyPr=direct(body,'bodyPr',AN),lst=direct(body,'lstStyle',AN),para=direct(body,'p',AN);
+  if(!blankNode(bodyPr)||!blankNode(lst)||!noExtraAttrs(bodyPr,[])||!noExtraAttrs(lst,[])||!noExtraAttrs(para,[])||para.textContent.trim())fail('Unsupported empty native placeholder text');
+  checkChildren(para,['endParaRPr'],AN);if(para.children.length){const end=direct(para,'endParaRPr',AN),lang=attr(end,'lang');if(!blankNode(end)||!noExtraAttrs(end,['lang'])||lang!==null&&!/^[A-Za-z0-9-]{1,32}$/.test(lang))fail('Unsupported empty native placeholder paragraph')}
+  return key
+ }
+ async function verifyEmptyPlaceholderScope(zip,slide,identity){
+  if(slide.namespaceURI!==PN||slide.localName!=='sld'||!Import.slideVisible(slide))fail('Rollover requires a visible native slide');
+  const tree=direct(direct(slide,'cSld',PN),'spTree',PN);if(!Import.objectVisible(tree)||Array.from(tree.children).some(v=>v.namespaceURI!==PN||!['nvGrpSpPr','grpSpPr','graphicFrame','sp'].includes(v.localName)))fail('Unsupported rollover slide object structure');
+  direct(tree,'nvGrpSpPr',PN);direct(tree,'grpSpPr',PN);const frame=direct(tree,'graphicFrame',PN),objects=kids(tree,'sp'),ids=all(tree,'cNvPr').map(v=>attr(v,'id'));
+  if(!Import.objectVisible(frame)||attr(direct(direct(frame,'nvGraphicFramePr',PN),'cNvPr',PN),'id')!==identity.frameId||all(tree,'chart').length!==1||objects.length<1||objects.length>2||all(tree,'ph').length!==objects.length||ids.some(v=>!nat(v)||+v<1||+v>4294967295)||new Set(ids).size!==ids.length)fail('Rollover requires one chart and only recognized empty native title/subtitle placeholders');
+  const slots=objects.map(emptyTitlePlaceholder),roles=slots.map(s=>s.type==='subTitle'?'subtitle':'title');if(new Set(roles).size!==roles.length)fail('Ambiguous empty native title/subtitle placeholders');
+  const base=identity.slidePart,leaf=base.split('/').pop(),relPath=base.slice(0,-leaf.length)+'_rels/'+leaf+'.rels',rels=await zip.xml(relPath);
+  if(rels.namespaceURI!==P||rels.localName!=='Relationships'||rels.textContent.trim()||!noExtraAttrs(rels,[])||Array.from(rels.children).some(n=>n.namespaceURI!==P||n.localName!=='Relationship'||n.children.length||n.textContent.trim()||!noExtraAttrs(n,rootAttrs)||!attr(n,'Id'))||new Set(Array.from(rels.children,n=>attr(n,'Id'))).size!==rels.children.length)fail('Ambiguous rollover slide layout relationship');
+  const rel=one(Array.from(rels.children).filter(n=>attr(n,'Type')===R+'/slideLayout'),'Exactly one native slide layout relationship required');if(![null,'Internal'].includes(attr(rel,'TargetMode')))fail('External slide layout is unsupported');
+  const name=Import.safePart(base,attr(rel,'Target'));if(!/^ppt\/slideLayouts\/[^/]+\.xml$/.test(name)||!zip.entries.has(name))fail('Native slide layout missing');
+  const layout=await zip.xml(name);if(layout.namespaceURI!==PN||layout.localName!=='sldLayout')fail('Unsupported native slide layout');const lt=direct(direct(layout,'cSld',PN),'spTree',PN);if(!Import.objectVisible(lt))fail('Hidden or ambiguous native slide layout');
+  for(const slot of slots){
+   const matches=all(lt,'ph').filter(ph=>attr(ph,'type')===slot.type&&attr(ph,'idx')===slot.idx);const ph=one(matches,'Empty title/subtitle placeholder does not uniquely match the linked native layout'),shape=one(kids(lt,'sp').filter(s=>all(s,'ph').includes(ph)),'Linked layout placeholder is not a top-level shape');
+   if(!Import.objectVisible(shape)||!same(placeholderKey(ph),slot)||direct(direct(direct(shape,'nvSpPr',PN),'nvPr',PN),'ph',PN)!==ph)fail('Hidden or ambiguous matching native slide layout placeholder');
+  }
+  return true
+ }
+ async function verifyRolloverSlide(file,zip,slide,identity,onlyFallback=false){
+  const coverage=await Import.inspect(file,{visibleOnly:true}),item=coverage.slides.find(s=>s.index===identity.slideNumber);
+  if(item?.project&&!onlyFallback)return true;
+  if(item?.error!=='Contains an unsupported non-text shape')fail('Unsupported native slide scope; rollover kept unchanged');
+  return verifyEmptyPlaceholderScope(zip,slide,identity)
+ }
+ async function verifyFallback(file,frameIdentity){
+  const original=await capture(file,'.pptx',25*MiB),bytes=new Uint8Array(await original.arrayBuffer()),zip=archive(bytes,outerLimit),catalog=await Revision.listChartFrames(original,frameIdentity?.slideNumber),frame=catalog.frames[0];
+  if(catalog.hidden||catalog.frames.length!==1||!frame?.supported||frame.chartType||!frame.geometry||!frame.placement||frame.series?.length!==1||!same(frame.identity,frameIdentity)||await digest(bytes)!==frameIdentity.sha256)fail('Choose a verified visible single-series native frame');
+  const slide=await zip.xml(frameIdentity.slidePart);return verifyRolloverSlide(original,zip,slide,frameIdentity,true)
+ }
  async function inspect(file,t){
   const [plan,catalog,bytes]=await Promise.all([Revision.previewFrame(file,t.frameIdentity),Revision.listChartFrames(file,t.identity.slideNumber),file.arrayBuffer()]),frame=catalog.frames[0],i=t.identity;
   if(catalog.hidden||plan.hidden)fail('Choose one visible native chart; hidden or ambiguously declared slides are refused');
@@ -57,7 +106,7 @@
   const z=archive(new Uint8Array(bytes),outerLimit),slide=await z.xml(i.slidePart);if(!Import.slideVisible(slide)||all(slide,'chart').length!==1)fail('Choose one visible native chart');
   const chart=await z.xml(i.chartPart),plot=direct(direct(chart,'chart',C),'plotArea',C),group=one(Array.from(plot.children).filter(n=>/Chart$/.test(n.localName)),'Exactly one ordinary chart group required');if(group.namespaceURI!==C||!['barChart','lineChart'].includes(group.localName)||group.localName==='barChart'&&value(direct(group,'grouping',C))!=='clustered'||group.localName==='lineChart'&&kids(group,'grouping').length&&value(direct(group,'grouping',C))!=='standard')fail('Standard ordinary column/bar or line only');
   if(all(chart,'pivotSource').length||all(chart,'dPt').length||all(chart,'dLbl').length||all(chart,'errBars').length||all(chart,'trendline').length||all(chart,'externalData').length!==1)fail('Unsupported chart point-specific style, labels or dependent objects');metadataExtensions(chart,C,chartMeta);
-  const bookRef=one(all(chart,'externalData'),'Expected one native workbook relationship'),bookRefAttrs=Array.from(bookRef.attributes).filter(a=>a.localName==='id');if(bookRefAttrs.length!==1||bookRefAttrs[0].namespaceURI!==R||!bookRefAttrs[0].value)fail('Native workbook relationship identity ambiguous');await exclusiveOuter(z,i,t.frameIdentity.chartRelId,bookRefAttrs[0].value);
+  const bookRef=one(all(chart,'externalData'),'Expected one native workbook relationship'),bookRefAttrs=Array.from(bookRef.attributes).filter(a=>a.localName==='id');if(bookRefAttrs.length!==1||bookRefAttrs[0].namespaceURI!==R||!bookRefAttrs[0].value)fail('Native workbook relationship identity ambiguous');await exclusiveOuter(z,i,t.frameIdentity.chartRelId,bookRefAttrs[0].value);await verifyRolloverSlide(file,z,slide,i);
   const ser=one(kids(group,'ser'),'Exactly one series required'),nameRef=direct(direct(ser,'tx',C),'strRef',C),catRef=direct(direct(ser,'cat',C),'strRef',C),numRef=direct(direct(ser,'val',C),'numRef',C),nameFormula=direct(nameRef,'f',C).textContent,catFormula=direct(catRef,'f',C).textContent,numFormula=direct(numRef,'f',C).textContent;
   for(const wrap of ['tx','cat','val'])if(direct(ser,wrap,C).children.length!==1)fail('Unsupported extra native series reference');
   checkChildren(nameRef,['f','strCache'],C);checkChildren(catRef,['f','strCache'],C);checkChildren(numRef,['f','numCache'],C);
@@ -151,5 +200,5 @@
   await assertCurrentInputs(pptx,xlsx,input,target);
   return {file:new Blob([updated],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}),sha256,changedParts:outerParts,changedWorkbookParts:innerParts,verifiedUnchangedParts:verified,verifiedUnchangedWorkbookParts:innerVerified};
  }
- const api=Object.freeze({preview,stageSelection,revise});if(common)module.exports=api;else root.PptxNativeCategoryRollover=api;
+ const api=Object.freeze({verifyFallback,preview,stageSelection,revise});if(common)module.exports=api;else root.PptxNativeCategoryRollover=api;
 })(globalThis);
