@@ -10,6 +10,7 @@
     "check:context-browser": "node tests/ai-context-gate-browser.mjs",
     "check:pptx-browser": "node tests/pptx-import-browser.mjs",
     "check:pptx-workbook-browser": "node tests/pptx-native-workbook-browser.cjs",
+    "check:pptx-revision-ux-browser": "node tests/pptx-revision-review-ux-browser.cjs",
     "check:pptx-source-browser": "node tests/pptx-native-source-browser.cjs",
     "check:pptx-batch-browser": "node tests/pptx-native-batch-browser.cjs",
     "check:python": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
