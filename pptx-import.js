@@ -132,6 +132,9 @@
   if(!type)fail('Unsupported chart type; use a standard clustered column/bar or line chart');
   if(circular?kids(plot).some(n=>/Ax$/.test(n.localName)):kids(plot,'valAx').length!==1||kids(plot,'catAx').length!==1)fail('Secondary, date or unsupported axes');
   const valueAxis=child(plot,'valAx'),catAxis=child(plot,'catAx');
+  // OOXML display units change visible magnitudes without changing stored workbook values.
+  // Never infer or convert units from labels/declarations, including malformed or unknown settings.
+  if(all(root,'dispUnits').length)fail('Chart display units scale stored values; remove display scaling in PowerPoint before editing or refreshing this chart');
   if(!circular&&!plainNumberFormat(val(child(valueAxis,'numFmt'),'formatCode')))fail('Unsupported axis units or custom numeric formatting');
   if(child(child(valueAxis,'scaling'),'logBase'))fail('Logarithmic axes are not supported');
   if(val(child(child(valueAxis,'scaling'),'orientation'))==='maxMin'||type!=='horizontal'&&val(child(child(catAxis,'scaling'),'orientation'))==='maxMin')fail('Reversed axes are unsupported');
