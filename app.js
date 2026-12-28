@@ -9917,6 +9917,17 @@ $('transparentExport').onchange=refreshExportPreview;
 // Choose the export background independently of the editing canvas.
 function exportAppearance(project){return {...project,transparentBackground:$('transparentExport').checked}}
 let exportDownloadUrls=[];
+function releaseExportPreview(){
+ // Preview-only URLs and DOM are not needed while the dialog is closed.
+ for(const url of exportDownloadUrls)URL.revokeObjectURL(url);exportDownloadUrls=[];
+ for(const link of $('exports').querySelectorAll('a[data-export]')){link.removeAttribute('href');link.onclick=null;}
+ $('replayExportMotion').onclick=null;
+ $('exportPreviewGraphic').replaceChildren();
+}
+$('exports').addEventListener('close',()=>{
+ // A close event can be delivered after a rapid reopen. Keep the new preview.
+ if(!$('exports').open)releaseExportPreview();
+});
 function refreshExportPreview(){
  const project=exportAppearance(state),markup=svg(-1,project),animatedMarkup=svg(-1,project,true);
  const replay=$('replayExportMotion');
@@ -9939,9 +9950,15 @@ function refreshExportPreview(){
 
  for(const url of exportDownloadUrls)URL.revokeObjectURL(url);exportDownloadUrls=[];
  for(const link of $('exports').querySelectorAll('a[data-export]')){
-  const format=link.dataset.export,content=format==='animated.svg'?animatedMarkup:markup;
-  const url=URL.createObjectURL(new Blob([content],{type:'image/svg+xml'}));exportDownloadUrls.push(url);link.href=url;
-  link.download=(state.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+format;
+  const format=link.dataset.export,content=format==='animated.svg'?animatedMarkup:markup,title=state.title;
+  const blob=new Blob([content],{type:'image/svg+xml'}),url=URL.createObjectURL(blob);exportDownloadUrls.push(url);link.href=url;
+  link.download=(title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+format;
+  // Start ordinary link activation with its own download lifetime. Closing
+  // the preview must not revoke a user-initiated download in progress.
+  link.onclick=event=>{
+   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+   event.preventDefault();download(blob,blob.type,format,title);
+  };
  }
 }
 const exportDraftNotice=document.createElement('div');
