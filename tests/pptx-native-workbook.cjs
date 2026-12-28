@@ -58,6 +58,7 @@ async function main(){
  const staged=await Workbook.stageSelection(plan,source,selected,mapping,p,['row-1']);assert.deepEqual(staged.change.edits,[{rowIndex:1,expected:8,value:7}]);console.log('XLSX inspect/read/preview/stage '+(performance.now()-started).toFixed(2)+' ms for '+raw.length+' compressed bytes.');
  const revised=await Revision.revise(deck,staged,{JSZip:Zip}),newBytes=new Uint8Array(await revised.file.arrayBuffer());
  await bytesIdenticalExcept(deckBytes,newBytes,[plan.identity.chartPart,plan.identity.workbookPart]);const after=await Revision.preview(asFile(newBytes),1);assert.deepEqual(after.series[0].values,[20,7,0]);assert.deepEqual(after.series[1].values,[30,40,50]);assert.deepEqual(Buffer.from(new Uint8Array(await source.arrayBuffer())),saved);assert.deepEqual(Buffer.from(new Uint8Array(await deck.arrayBuffer())),Buffer.from(deckBytes));
+ const explicitFalse=asXlsx(await editXlsx(raw,'xl/worksheets/sheet1.xml',s=>s.replace('</worksheet>','<sheetFormatPr zeroHeight="0"/><sheetPr filterMode="false"/></worksheet>'))),falseSel=(await Workbook.inspect(explicitFalse)).sheets[0];assert.deepEqual((await Workbook.readSelected(explicitFalse,falseSel)).rows,table.rows);
  const a=await zip(deckBytes),b=await zip(newBytes);await bytesIdenticalExcept(await read(a,plan.identity.workbookPart),await read(b,plan.identity.workbookPart),['xl/worksheets/sheet1.xml']);
  const sheet='xl/worksheets/sheet1.xml';
  for(const [mutator,re] of [
@@ -79,6 +80,9 @@ async function main(){
   [s=>s.replace('</worksheet>','<cols><col min="1" max="1" hidden="1"/></cols></worksheet>'),/Hidden/],
  [s=>s.replace('</worksheet>','<sheetFormatPr zeroHeight="1"/></worksheet>'),/Hidden/],
  [s=>s.replace('</worksheet>','<sheetPr filterMode="1"/></worksheet>'),/filtered/],
+ [s=>s.replace('</worksheet>','<sheetPr filterMode=""/></worksheet>'),/ambiguously/],
+ [s=>s.replace('</worksheet>','<sheetFormatPr zeroHeight="maybe"/></worksheet>'),/ambiguously/],
+ [s=>s.replace('</worksheet>','<cols><col min="1" max="1" width="bad"/></cols></worksheet>'),/Hidden/],
   [s=>s.replace('<c r="B3"><v>7.0e0</v></c>',stringCell('B3','7')),/numeric metric/],
   [s=>s.replace('<c r="A3" t="s"><v>2</v></c>',numberCell('A3','2')),/text category/],
   [s=>s.replace('<c r="A3" t="s"><v>2</v></c>',stringCell('A3','Feb\u200f')),/formula-like|invalid or untrimmed/],
