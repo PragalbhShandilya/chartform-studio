@@ -34,7 +34,7 @@ async function makeWorkbook(){
 }
 return Array.from(await makeWorkbook())}));
  const xlsx=path.join(temp,'source.xlsx');await fs.writeFile(xlsx,workbook);const xhash=hash(workbook);
- const fileSelector='input[type=file]:not([data-csv-file])';
+ const fileSelector='[data-original-file]';
  async function waitStatus(page,pattern){await page.waitForFunction(re=>new RegExp(re).test(document.querySelector('#pptxRevision [data-csv-status]')?.textContent||''),pattern)}
  async function load(page){const d=page.locator('#pptxRevision');await d.locator(fileSelector).setInputFiles(input);await page.waitForFunction(()=>!document.querySelector('#pptxRevision [data-review]').disabled);await d.locator('input[value=values]').check();await d.locator('[data-csv-panel] summary').click();await page.waitForFunction(()=>document.querySelector('#pptxRevision [data-csv-panel]').open);return d}
  async function upload(page,d){await d.locator('[data-csv-file]').setInputFiles([]);await d.locator('[data-csv-file]').setInputFiles(xlsx);await waitStatus(page,'Workbook inspected');assert.equal(await d.locator('[data-source-sheet]').inputValue(),'');assert.equal(await d.locator('[data-csv-key]').isDisabled(),true);assert.match(await d.locator('[data-sheet-status]').textContent(),new RegExp(xhash));assert.match(await d.locator('[data-source-format]').textContent(),/XLSX/);assert.equal(await d.locator('[data-source-sheet] option[value="3"]').evaluate(o=>o.disabled),true);assert.equal(await d.locator('[data-source-sheet]').textContent().then(t=>t.includes('xl/')),false)}

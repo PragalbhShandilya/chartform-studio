@@ -21,6 +21,7 @@ VERSIONED_ASSETS = (
     "pptx-native-batch.js",
     "pptx-native-source.js",
     "pptx-native-workbook.js",
+    "pptx-native-recipe.js",
     "pptx-revise-ui.js",
     "deck-export.js",
     "vendor/pptxgen.bundle.js",
