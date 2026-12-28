@@ -50,6 +50,20 @@ async function main(){
  await assert.rejects(()=>Source.preview({...plan,series:[{...series,categories:['Jan','JAN','Mar']},plan.series[1]]},good,mapping),/near-colliding/);
  await assert.rejects(()=>Source.preview({...plan,series:[series,{...plan.series[1],name:'Ｒｅｖｅｎｕｅ'}]},good,mapping),/near-colliding/);
  await assert.rejects(()=>Source.preview({...plan,identity:{...plan.identity,chartRelId:'rId1'}},good,mapping),/ordinary/);
+
+ for(const hidden of ['\u200b','\u200f','\u200e','\u061c','\u2060','\u2066','\u202e','\ufeff','\ufe0f','\u034f','\u00ad','\u180e']){
+  await assert.rejects(()=>Source.preview(plan,good.replace('Feb,7','Feb'+hidden+',7'),mapping),/invalid or untrimmed/);
+  await assert.rejects(()=>Source.preview(plan,good.replace('Feb,7','Jan'+hidden+',7'),mapping),/invalid or untrimmed/);
+  await assert.rejects(()=>Source.preview({...plan,series:[{...series,categories:['Jan','Jan'+hidden,'Mar']},plan.series[1]]},good,mapping),/invalid or untrimmed/);
+  await assert.rejects(()=>Source.preview(plan,good.replace('Actual USDm','Actual USDm'+hidden),mapping),/invalid or untrimmed/);
+  await assert.rejects(()=>Source.preview({...plan,series:[series,{...plan.series[1],name:'Revenue'+hidden}]},good,mapping),/invalid or untrimmed/);
+  await assert.rejects(()=>Source.preview(plan,good,{...mapping,chartUnit:'USD millions'+hidden,sourceUnit:'USD millions'+hidden}),/explicit/);
+ }
+ await assert.rejects(()=>Source.preview(plan,good.replace('Region','"\ufeffRegion"'),mapping),/invalid or untrimmed/);
+ const multiline='Region,Actual USDm,Note\nMar,0,"multi\nline"\nFeb,7,updated\nJan,20,ok',ml=await Source.preview(plan,multiline,mapping);
+ assert.equal(ml.candidates[0].sourceRecord,3);assert.equal((await Source.stageSelection(plan,multiline,mapping,ml,['row-1'])).report[0].line,3);
+ await assert.rejects(()=>Source.stageSelection(plan,csv.slice(1),mapping,p,['row-1']),/changed/);
+
  for(const changed of [csv+'\r\n',csv.replace('updated','new note'),csv.replace('Feb,7','Feb,6'),csv.replace('Mar,0','Mar,+0e0')])await assert.rejects(()=>Source.stageSelection(plan,changed,mapping,p,['row-1']),/changed|rectangular/);
  await assert.rejects(()=>Source.stageSelection({...plan,identity:{...plan.identity,sha256:'b'.repeat(64)}},csv,mapping,p,['row-1']),/changed/);
  await assert.rejects(()=>Source.stageSelection(plan,csv,{...mapping,sourcePeriod:'2027',chartPeriod:'2027'},p,['row-1']),/changed/);

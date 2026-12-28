@@ -6,9 +6,15 @@
  const Revision=common?require('./pptx-revise.js'):root.PptxRevision;
  const fail=message=>{throw Error(message)};
  const maxBytes=1024*1024,maxRows=500,maxColumns=32,maxField=4096;
- const safeLabel=value=>typeof value==='string'&&value.length>0&&value.length<=160&&value===value.trim()&&!/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff\ufffe\uffff]/u.test(value);
+ // Invisible/format characters can make visually identical labels compare
+ // differently; fail closed instead of normalizing them into another key.
+ const unsafeLabel=/[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}]/u;
+ const safeLabel=value=>typeof value==='string'&&value.length>0&&value.length<=160&&value===value.trim()&&!unsafeLabel.test(value);
  const near=value=>value.trim().normalize('NFKC').toLowerCase();
  const freeze=value=>{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value)}return value};
+ // This hashes the exact input string encoded as UTF-8, including a leading
+ // BOM. A file caller must decode raw bytes with fatal UTF-8 decoding and
+ // ignoreBOM:true to preserve that marker, or label this a decoded-text hash.
  async function digest(text){
   if(!root.crypto?.subtle)fail('Secure SHA-256 is unavailable');
   return Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),n=>n.toString(16).padStart(2,'0')).join('');
@@ -98,6 +104,8 @@
    const before=series.values[rowIndex],bounds=target.axisBounds||{};
    if(Number.isFinite(bounds.min)&&after<bounds.min||Number.isFinite(bounds.max)&&after>bounds.max)fail('CSV value exceeds the original chart axis bounds.');
    if(after===before){unchanged++;continue}
+   // sourceRecord is the logical, 1-based CSV record number including the
+   // header; quoted fields may span physical lines.
    candidates.push({id:'row-'+rowIndex,checked:false,rowIndex,category,sourceRecord:sourceIndex+2,sourceColumn:metricIndex+1,sourceHeader:bind.sourceMetric,raw,before,after});
   }
   validateCircular(target,series,candidates);
@@ -117,6 +125,8 @@
   const staged=edits.map(c=>Revision.stageNotes(target,prefix+JSON.stringify(c.category)+', Value: '+String(c.after)));
   // Existing strict original-file stage verifier supplies exact expected
   // values and series/formula binding; actual revise rechecks package identity.
+  // The existing revision report calls this field line. Here its number is
+  // the logical CSV record; UI must not label it a physical line number.
   const first=staged[0];
   return {identity:first.identity,change:{...first.change,edits:staged.flatMap(s=>s.change.edits)},report:staged.flatMap((s,i)=>s.report.map(row=>({...row,line:edits[i].sourceRecord})))};
  }
