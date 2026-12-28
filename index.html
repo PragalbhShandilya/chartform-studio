@@ -1,6 +1,16 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chartform | Editable PowerPoint reports from spreadsheets and notes</title><meta name="description" content="Build editable reports from spreadsheets and meeting notes. Refresh supported native PowerPoint charts locally, review every change, and export a separate copy.">
+<!-- This shared page also serves private hosts. Only the public Pages entry URLs identify the public canonical. -->
+<script>
+if (location.origin === 'https://pragalbhshandilya.github.io' &&
+    ['/chartform-studio/','/chartform-studio/index.html'].includes(location.pathname)) {
+  const canonical = document.createElement('link');
+  canonical.rel = 'canonical';
+  canonical.href = 'https://pragalbhshandilya.github.io/chartform-studio/';
+  document.head.appendChild(canonical);
+}
+</script>
 <!-- Load shared controls first. Home and Templates override their own views in the next two stylesheets. -->
 <link rel="stylesheet" href="./styles.css?v=dd22520d6cc1">
 <link rel="stylesheet" href="./home.css?v=2ab2eb0be76a">
@@ -146,7 +156,7 @@
 <div class="question-list">
 <details name="faq"><summary>How do I create a report?</summary><p>Open Studio, add spreadsheet data or start with a template, then edit charts, labels and layouts. <a href="?import=pptx#studio" target="_blank" rel="noopener noreferrer" aria-label="Import supported PowerPoint charts (opens a new tab)">Import supported PowerPoint charts ↗</a> to rebuild them as editable Studio slides. The invited AI workspace can also help draft slides from selected data.</p></details>
 <details name="faq"><summary>Can I revise my existing PowerPoint?</summary><p>Use <a href="?revise=pptx#studio">Revise original PowerPoint</a>. Edit a supported native chart's title or existing values, or a verified simple title or single unbulleted paragraph on a chart-free slide. Search long category tables without hiding draft edits. The original file stays intact; unsupported or ambiguous content is left unchanged.</p></details>
-<details name="faq"><summary>How do I refresh a recurring report?</summary><p>Match existing chart categories to a local CSV or visible values-only XLSX worksheet. Declare matching units and periods, choose changes, then review before download. A reusable mapping recipe saves labels and declarations, not values or approval. Verify the declarations, source labels and footnotes separately.</p></details>
+<details name="faq"><summary>How do I refresh a recurring report?</summary><p>Match existing chart categories to a local CSV or visible values-only XLSX worksheet. Declare matching units and periods, choose changes, then review before download. A reusable mapping recipe saves labels and declarations, not values or approval. Verify the declarations, source labels and footnotes separately. <a href="?revise=xlsx-batch#studio" target="_blank" rel="noopener noreferrer" aria-label="Refresh multiple PowerPoint charts (opens a new tab)">Refresh 2–3 charts from one workbook ↗</a> with visible values-only XLSX worksheets, General numeric cells and matching units and periods you confirm. Approve all changes for one separate PowerPoint copy.</p></details>
 <details name="faq"><summary>Can I apply meeting notes to PowerPoint?</summary><p>Enter explicit numbered instructions on two or three distinct visible supported chart slides, one title or series each. Approve every change before one verified separate copy; an unresolved instruction holds the entire batch. This is local exact parsing, not automatic transcript interpretation. The <a href="?demo=meeting#studio">Studio meeting demo</a> is a separate editable-project workflow.</p></details>
 <details name="faq"><summary>Who can see my data?</summary><p>Public Studio and local original-PowerPoint revisions process files on your device. Optional hosted AI requires the invited workspace and sends selected content to its configured provider. Invited workspaces support sharing with authorized members; shared projects can include embedded data.</p></details>
 <details name="faq"><summary>What can I export?</summary><p>Export Studio decks as PowerPoint or PDF, and slides as PNG or SVG. Native PowerPoint chart editability depends on chart support; other artwork is exported as drawings or images. Review export preflight before handoff.</p></details>
