@@ -34,6 +34,8 @@ CLIENT_ASSETS = (
     "pptx-native-mixed.js",
     "pptx-native-mixed-ui.js",
     "local-review-conflicts.js",
+    "report-diagnostic.js",
+    "pptx-report-recipe-compatibility.js",
     "two-series-diagnostic.js",
     "pptx-two-recipe-compatibility.js",
     "recipe-diagnostic.js",

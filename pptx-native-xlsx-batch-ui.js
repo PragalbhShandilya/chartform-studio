@@ -38,7 +38,7 @@
   <div class="pxbMode" role="group" aria-label="Refresh scope"><label><input type="radio" name="pxbMode" data-pxb-distinct checked>One chart per slide</label><label><input type="radio" name="pxbMode" data-pxb-same>Charts on one slide</label><label><input type="radio" name="pxbMode" data-pxb-large>4–5 separate slides</label></div>
   <section data-pxb-coverage-mode hidden><label class="pxbCheck"><input type="checkbox" data-pxb-coverage><span>Include verified unchanged targets</span></label><p>Optional for manual mapping or a loaded recipe. Acknowledge each completely matched unchanged target separately. At least one real value must change. This choice is not saved in a recipe.</p></section>
   <div data-pxb-dashboard-scope hidden><label>Dashboard slide<select data-pxb-dashboard></select></label><p data-pxb-dashboard-status role="status"></p><div data-pxb-map class="pxbMap" aria-hidden="true" hidden></div><p data-pxb-map-caption hidden>Chart frame positions on the original slide. Shaded frames are selected.</p></div>
-  <section data-pxb-recipe hidden><h3>Reusable report mapping</h3><p>Save the mapping labels after a fresh review. Recipes contain labels and prior declarations, which may be confidential. No source values or approvals.</p><label>Load local report recipe (.json)<input type="file" data-pxb-recipe-file accept=".json,application/json"></label><p data-pxb-recipe-status role="status"></p><ol data-pxb-recipe-slots></ol><button type="button" data-pxb-recipe-use>Use recipe column mappings</button> <button type="button" data-pxb-recipe-clear>Clear recipe</button></section>
+  <section data-pxb-recipe hidden><h3>Reusable report mapping</h3><p>Save the mapping labels after a fresh review. Recipes contain labels and prior declarations, which may be confidential. No source values or approvals.</p><label>Load local report recipe (.json)<input type="file" data-pxb-recipe-file accept=".json,application/json"></label><p data-pxb-recipe-status role="status"></p><ol data-pxb-recipe-slots></ol><button type="button" data-pxb-recipe-use>Use recipe column mappings</button> <button type="button" data-pxb-recipe-clear>Clear recipe</button><section data-pxb-diagnostic hidden><button type="button" data-pxb-diagnostic-check disabled>Check report compatibility</button><p>Read-only. Checks every selected current recipe slot. The recipe contains no previous values, coverage choice or approval.</p><p data-pxb-diagnostic-status role="status" aria-live="polite"></p><div data-pxb-diagnostic-results hidden></div></section></section>
   <p data-pxb-instructions>Choose a different visible chart slide and one verified series on each. Map an exact text category column and General numeric metric column, then declare matching units and periods. No new or missing categories, blanks, formulas or conversion.</p>
   <div data-pxb-targets></div><button type="button" data-pxb-add>Add third slide</button>
   <button type="button" data-pxb-preview>Preview matching values</button>
@@ -54,6 +54,45 @@
   const coverageAvailable=!!window.PptxNativeLargeXlsxBatch?.withUnchanged;
   const coveragePanel=q('[data-pxb-coverage-mode]'),coverage=q('[data-pxb-coverage]'),unchangedReview=q('[data-pxb-unchanged-review]'),coverageCandidates=q('[data-pxb-coverage-candidates]');
   let recipe=null,recipeApplied=null,recipePending=false;
+  const reportDiagnosticPanel=q('[data-pxb-diagnostic]'),reportDiagnosticCheck=q('[data-pxb-diagnostic-check]'),reportDiagnosticStatus=q('[data-pxb-diagnostic-status]'),reportDiagnosticResults=q('[data-pxb-diagnostic-results]');
+  let reportDiagnosticEpoch=0,reportDiagnosticBusy=false;
+  function resetReportDiagnostic(){reportDiagnosticEpoch++;reportDiagnosticBusy=false;reportDiagnosticPanel.removeAttribute('aria-busy');reportDiagnosticStatus.textContent='';reportDiagnosticResults.replaceChildren();reportDiagnosticResults.hidden=true}
+  function reportDiagnosticAvailable(){return !!window.PptxReportRecipeCompatibility?.inspect&&recipeReady()&&!recipePending}
+  function reportDiagnosticButtons(){const active=reportDiagnosticAvailable();if(!active&&(reportDiagnosticBusy||!reportDiagnosticResults.hidden||reportDiagnosticStatus.textContent))resetReportDiagnostic();reportDiagnosticPanel.hidden=!active;reportDiagnosticCheck.disabled=!active||busy||reportDiagnosticBusy}
+  const reportDiagnosticMessages={
+   'slot-slide-title-mismatch':'Selected current slide title differs from this saved slot. Do not guess a rename.',
+   'visible-title-ambiguous-or-mismatched':'Visible slide title is missing, ambiguous or not this current slide.',
+   'slot-worksheet-mismatch-or-hidden':'Choose the saved exact current visible external worksheet.',
+   'slot-series-identity-mismatch':'Choose the exact intended current native series.',
+   'duplicate-slide':'Two targets select the same current slide.',
+   'shared-package-part':'Selected native slide/chart/workbook package parts overlap.',
+   'source-key-missing':'Saved external category header is absent.',
+   'source-metric-missing':'Saved external metric header is absent.',
+   'source-key-wrong-type':'Category column requires exact text cells.',
+   'source-metric-wrong-type':'Metric column requires General numeric cells.',
+   'source-categories-invalid-or-ambiguous':'External category labels are absent, unsafe or duplicate.',
+   'source-category-missing':'Current external source omits existing chart categories.',
+   'source-category-extra':'Current external source includes extra chart categories.',
+   'source-category-near-collision':'Similar current category labels are not exact. Do not rename to force a match.',
+   'current-columns-unconfirmed':'Use the exact saved columns for this target; this check never selects them.',
+   'fresh-declarations-required-or-mismatch':'Confirm fresh matching chart/source units and periods for this target.',
+   'strict-preview-refused':'The existing strict report preview refused this scope.'
+  };
+  function renderReportDiagnostic(out){const make=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};reportDiagnosticResults.replaceChildren(make('strong',out.status==='strict-preview-verified'?'Current strict report preview verified — review only':'Report compatibility held'),make('p',out.coverageMode?'Current run includes verified unchanged targets, with separate acknowledgement required.':'Current run requires a real change on every selected target.'));
+   const global=out.issues.filter(x=>x.slot===0);if(global.length){const list=make('ul','');for(const issue of global){const item=make('li',reportDiagnosticMessages[issue.code]||('Held: '+issue.code+'. Verify the current report; do not guess.'));item.dataset.reportDiagnosticIssue=issue.code;list.append(item)}reportDiagnosticResults.append(list)}
+   for(const s of out.summaries){const section=make('section','');section.dataset.reportDiagnosticSlot=String(s.slot);section.append(make('h3','Target '+s.slot+' · Slide '+s.slideNumber+' · '+s.title),make('p',s.seriesName+' · Embedded worksheet: '+s.embeddedWorksheet+' ('+s.embeddedCells+' cells) · External worksheet: '+s.externalWorksheet),make('p',s.chartCategories+' chart categories · '+s.sourceRows+' source rows'));
+    const relevant=out.issues.filter(x=>x.slot===s.slot);if(relevant.length){const list=make('ul','');for(const issue of relevant){const item=make('li',reportDiagnosticMessages[issue.code]||('Held: '+issue.code+'. Verify the authoritative mapping.'));item.dataset.reportDiagnosticIssue=issue.code;list.append(item)}section.append(list)}
+    for(const [title,keys] of [['Missing current source categories',s.missingCategories],['Extra current source categories',s.extraCategories]])if(keys.length){const list=make('ul','');for(const key of keys)list.append(make('li',key));section.append(make('strong',title),list)}
+    if(s.declarationsChanged&&!relevant.some(x=>x.code==='fresh-declarations-required-or-mismatch'))section.append(make('p','Fresh declarations differ from saved hints, not evidence of a historical data change.'));
+    if(s.strictCounts){const c=s.strictCounts;section.append(make('p',c.matched+' matched · '+c.changed+' changed · '+c.unchanged+' unchanged'+(c.unchangedTarget?' · complete unchanged target, separate acknowledgement required':'')))}reportDiagnosticResults.append(section)}
+   if(out.refusal)reportDiagnosticResults.append(make('p',msg(out.refusal)));reportDiagnosticResults.append(make('p','No cells selected or approved. Run the normal preview and individually review all selected targets.'));reportDiagnosticResults.hidden=false
+  }
+  reportDiagnosticCheck.onclick=async()=>{if(reportDiagnosticCheck.disabled||!reportDiagnosticAvailable())return;const o=original,x=source,r=recipe,ticket=epoch,diagnosticRequest=++reportDiagnosticEpoch,scopes=structuredClone(recipeScopes()),plans=rows.map(v=>v.plan),columns=recipeColumns(),confirmations=recipeConfirmations(),catalog=sheetCatalog,currentCoverage=coverageMode();
+   const alive=()=>modal.open&&reportDiagnosticAvailable()&&epoch===ticket&&reportDiagnosticEpoch===diagnosticRequest&&original===o&&source===x&&pptx.files[0]===o&&xlsx.files[0]===x&&recipe===r&&sheetCatalog===catalog&&coverageMode()===currentCoverage&&same(scopes,recipeScopes())&&rows.every((v,i)=>v.plan===plans[i])&&same(columns,recipeColumns())&&same(confirmations,recipeConfirmations());
+   reportDiagnosticBusy=true;reportDiagnosticResults.hidden=true;reportDiagnosticResults.replaceChildren();reportDiagnosticPanel.setAttribute('aria-busy','true');reportDiagnosticStatus.textContent='Verifying all current recipe targets locally…';reportDiagnosticButtons();
+   try{const out=await PptxReportRecipeCompatibility.inspect(o,x,r,{scopes,plans,columns,confirmations,catalog,coverageMode:currentCoverage,epoch:diagnosticRequest});if(!alive())return;if(out.canApply!==false||out.lane!=='large-report'||out.binding.epoch!==diagnosticRequest||out.coverageMode!==currentCoverage)throw Error('Current diagnostic scope changed.');renderReportDiagnostic(out);reportDiagnosticStatus.textContent='Compatibility check finished.'}catch(e){if(alive())reportDiagnosticStatus.textContent='Compatibility held: '+msg(e)}finally{if(reportDiagnosticEpoch===diagnosticRequest){reportDiagnosticBusy=false;reportDiagnosticPanel.removeAttribute('aria-busy');if(!alive())resetReportDiagnostic();reportDiagnosticButtons()}}
+  };
+
   const declarations=['chartUnit','sourceUnit','chartPeriod','sourcePeriod'];
   const recipeSlot=(i,key)=>recipe?.['slot'+(i+1)+key[0].toUpperCase()+key.slice(1)];
   const dashboardMode=()=>sameRadio.checked;
@@ -69,7 +108,7 @@
   const option=(label,value='',disabled=false)=>{const result=new Option(label,value);result.disabled=disabled;return result};
   function feedback(message,focus=false){status.textContent=message;if(focus&&modal.open){status.focus({preventScroll:true});status.scrollIntoView({block:'nearest'})}}
   function clearFinal(){staged=null;ack.checked=false;final.hidden=true;finalText.textContent=''}
-  function invalidate(message=''){epoch++;busy=false;recipePending=false;proposal=null;review.hidden=true;candidates.replaceChildren();coverageCandidates.replaceChildren();unchangedReview.hidden=true;clearFinal();feedback(message)}
+  function invalidate(message=''){resetReportDiagnostic();epoch++;busy=false;recipePending=false;proposal=null;review.hidden=true;candidates.replaceChildren();coverageCandidates.replaceChildren();unchangedReview.hidden=true;clearFinal();feedback(message)}
   function recipeScope(row){
    const selected=row.plan?.series.find(v=>v.id===row.series.value);
    if(!selected||!row.largeFrame||!row.selection||!row.table||row.planPending||row.sheetPending||Number(row.slide.value)!==row.plan.identity.slideNumber||row.sheet.value!==row.selection.sheetId||[row.slide,row.series,row.sheet].some(e=>!e.selectedOptions[0]||e.selectedOptions[0].disabled))return null;
@@ -83,7 +122,7 @@
    recipeSlots.replaceChildren();if(recipe)for(let i=0;i<recipe.count;i++){const li=document.createElement('li');li.textContent='Target '+(i+1)+': '+recipeSlot(i,'slideTitle')+' · '+recipeSlot(i,'seriesName')+' · '+recipeSlot(i,'worksheetName')+' · '+recipeSlot(i,'sourceKey')+' → '+recipeSlot(i,'sourceMetric');recipeSlots.append(li)}
   }
   function discardRecipe(){
-   recipe=null;recipeApplied=null;recipePending=false;recipeFile.value='';recipeStatus.textContent='';recipeSlots.replaceChildren();
+   resetReportDiagnostic();recipe=null;recipeApplied=null;recipePending=false;recipeFile.value='';recipeStatus.textContent='';recipeSlots.replaceChildren();
   }
   // Changing chart, sheet or column clears the applied mapping, not just the final approval.
   function invalidateRecipeMapping(){
@@ -142,7 +181,7 @@
    }
    add.disabled=recipePending||!!recipe||!files||rows.length>=maxTargets()||largeMode()&&slideChoices.filter(s=>s.eligible).length<5||dashboardMode()&&(!dashCatalog||dashCatalog.frames.filter(f=>f.eligible).length<3);preview.disabled=busy||!ready();
    stage.disabled=busy||!ready()||!proposal||proposal.kind!==expectedKind()||!proposal.candidates.length||selectedIds().length!==proposal.candidates.length||!allCoverageAcknowledged();ack.disabled=busy||!staged||staged.kind!==expectedKind()+'Review';
-   download.disabled=busy||!ready()||!staged||staged.kind!==expectedKind()+'Review'||!ack.checked||!allCoverageAcknowledged();
+   download.disabled=busy||!ready()||!staged||staged.kind!==expectedKind()+'Review'||!ack.checked||!allCoverageAcknowledged();reportDiagnosticButtons();
   }
   function rowMessage(row,message){row.note.textContent=message}
   function resetTarget(row){row.plan=null;row.selectedFrame=null;row.largeFrame=null;row.planPending=false;row.planToken++;row.series.replaceChildren(option('Choose a series…'));resetDeclarations(row)}
