@@ -462,6 +462,135 @@
   preview:async(file,identity,chartScope)=>{if(!chartScope)fail('Explicit chart scope required');const {descriptor,slideRoot}=await bodySelection(file,identity,chartScope);return {identity:descriptor.identity,body:descriptor.target,placement:descriptor.placement,series:[],...(!importer.slideVisible(slideRoot)?{hidden:true}:{})}},
   revise:(file,proposal,chartScope,opts)=>{if(!chartScope)fail('Explicit chart scope required');return reviseBodyMode(file,proposal,opts,chartScope)}
  });
+ // One narrow Office chart-workbook profile, only for the explicit frame +
+ // body proof. The reviewed style bytes have General XFs 0/1 (parent 0),
+ // applyBorder on XF 1, one border-only dxf and default-only slicer/timeline
+ // declarations. The digest covers namespaces, knownFonts, every extension,
+ // and all formatting children, including any the importer does not read.
+ const officeBorderStyle='0745458e196b14d0ca460cef55dabdfec467668478c9024d89599c522ebf7c4d';
+ async function proveOfficeBorder(target,book,verifyGeneralRef){
+  const reject=reason=>fail('Unverified Office border profile: '+reason);
+  const {identity,series,zip}=target,n=series.length;
+  if((n!==1&&n!==2)||identity.chartPart!=='ppt/charts/chart1.xml'||identity.workbookPart!=='ppt/embeddings/Microsoft_Excel_Worksheet'+(n===1?'':'1')+'.xlsx')reject('chart or workbook identity');
+  // Closed package graph: no orphan part, second table, filter cache, external
+  // data, or relationship with another owner. The ordinary ownership checks
+  // still run, including the separate presentation and slide visibility gates.
+  const fixed={
+   '[Content_Types].xml':'f6396e8807ac51978348d16b8f0af2f3fa0f79920fdf3e9c3d92c74c43e2eaa4',
+   '_rels/.rels':'73e5a29f48d5ab979eeda062493bc7e679265c1344ef936978b8becec5549497',
+   'xl/_rels/workbook.xml.rels':'353383fbe90f202be596bdf0a86439c704d7024f4f8c19ebc9d06b42a341dba1',
+   'xl/worksheets/_rels/sheet1.xml.rels':'ac2075ad5ad18eaee04da95ec4b12db9c771cc7cef61bcf1376be2026715d327',
+   'xl/theme/theme1.xml':'0c8f48efbaa9f9470fd12aea56b8b7f992d43343c84808b46a0d1738ca46c7ab',
+   'docProps/app.xml':'3750a270bd900186f3955335ccffd5c2b5abd2b44d0a981b27152e037ba819b8',
+   'xl/styles.xml':officeBorderStyle
+  };
+  const workbook='xl/workbook.xml',sheet='xl/worksheets/sheet1.xml',table='xl/tables/table1.xml',strings='xl/sharedStrings.xml',core='docProps/core.xml';
+  if(!eq([...book.entries.keys()].sort(),[...Object.keys(fixed),workbook,sheet,table,strings,core].sort()))reject('workbook inventory');
+  for(const [part,hash] of Object.entries(fixed))if(await digest(await book.part(part,16384))!==hash)reject(part);
+  const outer={
+   'ppt/charts/style1.xml':'568a5651e9c07eb9a80a8cb5fd288560e1c0499249c8d0e38565c348a28d4b0f',
+   'ppt/charts/colors1.xml':'04fefba7d31853fa0aa636e5c8b8e308fc3126a9b48a1f4490947fff91d5a92f',
+   'ppt/charts/_rels/chart1.xml.rels':n===1?'0f9350e86638770dad8cade173cbd68a2a0818976adfc08a0e01f3cf574031cf':'242cf6a127ab9f66ca1cfca8fc8648189d131018fdb857bbfef07e8e35035bfd'
+  };
+  for(const [part,hash] of Object.entries(outer))if(await digest(await zip.part(part,65536))!==hash)reject(part);
+  // A conflicting override can change how Office opens the very same
+  // bytes. Require the declared chart/style types and the ordinary XLSX
+  // default, without any override shadowing the workbook.
+  const types=await zip.xml('[Content_Types].xml'),expectedTypes=new Map([
+   ['xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+   ['/'+identity.chartPart,'application/vnd.openxmlformats-officedocument.drawingml.chart+xml'],
+   ['/ppt/charts/style1.xml','application/vnd.ms-office.chartstyle+xml'],
+   ['/ppt/charts/colors1.xml','application/vnd.ms-office.chartcolorstyle+xml']
+  ]);
+  if(types.localName!=='Types'||types.namespaceURI!=='http://schemas.openxmlformats.org/package/2006/content-types'||types.textContent.trim())reject('content types');
+  const declared=new Set();
+  for(const entry of kids(types)){
+   const key=entry.localName==='Default'?'Extension':entry.localName==='Override'?'PartName':null;
+   const name=key&&attr(entry,key),type=attr(entry,'ContentType');
+   if(!name||!type||key==='Extension'&&!/^[a-z0-9]+$/i.test(name)||entry.namespaceURI!==types.namespaceURI||kids(entry).length||declared.has(name.toLowerCase())||
+      Array.from(entry.attributes).some(a=>a.namespaceURI!==null||![key,'ContentType'].includes(a.localName)))reject('ambiguous content type');
+   declared.add(name.toLowerCase());
+   if(key==='PartName'&&(!name.startsWith('/')||'/'+importer.safePart('',name)!==name||name.toLowerCase()==='/'+identity.workbookPart.toLowerCase()))reject('workbook override or part alias');
+   if(expectedTypes.get(name)===type)expectedTypes.delete(name);
+  }
+  if(expectedTypes.size)reject('chart or workbook content type');
+  const owners=new Map([[identity.chartPart,identity.slidePart],[identity.workbookPart,identity.chartPart],['ppt/charts/style1.xml',identity.chartPart],['ppt/charts/colors1.xml',identity.chartPart]]);
+  const remaining=new Set(owners.keys());
+  for(const path of zip.entries.keys())if(/\.rels$/i.test(path)){
+   const base=path==='_rels/.rels'?'':path.replace(/\/_rels\//,'/').replace(/\.rels$/,'');
+   const root=await zip.xml(path),ids=new Set();
+   if(!path.endsWith('.rels')||base&&!zip.entries.has(base)||root.localName!=='Relationships'||root.namespaceURI!=='http://schemas.openxmlformats.org/package/2006/relationships'||root.textContent.trim())reject('relationship root');
+   for(const link of kids(root)){
+    const id=attr(link,'Id'),mode=attr(link,'TargetMode'),uri=attr(link,'Target');
+    if(link.namespaceURI!==root.namespaceURI||link.localName!=='Relationship'||kids(link).length||!id||ids.has(id.toLowerCase())||!uri||uri!==uri.trim()||mode!==null||Array.from(link.attributes).some(a=>a.namespaceURI!==null||!['Id','Type','Target'].includes(a.localName)))reject('relationship');
+    ids.add(id.toLowerCase());
+    const part=importer.safePart(base,uri);
+    if(part===identity.chartPart&&(attr(link,'Type')!=='http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart'||id!==identity.chartRelId))reject('chart relationship type or identity');
+    for(const [name,parent] of owners)if(name.toLowerCase()===part.toLowerCase()&&(part!==name||base!==parent||!remaining.delete(name)))reject('shared part');
+   }
+  }
+  if(remaining.size)reject('missing owner');
+
+  // Fingerprint the exact XML surrounding the variable fields. Only inert
+  // identifiers, plain core metadata and the leaf values checked below may
+  // vary. These strings are read-only evidence and never used for output.
+  const check=async(text,hash,part)=>{if(await digest(encoder.encode(text))!==hash)reject(part)};
+  const read=async path=>decoder.decode(await book.part(path,16384));
+  const identifiers=new Set();
+  const ids=text=>text.replace(/((?:xr:uid|xr3:uid|xr2:uid|documentId)="(?:13_ncr:1801_)?)\{[A-F0-9]{8}(?:-[A-F0-9]{4}){3}-[A-F0-9]{12}\}"/g,(raw,prefix)=>{
+   const id=raw.slice(prefix.length,-1);
+   if(identifiers.has(id)||!/[1-9A-F]/.test(id))reject('duplicate or empty identifier');
+   identifiers.add(id);
+   return prefix+'{}"';
+  });
+  await book.xml(core);
+  await check((await read(core)).replace(/>[^<>]*<\//g,'></'),'c1fb74e04f2f64cb2e5b4539685c5252b34a8bcb0a7fdd6a036e4e14027309f0',core);
+  await check(ids(await read(workbook)),'751d10db14abc63e6fecf269ba25f374cf03ab323637bfd128dfaeabc6639081',workbook);
+  const shape=(text,pattern,slot,count)=>{
+   let hits=0;
+   const result=text.replace(pattern,()=>{hits++;return slot});
+   if(hits!==count||text.includes(slot))reject('unexpected or missing XML value');
+   return result;
+  };
+  const profile=(one,two)=>n===1?one:two;
+  await check(shape(ids(await read(sheet)),/<v>[0-9.eE+-]+<\/v>/g,'<v/>',4*(n+1)),profile('97190e1564105dff1349d4186041531dead2d3bac9e4e1dee021e26ef6ba5bb9','397cbb68b6978fe54f7e892d9a473461d58ce015159494d0ca98d1577cce412f'),sheet);
+  await check(shape(ids(await read(table)),/ name="[^"<>]+"\/>/g,' name=""/>',n+1),profile('e1a4df2e54cd32eff5ae4ce294a4f43cb98a1be2130ae58ce8564373ef38fee3','1d9d4ba4579409d85aea5e81b0abeff6d3007b721f56635d31aaee82314eca87'),table);
+  await check(shape(await read(strings),/<t>[^<>]+<\/t>/g,'<t/>',n+4),profile('16096446e503dd9a0a3ff7cf3eef888885d587f330ea5343f3e13cf5049a51ad','ce9ab5dafbad64c6e1a0441dc57c4f0d7db6f9644476d4ca46890227d92ba76f'),strings);
+  const chart=decoder.decode(await zip.part(identity.chartPart,65536));
+  await check(shape(chart,/<c:v>[^<>]+<\/c:v>/g,'<c:v/>',7*n),profile('3961184ebc4ac7742a0790878163303cb0bbcc187df7bd7a26c246a2e641e099','3f4952183a303896cff363250d529166aad4ed0f6bdbad8f983013fc4dc9f8ac'),'chart, references or cache structure');
+
+  // Resolve the attached border, table, literal labels and every physical
+  // cell independently of the candidate mapping. This includes the series
+  // *other* than the one whose unchanged proof was requested.
+  const tab=await book.xml(table),cols=all(tab,'tableColumn'),labels=all(await book.xml(strings),'t').map(t=>t.textContent);
+  if(attr(tab,'tableBorderDxfId')!=='0'||attr(tab,'ref')!=='A1:'+profile('B','C')+'4'||new Set(cols.map(c=>attr(c,'id'))).size!==n+1)reject('table range or border');
+  if(labels.length!==n+4||labels.some(s=>!safeText(s)||/_x[0-9a-f]{4}_|[\p{Cf}\p{Cc}]/iu.test(s))||new Set(labels.map(s=>s.toLowerCase())).size!==labels.length)reject('ambiguous labels');
+  const used=new Set(),physical=new Map();
+  for(const cell of all(await book.xml(sheet),'c')){
+   const address=attr(cell,'r'),raw=child(cell,'v')?.textContent;
+   if(attr(cell,'s')!=='1'||physical.has(address)||!raw)reject('cell identity or style');
+   verifyGeneralRef('1');
+   if(address.endsWith('1')||address.startsWith('A')){
+    if(attr(cell,'t')!=='s'||!/^[0-5]$/.test(raw)||!labels[+raw]||used.has(raw))reject('string reference');
+    used.add(raw);physical.set(address,labels[+raw]);
+   }else{
+    if(attr(cell,'t')!==null||String(parseNumericEdit(raw))!==raw)reject('noncanonical input number');
+    physical.set(address,raw);
+   }
+  }
+  const headers=cols.map(c=>attr(c,'name')),categories=['A2','A3','A4'].map(a=>physical.get(a));
+  if(used.size!==labels.length||!eq(headers,'ABC'.slice(0,n+1).split('').map(c=>physical.get(c+'1'))))reject('table labels');
+  const numericLeaves=[...chart.matchAll(/<c:numCache>(.*?)<\/c:numCache>/gs)].flatMap(m=>[...m[1].matchAll(/<c:v>([^<>]+)<\/c:v>/g)].map(v=>v[1]));
+  if(numericLeaves.length!==3*n)reject('numeric cache count');
+  const native=kids(target.group,'ser');
+  if(native.length!==n||all(target.chartRoot,'f').length!==n*3)reject('unexpected chart reference');
+  for(const [i,s] of series.entries()){
+   const col='BC'[i],formula='Sheet1!$'+col+'$2:$'+col+'$4',values=[2,3,4].map(r=>physical.get(col+r));
+   if(!eq(numericLeaves.slice(3*i,3*i+3),values)||s.id!==String(i)||s.formula!==formula||s.name!==headers[i+1]||!eq(s.categories,categories)||!eq(s.values,values.map(parseNumericEdit)))reject('series identity or values');
+   if(!eq(all(native[i],'f').map(v=>v.textContent),['Sheet1!$'+col+'$1','Sheet1!$A$2:$A$4',formula])||!eq(all(native[i],'v').map(v=>v.textContent),[s.name,...categories,...values]))reject('series formulas or raw cache');
+   verifyExclusiveCells(target,s,[0,1,2].map(rowIndex=>({rowIndex})));
+  }
+ }
  // Read-only proof for a genuinely unchanged series in the separate larger
  // report coverage lane. Never constructs a draft, replacement or archive.
  async function verifyUnchangedSeriesMode(file,identity,binding,lexical=false,scope=null){
@@ -534,27 +663,41 @@
   const styleEdges=relationshipEdges.filter(e=>e.base===workbookPath&&e.type===officeRel+'styles');
   if(styleEdges.length>1)fail('Unchanged embedded style relationships are ambiguous.');
   for(const type of ['sharedStrings','theme']){const entries=relationshipEdges.filter(e=>e.base===workbookPath&&e.type===officeRel+type);if(entries.length>1)fail('Unchanged embedded metadata relationships are ambiguous.');for(const e of entries)owner(e.part,workbookPath,e.type)}
-  let styleSheet=null,pinnedDefault=false;
+  let styleSheet=null,pinnedDefault=false,officeBorder=false;
   // No differential/conditional formatting may change the effective General
   // interpretation of this newly acknowledged unchanged source series.
   const directText=node=>Array.from(node.childNodes||[]).filter(n=>n.nodeType===3||n.nodeType===4).map(n=>n.nodeValue||'').join('');
   function validateStyleStructure(style){
    const allowed=['numFmts','fonts','fills','borders','cellStyleXfs','cellXfs','cellStyles','dxfs','tableStyles','colors'],seen=new Set();
-   if(!attrsOnly(style,[])||directText(style).trim())fail('Unchanged embedded style sheet structure is unsupported.');
+   if(officeBorder)allowed.push('extLst');
+   const ignorable=a=>officeBorder&&a.namespaceURI==='http://schemas.openxmlformats.org/markup-compatibility/2006'&&a.localName==='Ignorable'&&a.value==='x14ac x16r2 xr';
+   if(!attrsOnly(style,[],ignorable)||directText(style).trim())fail('Unchanged embedded style sheet structure is unsupported.');
    for(const child of kids(style)){if(child.namespaceURI!==ss||!allowed.includes(child.localName)||seen.has(child.localName))fail('Unchanged embedded style sheet structure is unsupported.');seen.add(child.localName)}
    const dxfs=kids(style,'dxfs')[0],tableStyles=kids(style,'tableStyles')[0];
-   if(all(style,'dxf').length||all(style,'dxfs').length>(dxfs?1:0)||dxfs&&(!attrsOnly(dxfs,['count'])||strictAttr(dxfs,'count')!=='0'||kids(dxfs).length||dxfs.textContent.trim()))fail('Unchanged embedded differential numeric styles are unsupported.');
+   if(officeBorder){
+    // Check the meanings as well as pinning the precise serialization.
+    const dxf=one(all(style,'dxf'),'Expected a single border differential.'),border=child(dxf,'border');
+    if(attr(dxfs,'count')!=='1'||kids(dxfs).length!==1||child(dxfs,'dxf')!==dxf||kids(dxf).length!==1||!border||all(style,'numFmt').length||
+       !eq(kids(border).map(e=>e.localName),['left','right','top','bottom'])||kids(border).some(e=>attr(e,'style')!=='thin'||attr(child(e,'color'),'indexed')!=='12'))fail('Unsupported Office border differential.');
+    const extensions=kids(child(style,'extLst'));
+    for(const [i,name,field,expected] of [[0,'slicerStyles','defaultSlicerStyle','SlicerStyleLight1'],[1,'timelineStyles','defaultTimelineStyle','TimeSlicerStyleLight1']]){
+     const entry=child(extensions[i],name);
+     if(extensions.length!==2||kids(extensions[i]).length!==1||!entry||kids(entry).length||attr(entry,field)!==expected)fail('Active or unknown Office style extension.');
+    }
+   }else if(all(style,'dxf').length||all(style,'dxfs').length>(dxfs?1:0)||dxfs&&(!attrsOnly(dxfs,['count'])||strictAttr(dxfs,'count')!=='0'||kids(dxfs).length||dxfs.textContent.trim()))fail('Unchanged embedded differential numeric styles are unsupported.');
    if(tableStyles&&(!attrsOnly(tableStyles,['count','defaultTableStyle','defaultPivotStyle'])||strictAttr(tableStyles,'count')!=='0'||kids(tableStyles).length||tableStyles.textContent.trim()))fail('Unchanged embedded custom table styles are unsupported.');
   }
   if(styleEdges.length){const path=styleEdges[0].part;owner(path,workbookPath,officeRel+'styles');const bytes=await book.part(path,workbookLimit);styleSheet=await book.xml(path);
    if(styleSheet.namespaceURI!==ss||styleSheet.localName!=='styleSheet')fail('Unchanged embedded style sheet is invalid.');
    // The pinned generator's exact known implicit default General stylesheet
    // has no cell XF at all; accept only absent cell style references for it.
-   pinnedDefault=await digest(bytes)==='c737200fb789bcf5b0e8f5b7f6b689431d0ba89e975cd49711a2bbbc2ffd6044';
+   const styleHash=await digest(bytes);
+   officeBorder=!!scope&&lexical&&path==='xl/styles.xml'&&styleHash===officeBorderStyle;
+   pinnedDefault=styleHash==='c737200fb789bcf5b0e8f5b7f6b689431d0ba89e975cd49711a2bbbc2ffd6044';
    if(!pinnedDefault)validateStyleStructure(styleSheet);
   }else if([...book.entries.keys()].some(n=>/^xl\/styles\.xml$/i.test(n)))fail('Unchanged embedded style sheet is unlinked.');
   function styleCollection(root,name,childName){
-   const groups=kids(root,name);if(groups.length!==1||groups[0].namespaceURI!==ss||!attrsOnly(groups[0],['count']))fail('Unchanged embedded style collection is missing or ambiguous.');
+   const groups=kids(root,name);if(groups.length!==1||groups[0].namespaceURI!==ss||!attrsOnly(groups[0],['count'],a=>officeBorder&&name==='fonts'&&a.namespaceURI==='http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac'&&a.localName==='knownFonts'&&a.value==='1'))fail('Unchanged embedded style collection is missing or ambiguous.');
    const n=strictAttr(groups[0],'count'),list=kids(groups[0]);
    if(!uint(n)||Number(n)!==list.length||list.some(e=>e.namespaceURI!==ss||e.localName!==childName))fail('Unchanged embedded style collection is invalid.');
    return list;
@@ -582,6 +725,14 @@
    const parent=general(xf,false);general(baseXfs[Number(parent)],true);verifiedStyleRefs.add(index);
   }
 
+  if(officeBorder)await proveOfficeBorder(target,book,verifyGeneralRef);
+  else if(scope){
+   // A missing, replaced or stripped stylesheet cannot resolve dxf references.
+   for(const edge of relationshipEdges.filter(e=>e.type===officeRel+'table')){
+    const table=await book.xml(edge.part);
+    if([table,...table.querySelectorAll('*')].some(node=>Array.from(node.attributes).some(a=>/dxf/i.test(a.localName))))fail('Unresolved embedded table differential style.');
+   }
+  }
   if(doc.namespaceURI!==ss||selected.namespaceURI!==ss)fail('Unchanged embedded workbook worksheet namespace is invalid.');
   for(const n of all(doc,'sheet'))visibilityAttribute(n,'state',v=>v==='visible');
   const clear=v=>['0','false'].includes(v),positive=v=>/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(v)&&Number.isFinite(Number(v))&&Number(v)>0;
