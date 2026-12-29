@@ -157,6 +157,47 @@
   await fresh(p,x,c,check);return {file:new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}),sha256,changedParts:parts,changedWorkbookParts:[twoOut.sheet],verifiedUnchangedParts:untouched,verifiedUnchangedWorkbookParts:inner};
  }
  const withTwoSeries=Object.freeze({preview:twoPreview,stageSelection:twoStageSelection,revise:twoRevise});
- const api=Object.freeze({preview,stageSelection,revise,withTwoSeries});
+ // Explicit coverage mode: the second series has no numerical edits. The
+ // first series still requires changed values and an exact separate callout.
+ // The selected second series and every physical numeric cell are independently
+ // verified, reviewed, and re-hashed after the shared chart/workbook changes.
+ const unchangedKind='nativeSourceBoundCalloutWithUnchangedSecondSeries';
+ async function prepareUnchanged(p,x,input,check,JSZip){
+  const t=clone(input);if(!Revision.verifyUnchangedSeriesCells||!keys(t,['chart','body','selection','mapping','secondMapping','declarationsConfirmed','narrative'])||!keys(t.secondMapping,mappingKeys))fail('Choose an explicit second unchanged series, mapping and separate fixed callout.');
+  const {secondMapping:second,...firstInput}=t,m=t.mapping;
+  if(!t.chart?.identity||!t.body?.identity||t.chart.identity.slideNumber===t.body.identity.slideNumber)fail('Unchanged second series coverage requires a separate verified chart-free body slide.');
+  if(!keys(m,mappingKeys)||m.seriesId===second.seriesId||m.sourceMetric===second.sourceMetric||m.sourceKey!==second.sourceKey||![second.seriesName,second.sourceMetric].every(safeLabel)||['chartUnit','sourceUnit','chartPeriod','sourcePeriod'].some(k=>m[k]!==second[k]))fail('Choose a distinct second series and metric, one category column and matching units and current periods.');
+  const r1=Import.range(m.formula),r2=Import.range(second.formula);if(r1.sheet!==r2.sheet||r1.cells.some(c=>r2.cells.includes(c)))fail('Explicit series must use distinct numerical ranges in the same verified embedded worksheet.');
+  const first=await prepare(p,x,firstInput,check,JSZip),i=t.chart.identity,plan=await Revision.preview(first.original,i.slideNumber),verified=await Workbook.preview(plan,first.source,t.selection,second),sv=verified.sourceProposal,f=first.proposal;
+  if(!same(plan.identity,i)||verified.sourceSHA256!==first.sourceSHA256||!same(verified.selection,t.selection)||!same(sv.mapping,second)||sv.planSHA256!==f.source.planSHA256||sv.sourceSHA256!==f.source.selectedTextSHA256||sv.summary.matched!==f.source.summary.matched)fail('Independent unchanged second-series source scope differs.');
+  if(sv.candidates.length||sv.summary.changed!==0||sv.summary.unchanged!==sv.summary.matched||sv.summary.matched<1||sv.summary.matched>maxRows)fail('Second series is not wholly unchanged. Turn off unchanged coverage to review edits to both series.');
+  const selected=plan.series.filter(s=>s.id===second.seriesId&&s.name===second.seriesName&&s.formula===second.formula);if(selected.length!==1||selected[0].values.length!==sv.summary.matched||selected[0].values.some(n=>!Revision.validNativeNumber(n)||Object.is(n,-0)))fail('Exact unchanged series and verified values differ.');
+  const native=selected[0],binding={seriesId:second.seriesId,seriesName:second.seriesName,formula:second.formula};check();const proof=await Revision.verifyUnchangedSeriesCells(first.original,i,binding),table=await Workbook.readSelectedGeneral(first.source,t.selection),mappingEvidence=Workbook.mappingEvidence(table,second,'general');
+  if(!same(proof.identity,i)||!same(proof.series,binding)||proof.verifiedRows!==sv.summary.matched||!same(proof.cellSHA256.map(c=>c.address),r2.cells)||!same(table.selection,t.selection)||table.rows.length!==sv.summary.matched)fail('Physical unchanged second-series and source coverage differ.');
+  const k=table.headers.indexOf(second.sourceKey),v=table.headers.indexOf(second.sourceMetric),seen=new Map();if(k<0||v<0||k===v)fail('Explicit unchanged source columns missing.');
+  for(const [idx,row] of table.rows.entries()){if(table.types[idx][k]!=='text'||table.types[idx][v]!=='numeric'||seen.has(row[k]))fail('Unchanged source category or raw General metric is ambiguous.');seen.set(row[k],idx)}
+  const rows=native.categories.map((category,j)=>{const at=seen.get(category),raw=table.rows[at]?.[v],value=Revision.parseNumericEdit(raw);if(!seen.has(category)||!Revision.validNativeNumber(value)||Object.is(value,-0)||value!==native.values[j])fail('Unchanged second-series source value differs from the exact original native value.');return {category,value,sourceRecord:at+2,sourceColumn:v+1,sourceHeader:second.sourceMetric,raw,cell:r2.cells[j]}});
+  const coverage={id:'unchanged-series-'+i.slideNumber+'-'+second.seriesId,checked:false,kind:'unchangedSeries',slideNumber:i.slideNumber,seriesId:second.seriesId,seriesName:second.seriesName,matched:rows.length,rows,mapping:second,sourceMapping:mappingEvidence,planSHA256:sv.planSHA256,selectedTextSHA256:sv.sourceSHA256,proof};
+  const firstValues=f.candidates.filter(c=>c.kind==='seriesValue'),body=f.candidates.filter(c=>c.kind==='bodyText');if(!firstValues.length||body.length!==1||f.candidates.some(c=>c.checked!==false))fail('First series and fixed body must have exact unchecked changes.');
+  const candidates=[...firstValues,coverage,...body];approvedIds(candidates.map(c=>c.id));const proposal=freeze({...f,kind:unchangedKind,source:{...f.source,secondMapping:second},candidates,warnings:['Every changed first-series value and fixed callout requires approval. Explicitly acknowledge every matched unchanged second-series row as one coverage item.','The second series and its physical native cells are verified unchanged; no second-series value is rewritten.']});check();return {...first,firstProposal:f,firstInput,proposal,coverage};
+ }
+ async function unchangedPreview(p,x,input,{JSZip=root.JSZip}={}){const check=deadline(),c=await prepareUnchanged(p,x,input,check,JSZip);await fresh(p,x,c,check);return c.proposal}
+ async function unchangedBuildStage(c,reviewed,ids,check){
+  if(!same(c.proposal,reviewed))fail('Original, source, unchanged coverage or reviewed callout changed; preview again.');const wanted=c.proposal.candidates.map(v=>v.id);approvedIds(ids,wanted);check();
+  const firstIds=c.firstProposal.candidates.map(v=>v.id),firstStage=await buildStage({...c,proposal:c.firstProposal},c.firstProposal,firstIds,check);return freeze({kind:unchangedKind+'Review',originalSHA256:c.originalSHA256,sourceSHA256:c.sourceSHA256,reviewedProposalSHA256:await fingerprint(c.proposal),selectedIds:wanted,acknowledgedUnchangedSecond:c.coverage.id,firstStage});
+ }
+ async function unchangedStage(p,x,input,proposal,ids,{JSZip=root.JSZip}={}){const chosen=approvedIds(ids),reviewed=clone(proposal),check=deadline(),c=await prepareUnchanged(p,x,input,check,JSZip),proof=await unchangedBuildStage(c,reviewed,chosen,check);await fresh(p,x,c,check);return proof}
+ async function unchangedRevise(p,x,input,proposal,staged,{approveAll=false,JSZip=root.JSZip}={}){
+  if(approveAll!==true)fail('Explicitly approve the complete changed first-series, unchanged second-series coverage, and fixed callout.');const ids=approvedIds(staged?.selectedIds),approved=clone(staged),reviewed=clone(proposal),check=deadline(),c=await prepareUnchanged(p,x,input,check,JSZip),current=await unchangedBuildStage(c,reviewed,ids,check);if(!same(current,approved))fail('Final unchanged second-series acknowledgment or review changed; preview, stage and approve again.');
+  const i=c.firstInput.chart.identity,b=c.firstInput.body,parts=[i.chartPart,i.workbookPart,b.identity.slidePart],baseline=c.coverage.proof,original=checkedZip(new Uint8Array(await c.original.arrayBuffer()));check();
+  const result=await c.engine.revise(c.original,c.mixedInput,c.mixedProposal,current.firstStage.mixedStage,{approveAll:true,JSZip}),out=await verifiedOutput(result,parts);if(out.sheet!==baseline.sheetPart)fail('Changed first series and unchanged second series must share the same exact worksheet.');
+  const untouched=await compareScope(original,out.zip,parts),oldInner=checkedZip(await original.part(i.workbookPart,maxExpanded),8*MiB),newInner=checkedZip(await out.zip.part(i.workbookPart,maxExpanded),8*MiB),inner=await compareScope(oldInner,newInner,[out.sheet],8*MiB);
+  const file=new File([out.bytes],'combined.pptx'),after=await Revision.verifyUnchangedSeriesCells(file,{...i,sha256:result.sha256},baseline.series);check();
+  if(!same(after.identity,{...baseline.identity,sha256:result.sha256})||!same(after.series,baseline.series)||after.verifiedRows!==baseline.verifiedRows||after.sheetPart!==baseline.sheetPart||after.seriesSHA256!==baseline.seriesSHA256||!same(after.cellSHA256,baseline.cellSHA256))fail('Final unchanged second-series lexical chart or workbook cell bytes differ.');
+  const body=await Revision.previewSlideBody(file,{...b.identity,sha256:result.sha256});if(body.body.text!==c.firstProposal.narrative.afterText||!same(body.placement,b.placement))fail('Final fixed callout differs.');
+  await fresh(p,x,c,check);return {...result,verifiedUnchangedParts:untouched,verifiedUnchangedWorkbookParts:inner,verifiedUnchangedSecondSeries:{series:after.series,verifiedRows:after.verifiedRows,seriesSHA256:after.seriesSHA256,cellSHA256:after.cellSHA256}};
+ }
+ const withUnchangedSecond=Object.freeze({preview:unchangedPreview,stageSelection:unchangedStage,revise:unchangedRevise});
+ const api=Object.freeze({preview,stageSelection,revise,withTwoSeries,withUnchangedSecond});
  if(common)module.exports=api;else root.PptxNativeSourceChartBody=api;
 })(globalThis);

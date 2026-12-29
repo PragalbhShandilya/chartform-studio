@@ -464,7 +464,7 @@
  });
  // Read-only proof for a genuinely unchanged series in the separate larger
  // report coverage lane. Never constructs a draft, replacement or archive.
- async function verifyUnchangedSeries(file,identity,binding){
+ async function verifyUnchangedSeriesMode(file,identity,binding,lexical=false){
   if(!identity||Object.hasOwn(identity,'chartRelId')||identity.kind||!binding||Object.keys(binding).length!==3||!['seriesId','seriesName','formula'].every(k=>Object.hasOwn(binding,k)&&typeof binding[k]==='string'))fail('Choose one explicit ordinary native series for unchanged coverage');
   const target=await inspectTarget(file,identity.slideNumber);
   if(!sameFields(identity,target.identity)||!importer.slideVisible(target.slideRoot)||!['bar','horizontal','line'].includes(target.slide.project.type))fail('Unchanged selected native chart identity or visibility changed');
@@ -625,9 +625,11 @@
 
   if(lk(cache,'pt').length!==series.values.length||kids(domCache,'pt').length!==series.values.length)fail('Unchanged physical cache count differs.');
   if(sheet.cells.length!==series.values.length)fail('Unchanged worksheet cell range changed');
+  const selectedCells=[];
   for(const [i,value] of series.values.entries()){
    const point=one(lk(cache,'pt').filter(n=>la(n,'idx')===String(i)),'Unchanged chart cache point is ambiguous'),cell=one(cells.filter(n=>la(n,'r')===sheet.cells[i]),'Unchanged workbook cell is ambiguous');
    if(lc(cell,'f')||la(cell,'t')&&!['n'].includes(la(cell,'t')))fail('Unchanged workbook cell is not a finite input');
+   if(lexical)selectedCells.push({address:sheet.cells[i],start:cell.start,end:cell.end});
    const domPoint=one(kids(domCache,'pt').filter(n=>attr(n,'idx')===String(i)),'Unchanged DOM cache point is ambiguous'),domCell=one(domCells.filter(n=>attr(n,'r')===sheet.cells[i]),'Unchanged DOM worksheet cell is ambiguous');
    const chartValue=direct(domPoint,'v',chartNS),cellValue=direct(domCell,'v',ss),cellType=strictAttr(domCell,'t');
    if(domPoint.namespaceURI!==chartNS||domCell.namespaceURI!==ss||!attrsOnly(domPoint,['idx'])||strictAttr(domPoint,'idx')!==String(i)||!attrsOnly(domCell,['r','s','t'])||!([null,'n'].includes(cellType))||!attrsOnly(chartValue,[])||!attrsOnly(cellValue,[])||kids(domPoint).length!==1||kids(domCell).length!==1||directText(domPoint).trim()||directText(domCell).trim()||kids(chartValue).length||kids(cellValue).length||parseNumericEdit(chartValue.textContent.trim())!==value||parseNumericEdit(cellValue.textContent.trim())!==value)fail('Unchanged physical DOM value or attribute differs from the verified series.');
@@ -635,8 +637,15 @@
    for(const [xml,node] of [[chartXML,one(lk(point,'v'),'Unchanged chart cache value is ambiguous')],[sheetXML,one(lk(cell,'v'),'Unchanged worksheet value is ambiguous')]])if(parseNumericEdit(spanText(xml,node).trim())!==value)fail('Unchanged physical XML value differs from the verified series');
   }
   const [chartSHA256,workbookSHA256,worksheetSHA256]=await Promise.all([digest(chartBytes),digest(bookBytes),digest(sheetBytes)]);
-  return {identity:structuredClone(target.identity),series:{seriesId:series.id,seriesName:series.name,formula:series.formula},verifiedRows:series.values.length,chartSHA256,workbookSHA256,worksheetSHA256};
+  const proof={identity:structuredClone(target.identity),series:{seriesId:series.id,seriesName:series.name,formula:series.formula},verifiedRows:series.values.length,chartSHA256,workbookSHA256,worksheetSHA256};
+  // Existing distinct-chart unchanged proof stays identical. The additional
+  // shared-chart lane hashes the exact selected full series and each native
+  // cell XML span, rather than pretending the whole chart/workbook is unchanged.
+  if(lexical){const seriesSHA256=await digest(encoder.encode(chartXML.slice(selectedSeries.start,selectedSeries.end))),cellSHA256=await Promise.all(selectedCells.map(async c=>({address:c.address,sha256:await digest(encoder.encode(sheetXML.slice(c.start,c.end)))})));return {...proof,sheetPart:sheet.path,seriesSHA256,cellSHA256}}
+  return proof;
  }
+ const verifyUnchangedSeries=(file,identity,binding)=>verifyUnchangedSeriesMode(file,identity,binding);
+ const verifyUnchangedSeriesCells=(file,identity,binding)=>verifyUnchangedSeriesMode(file,identity,binding,true);
  async function revise(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
   if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');const identity=proposal?.identity,change=proposal?.change;
   if(!identity||!change||!['title','seriesValues'].includes(change.kind))fail('Choose exactly one previewed title or series-value revision');
@@ -698,5 +707,5 @@
   }
   return {identity:plan.identity,change,report};
  }
- const api={preview,previewFrame,listChartFrames,verifyUnchangedSeries,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,chartBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
+ const api={preview,previewFrame,listChartFrames,verifyUnchangedSeries,verifyUnchangedSeriesCells,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,chartBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
 })();
