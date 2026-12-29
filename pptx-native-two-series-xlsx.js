@@ -22,8 +22,9 @@
  const asFile=blob=>new File([blob],'original.pptx',{type:pptxType});
  const direct=(n,name,ns)=>{const list=Array.from(n?.children||[]).filter(x=>x.localName===name);if(list.length!==1||list[0].namespaceURI!==ns)fail('Missing or ambiguous '+name);return list[0]};
  function exactTarget(input,scoped=false){
-  const t=structuredClone(input),i=t?.identity,f=t?.frameIdentity,m=t?.mappings;
-  if(!keys(t,['identity','frameIdentity','geometry','selection','mappings',...(scoped?['bodyScope']:[])])||!keys(i,idKeys)||!keys(f,[...idKeys,'chartRelId'])||!sha(i.sha256)||!Number.isInteger(i.slideNumber)||i.slideNumber<1||i.slideNumber>30||!nat(i.frameId)||!['slidePart','chartPart','workbookPart'].every(k=>typeof i[k]==='string'&&i[k])||!same(i,Object.fromEntries(idKeys.map(k=>[k,f[k]])))||typeof f.chartRelId!=='string'||!f.chartRelId||!geometry(t.geometry)||!sha(t.selection?.sourceSHA256)||t.selection.selectable!==true)fail('Choose one exact ordinary native slide, verified frame placement and visible worksheet');
+  const declared=input&&Object.getOwnPropertyDescriptor(input,'sourceNumberMode');if(declared&&(!declared.enumerable||!Object.hasOwn(declared,'value')||declared.value!=='plain-number-display-1-4'||scoped))fail('Choose explicit supported plain Number source mode only for ordinary two-series refresh.');
+  const t=structuredClone(input),i=t?.identity,f=t?.frameIdentity,m=t?.mappings,plain=!scoped&&t?.sourceNumberMode==='plain-number-display-1-4';
+  if(!keys(t,['identity','frameIdentity','geometry','selection','mappings',...(scoped?['bodyScope']:[]),...(plain?['sourceNumberMode']:[])])||!keys(i,idKeys)||!keys(f,[...idKeys,'chartRelId'])||!sha(i.sha256)||!Number.isInteger(i.slideNumber)||i.slideNumber<1||i.slideNumber>30||!nat(i.frameId)||!['slidePart','chartPart','workbookPart'].every(k=>typeof i[k]==='string'&&i[k])||!same(i,Object.fromEntries(idKeys.map(k=>[k,f[k]])))||typeof f.chartRelId!=='string'||!f.chartRelId||!geometry(t.geometry)||!sha(t.selection?.sourceSHA256)||t.selection.selectable!==true)fail('Choose one exact ordinary native slide, verified frame placement and visible worksheet');
   if(!Array.isArray(m)||m.length!==2||m.some(x=>!keys(x,mappingKeys)||mappingKeys.some(k=>!safeLabel(x[k]))||!nums(x.seriesId)||x.sourceKey===x.sourceMetric||x.chartUnit!==x.sourceUnit||x.chartPeriod!==x.sourcePeriod))fail('Choose exactly two explicit series, columns and matching chart/source units and periods');
   if(m[0].seriesId===m[1].seriesId||m[0].sourceMetric===m[1].sourceMetric||m[0].sourceKey!==m[1].sourceKey||m[0].chartUnit!==m[1].chartUnit)fail('Choose distinct series and metric columns, one exact category column and one compatible chart-axis unit');
   if(scoped&&(!keys(t.bodyScope,['identity','placement','target'])||t.bodyScope.identity?.sha256!==i.sha256||t.bodyScope.identity?.slideNumber!==i.slideNumber||t.bodyScope.identity?.slidePart!==i.slidePart))fail('Choose an exact same-slide body with the selected chart frame.');
@@ -88,27 +89,43 @@
  const idFor=(i,seriesId,rowId)=>'slide-'+i.slideNumber+':series-'+seriesId+':'+rowId;
  async function prepare(pptx,xlsx,input,scoped=false){
   const target=exactTarget(input,scoped),[original,source]=await Promise.all([capture(pptx,'.pptx',25*MiB,pptxType),capture(xlsx,'.xlsx',2*MiB,xlsxType)]),zip=await archive(original),{plan,frame,selected}=await planFor(original,zip,target),physical=await embeddedTarget(zip,target,selected);
-  const table=await Workbook.readSelectedGeneral(source,target.selection);if(!eq(table.selection,target.selection))fail('General worksheet identity changed');
+  const plain=target.sourceNumberMode==='plain-number-display-1-4',table=await (plain?Workbook.readSelectedPlainNumberEvidence(source,target.selection):Workbook.readSelectedGeneral(source,target.selection));if(!eq(table.selection,target.selection))fail('Verified worksheet identity changed');
+  const mappedColumns=target.mappings.map(m=>table.headers.indexOf(m.sourceMetric)+1);
+  if(plain&&table.formatEvidence.some(e=>e.numberFormatId!==0&&!mappedColumns.includes(e.sourceColumn)))fail('Plain Number opt-in only supports formatted cells in the two explicitly mapped metric columns.');
   const entries=[];
   for(const [j,mapping] of target.mappings.entries()){
    const verified=await Workbook.preview(plan,source,target.selection,mapping),p=verified.sourceProposal;
    if(verified.sourceSHA256!==target.selection.sourceSHA256||!eq(verified.selection,target.selection)||!p.candidates.length)fail('Each selected series needs a changed value and current verified worksheet identity');
-   const series=selected[j],range=physical.ranges[j],candidates=p.candidates.map(c=>({...structuredClone(c),id:idFor(plan.identity,series.id,c.id),seriesId:series.id,seriesName:series.name,worksheet:target.selection.name}));
-   entries.push({mapping,verified,sourceMapping:Workbook.mappingEvidence(table,mapping,'general'),seriesId:series.id,range,candidates,edits:p.candidates.map(c=>({rowIndex:c.rowIndex,expected:c.before,value:c.after}))});
+   const series=selected[j],range=physical.ranges[j],evidence=plain?table.formatEvidence.filter(e=>e.sourceColumn===mappedColumns[j]):null;
+   if(plain&&(evidence.length!==table.rows.length||evidence.some((e,i)=>e.sourceRecord!==i+2||e.rawLexical!==table.rows[i][mappedColumns[j]-1]||![0,1,2,3,4].includes(e.numberFormatId))))fail('Exact raw source cell format evidence is incomplete.');
+   const candidates=p.candidates.map(c=>{const fmt=plain?evidence[c.sourceRecord-2]:null;if(plain&&(!fmt||fmt.rawLexical!==c.raw||fmt.sourceColumn!==c.sourceColumn))fail('Source cell format evidence differs from proposed raw value.');return {...structuredClone(c),id:idFor(plan.identity,series.id,c.id),seriesId:series.id,seriesName:series.name,worksheet:target.selection.name,...(plain?{sourceNumberFormat:fmt}:{})}});
+   entries.push({mapping,verified,sourceMapping:{...Workbook.mappingEvidence(table,mapping,plain?'strict-plain-number':'general'),...(plain?{formatEvidence:evidence}:{})},seriesId:series.id,range,candidates,edits:p.candidates.map(c=>({rowIndex:c.rowIndex,expected:c.before,value:c.after}))});
   }
   entries.sort((a,b)=>plan.series.findIndex(s=>s.id===a.seriesId)-plan.series.findIndex(s=>s.id===b.seriesId));
   const oldChart=await zip.part(target.identity.chartPart,limit),oldSheet=await physical.book.part(physical.sheetPart,innerLimit),chartExpected=expectedChart(oldChart,physical.chartRoot,physical.groupTag,entries),sheetExpected=expectedSheet(oldSheet,physical.worksheet,entries);
-  return {original,source,zip,target,plan,frame,physical,entries,oldChart,oldSheet,chartExpected,sheetExpected,proposal:freeze({kind:'nativeOneChartTwoSeriesGeneralXlsx',originalSHA256:target.identity.sha256,sourceSHA256:target.selection.sourceSHA256,identity:target.identity,frame,...(scoped?{bodyScope:target.bodyScope}:{}),selection:target.selection,targets:entries.map(e=>({mapping:e.mapping,sourceMapping:e.sourceMapping,matched:e.verified.sourceProposal.summary.matched,changed:e.candidates.length,unchanged:e.verified.sourceProposal.summary.unchanged,planSHA256:e.verified.sourceProposal.planSHA256,selectedTextSHA256:e.verified.sourceProposal.sourceSHA256})),candidates:entries.flatMap(e=>e.candidates),warnings:['One shared native chart-axis unit and explicit per-series periods are user-confirmed; no conversion.','Every changed cell in both selected series must be approved. Original slide labels, source text and artwork remain unchanged.']})};
+  return {original,source,zip,target,plan,frame,physical,entries,oldChart,oldSheet,chartExpected,sheetExpected,proposal:freeze({kind:plain?'nativeOneChartTwoSeriesPlainNumberXlsx':'nativeOneChartTwoSeriesGeneralXlsx',...(plain?{sourceNumberMode:target.sourceNumberMode}:{}),originalSHA256:target.identity.sha256,sourceSHA256:target.selection.sourceSHA256,identity:target.identity,frame,...(scoped?{bodyScope:target.bodyScope}:{}),selection:target.selection,targets:entries.map(e=>({mapping:e.mapping,sourceMapping:e.sourceMapping,matched:e.verified.sourceProposal.summary.matched,changed:e.candidates.length,unchanged:e.verified.sourceProposal.summary.unchanged,planSHA256:e.verified.sourceProposal.planSHA256,selectedTextSHA256:e.verified.sourceProposal.sourceSHA256})),candidates:entries.flatMap(e=>e.candidates),warnings:[...(plain?['Explicit source plain Number formats 1–4 only; raw stored values unchanged, not displayed rounding or conversion.']:[]),'One shared native chart-axis unit and explicit per-series periods are user-confirmed; no conversion.','Every changed cell in both selected series must be approved. Original slide labels, source text and artwork remain unchanged.']})};
  }
  async function preview(pptx,xlsx,input,scoped=false){return (await prepare(pptx,xlsx,input,scoped)).proposal}
- async function buildStage(current,reviewed,ids){
+ // The explicit source Number attestation is an own literal data value
+ // captured before asynchronous verification. Never acquire consent from
+ // a late-mutated options object or invoke an accessor.
+ function capturePlainAttestation(input,options){
+  const mode=input&&Object.getOwnPropertyDescriptor(input,'sourceNumberMode');
+  if(!mode||!Object.hasOwn(mode,'value')||mode.value!=='plain-number-display-1-4')return ()=>false;
+  if(!options||Object.getPrototypeOf(options)!==Object.prototype)fail('Explicitly confirm raw stored source Number values, not displayed rounding or conversion.');
+  const name='acknowledgePlainNumberDisplay',initial=Object.getOwnPropertyDescriptor(options,name);
+  if(!initial||!initial.enumerable||!Object.hasOwn(initial,'value')||initial.value!==true)fail('Explicitly confirm raw stored source Number values, not displayed rounding or conversion.');
+  return ()=>{const m=Object.getOwnPropertyDescriptor(input,'sourceNumberMode'),d=Object.getOwnPropertyDescriptor(options,name);if(!m||!m.enumerable||!Object.hasOwn(m,'value')||m.value!==mode.value||m.writable!==mode.writable||m.configurable!==mode.configurable||!d||!d.enumerable||!Object.hasOwn(d,'value')||d.value!==true||d.writable!==initial.writable||d.configurable!==initial.configurable)fail('Raw stored source Number confirmation changed; review again.');return true};
+ }
+ async function buildStage(current,reviewed,ids,attested=false){
+  if(current.target.sourceNumberMode&&attested!==true)fail('Explicitly confirm raw stored source Number values, not displayed rounding or conversion.');
   if(!eq(current.proposal,reviewed))fail('Original, source, frame, series, mapping or proposal changed; preview again');
   const wanted=current.proposal.candidates.map(c=>c.id);Workbook.validateApprovalIds(ids,wanted,{requireAll:true,message:'Explicitly approve every changed cell of both selected series; no partial batch'});
   const drafts=[];for(const entry of current.entries){const local=entry.verified.sourceProposal.candidates.map(c=>c.id),draft=await Workbook.stageSelection(current.plan,current.source,current.target.selection,entry.mapping,entry.verified,local);
    if(!same(draft.identity,current.target.identity)||draft.change.kind!=='seriesValues'||draft.change.seriesId!==entry.seriesId||!eq(draft.change.edits,entry.edits))fail('Fresh source draft no longer matches approved series rows');drafts.push(draft)}
-  return freeze({kind:'nativeOneChartTwoSeriesGeneralXlsxReview',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,reviewedProposalSHA256:await Workbook.reviewFingerprint(current.proposal),selectedIds:wanted,drafts});
+  return freeze({kind:current.target.sourceNumberMode?'nativeOneChartTwoSeriesPlainNumberXlsxReview':'nativeOneChartTwoSeriesGeneralXlsxReview',...(current.target.sourceNumberMode?{acknowledgePlainNumberDisplay:true}:{}),originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,reviewedProposalSHA256:await Workbook.reviewFingerprint(current.proposal),selectedIds:wanted,drafts});
  }
- async function stageSelection(pptx,xlsx,input,proposal,selectedIds,scoped=false){const reviewed=structuredClone(proposal),ids=Workbook.validateApprovalIds(selectedIds,null,{message:'Explicitly approve every changed cell of both selected series; no partial batch'}),current=await prepare(pptx,xlsx,input,scoped);return buildStage(current,reviewed,ids)}
+ async function stageSelection(pptx,xlsx,input,proposal,selectedIds,scoped=false,options={}){const attestation=capturePlainAttestation(input,options),reviewed=structuredClone(proposal),ids=Workbook.validateApprovalIds(selectedIds,null,{message:'Explicitly approve every changed cell of both selected series; no partial batch'}),current=await prepare(pptx,xlsx,input,scoped),result=await buildStage(current,reviewed,ids,attestation());attestation();return result}
  async function compareParts(before,after,allowed,max){
   const names=[...before.entries.keys()].sort();if(!eq(names,[...after.entries.keys()].sort()))fail('Package part list changed');
   const set=new Set(allowed);if(set.size!==allowed.length)fail('Ambiguous approved parts');
@@ -123,24 +140,25 @@
   if(!eq(actual.frame,current.frame)||!eq(comparable(actual.plan),comparable(expectedPlan(current,entries))))fail('Final native chart series/geometry differ from reviewed values');
   return {actual,untouched,inner};
  }
- async function reviseBatch(pptx,xlsx,input,reviewed,staged,{approveAll=false,JSZip=root.JSZip}={},scoped=false){
+ async function reviseBatch(pptx,xlsx,input,reviewed,staged,options={},scoped=false){
+  const attestation=capturePlainAttestation(input,options),{approveAll=false,JSZip=root.JSZip}=options;
   if(approveAll!==true)fail('Explicitly approve the complete current two-series refresh before download');
   Workbook.validateApprovalIds(staged?.selectedIds,null,{message:'Explicitly approve every changed cell of both selected series; no partial batch'});
-  const review=structuredClone(reviewed),approval=structuredClone(staged),current=await prepare(pptx,xlsx,input,scoped),fresh=await buildStage(current,review,approval?.selectedIds);
+  const review=structuredClone(reviewed),approval=structuredClone(staged),current=await prepare(pptx,xlsx,input,scoped),fresh=await buildStage(current,review,approval?.selectedIds,attestation());attestation();
   if(!eq(fresh,approval))fail('Final review changed; stage and approve again');
   const allowed=[current.target.identity.chartPart,current.target.identity.workbookPart],sheet=[current.physical.sheetPart],dry=[];
   // Independently dry-run both edits against the original package. The
   // second cannot depend on any earlier manipulation of the same parts.
   for(const [j,entry] of current.entries.entries()){
-   const result=await Revision.revise(current.original,scoped?{...fresh.drafts[j],identity:current.target.frameIdentity}:fresh.drafts[j],{JSZip});if(!eq(result.changedParts,allowed)||!eq(result.changedWorkbookParts,sheet))fail('Unexpected independently verified native change scope');
-   const file=asFile(result.file),chart=expectedChart(current.oldChart,current.physical.chartRoot,current.physical.groupTag,[entry]),worksheet=expectedSheet(current.oldSheet,current.physical.worksheet,[entry]),proof=await verifyResult(file,result.sha256,current,[entry],chart,worksheet);dry.push({file,result,proof});
+   attestation();const result=await Revision.revise(current.original,scoped?{...fresh.drafts[j],identity:current.target.frameIdentity}:fresh.drafts[j],{JSZip});if(!eq(result.changedParts,allowed)||!eq(result.changedWorkbookParts,sheet))fail('Unexpected independently verified native change scope');
+   const file=asFile(result.file),chart=expectedChart(current.oldChart,current.physical.chartRoot,current.physical.groupTag,[entry]),worksheet=expectedSheet(current.oldSheet,current.physical.worksheet,[entry]),proof=await verifyResult(file,result.sha256,current,[entry],chart,worksheet);attestation();dry.push({file,result,proof});
   }
-  const first=dry[0],second=await Revision.revise(first.file,{...fresh.drafts[1],identity:scoped?{...current.target.frameIdentity,sha256:first.result.sha256}:first.proof.actual.plan.identity},{JSZip});
+  attestation();const first=dry[0],second=await Revision.revise(first.file,{...fresh.drafts[1],identity:scoped?{...current.target.frameIdentity,sha256:first.result.sha256}:first.proof.actual.plan.identity},{JSZip});
   if(!eq(second.changedParts,allowed)||!eq(second.changedWorkbookParts,sheet))fail('Unexpected combined native change scope');
-  const final=await verifyResult(asFile(second.file),second.sha256,current,current.entries,current.chartExpected,current.sheetExpected);
+  const final=await verifyResult(asFile(second.file),second.sha256,current,current.entries,current.chartExpected,current.sheetExpected);attestation();
   return {file:second.file,sha256:second.sha256,changedParts:allowed,verifiedUnchangedParts:final.untouched,changedWorkbookParts:sheet,verifiedUnchangedWorkbookParts:final.inner};
  }
  // Frame-aware entry points are separate; ordinary slide-wide behavior remains strict.
  const withSameSlide=Object.freeze({preview:(p,x,i)=>preview(p,x,i,true),stageSelection:(p,x,i,r,ids)=>stageSelection(p,x,i,r,ids,true),reviseBatch:(p,x,i,r,s,o)=>reviseBatch(p,x,i,r,s,o,true)});
- const api=Object.freeze({preview:(p,x,i)=>preview(p,x,i),stageSelection:(p,x,i,r,ids)=>stageSelection(p,x,i,r,ids),reviseBatch:(p,x,i,r,s,o)=>reviseBatch(p,x,i,r,s,o),withSameSlide});if(common)module.exports=api;else root.PptxNativeTwoSeriesXlsx=api;
+ const api=Object.freeze({preview:(p,x,i)=>preview(p,x,i),stageSelection:(p,x,i,r,ids,o)=>stageSelection(p,x,i,r,ids,false,o),reviseBatch:(p,x,i,r,s,o)=>reviseBatch(p,x,i,r,s,o),withSameSlide});if(common)module.exports=api;else root.PptxNativeTwoSeriesXlsx=api;
 })(globalThis);

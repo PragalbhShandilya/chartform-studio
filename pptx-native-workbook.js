@@ -229,7 +229,7 @@
   const style=await styles(x),sharedPart=relationPart(x,stringType),shared=sharedPart?await x.zip.xml(sharedPart):null;
   if(shared)rootCheck(shared,'sst',S);
   const strings=kids(shared),unique=attr(shared,'uniqueCount'),count=attr(shared,'count');if(strings.length>16000||strings.some(n=>n.localName!=='si'||n.namespaceURI!==S)||unique!=null&&unique!==String(strings.length)||count!=null&&(!unsigned(count)||Number(count)<strings.length))fail('Unsupported or oversized shared string table');
-  const data=[],types=[],equivalent=[];
+  const data=[],types=[],equivalent=[],formatEvidence=[];
   for(const [r,row] of rows.entries()){
    rootCheck(row,'row',S);const rowOutline=attr(row,'outlineLevel');if(attr(row,'r')!==String(r+1)||hidden(row)||!absentOrFalse(attr(row,'collapsed'))||attr(row,'ht')!==null&&!positive(attr(row,'ht'))||attr(row,'s')!==null&&attr(row,'s')!=='0'||!absentOrFalse(attr(row,'customFormat'))||!attrsOnly(row,['r','spans','s','customFormat','ht','hidden','customHeight','outlineLevel','collapsed','thickTop','thickBot','ph'],descent)||childText(row).trim()||rowOutline!==null&&(!unsigned(rowOutline)||Number(rowOutline)>7)||['customHeight','thickTop','thickBot','ph'].some(k=>attr(row,k)!==null&&!bool(attr(row,k))))fail('Missing, hidden, malformed or custom-styled worksheet row');
    const cells=kids(row),values=[],kind=[];
@@ -244,6 +244,7 @@
       const canonical=equivalentFormattedFraction(value,fmt);
       if(!headerInspection)equivalent.push({sourceRecord:r+1,sourceColumn:metricHeader,cellCoordinate:column+(r+1),rawLexical:value,canonical,numberFormatId:Number(fmt)});
      }
+     if(mode==='plain-number-display-1-4')formatEvidence.push({sourceRecord:r+1,sourceColumn:c+1,cellCoordinate:column+(r+1),rawLexical:value,numberFormatId:Number(fmt??0),styleIndex:attr(cell,'s')===null?null:Number(attr(cell,'s'))});
      kind.push('numeric')}
     else if(t==='inlineStr'){verifiedStyle(cell,'text',style);if(kids(cell).length!==1)fail('Ambiguous inline text cell');value=plainString(direct(cell,'is'));kind.push('text')}
     else if(t==='s'){verifiedStyle(cell,'text',style);const v=direct(cell,'v'),raw=v.textContent;if(kids(cell).length!==1||!leaf(v)||!unsigned(raw)||!strings[Number(raw)])fail('Invalid shared string reference');value=plainString(strings[Number(raw)]);kind.push('text')}
@@ -262,7 +263,7 @@
   if(!eq(Source.parseCSV(csv),data))fail('Worksheet lexical table cannot be represented exactly');
   // Keep the source lexical table intact. Only explicitly opted-in mapped
   // metric cells are represented canonically for the existing strict CSV engine.
-  if(!equivalent.length)return {data,types,csv,equivalent,selection:{...sheet,sourceSHA256:x.sourceSHA256}};
+  if(!equivalent.length)return {data,types,csv,equivalent,...(mode==='plain-number-display-1-4'?{formatEvidence}:{}),selection:{...sheet,sourceSHA256:x.sourceSHA256}};
   const canonicalData=data.map(row=>row.slice());
   for(const item of equivalent)canonicalData[item.sourceRecord-1][headers.indexOf(item.sourceColumn)]=item.canonical;
   const canonicalCSV=canonicalData.map(row=>row.map(value=>'"'+value.replace(/"/g,'""')+'"').join(',')).join('\n');
@@ -272,6 +273,10 @@
  async function readSelected(file,selection){const x=await context(file),table=await selectedTable(x,structuredClone(selection));return freeze({selection:table.selection,headers:table.data[0],rows:table.data.slice(1),types:table.types.slice(1)})}
  // Dedicated same-slide prototype source reader: no formatted-fraction opt-in.
  async function readSelectedGeneral(file,selection){const x=await context(file),table=await selectedTable(x,structuredClone(selection),'frame-general');return freeze({selection:table.selection,headers:table.data[0],rows:table.data.slice(1),types:table.types.slice(1)})}
+ // Dedicated raw source number-format witness. Same strict actual direct XF
+ // verification and raw lexical values as the existing single-series reader;
+ // no binary64 relaxation, display conversion, formula or cached value.
+ async function readSelectedPlainNumberEvidence(file,selection){const x=await context(file),table=await selectedTable(x,structuredClone(selection),'plain-number-display-1-4');return freeze({selection:table.selection,headers:table.data[0],rows:table.data.slice(1),types:table.types.slice(1),formatEvidence:table.formatEvidence})}
  // Explicit column discovery only; this reveals no numeric values or approval.
  // Any equivalent value outside the subsequently mapped metric is refused at preview.
  async function inspectPrecisionColumns(file,selection,options={}){
@@ -306,5 +311,5 @@
   if(key<0||metric<0||key===metric||table.types.some(row=>row[key]!=='text'||row[metric]!=='numeric'))fail('Verified worksheet mapping differs from declared columns');
   return freeze({category:{label:mapping.sourceKey,columnIndex:key+1,type:'text'},metric:{label:mapping.sourceMetric,columnIndex:metric+1,type:'numeric',numericMode}});
  }
- const api=Object.freeze({inspect,readSelected,readSelectedGeneral,inspectPrecisionColumns,preview,stageSelection,reviewFingerprint,mappingEvidence,validateApprovalIds:Source.validateApprovalIds});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
+ const api=Object.freeze({inspect,readSelected,readSelectedGeneral,readSelectedPlainNumberEvidence,inspectPrecisionColumns,preview,stageSelection,reviewFingerprint,mappingEvidence,validateApprovalIds:Source.validateApprovalIds});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
 })(globalThis);

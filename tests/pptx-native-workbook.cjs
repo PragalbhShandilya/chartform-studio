@@ -200,6 +200,7 @@ async function main(){
   const f=await withFmt(id),bytes=Buffer.from(new Uint8Array(await f.arrayBuffer())),sel=(await Workbook.inspect(f)).sheets[0],parsed=await Workbook.readSelected(f,sel);
   assert.equal(sel.sourceSHA256,require('node:crypto').createHash('sha256').update(bytes).digest('hex'));
   assert.deepEqual(parsed.rows,[['Mar','0'],['Feb','7.2345'],['Jan','20']]);
+  const evidence=await Workbook.readSelectedPlainNumberEvidence(f,sel);assert.deepEqual(evidence.rows,parsed.rows);assert.deepEqual(evidence.formatEvidence,[{sourceRecord:2,sourceColumn:2,cellCoordinate:'B2',rawLexical:'0',numberFormatId:0,styleIndex:null},{sourceRecord:3,sourceColumn:2,cellCoordinate:'B3',rawLexical:'7.2345',numberFormatId:Number(id),styleIndex:1},{sourceRecord:4,sourceColumn:2,cellCoordinate:'B4',rawLexical:'20',numberFormatId:0,styleIndex:null}]);
   const proposed=await Workbook.preview(plan,f,sel,mapping),candidate=proposed.sourceProposal.candidates[0];
   assert.equal(candidate.raw,'7.2345');assert.equal(candidate.before,8);assert.equal(candidate.after,7.2345);assert.equal(candidate.checked,false);
   const edits=await Workbook.stageSelection(plan,f,sel,mapping,proposed,['row-1']);assert.deepEqual(edits.change.edits,[{rowIndex:1,expected:8,value:7.2345}]);

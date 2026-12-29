@@ -71,6 +71,7 @@
     "check:native-pie-xlsx-ui-browser": "node tests/pptx-native-pie-xlsx-ui-browser.cjs",
     "check:native-two-series-recipe-browser": "node tests/pptx-native-two-series-recipe-browser.cjs && node tests/pptx-native-two-series-recipe-ui-browser.cjs",
     "check:native-dual-axis-xlsx-browser": "node tests/pptx-native-dual-axis-xlsx-browser.cjs && node tests/pptx-native-dual-axis-ui-browser.cjs",
+    "check:native-two-series-plain-number-browser": "node tests/pptx-native-two-series-plain-number-browser.cjs",
     "check:native-two-series-xlsx-browser": "node tests/pptx-native-two-series-xlsx-browser.cjs && node tests/pptx-native-two-series-xlsx-ui-browser.cjs",
     "check:worldbank-observed-review-browser": "node tests/worldbank-observed-review-browser.cjs"
   }

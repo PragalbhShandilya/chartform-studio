@@ -56,6 +56,7 @@
   return freeze({target,proposal});
  }
  async function create(pptx,xlsx,input,reviewed){
+  if(input&&Object.hasOwn(input,'sourceNumberMode'))fail('Saved two-series recipes require the default General source mode.');
   const target=structuredClone(input),proof=structuredClone(reviewed),current=await Two.preview(pptx,xlsx,target);
   if(!same(proof,current)||current.candidates.some(c=>c.checked!==false))fail('Save recipe only from the complete current freshly verified preview.');
   const scope=scopeOf(target),out={kind,version:1,format,worksheetName:target.selection.name,sourceKey:target.mappings[0].sourceKey};
