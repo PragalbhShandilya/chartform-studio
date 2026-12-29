@@ -67,6 +67,21 @@ vm.createContext(context);vm.runInContext(code,context);
  assert.equal(workflow.state.infographic,null,'Single-chart creation clears a previous blank infographic');
  assert.equal(workflow.state.rows[1][1],28);
 
+ // The initial explanation, summary and rank follow-up must agree, including
+ // when two regions share the peak and another is an explicit zero.
+ vm.runInContext(source.slice(source.indexOf('function summarize()'),source.indexOf('function requestedDecimalPlaces(')),workflow);
+ const tied=await workflow.assistant('Bar chart: North 120, South 0, East 155, West 155');
+ assert.match(tied,/East and West tied.*155/);
+ const original=JSON.stringify(workflow.state);
+ assert.match(await workflow.assistant('Summarize this chart'),/155 in East and West/);
+ assert.match(await workflow.assistant('Which category had the highest value?'),/East and West tied for the highest value at 155/);
+ assert.equal(JSON.stringify(workflow.state),original);
+ const shared=workflow.explainCreatedChart({...workflow.state,rows:[['A',-3],['B',-3],['C',null],['D',-6]]},true);
+ assert.match(shared,/A and B tied.*-3/);
+ const many=workflow.explainCreatedChart({...workflow.state,rows:Array.from({length:60},(_,i)=>['Item '+i,0])},true);
+ assert.match(many,/60 categories.*tied.*0/);
+ assert.ok(many.length<200);
+
  // These go through the same local entry point as the AI composer.
  // No provider reply is queued, so a hosted fallback fails the test.
  await workflow.assistant('Chart revenue: North $1,200.50, South -$850');

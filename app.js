@@ -5930,11 +5930,11 @@ function chatMessage(role,message,remember=true,research,checks){
 function summarize(){
  const format=value=>chartNumber(value,state);
  return state.headers.slice(1).map((name,j)=>{
-  const points=state.rows.filter(row=>row[j+1]!==null);
+  const points=state.rows.filter(row=>Number.isFinite(row[j+1]));
   if(!points.length)return name+' has no observations.';
   const first=points[0], last=points.at(-1);
-  const peak=points.reduce((best,row)=>row[j+1]>best[j+1]?row:best);
-  return name+': '+format(first[j+1])+' in '+first[0]+', '+format(last[j+1])+' in '+last[0]+'. Peak: '+format(peak[j+1])+' in '+peak[0]+'.';
+  const peak=chartExtreme(points,j+1);
+  return name+': '+format(first[j+1])+' in '+first[0]+', '+format(last[j+1])+' in '+last[0]+'. Peak: '+format(peak.value)+' in '+peak.subject+'.';
  }).join('\n');
 }
 // Distinguish an explicit precision request from the default display precision.
@@ -6586,8 +6586,8 @@ function explainCreatedChart(project,provided){
    messages.push(measure+(last[1]>first[1]?'The series rises':last[1]<first[1]?'The series falls':'The series starts and ends at the same value')+' from '+format(first[1])+' ('+first[0]+') to '+format(last[1])+' ('+last[0]+').');
    if(values.slice(1).some((row,i)=>(row[1]-values[i][1])*(last[1]-first[1])<0))messages.push('There are reversals within that overall change.');
   }else if(values.length&&comparison){
-   const peak=values.reduce((best,row)=>row[1]>best[1]?row:best);
-   messages.push(measure+'The largest plotted value is '+format(peak[1])+' ('+peak[0]+').');
+   const peak=chartExtreme(values,1);
+   messages.push(measure+peak.subject+(peak.count>1?' tied for':' had')+' the highest value at '+format(peak.value)+'.');
   }
   if(values.length<project.rows.length)messages.push('Missing values remain gaps rather than being treated as zero.');
  }

@@ -228,6 +228,27 @@ function waterfallOpeningValue(project){
 }
 if(typeof module!=='undefined')module.exports.waterfallOpeningValue=waterfallOpeningValue;
 
+// The creation note, chart summary and chat must report the same ties.
+// Compare raw data before rounding and keep just enough labels for prose.
+function chartExtreme(rows,column,high=true){
+ let value=null,count=0;
+ const labels=[];
+ for(const row of rows){
+  const v=row[column];
+  if(!Number.isFinite(v))continue;
+  if(value===null||(high?v>value:v<value)){
+   value=v;count=0;labels.length=0;
+  }
+  if(v!==value)continue;
+  count++;
+  if(count<=4)labels.push(String(row[0]));
+ }
+ if(!count)return null;
+ const subject=count>4?count+' categories (including '+labels.slice(0,3).join(', ')+')':new Intl.ListFormat('en').format(labels);
+ return {value,count,subject};
+}
+if(typeof module!=='undefined')module.exports.chartExtreme=chartExtreme;
+
 // Answer a narrow question against the complete active table. Keep this
 // identical in Studio, the AI page and the hosted worker. A null result means
 // the question needs a different tool, e.g. research or an actual chart edit.
@@ -295,6 +316,7 @@ function chartRankAnswer(prompt,chart,history=[]){
  const i=matches[0],name=series[i],rows=chart.rows;
  if(!Array.isArray(rows)||!rows.length||chart.rowCount>rows.length||rows.some(r=>!Array.isArray(r)||r.length!==chart.headers.length||!String(r[0]??'').trim()))
   return answer('I need the complete table to rank '+name+'. Can you share the missing rows?',true);
+ const generic=/^values?$/i.test(name);
  const high=/^(highest|largest|most|maximum)$/.test(request.rank);
  const valid=rows.filter(r=>Number.isFinite(r[i+1]));
  if(!valid.length)return answer('I couldn’t find any numeric values in '+name+'. Which column should I use?',true);
@@ -309,13 +331,10 @@ function chartRankAnswer(prompt,chart,history=[]){
   if(difference===null)return answer('The gap is too large to represent reliably. Can you rescale '+name+'?',true);
   const gap=Number(difference.toPrecision(15));
   const units=/%|\bpercent(?:age)?\b/i.test(name)?' percentage '+(gap===1?'point':'points'):'';
-  return answer('The gap in '+name+' is '+gap+units+', from '+low+' to '+highValue+'.'+caveat);
+  return answer((generic?'The gap':'The gap in '+name)+' is '+gap+units+', from '+low+' to '+highValue+'.'+caveat);
  }
- const extreme=high?Math.max:Math.min;
- const value=valid.reduce((v,r)=>extreme(v,r[i+1]),valid[0][i+1]);
- const labels=valid.filter(r=>r[i+1]===value).map(r=>String(r[0]));
- const subject=labels.length>4?labels.length+' categories (including '+labels.slice(0,3).join(', ')+')':new Intl.ListFormat('en').format(labels);
- return answer(subject+(labels.length>1?' tied for':' had')+' the '+(high?'highest':'lowest')+' '+name+' at '+String(value)+'.'+caveat);
+ const {value,count,subject}=chartExtreme(valid,i+1,high);
+ return answer(subject+(count>1?' tied for':' had')+' the '+(high?'highest':'lowest')+' '+(generic?'value':name)+' at '+String(value)+'.'+caveat);
 }
 if(typeof module!=='undefined')module.exports.chartRankAnswer=chartRankAnswer;
 
