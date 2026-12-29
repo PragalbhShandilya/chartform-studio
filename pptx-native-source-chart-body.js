@@ -261,6 +261,60 @@
   const evidence=await bindReviewCohort(p,x,t,review,r.mode,r.requestEpoch,{kind:'pairedLinearReview',includeZero:true},prepared,check);
   return freeze({...evidence,kind:'sourceBoundPairedReviewOnly',scale});
  }
- const api=Object.freeze({preview,stageSelection,revise,withTwoSeries,withUnchangedSecond,auditClaim,compareReview});
+
+ // Atomic report: same-slide changed series + verified unchanged series +
+ // fixed body, and one independently selected ordinary chart on another slide.
+ // Both verified engines run against the SAME immutable original and source.
+ async function reportPrepare(p,x,input,check,JSZip){
+  const t=clone(input),a=t.first,b=t.additional;
+  if(!keys(t,['first','additional'])||!a?.chart?.identity||!a?.body?.identity||!a.secondMapping||a.declarationsConfirmed!==true||!keys(b,['identity','selection','mapping','declarationsConfirmed'])||b.declarationsConfirmed!==true||!keys(b.mapping,mappingKeys))fail('Choose both distinct current chart targets, a fixed same-slide body, unchanged coverage and fresh declarations.');
+  const i=a.chart.identity,j=b.identity,m=b.mapping;
+  if(!j||a.body.identity.slidePart!==i.slidePart||a.body.identity.slideNumber!==i.slideNumber||!Number.isInteger(j.slideNumber)||j.slideNumber===i.slideNumber||!same(a.selection,b.selection)||Object.hasOwn(j,'chartRelId')||![m.seriesName,m.sourceKey,m.sourceMetric,m.chartUnit,m.sourceUnit,m.chartPeriod,m.sourcePeriod].every(safeLabel)||m.chartUnit!==m.sourceUnit||m.chartPeriod!==m.sourcePeriod||m.chartPeriod!==a.mapping.chartPeriod||m.sourceMetric===a.mapping.sourceMetric||m.sourceMetric===a.secondMapping.sourceMetric)fail('Use a separate ordinary chart slide, the same exact worksheet and current period, a distinct source metric, and matching declared units.');
+  const parts=[i.chartPart,i.workbookPart,i.slidePart,j.chartPart,j.workbookPart],distinct=[...parts,j.slidePart];
+  if(!distinct.every(n=>typeof n==='string'&&/^ppt\/(?:charts\/chart[1-9]\d*\.xml|embeddings\/[^/]+\.xlsx|slides\/slide[1-9]\d*\.xml)$/.test(n))||new Set(distinct.map(n=>n.toLowerCase())).size!==6)fail('Selected native package scopes overlap or are unsupported.');
+  const c=await snapshots(p,x);check();
+  if([i.sha256,j.sha256,a.body.identity.sha256].some(v=>v!==c.originalSHA256)||a.selection.sourceSHA256!==c.sourceSHA256||b.selection.sourceSHA256!==c.sourceSHA256)fail('Original/source identity changed; select both current targets again.');
+  const first=await withUnchangedSecond.preview(c.original,c.source,a,{JSZip});check();
+  const plan=await Revision.preview(c.original,j.slideNumber);
+  if(plan.hidden||plan.valueConstraint||!same(plan.identity,j))fail('Additional chart is not a verified distinct ordinary chart slide.');
+  const selected=plan.series.filter(q=>q.id===m.seriesId&&q.name===m.seriesName&&q.formula===m.formula);
+  if(selected.length!==1||!selected[0].values.length||selected[0].values.length>maxRows||selected[0].values.some((v,n)=>!Revision.validNativeNumber(v)||Object.is(v,-0)||selected[0].sourceErrors?.[n]!==null))fail('Additional chart series or native cells are not verified.');
+  const table=await Workbook.readSelectedGeneral(c.source,b.selection),mappingEvidence=Workbook.mappingEvidence(table,m,'general'),second=await Workbook.preview(plan,c.source,b.selection,m),range=Import.range(m.formula);
+  if(!range||!same(second.selection,b.selection)||second.sourceSHA256!==c.sourceSHA256||!same(second.sourceProposal.mapping,m)||second.sourceProposal.summary.matched!==selected[0].values.length||!second.sourceProposal.candidates.length||second.sourceProposal.candidates.some(q=>q.checked!==false))fail('Additional chart requires one complete verified changed source series.');
+  const candidates=[...first.candidates,...second.sourceProposal.candidates.map(v=>({...v,id:'additional:'+j.slideNumber+':'+v.id,kind:'seriesValue',seriesName:m.seriesName,slideNumber:j.slideNumber,cell:range.cells[v.rowIndex]}))];
+  approvedIds(candidates.map(v=>v.id));if(candidates.some(v=>v.checked!==false||v.kind==='seriesValue'&&!v.cell))fail('Independent source review evidence differs.');
+  const proposal=freeze({kind:'nativeSourceReportChartBodyAndChart',originalSHA256:c.originalSHA256,sourceSHA256:c.sourceSHA256,source:first.source,first,additional:{identity:j,mapping:m,mappingEvidence,review:second},candidates,parts});
+  check();return {...c,t,first,plan,second,proposal,parts};
+ }
+ async function reportPreview(p,x,input,{JSZip=root.JSZip}={}){const check=deadline(),c=await reportPrepare(p,x,input,check,JSZip);await fresh(p,x,c,check);return c.proposal}
+ async function reportStageBuild(c,review,ids,check,JSZip){
+  if(!same(c.proposal,review))fail('Current two-chart report review changed; preview again.');
+  const wanted=c.proposal.candidates.map(v=>v.id);approvedIds(ids,wanted);
+  const first=await withUnchangedSecond.stageSelection(c.original,c.source,c.t.first,c.first,c.first.candidates.map(v=>v.id),{JSZip});
+  check();const b=c.t.additional,additional=await Workbook.stageSelection(c.plan,c.source,b.selection,b.mapping,c.second,c.second.sourceProposal.candidates.map(v=>v.id));
+  check();return freeze({kind:'nativeSourceReportChartBodyAndChartReview',originalSHA256:c.originalSHA256,sourceSHA256:c.sourceSHA256,reviewSHA256:await fingerprint(c.proposal),selectedIds:wanted,first,additional});
+ }
+ async function reportStage(p,x,input,proposal,ids,{JSZip=root.JSZip}={}){const selected=approvedIds(ids),review=clone(proposal),check=deadline(),c=await reportPrepare(p,x,input,check,JSZip),stage=await reportStageBuild(c,review,selected,check,JSZip);await fresh(p,x,c,check);return stage}
+ async function reportRevise(p,x,input,proposal,staged,{approveAll=false,JSZip=root.JSZip}={}){
+  if(approveAll!==true||!JSZip||typeof JSZip.loadAsync!=='function')fail('Explicitly approve the entire report copy, including all changed cells, fixed body and unchanged coverage.');
+  const approved=clone(staged),review=clone(proposal),ids=approvedIds(approved?.selectedIds),check=deadline(),c=await reportPrepare(p,x,input,check,JSZip),current=await reportStageBuild(c,review,ids,check,JSZip);
+  if(!same(current,approved))fail('Final combined report approval changed; preview, stage and approve again.');
+  const bytes0=new Uint8Array(await c.original.arrayBuffer()),original=checkedZip(bytes0),p1=c.parts.slice(0,3),p2=c.parts.slice(3),t=c.t.first,j=c.t.additional.identity;
+  // No output escapes if either authoritative engine refuses.
+  const r1=await withUnchangedSecond.revise(c.original,c.source,t,c.first,current.first,{approveAll:true,JSZip});check();
+  const r2=await Revision.revise(c.original,current.additional,{JSZip}),a=await verifiedOutput(r1,p1),b=await verifiedOutput(r2,p2);check();
+  await compareScope(original,a.zip,p1);await compareScope(original,b.zip,p2);
+  const replacements=new Map(),w=await JSZip.loadAsync(bytes0);for(const [out,parts] of [[a,p1],[b,p2]])for(const name of parts){const v=await out.zip.part(name,maxExpanded);if(!w.file(name)||w.file(name).dir)fail('Reviewed report package target disappeared.');replacements.set(name,v);w.file(name,v,{createFolders:false})}
+  const bytes=await w.generateAsync({type:'uint8array',compression:'DEFLATE'});if(bytes.length>maxOriginal)fail('Combined report exceeds supported size.');
+  const zip=checkedZip(bytes),untouched=await compareScope(original,zip,c.parts);for(const [name,value] of replacements)if(!sameBytes(value,await zip.part(name,maxExpanded)))fail('Combined native report differs from an independent verified output part.');
+  let inner=0;for(const [out,workbook] of [[a,p1[1]],[b,p2[1]]]){const old=checkedZip(await original.part(workbook,maxExpanded),8*MiB),expected=checkedZip(await out.zip.part(workbook,maxExpanded),8*MiB),actual=checkedZip(await zip.part(workbook,maxExpanded),8*MiB),count=await compareScope(old,expected,[out.sheet],8*MiB);if(await compareScope(old,actual,[out.sheet],8*MiB)!==count||!sameBytes(await expected.part(out.sheet,8*MiB),await actual.part(out.sheet,8*MiB)))fail('Combined report workbook worksheet differs from independent proof.');inner+=count}
+  const sha256=await rawSHA(bytes),file=new File([bytes],'combined.pptx'),firstFrame={...t.chart.frameIdentity,sha256},expectedA=await Revision.previewFrame(new File([a.bytes],'verified-a.pptx'),{...t.chart.frameIdentity,sha256:r1.sha256}),actualA=await Revision.previewFrame(file,firstFrame),expectedB=await Revision.preview(new File([b.bytes],'verified-b.pptx'),j.slideNumber),actualB=await Revision.preview(file,j.slideNumber),body={...t.body,identity:{...t.body.identity,sha256},target:{...t.body.target,text:c.first.narrative.afterText}};
+  if(!same(actualA.identity,firstFrame)||!same(actualB.identity,{...j,sha256})||!same(actualA.series,expectedA.series)||!same(actualB.series,expectedB.series)||!same(actualA.axisBounds,expectedA.axisBounds)||!same(actualB.axisBounds,expectedB.axisBounds))fail('Combined native charts differ from independently verified outputs.');
+  const finalBody=await Revision.chartBody.preview(file,body.identity,{identity:firstFrame,geometry:t.chart.geometry}),plan=await Revision.verifyUnchangedSeriesFrameCells(file,firstFrame,r1.verifiedUnchangedSecondSeries.series,{geometry:t.chart.geometry,body});
+  if(!same(finalBody.identity,body.identity)||!same(finalBody.body,body.target)||!same(finalBody.placement,body.placement)||plan.seriesSHA256!==r1.verifiedUnchangedSecondSeries.seriesSHA256||!same(plan.cellSHA256,r1.verifiedUnchangedSecondSeries.cellSHA256)||plan.verifiedRows!==r1.verifiedUnchangedSecondSeries.verifiedRows)fail('Final unchanged coverage or body proof differs.');
+  await fresh(p,x,c,check);return {file:new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}),sha256,changedParts:c.parts,changedWorkbookParts:[{workbook:p1[1],sheet:a.sheet},{workbook:p2[1],sheet:b.sheet}],verifiedUnchangedParts:untouched,verifiedUnchangedWorkbookParts:inner,verifiedUnchangedSecondSeries:r1.verifiedUnchangedSecondSeries};
+ }
+ const withAdditionalChart=Object.freeze({preview:reportPreview,stageSelection:reportStage,revise:reportRevise});
+ const api=Object.freeze({preview,stageSelection,revise,withTwoSeries,withUnchangedSecond,withAdditionalChart,auditClaim,compareReview});
  if(common)module.exports=api;else root.PptxNativeSourceChartBody=api;
 })(globalThis);
