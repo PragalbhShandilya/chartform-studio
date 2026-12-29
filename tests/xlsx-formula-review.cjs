@@ -4,7 +4,7 @@
 require('./two-source-test-dom.cjs');
 const assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs');
 const { createHash } = require('node:crypto');
-const { review } = require('../xlsx-formula-review.js');
+const { inspectReview, review } = require('../xlsx-formula-review.js');
 const W = require('../pptx-native-workbook.js');
 const XLSX = require('../vendor/xlsx.full.min.js');
 const dom = new DOMParser(), docs = new Map();
@@ -62,6 +62,123 @@ function held(r,reason) {
 function frozen(x) {
   if (x && typeof x === 'object') { assert(Object.isFrozen(x)); Object.values(x).forEach(frozen); }
 }
+// Real output of the repository's pinned writer, not XML constructed to fit
+// the verifier. The writer stores the supplied cache, not a recalculation.
+function generated(data,op='subtract',title='Monthly data',customize=()=>{}) {
+  const workbook = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([headers,...data]);
+  data.forEach((_,i) => {
+    const n = i+2;
+    ws['D'+n].f = op === 'sum' ? 'SUM(B'+n+':C'+n+')' : 'B'+n+(op === 'add' ? '+' : '-')+'C'+n;
+  });
+  XLSX.utils.book_append_sheet(workbook,ws,title);
+  customize(workbook,ws);
+  return new Blob([XLSX.write(workbook,{type:'buffer',bookType:'xlsx',compression:true})]);
+}
+async function writerProof() {
+  assert.equal(XLSX.version,'0.20.3');
+  const data = [['Jan',100,60,40],['Feb',0.1,0.05,0.05],['Mar',-0.1,-0.05,-0.05],['Apr',0.01,0.01,0]];
+  const input = generated(data);
+  const discovery = await inspectReview(input);
+  frozen(discovery);
+  const {selection} = discovery;
+  assert.equal(discovery.profile,'sheetjs-0.20.3');
+  assert.equal(selection.name,'Monthly data');
+  assert.equal(selection.sourceSHA256,await digest(input));
+  const req = {selection,headers,fields,operation:'subtract',rowCount:data.length};
+  const audit = await review(input,JSON.stringify(req));
+  assert.equal(audit.status,'review-required',audit.reason);
+  assert.equal(audit.canApply,false);
+  frozen(audit);
+  assert.deepEqual(audit.audit.map(x=>x.decimalMicros),['40000000','50000','-50000','0']);
+  assert.equal(audit.audit[1].precedents[0].raw,'0.1');
+  assert.equal(await digest(input),selection.sourceSHA256);
+  await assert.rejects(W.inspect(new File([input],'synthetic.xlsx')),/Unsupported workbook parts/);
+
+  // Python's ZIP and XML readers independently recover the generated cells.
+  const verify = require('node:child_process').spawnSync('python3',['-B','-c',[
+    'import sys,io,zipfile,xml.etree.ElementTree as E,json',
+    'from decimal import Decimal',
+    'z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))',
+    'assert len(z.namelist())==10 and z.testzip() is None',
+    'root=E.fromstring(z.read("xl/worksheets/sheet1.xml"))',
+    'out=[]',
+    'for n,row in enumerate(root.findall("{*}sheetData/{*}row")[1:],2):',
+    ' a,b,c,d=list(row)',
+    ' assert [x.get("r") for x in row]==[k+str(n) for k in "ABCD"]',
+    ' assert d.findtext("{*}f")==f"B{n}-C{n}"',
+    ' x,y,v=[t.findtext("{*}v") for t in (b,c,d)]',
+    ' assert Decimal(x)-Decimal(y)==Decimal(v) and float(x)-float(y)==float(v)',
+    ' out.append([a.findtext("{*}v"),float(x),float(y),float(v)])',
+    'print(json.dumps(out))'
+  ].join('\n')],{input:Buffer.from(await input.arrayBuffer())});
+  assert.equal(verify.status,0,String(verify.stderr));
+  assert.deepEqual(JSON.parse(verify.stdout),data);
+
+  for (const operation of ['add','sum']) {
+    const good = generated([['A',0.05,0.05,0.10]],operation,'Q1');
+    const request = {...req,selection:(await inspectReview(good)).selection,rowCount:1,operation};
+    const ok = await review(good,JSON.stringify(request));
+    assert.equal(ok.status,'review-required',ok.reason);
+    assert.equal(ok.audit[0].decimalMicros,'100000');
+    const bad = generated([['A',0.1,0.2,0.3]],operation,'Q1');
+    held(await review(bad,JSON.stringify({...request,selection:(await inspectReview(bad)).selection})),'binary64-disagreement');
+  }
+  // Opposite failure: Number subtraction cannot see the penny fraction.
+  assert.equal(100000000000000-0.001,100000000000000);
+  const rounded = generated([['A',100000000000000,0.001,100000000000000]]);
+  held(await review(rounded,JSON.stringify({...req,selection:(await inspectReview(rounded)).selection,rowCount:1})),'stale-cache');
+  const stale = generated([['A',100,60,45]]);
+  held(await review(stale,JSON.stringify(req)),'selection-mismatch');
+  held(await review(stale,JSON.stringify({...req,selection:(await inspectReview(stale)).selection,rowCount:1})),'stale-cache');
+  for (const customize of [
+    (book,ws)=>{ws['!rows']=[{},{hidden:true}];},
+    (book,ws)=>{ws['!cols']=[{},{hidden:true}];},
+    (book,ws)=>{ws['!autofilter']={ref:'A1:D5'};},
+    (book,ws)=>{ws.D2.z='0.00%';},
+    (book,ws)=>{ws.D3.f='B2-C2';},
+    (book,ws)=>{ws.B2.f='50+50';},
+    (book,ws)=>{ws.D3.F='D3:D4';},
+    book=>XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([[1]]),'Other')
+  ]) {
+    const changed = generated(data,'subtract','Monthly data',customize);
+    held(await review(changed,JSON.stringify({...req,selection:{...selection,sourceSHA256:await digest(changed)}})));
+  }
+  const original = await ctx.JSZip.loadAsync(new Uint8Array(await input.arrayBuffer()));
+  const parts = {};
+  for (const [path,entry] of Object.entries(original.files)) parts[path] = await entry.async('string');
+  async function alter(part,a,b) {
+    const xml = parts[part].replace(a,b);
+    assert.notEqual(xml,parts[part]);
+    const changed = await file({...parts,[part]:xml});
+    const current = {...selection,sourceSHA256:await digest(changed)};
+    return review(changed,JSON.stringify({...req,selection:current}));
+  }
+  const padded = await alter(sheet,'<v>0.1</v>','<v>0.10</v>');
+  assert.equal(padded.status,'review-required',padded.reason);
+  assert.equal(padded.audit[1].precedents[0].raw,'0.10');
+  for (const [part,a,b] of [
+    [book,'<sheet name=','<sheet state="hidden" name='],
+    [book,'<sheets>','<definedNames/><sheets>'],
+    ['docProps/app.xml','Monthly data','Other'],
+    ['docProps/core.xml','coreProperties','otherProperties'],
+    ['xl/styles.xml','numFmtId="0"','numFmtId="9"'],
+    ['xl/metadata.xml','fDynamic="1"','fDynamic="0"'],
+    ['xl/theme/theme1.xml','<a:theme ','<a:theme hidden="1" '],
+    ['[Content_Types].xml','sheet.main+xml','sheet.macroEnabled.main+xml'],
+    ['_rels/.rels','xl/workbook.xml','xl/workbook2.xml'],
+    [links,'Target="styles.xml"','TargetMode="External" Target="styles.xml"'],
+    [sheet,'sqref="A1:D5"','sqref="A1:D4"'],[sheet,'numberStoredAsText','formula'],
+    [sheet,'r="D2"','r="D2" cm="1"'],[sheet,'r="B2"','r="B2" s="0"'],
+    [sheet,'<f>','<f t="shared" si="1">'],[sheet,'<f>','<f t="array">'],
+    [sheet,'<v>40</v>',''],[sheet,'<v>40</v>','<v>40.000000000000001</v>'],
+    [sheet,'<v>0</v>','<v>-0.00</v>'],[sheet,'<v>0.1</v>','<v>1e-1</v>'],
+    [sheet,'B2-C2','NOW()'],[sheet,'r="C2"','r="B2"'],
+    [sheet,'<row r="2"','<row r="2" hidden="1"'],[sheet,'<sheetData>','<autoFilter ref="A1:D5"/><sheetData>']
+  ]) held(await alter(part,a,b));
+  console.log('Bundled SheetJS 0.20.3 native profile and independent Python ZIP/XML/Decimal passed. Both directions of arithmetic disagreement held.');
+}
+
 (async()=>{
   const parts = packageParts(), f = await file(parts);
   const selection = (await W.inspect(f)).sheets[0];
@@ -72,6 +189,7 @@ function frozen(x) {
   for (const read of [W.readSelected,W.readSelectedGeneral,W.readSelectedPlainNumberEvidence]) {
     await assert.rejects(read(f,selection),/Formula cells are unsupported/);
   }
+  assert.deepEqual(await inspectReview(f),{profile:'minimal',selection});
   const report = await review(f,raw);
   assert.equal(report.status,'review-required',report.reason);
   assert.equal(report.canApply,false);
@@ -170,4 +288,6 @@ function frozen(x) {
   held(await review(f,raw.replace('"rowCount":2','"rowCount":2,"rowCount":2')));
   held(await review(f,{toJSON(){throw Error('never call')}}),'invalid-request');
   console.log('All three expressions, zero, signed amounts, exact fractions and 500 rows passed. Held '+holds+' cases with no partial audit.');
+  await writerProof();
+  console.log('Total held across both profiles: '+holds);
 })().catch(error=>{console.error(error);process.exitCode=1;});

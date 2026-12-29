@@ -1,6 +1,7 @@
 'use strict';
 // Standalone proof. Never turn an XLSX cache into a values-only worksheet,
 // a source proposal, or evidence of Excel having recently recalculated.
+const { createHash } = require('node:crypto');
 const { archive } = require('./pptx-import.js');
 const { inspect } = require('./pptx-native-workbook.js');
 const { parseNumericEdit } = require('./pptx-revise.js');
@@ -85,45 +86,113 @@ async function packageProfile(zip) {
   check(title && title.length <= 31 && !/[\[\]:*?/\\]|^'|'$|_x[\da-f]{4}_/i.test(title),'invalid-sheet-name');
 }
 
-function stringCell(cell, address) {
+// Bundled SheetJS 0.20.3, default one-sheet writer, no style overrides.
+// Pin decompressed bytes, including unused format 56, the unreferenced
+// dynamic-array defaults, content types and the entire relationship graph.
+// Only the title slot in two documents can vary. Never strip extra metadata.
+const pins = new Map([
+  ['xl/_rels/workbook.xml.rels','5c6814e99f1923bdd1f515947be8a57f7846fced7d3cb01b4da3e194b4081b4e'],
+  ['xl/theme/theme1.xml','af2fb29aa44e18757cbc03afd5c6ddf60deef78419009b6d07367fff46136fb1'],
+  ['xl/styles.xml','1cd6076bd97af399158ba1214d7fd77dbd74d8cc497de99c755dea4f0da0e1ae'],
+  ['xl/metadata.xml','fc5f9244ff0aa7d0115fa3722020e4dd2ae749cdc5820de7cde7b10741cb52bc'],
+  ['xl/workbook.xml','960e465a18b10391864daf17b349c9d611d077446d737420b86636afdf7832b2'],
+  ['_rels/.rels','0abebc7d82d195beb48d8458978e74108a2943a8e269ed657c306355ba8f6295'],
+  ['docProps/app.xml','abd0711f357edf6b0d9344895753ed4d12356719dda09d450d2c7eb7293a1fd1'],
+  ['docProps/core.xml','1954deab9d45f733d7d230a805ed29ceadb5c373cc2b3a08c4763cb062557839'],
+  ['[Content_Types].xml','64cd6cda2fd8ff82110c3e0227dca039831577f64080c8b5a9f6a6160767e209']
+]);
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const decode = bytes => new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+async function sheetJsSelection(zip, bytes) {
+  const part = 'xl/worksheets/sheet1.xml';
+  const dirs = ['_rels/','xl/','xl/_rels/','xl/worksheets/','xl/theme/','docProps/'];
+  for (const [path,entry] of zip.entries) {
+    check(path === part || pins.has(path) || (dirs.includes(path) && !entry.size && !entry.comp),'unsupported-part');
+  }
+  let name;
+  for (const [path,expected] of pins) {
+    let data = await zip.part(path,16384);
+    if (path === 'xl/workbook.xml' || path === 'docProps/app.xml') {
+      const workbook = path === 'xl/workbook.xml';
+      const xml = decode(data);
+      const slot = workbook ? /<sheet name="([A-Za-z][A-Za-z0-9 _-]{0,30})"/ : /(?<=<vt:vector size="1" baseType="lpstr">)<vt:lpstr>([A-Za-z][A-Za-z0-9 _-]{0,30})<\/vt:lpstr>/;
+      const title = slot.exec(xml)?.[1];
+      check(title && title === title.trim() && !/_x[\da-f]{4}_/i.test(title),'sheet-title');
+      if (workbook) name = title;
+      else check(title === name,'sheet-title');
+      data = xml.replace(slot,workbook ? '<sheet name="__TITLE__"' : '<vt:lpstr>__TITLE__</vt:lpstr>');
+    }
+    check(sha(data) === expected,'sheetjs-metadata');
+  }
+  const xml = decode(await zip.part(part,maxBytes));
+  const declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n';
+  check(xml.startsWith(declaration) && !/<[!?]/.test(xml.slice(declaration.length)),'unsupported-xml');
+  return {sheetId:'1',name,relationshipId:'rId1',part,selectable:true,sourceSHA256:sha(bytes)};
+}
+
+async function openReview(blob) {
+  const input = Blob.prototype.slice.call(blob,0,maxBytes+1);
+  check(input.size <= maxBytes,'oversized-source');
+  const bytes = new Uint8Array(await input.arrayBuffer());
+  const zip = archive(bytes,4*maxBytes);
+  if (zip.entries.has('xl/metadata.xml')) {
+    return {zip,profile:'sheetjs-0.20.3',selection:await sheetJsSelection(zip,bytes)};
+  }
+  await packageProfile(zip);
+  const catalog = await inspect(new File([bytes],'source.xlsx'));
+  check(catalog.sheets.length === 1 && catalog.sheets[0].selectable,'selection-mismatch');
+  return {zip,profile:'minimal',selection:catalog.sheets[0]};
+}
+
+// Catalog only. Reopen and recheck all bytes on review, including SHA and
+// user's explicit sheet selection. No eligibility or cache proof at discovery.
+async function inspectReview(blob) {
+  const {profile,selection} = await openReview(blob);
+  return freeze({profile,selection});
+}
+
+function stringCell(cell, address, sheetjs) {
   const [inline,...rest] = node(cell,'c',['r','t']);
-  check(attr(cell,'r') === address && attr(cell,'t') === 'inlineStr' && !rest.length,'invalid-text-cell');
-  const ts = node(inline,'is');
+  check(attr(cell,'r') === address && attr(cell,'t') === (sheetjs ? 'str' : 'inlineStr') && !rest.length,'invalid-text-cell');
+  const ts = sheetjs ? [inline] : node(inline,'is');
   check(ts.length === 1,'invalid-inline-string');
-  node(ts[0],'t',[],true);
+  node(ts[0],sheetjs ? 'v' : 't',[],true);
   const value = ts[0].textContent;
   check(value && value.length <= 100 && value === value.trim() &&
     !/^[=+@-]|_x[\da-f]{4}_|[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/iu.test(value),'invalid-label');
   return value;
 }
 
-// Fixed-point 1/64 ticks: reject decimal-to-binary rounding, signed zero,
-// over-precision and exponents. Do not let a rounded JS Number prove itself.
-function number(v, address) {
+// Exact millionths from the XML digits, before Number conversion. Keep the
+// original profile's extra dyadic restriction. SheetJS decimals must round
+// trip canonically as well as satisfy both independent arithmetic checks.
+function number(v, address, sheetjs) {
   check(v, 'missing-number');
   node(v,'v',[],true);
   const raw = v.textContent;
   check(/^-?(?:0|[1-9]\d{0,14})(?:\.\d{1,6})?$/.test(raw),'numeric-lexeme');
   const [whole,frac=''] = raw.split('.');
-  const scaled = BigInt(whole + frac) * 64n, divisor = 10n ** BigInt(frac.length);
-  check(scaled % divisor === 0n && !(scaled === 0n && raw.startsWith('-')), 'inexact-or-negative-zero');
-  const ticks = scaled / divisor, value = parseNumericEdit(raw);
-  check(BigInt(value * 64) === ticks,'binary64-rounding');
-  return { ticks, evidence:{address,raw,value} };
+  const micros = BigInt(whole + frac.padEnd(6,'0'));
+  check(!(micros === 0n && raw.startsWith('-')), 'negative-zero');
+  const value = parseNumericEdit(raw);
+  const digits = frac.replace(/0+$/,'');
+  check(String(value) === whole + (digits ? '.'+digits : ''),'numeric-roundtrip');
+  if (!sheetjs) check(micros % 15625n === 0n && BigInt(value * 64) === micros / 15625n,'inexact-dyadic');
+  return { micros, evidence:{address,raw,value} };
 }
-function numericParts(cell, address) {
+function numericParts(cell, address, sheetjs) {
   const parts = node(cell,'c',['r','t']);
-  check(attr(cell,'r') === address && [null,'n'].includes(attr(cell,'t')), 'numeric-cell-identity');
+  check(attr(cell,'r') === address && (sheetjs ? attr(cell,'t') === null : [null,'n'].includes(attr(cell,'t'))), 'numeric-cell-identity');
   return parts;
 }
-function checkRow(cells, r, operation) {
-  const label = stringCell(cells[0],'A'+r);
+function checkRow(cells, r, operation, sheetjs) {
+  const label = stringCell(cells[0],'A'+r,sheetjs);
   const [b,c] = ['B','C'].map((col,i) => {
-    const parts = numericParts(cells[i+1],col+r);
+    const parts = numericParts(cells[i+1],col+r,sheetjs);
     check(parts.length === 1 && parts[0].localName === 'v','literal-precedent-required');
-    return number(parts[0],col+r);
+    return number(parts[0],col+r,sheetjs);
   });
-  const address = 'D'+r, parts = numericParts(cells[3],address);
+  const address = 'D'+r, parts = numericParts(cells[3],address,sheetjs);
   check(parts[0]?.localName === 'f','formula-required');
   check(parts.length > 1 && parts[1].localName === 'v' && parts[1].textContent.length,'missing-cache');
   check(parts.length === 2,'ambiguous-cache');
@@ -131,25 +200,33 @@ function checkRow(cells, r, operation) {
   const formula = parts[0].textContent;
   const expected = operation === 'sum' ? 'SUM(B'+r+':C'+r+')' : 'B'+r+(operation === 'add' ? '+' : '-')+'C'+r;
   check(formula === expected, 'unexpected-formula');
-  const cache = number(parts[1],address);
+  const cache = number(parts[1],address,sheetjs);
   const sub = operation === 'subtract';
-  const ticks = sub ? b.ticks-c.ticks : b.ticks+c.ticks;
+  const micros = sub ? b.micros-c.micros : b.micros+c.micros;
   const computed = sub ? b.evidence.value-c.evidence.value : b.evidence.value+c.evidence.value;
-  check(cache.ticks === ticks && Object.is(computed,cache.evidence.value),'stale-cache');
+  check(cache.micros === micros,'stale-cache');
+  check(Object.is(computed,cache.evidence.value),'binary64-disagreement');
   return { label, labelAddress:'A'+r, address, formula, precedents:[b.evidence,c.evidence],
-    cache:cache.evidence, recomputed:computed, ticks64:String(ticks) };
+    cache:cache.evidence, recomputed:computed, ...(sheetjs ? {decimalMicros:String(micros)} : {ticks64:String(micros / 15625n)}) };
 }
 
-function worksheet(root, request) {
+function worksheet(root, request, sheetjs) {
   const children = node(root,'worksheet');
   const dimension = children.shift();
   leaf(dimension,'dimension',['ref']);
   check(attr(dimension,'ref') === 'A1:D'+(request.rowCount+1),'range-mismatch');
-  if (children[0]?.localName === 'sheetViews') {
+  if (sheetjs || children[0]?.localName === 'sheetViews') {
     const views = node(children.shift(),'sheetViews');
     check(views.length === 1,'unsupported-view');
     leaf(views[0],'sheetView',['workbookViewId']);
     check(attr(views[0],'workbookViewId') === '0','unsupported-view');
+  }
+  if (sheetjs) {
+    const warnings = node(children.pop(),'ignoredErrors');
+    check(warnings.length === 1,'unexpected-warning');
+    leaf(warnings[0],'ignoredError',['numberStoredAsText','sqref']);
+    check(attr(warnings[0],'numberStoredAsText') === '1' &&
+      attr(warnings[0],'sqref') === attr(dimension,'ref'),'unexpected-warning');
   }
   check(children.length === 1,'unexpected-worksheet-structure');
   const rows = node(children[0],'sheetData');
@@ -159,11 +236,11 @@ function worksheet(root, request) {
     const cells = node(row,'row',['r']);
     check(attr(row,'r') === String(i+1) && cells.length === 4,'row-identity');
     if (!i) {
-      const headers = cells.map((cell,j) => stringCell(cell,'ABCD'[j]+'1'));
+      const headers = cells.map((cell,j) => stringCell(cell,'ABCD'[j]+'1',sheetjs));
       check(JSON.stringify(headers) === JSON.stringify(request.headers),'header-mismatch');
       continue;
     }
-    const item = checkRow(cells,i+1,request.operation);
+    const item = checkRow(cells,i+1,request.operation,sheetjs);
     const key = item.label.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
     check(key && !labels.has(key),'ambiguous-row');
     labels.add(key);
@@ -198,21 +275,15 @@ async function review(blob, raw) {
       Object.keys(request).sort().join('|') === 'fields|headers|operation|rowCount|selection' &&
       ['add','subtract','sum'].includes(request.operation) &&
       Number.isInteger(request.rowCount) && request.rowCount > 0 && request.rowCount <= 500,'invalid-request');
-    const input = Blob.prototype.slice.call(blob,0,maxBytes+1);
-    check(input.size <= maxBytes,'oversized-source');
-    const bytes = new Uint8Array(await input.arrayBuffer());
-    const zip = archive(bytes,4*maxBytes);
-    await packageProfile(zip);
-    const catalog = await inspect(new File([bytes],'source.xlsx'));
-    check(catalog.sheets.length === 1 && catalog.sheets[0].selectable &&
-      JSON.stringify(request.selection) === JSON.stringify(catalog.sheets[0]),'selection-mismatch');
-    const audit = worksheet(await zip.xml(catalog.sheets[0].part),request);
+    const {zip,profile,selection} = await openReview(blob);
+    check(JSON.stringify(request.selection) === JSON.stringify(selection),'selection-mismatch');
+    const audit = worksheet(await zip.xml(selection.part),request,profile === 'sheetjs-0.20.3');
     reconcile(request,audit);
-    return freeze({status:'review-required',canApply:false,selection:catalog.sheets[0],headers:request.headers,
+    return freeze({status:'review-required',canApply:false,profile,selection,headers:request.headers,
       fields:request.fields,operation:request.operation,rowCount:request.rowCount,audit,
-      precision:'Exact multiples of 1/64, matching stored decimals and binary64. Review the source period, units and formula intent.'});
+      precision:'Exact decimal and binary64 checks agree. Review the source period, units and formula intent.'});
   } catch (error) {
     return Object.freeze({status:'held',canApply:false,reason:error.message});
   }
 }
-module.exports = Object.freeze({review});
+module.exports = Object.freeze({inspectReview,review});
