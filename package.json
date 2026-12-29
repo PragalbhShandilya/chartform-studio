@@ -9,6 +9,7 @@
     "version-assets": "python3 scripts/version_assets.py",
     "check:brand-mapping-browser": "node tests/studio-brand-mapping-browser.cjs",
     "check:context-browser": "node tests/ai-context-gate-browser.mjs",
+    "check:calculated-xlsx-review-browser": "node tests/xlsx-formula-review-browser.cjs",
     "check:linked-metric-review-browser": "node tests/linked-metric-review-browser.cjs",
     "check:annual-growth-browser": "node tests/annual-growth-browser.cjs",
     "check:dashboard-import-browser": "node tests/pptx-dashboard-import-browser.cjs",

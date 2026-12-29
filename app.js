@@ -1924,8 +1924,8 @@ let selectedInfoBlocks=new Set(Array.isArray(recoveredStudio?.ui?.infographicSel
 const formulaDrafts=new Map(Object.entries(recoveredStudio?.ui?.formulaDrafts||{}).filter(([id,value])=>typeof value==='string'&&value.length<=1000));
 let editingInfoChart=recoveredStudio?.ui?.infographicEditing||null;
 let knownWorldBankReview=null;
-let linkedMetricReview=null,linkedMetricScopeEpoch=1;
-function invalidateLinkedMetricScope(){linkedMetricScopeEpoch++;linkedMetricReview?.onScopeChange();globalThis.ChartformLongDataPivotUI?.invalidateUndo?.();}
+let linkedMetricReview=null,calculatedXlsxReview=null,linkedMetricScopeEpoch=1;
+function invalidateLinkedMetricScope(){linkedMetricScopeEpoch++;linkedMetricReview?.onScopeChange();calculatedXlsxReview?.onScopeChange();globalThis.ChartformLongDataPivotUI?.invalidateUndo?.();}
 let state=freshStudioProject(), templates=stored('chartform-templates',[]);
 let traceSession=null,traceEpoch=0,traceReview=null,traceObserver=null;
 let explicitSortStateVersion=0;
@@ -5065,6 +5065,15 @@ function linkedMetricCurrent(t){
 }
 linkedMetricReview=ChartformLinkedMetricReview.mount({capture:captureLinkedMetricReview,isCurrent:linkedMetricCurrent,notice,
  workerUrl:'./metric-dependencies-worker.js?v=a715ef6a9e3a'});
+function captureCalculatedXlsxReview(){
+ const snapshot=knownWBCapture(linkedMetricScopeEpoch);
+ return {snapshot,scopeEpoch:linkedMetricScopeEpoch,draftVersion:sheetDraftVersion};
+}
+function calculatedXlsxCurrent(t){
+ return t.scopeEpoch===linkedMetricScopeEpoch&&t.draftVersion===sheetDraftVersion&&knownWBCurrent(t.snapshot);
+}
+calculatedXlsxReview=ChartformCalculatedXlsxUI.mount({capture:captureCalculatedXlsxReview,isCurrent:calculatedXlsxCurrent,notice});
+
 
 const datasetFiles=new Map();
 const datasetRequests=new Map();
