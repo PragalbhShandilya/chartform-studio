@@ -32,6 +32,8 @@ VERSIONED_ASSETS = (
     "pptx-native-mixed.js",
     "pptx-native-mixed-ui.js",
     "local-review-conflicts.js",
+    "sort-oracle.js",
+    "explicit-sort.js",
     "report-diagnostic.js",
     "pptx-report-recipe-compatibility.js",
     "two-series-diagnostic.js",

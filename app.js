@@ -1924,6 +1924,7 @@ let selectedInfoBlocks=new Set(Array.isArray(recoveredStudio?.ui?.infographicSel
 const formulaDrafts=new Map(Object.entries(recoveredStudio?.ui?.formulaDrafts||{}).filter(([id,value])=>typeof value==='string'&&value.length<=1000));
 let editingInfoChart=recoveredStudio?.ui?.infographicEditing||null;
 let state=freshStudioProject(), templates=stored('chartform-templates',[]), points=[], imageUrl;
+let explicitSortStateVersion=0;
 let baseline=StudioRecovery.field(recoveredStudio,'baseline',legacyReload?stored('chartform-baseline',null):null);
 let persistedSheetDraft=StudioRecovery.field(recoveredStudio,'sheetDraft',legacyReload?stored('chartform-sheet-draft',null):null);
 const redoStack=Array.isArray(recoveredStudio?.redo)?recoveredStudio.redo.slice(-40):[];
@@ -1979,6 +1980,7 @@ function readSlideDeck(deck,readProject){
  return {active:deck.active,slides:deck.slides.map((project,index)=>index===deck.active?{}:{project:readProject(project)})};
 }
 function installSlideDeck({active,slides}){
+ explicitSortStateVersion++;
  window.chartformDisconnect?.();
  activeSlide=active;
  slideDeck=slides;slideRange=rangeAnchor=null;
@@ -2113,6 +2115,7 @@ function identifyOverlays(overlays){
 // Install a complete snapshot. Undo and redo can return here with an existing history.
 // Changing the rows invalidates the playback cursor. A frame from the old table could point past the last row.
 function applyState(next,preserveRedo=false){
+ explicitSortStateVersion++;
  if(next.overlays!==state.overlays&&Array.isArray(next.overlays))next={...next,overlays:identifyOverlays(next.overlays)};
  if(next.infographic)next={...next,infographic:InfographicStudio.normalize(next.infographic)};
  if(!preserveRedo)redoStack.length=0;
@@ -6484,11 +6487,33 @@ function applyAIChartChanges(changes,newSlide,verification){
  requireNewAISlide();
  addProjectSlides([{...structuredClone(initial),...changes,projectName:state.projectName}]);
 }
+// A narrow numeric row sort never asks the provider to derive a table.
+async function explicitSortAssistant(prompt,signal,newSlide=false,expected=state){
+ const command=ChartformExplicitSort.intent(prompt,state.headers);
+ if(command.kind==='other')return null;
+ if(command.kind==='held')return command.message;
+ if(expected!==state)return 'The original chart changed. No sort was applied.';
+ if(newSlide||isBlankAIConversation()||editingInfoChart||!['#ai','#studio'].includes(location.hash))return 'Open one complete ordinary current chart and sort its exact numeric column. No changes were applied.';
+ requireAppliedChartDrafts();
+ const before=state,version=explicitSortStateVersion,route=location.hash,deck=slideDeck,slide=activeSlide,entry=deck[slide],mode=route==='#ai'?$('aiOutputMode').value:null,snapshot=JSON.stringify(state);
+ const current=(full=true)=>!signal?.aborted&&state===before&&version===explicitSortStateVersion&&slideDeck===deck&&activeSlide===slide&&deck[slide]===entry&&location.hash===route&&(route!=='#ai'||$('aiOutputMode').value===mode)&&!editingInfoChart&&(!full||!hasFormulaDrafts()&&!hasWorkingDataDraft()&&JSON.stringify(state)===snapshot);
+ const result=ChartformExplicitSort.plan(before,command,{chartPermutationColors,chartRemapRows});
+ const choice=await ChartformExplicitSort.review(command,before,result,signal,current);
+ if(choice==='stale'||!current())return 'The current chart changed or the sort was stopped. No sort was applied; review the current chart and try again.';
+ if(choice!=='apply')return 'Sort cancelled. The chart was not changed.';
+ signal?.throwIfAborted();requireAppliedChartDrafts();
+ if(!current())return 'The current chart changed. No sort was applied.';
+ if(!result.patch)return 'Already sorted as requested. No chart changes were needed.';
+ if(update(result.patch)===false)return 'The chart is locked. No sort was applied.';
+ if(!sameTableEntries(state.rows,result.proposed.rows))throw Error('The local sort could not be applied. Review the current chart.');
+ return 'Sorted '+command.name+' '+(command.direction==='asc'?'ascending':'descending')+'. Equal values kept their original row order; missing values stayed last. Row-linked source evidence and other columns were preserved.';
+}
 // Route supported edits locally before requesting generation or research from the hosted service.
 // Start here when a question unexpectedly changes a chart. A request may be handled locally before reaching the hosted model.
 // The signal belongs to this turn. Cancellation should stop pending work before it edits the project.
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
+ if(ChartformExplicitSort.intent(prompt,state.headers).kind!=='other')return explicitSortAssistant(prompt,signal,newSlide);
  if(typeof chartGuidanceQuestion==='function'&&chartGuidanceQuestion(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
  const deckPlan=requestedDeck(prompt);
  if(deckPlan)return generateAIDeck(prompt,deckPlan,signal,progress);
@@ -7227,6 +7252,7 @@ async function requestChartResult(payload,signal,progress){
  return result;
 }
 async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
+ if(ChartformExplicitSort.intent(prompt,state.headers).kind!=='other')return explicitSortAssistant(prompt,signal,newSlide,before);
  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace for public research or open-ended requests. Pasted values, spreadsheet commands and supported edits work here.');
  progress('Processing request');
  const datasets=await aiUploadedDatasetContext(prompt,signal,progress);
@@ -8725,7 +8751,7 @@ $('aiForm').onsubmit=async event=>{
   setAITaskProgress(label,sources,task);
  };
  try{
-  const reply=attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
+  const reply=attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
   if(state!==before){aiHasResult=true;aiChartDismissed=false;}
   chatMessage('assistant',reply,true,research,checks);
   if(attachment&&aiImage===attachment&&state!==before)setAIImage(null);
