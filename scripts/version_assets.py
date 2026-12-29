@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSIONED_ASSETS = (
     "studio-recovery.js",
     "studio-library.js",
+    "studio-brand-mapping.js",
     "studio-arrange.js",
     "deck-review.js",
     "pptx-import.js",

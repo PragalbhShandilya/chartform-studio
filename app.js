@@ -1927,6 +1927,8 @@ let knownWorldBankReview=null;
 let state=freshStudioProject(), templates=stored('chartform-templates',[]);
 let traceSession=null,traceEpoch=0,traceReview=null,traceObserver=null;
 let explicitSortStateVersion=0;
+// Only the local mapped-brand adapter defers normal publication/persistence.
+let mappedBrandLocalTransaction=false;
 let baseline=StudioRecovery.field(recoveredStudio,'baseline',legacyReload?stored('chartform-baseline',null):null);
 let persistedSheetDraft=StudioRecovery.field(recoveredStudio,'sheetDraft',legacyReload?stored('chartform-sheet-draft',null):null);
 const redoStack=Array.isArray(recoveredStudio?.redo)?recoveredStudio.redo.slice(-40):[];
@@ -2127,9 +2129,11 @@ function applyState(next,preserveRedo=false){
  if(next.rows!==state.rows){stopPlayback();playIndex=0;showPlayhead=false;lastInspectedRow=null}
  state=next;
  render();
- globalThis.chartformPublishEdit?.();
- try{workspaceStorage().setItem('chartform-project',JSON.stringify(state))}catch{}
- persistStudioRecovery();
+ if(typeof mappedBrandLocalTransaction==='undefined'||!mappedBrandLocalTransaction){
+  globalThis.chartformPublishEdit?.();
+  try{workspaceStorage().setItem('chartform-project',JSON.stringify(state))}catch{}
+  persistStudioRecovery();
+ }
 }
 function sameTableEntries(next,previous){
  return next===previous||JSON.stringify(next)===JSON.stringify(previous);
@@ -14201,7 +14205,7 @@ document.addEventListener('drop',event=>{
 
 
 function persistStudioRecovery(){
- if(!studioRecoveryReady)return;
+ if(!studioRecoveryReady||typeof mappedBrandLocalTransaction!=='undefined'&&mappedBrandLocalTransaction)return;
  const ui={formulaDrafts:Object.fromEntries(formulaDrafts),infographicSelection:[...selectedInfoBlocks],infographicEditing:editingInfoChart,aiChatId,section:$('inspectorSection').value,zoom:$('zoom').value,datasetsCollapsed:$('studioView').classList.contains('datasets-collapsed'),inspectorCollapsed:$('studioView').classList.contains('inspector-collapsed'),focused:$('studioView').classList.contains('viewer-focused'),comparisonOpen:$('pointCompare').open,activeCell:[...activeCell],sheetPage,chatOpen,prompt:$('prompt').value,aiPrompt:$('aiPrompt').value,floatingPrompt:$('floatingPrompt').value};
  const saved=StudioRecovery.writeSession({project:state,deck:serializeSlideDeck(),baseline,undo:undoStack,redo:redoStack,chatHistory,conversationSummary:olderAIConversation,sheetDraft:persistedSheetDraft,aiHasResult,datasetPaths:datasetRestoring?recoveredStudio?.datasetPaths||[...datasetFiles.keys()]:[...datasetFiles.keys()],ui});
  recoveryStorageFailed=!saved;
@@ -14233,7 +14237,11 @@ window.addEventListener('pagehide',persistStudioRecovery);
 window.addEventListener('beforeunload',event=>{persistStudioRecovery();if(datasetRestoring||recoveryFilesPending||[...datasetFiles.values()].some(entry=>entry.pending)||recoveryStorageFailed||recoveryFileSaveFailed&&datasetFiles.size){event.preventDefault();event.returnValue=''}});
 document.addEventListener('input',()=>persistStudioRecovery());
 document.addEventListener('change',()=>persistStudioRecovery());
-document.addEventListener('click',()=>queueMicrotask(persistStudioRecovery));
+// Mapped Apply/Undo owns its atomic local save; never schedule a second
+// generic recovery write after its transaction gate closes (including refusal).
+const mappedBrandRecoveryClicks=new WeakSet();
+document.addEventListener('click',event=>{if(event.target?.closest?.('[data-mapped-apply],[data-mapped-undo]'))mappedBrandRecoveryClicks.add(event)},true);
+document.addEventListener('click',event=>{if(!mappedBrandRecoveryClicks.has(event))queueMicrotask(persistStudioRecovery)});
 for(const dock of docks)showDockPanel(dock);
 render();drawTemplates();
 initHomeShowcase();

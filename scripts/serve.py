@@ -49,6 +49,7 @@ ASSETS = {
             "formula-units-ui.js",
             "datasets-worker.js",
             "studio-library.js",
+            "studio-brand-mapping.js",
             "studio-arrange.js",
             "deck-review.js",
             "pptx-import.js",

@@ -12,6 +12,7 @@ CLIENT_ASSETS = (
     "index.html",
     "app.js",
     "studio-library.js",
+    "studio-brand-mapping.js",
     "studio-arrange.js",
     "deck-review.js",
     "pptx-import.js",
