@@ -1925,7 +1925,7 @@ const formulaDrafts=new Map(Object.entries(recoveredStudio?.ui?.formulaDrafts||{
 let editingInfoChart=recoveredStudio?.ui?.infographicEditing||null;
 let knownWorldBankReview=null;
 let linkedMetricReview=null,linkedMetricScopeEpoch=1;
-function invalidateLinkedMetricScope(){linkedMetricScopeEpoch++;linkedMetricReview?.onScopeChange();}
+function invalidateLinkedMetricScope(){linkedMetricScopeEpoch++;linkedMetricReview?.onScopeChange();globalThis.ChartformLongDataPivotUI?.invalidateUndo?.();}
 let state=freshStudioProject(), templates=stored('chartform-templates',[]);
 let traceSession=null,traceEpoch=0,traceReview=null,traceObserver=null;
 let explicitSortStateVersion=0;
@@ -14457,12 +14457,13 @@ function restoreStudioUI(){
 }
 window.addEventListener('pagehide',persistStudioRecovery);
 window.addEventListener('beforeunload',event=>{persistStudioRecovery();if(datasetRestoring||recoveryFilesPending||[...datasetFiles.values()].some(entry=>entry.pending)||recoveryStorageFailed||recoveryFileSaveFailed&&datasetFiles.size){event.preventDefault();event.returnValue=''}});
-document.addEventListener('input',()=>persistStudioRecovery());
-document.addEventListener('change',()=>persistStudioRecovery());
+const longPivotReviewEvent=event=>!!event.target?.closest?.('#longPivotDialog,#openLongPivot,#undoLongPivot');
+document.addEventListener('input',event=>{if(!longPivotReviewEvent(event))persistStudioRecovery()});
+document.addEventListener('change',event=>{if(!longPivotReviewEvent(event))persistStudioRecovery()});
 // Mapped Apply/Undo owns its atomic local save; never schedule a second
 // generic recovery write after its transaction gate closes (including refusal).
 const mappedBrandRecoveryClicks=new WeakSet();
-document.addEventListener('click',event=>{if(event.target?.closest?.('[data-mapped-apply],[data-mapped-undo]'))mappedBrandRecoveryClicks.add(event)},true);
+document.addEventListener('click',event=>{if(event.target?.closest?.('[data-mapped-apply],[data-mapped-undo]')||longPivotReviewEvent(event))mappedBrandRecoveryClicks.add(event)},true);
 document.addEventListener('click',event=>{if(!mappedBrandRecoveryClicks.has(event))queueMicrotask(persistStudioRecovery)});
 for(const dock of docks)showDockPanel(dock);
 render();drawTemplates();

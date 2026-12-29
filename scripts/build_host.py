@@ -80,6 +80,8 @@ CLIENT_ASSETS = (
     "pptx-native-combined-recipe.js",
     "two-source-reconcile.js",
     "two-source-intake.js",
+    "long-data-pivot.js",
+    "long-data-pivot-ui.js",
     "two-source-review-ui.js",
     "pptx-native-source-chart-body-ui.js",
     "pptx-native-dual-axis-xlsx.js",

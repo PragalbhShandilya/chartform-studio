@@ -3554,3 +3554,5 @@ body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-
 #exports .native-percent-table tbody tr:last-child td{border-bottom:0}
 #exports .native-percent-export #nativePercentDownload{min-height:44px}
 @media(max-width:380px){#exports .native-percent-table th,#exports .native-percent-table td{padding:6px 4px;font-size:11px}}
+
+#studioView .slide-rail-toolbar #undoLongPivot{height:auto;min-height:40px;white-space:normal;line-height:1.2}
