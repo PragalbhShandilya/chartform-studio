@@ -44,6 +44,7 @@ ASSETS = {
             "worldbank-observed-scope.js",
             "worldbank-source-profile-kernel.js",
             "worldbank-selectable-profiles.js",
+            "worldbank-renewing-session.js",
             "worldbank-review-ui.js",
             "source-refresh-ui.js",
             "formula-units-ui.js",

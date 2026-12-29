@@ -21,8 +21,8 @@ async function fetchSelected(input,{signal,fetcher=root.fetch}={}){
  }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort);if(reader){try{reader.cancel().catch(()=>{})}catch{}try{reader.releaseLock()}catch{}}}
 }
 function fetchFixed(options){return fetchSelected(q,options)}
-function mount({capture,isCurrent,apply,applyRefresh,notice}){
- const $=id=>document.getElementById(id),A=root.ChartformWorldBankSelectableProfiles,profiles=A.registry(),dialog=$('knownWorldBankDialog'),status=$('knownWBStatus'),reviewBox=$('knownWBReview'),rows=$('knownWBRows'),evidence=$('knownWBEvidence'),fetchButton=$('knownWBFetch'),confirm=$('knownWBConfirm'),approved=$('knownWBApprove'),select=$('knownWBSelection'),indicator=$('knownWBIndicator'),countryBox=$('knownWBCountries'),start=$('knownWBStart'),end=$('knownWBEnd'),headings=$('knownWBHeadings');let epoch=0,pending=null,review=null,bound=null,applying=false,session=null,mode='new';
+function mount({capture,isCurrent,makeEditor,notice}){
+ const $=id=>document.getElementById(id),A=root.ChartformWorldBankSelectableProfiles,profiles=A.registry(),dialog=$('knownWorldBankDialog'),status=$('knownWBStatus'),reviewBox=$('knownWBReview'),rows=$('knownWBRows'),evidence=$('knownWBEvidence'),fetchButton=$('knownWBFetch'),confirm=$('knownWBConfirm'),approved=$('knownWBApprove'),select=$('knownWBSelection'),indicator=$('knownWBIndicator'),countryBox=$('knownWBCountries'),start=$('knownWBStart'),end=$('knownWBEnd'),headings=$('knownWBHeadings');let epoch=0,pending=null,review=null,bound=null,applying=false,session=null,mode='new';const editor=makeEditor(()=>epoch),renewing=root.ChartformWorldBankRenewingSession;
  const say=text=>{status.textContent=text;},names={IND:'India',USA:'United States',CHN:'China',GBR:'United Kingdom'};
  const cell=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e},option=(v,label)=>{const e=cell('option',label);e.value=v;return e};
  for(const [id,p] of Object.entries(profiles))indicator.append(option(id,p.title+' · '+p.unit));
@@ -37,7 +37,7 @@ function mount({capture,isCurrent,apply,applyRefresh,notice}){
  function reset(message='',close=false){epoch++;pending?.abort();pending=null;clear();select.checked=false;fetchButton.disabled=true;say(message);if(close&&dialog.open)dialog.close();}
  function changed(){reset();const valid=normalized(readSelection());select.disabled=!valid;say(valid?'Confirm the revised exact source selection.':'Select at least one supported country and a valid start/end year.');}
  indicator.onchange=()=>{const p=profiles[indicator.value];if(!p)return;const old=readSelection(),ids=old.countryIds.filter(c=>p.countries.includes(c));showSelection({indicatorId:indicator.value,countryIds:ids,startYear:p.start,endYear:p.end});changed()};start.onchange=end.onchange=changed;
- function open(){reset();if(bound&&!bound.current()){bound.session.invalidateRefresh(bound.binding);bound=null;}mode=bound?'refresh':'new';if(!bound)session=A.createSession();showSelection(bound?bound.request:q,!!bound);select.disabled=false;dialog.showModal();say(bound?'This exact newly created chart has a current session source binding. Confirm the same selection to review a single complete refresh. No changes until every changed value and the whole refresh are approved.':'Confirm the exact source selection to request its data.');select.focus();}
+ function open(){reset();if(bound&&!bound.current()){bound.session.invalidate(bound.binding);bound=null;editor.invalidate();}mode=bound?'refresh':'new';if(!bound)session=renewing.createRenewingSession({read:editor.read,commit:editor.commit});showSelection(bound?bound.request:q,!!bound);select.disabled=false;dialog.showModal();say(bound?'This exact newly created chart has a current session source binding. Confirm the same selection to review a complete refresh. No changes until every changed value and the whole refresh are approved.':'Confirm the exact source selection to request its data.');select.focus();}
  function close(){reset('',true)}
  function current(s,t,input){return dialog.open&&epoch===t&&isCurrent(s)&&select.checked&&JSON.stringify(readSelection())===JSON.stringify(input)}
  function tableHeaders(headers,refresh){headings.replaceChildren();for(const [i,h] of headers.entries()){const th=cell('th',refresh&&i>0?h+' · before → new':h);th.scope='col';headings.append(th)}}
@@ -61,7 +61,7 @@ function mount({capture,isCurrent,apply,applyRefresh,notice}){
     for(const [k,v] of [['Indicator',compared.profile.label],['Unit',compared.profile.unit],['Original raw SHA-256',compared.originalRawSHA256],['Current raw SHA-256',compared.currentRawSHA256],['Provider-reported last update',compared.currentProviderReportedMetadata.lastUpdated],['Original locally received at',compared.originalLocalFetchedAt],['Locally received at',compared.currentLocalFetchedAt],['Source URL',f.url],['Coverage',compared.currentCoverage.received+' of '+compared.currentCoverage.expected+' observations']])evidence.append(cell('dt',k),cell('dd',v));
     approved.disabled=!compared.canAuthorize;reviewBox.hidden=false;say(compared.canAuthorize?'Review all '+compared.currentCoverage.expected+' observations. Approve each of the '+compared.changedCount+' changes and the complete refresh. No values have changed yet.':compared.currentCoverage.numeric===0?'All observations are reported null. Read-only comparison; no refresh can be applied.':'Read-only comparison of all '+compared.currentCoverage.expected+' observations. No changed values; no refresh is needed.');return;
    }
-   const issued=await session.previewNew({request:input,rawBytes:bytes,responseURL:f.url,fetchedAt:f.fetchedAt,scope:snapshot.scope,current:()=>current(snapshot,t,input)});
+   const issued=await session.previewNew({request:input,rawBytes:bytes,responseURL:f.url,fetchedAt:f.fetchedAt,scope:editor.read().scope,current:()=>current(snapshot,t,input)});
    if(!current(snapshot,t,input))throw Error('Current guarded source or chart changed during review.');
    review={kind:'new',issued,snapshot,epoch:t,input,fetchedAt:issued.source.localFetchedAt,endpoint:f.url};$('knownWBApproveLabel').textContent='Replace the selected chart with these reviewed data';confirm.textContent='Apply reviewed chart';const data=issued.source;$('knownWBApplyControls').hidden=false;tableHeaders(data.headers,false);
    for(const row of data.rows){const tr=document.createElement('tr');for(let i=0;i<row.length;i++){const td=cell(i===0?'th':'td',row[i]===null?'Reported null':String(row[i]));if(i===0)td.scope='row';tr.append(td)}rows.append(tr)}
@@ -76,23 +76,25 @@ function mount({capture,isCurrent,apply,applyRefresh,notice}){
   const r=review;if(!r||!approved.checked||approved.disabled||!current(r.snapshot,r.epoch,r.input)){clear();say('Review expired. Request the source again. No chart changed.');return;}
   if(r.kind==='refresh'){
    if(!r.issued.canAuthorize||r.checks.length!==r.issued.changedCount||r.checks.some(v=>!v.box.checked)){say('Approve every changed observation and the complete refresh. Nothing changed.');syncApproval();return}
-   let authorization;try{const a=r.refreshArgs,checks=new Map(r.checks.map(v=>[v.group.id,v]));authorization=r.bound.session.authorizeRefresh({review:r.issued,binding:a.binding,chart:a.chart,scope:a.scope,rawBytes:a.rawBytes,responseURL:a.responseURL,fetchedAt:a.fetchedAt,reviewEpoch:a.reviewEpoch,current:()=>current(r.snapshot,r.epoch,r.input)&&bound===r.bound&&r.bound.current()&&approved.checked&&r.checks.every(v=>v.box.checked),approvals:r.issued.groups.filter(g=>g.status!=='unchanged').map(g=>({id:g.id,before:g.before,after:g.after,checked:checks.get(g.id)?.box.checked===true})),wholeApproved:approved.checked})}
-   catch(error){clear();say(error.message||'Review expired. Nothing changed.');return}
-   // One-shot authority has retired the old binding. No await or further
-   // user callbacks before this synchronous undo-aware application.
-   bound=null;applying=true;
-   try{if(applyRefresh(r.snapshot,authorization,r.endpoint||r.refreshArgs.responseURL)!==true)throw Error('Refresh was refused.');}
-   catch(error){clear();say('Refresh was not applied. Previous values were retained; the old session binding is invalidated.');return}
+   let outcome;applying=true;
+   try{const a=r.refreshArgs,checks=new Map(r.checks.map(v=>[v.group.id,v]));outcome=r.bound.session.commitRefresh({review:r.issued,binding:a.binding,chart:a.chart,scope:a.scope,rawBytes:a.rawBytes,responseURL:a.responseURL,fetchedAt:a.fetchedAt,reviewEpoch:a.reviewEpoch,current:()=>current(r.snapshot,r.epoch,r.input)&&bound===r.bound&&r.bound.current()&&approved.checked&&r.checks.every(v=>v.box.checked),approvals:r.issued.groups.filter(g=>g.status!=='unchanged').map(g=>({id:g.id,before:g.before,after:g.after,checked:checks.get(g.id)?.box.checked===true})),wholeApproved:approved.checked})}
+   catch(error){const unchanged=isCurrent(r.snapshot);r.bound.session.invalidate(r.bound.binding);bound=null;editor.invalidate();clear();say(unchanged?'Refresh was not applied. Previous values were retained; the old session binding is invalidated.':'Refresh outcome could not be verified. Inspect the chart before retrying; the old source binding is invalidated.');return}
    finally{applying=false}
-   close();notice('Complete World Bank refresh applied once. Undo restores the previous chart. The old source binding is retired.');return;
+   bound=null;
+   if(outcome.status==='applied-and-renewed'){
+    try{const live=editor.read();if(live.chart!==outcome.chart||live.scope!==outcome.scope)throw Error('Renewed editor witness changed.');bound={session:r.bound.session,binding:outcome.binding,scope:outcome.scope,chart:outcome.chart,current:()=>editor.isBound(live),request:r.input};close();notice('Complete World Bank refresh applied. Undo restores the prior chart. You can request another reviewed refresh.');return}
+    catch{r.bound.session.invalidate(outcome.binding);editor.invalidate();clear();say('Refresh applied, but the renewed source binding is unavailable.');return}
+   }
+   editor.invalidate();clear();say(outcome.status==='not-applied'?'Refresh was not applied. Previous values were retained; the old session binding is invalidated.':outcome.status==='applied-binding-unavailable'?'Refresh applied, but the renewed source binding is unavailable.':'Refresh outcome could not be verified. Inspect the chart before retrying; the old source binding is invalidated.');return;
+
   }
   const data=r.issued.source;applying=true;let result;
-  try{result=apply(r.snapshot,{source:data,endpoint:r.endpoint,fetchedAt:r.fetchedAt});if(!result)throw Error('Chart could not be replaced. No source binding created.');}
+  try{result=editor.create(r.snapshot,{source:data,endpoint:r.endpoint,fetchedAt:r.fetchedAt});if(!result)throw Error('Chart could not be replaced. No source binding created.');}
   catch(error){say(error.message);clear();return}finally{applying=false}
-  try{const binding=session.bindCreated({review:r.issued,chart:result.chart,scope:result.scope,approved:true,current:result.current});bound={session,binding,scope:result.scope,chart:result.chart,current:result.current,request:r.input};close();notice('World Bank '+data.request.title+' chart created from the reviewed response. Undo restores the previous chart.')}
-  catch(error){bound=null;clear();say('Chart created, but the session source binding is unavailable. No automatic refresh was enabled.')}
+  try{const live=editor.read(),binding=session.bindCreated({review:r.issued,chart:live.chart,scope:live.scope,approved:true,current:result.current});bound={session,binding,scope:live.scope,chart:live.chart,current:()=>editor.isBound(live),request:r.input};close();notice('World Bank '+data.request.title+' chart created from the reviewed response. Undo restores the previous chart.')}
+  catch(error){bound=null;editor.invalidate();clear();say('Chart created, but the session source binding is unavailable. No automatic refresh was enabled.')}
  };
- function onStateChange(){if(applying)return;if(bound)bound.session.invalidateRefresh(bound.binding);bound=null;if(dialog.open)reset('Current chart changed; review cancelled. No source data was applied.',true)}
+ function onStateChange(){if(applying)return;if(bound)bound.session.invalidate(bound.binding);bound=null;editor.invalidate();if(dialog.open)reset('Current chart changed; review cancelled. No source data was applied.',true)}
  return Object.freeze({onStateChange,close});
 }
 const api=Object.freeze({mount,fetchFixed,fetchSelected});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ChartformWorldBankReviewUI=api;

@@ -1927,7 +1927,7 @@ let knownWorldBankReview=null;
 let state=freshStudioProject(), templates=stored('chartform-templates',[]);
 let traceSession=null,traceEpoch=0,traceReview=null,traceObserver=null;
 let explicitSortStateVersion=0;
-// Only the local mapped-brand adapter defers normal publication/persistence.
+// Scoped local transactions defer normal publication/persistence until verified.
 let mappedBrandLocalTransaction=false;
 let baseline=StudioRecovery.field(recoveredStudio,'baseline',legacyReload?stored('chartform-baseline',null):null);
 let persistedSheetDraft=StudioRecovery.field(recoveredStudio,'sheetDraft',legacyReload?stored('chartform-sheet-draft',null):null);
@@ -4935,30 +4935,107 @@ $('worldBankForm').onsubmit=async event=>{
 function knownWBTargetAllowed(){return location.hash==='#studio'&&!state.infographic&&!editingInfoChart&&(!state.overlays||!state.overlays.length)&&!state.skipPresentation&&state.locked!==true&&!assistantRequest&&!hasFormulaDrafts()&&!hasWorkingDataDraft()&&chosenSlides().length===1&&chosenSlides()[0]===activeSlide&&selectedChartObjects.size===0;}
 function knownWBCapture(requestEpoch){if(!knownWBTargetAllowed())throw Error('Select one unlocked ordinary chart with no pending drafts or overlays.');const deck=slideDeck,index=activeSlide;return {state,version:explicitSortStateVersion,snapshot:JSON.stringify(state),deck,index,entry:deck[index],entries:deck.slice(),scope:{chartId:'slide-'+index,projectRevision:explicitSortStateVersion,requestEpoch}};}
 function knownWBCurrent(t){return knownWBTargetAllowed()&&state===t.state&&explicitSortStateVersion===t.version&&JSON.stringify(state)===t.snapshot&&slideDeck===t.deck&&activeSlide===t.index&&slideDeck[t.index]===t.entry&&slideDeck.length===t.entries.length&&slideDeck.every((e,i)=>e===t.entries[i]);}
-knownWorldBankReview=ChartformWorldBankReviewUI.mount({capture:knownWBCapture,isCurrent:knownWBCurrent,notice,apply:(snapshot,result)=>{
+function applyKnownWBNew(snapshot,result){
  if(!knownWBCurrent(snapshot))throw Error('Current chart changed; review again.');
  const r=result.source,resetKeys=['readout','comparisonFrom','comparisonTo','comparisonScale','detachedLegends','queryAudit','dataBases','showBases','seriesColors','pointColors','colourRules','keepInk','labelColumn','fitMarks','signMarks','legendNames','hiddenLegends','legendPositions','legendStyles','elementPositions','comboSecondaryAxis','secondaryTitle','secondaryMin','secondaryMax','valueMin','valueMax','xMin','xMax','columnDepth','barWidth','motion','motionElements','motionElementOrder','markers','overlays','showXAxis','showYAxis','dataLabels'],patch={...Object.fromEntries(resetKeys.map(k=>[k,structuredClone(initial[k])])),type:'line',title:r.request.title,subtitle:r.request.countryLabels.join(', ')+' · '+r.profile.unit,headers:structuredClone(r.headers),rows:structuredClone(r.rows),xTitle:'Year',yTitle:r.profile.unit,source:'World Bank · '+r.request.indicatorId,link:'https://data.worldbank.org/indicator/'+r.request.indicatorId,sourceLinks:[{title:'World Bank · '+r.request.title,url:result.endpoint}],sourceRows:r.rows.map(()=>[result.endpoint]),sourceRetrievedAt:result.fetchedAt,sourceNote:'Source: World Bank'+(r.providerReportedMetadata.lastUpdated?' · Reported update '+r.providerReportedMetadata.lastUpdated:''),webDataEdited:false,categoryColorSlots:[],queryAudit:null,infographic:null};
  if(update(patch)===false)throw Error('Unlock the selected chart before replacing it.');
  const after=state,version=explicitSortStateVersion,scope={...snapshot.scope,projectRevision:version};
  return {scope,chart:{headers:after.headers,rows:after.rows},current:()=>state===after&&explicitSortStateVersion===version&&slideDeck===snapshot.deck&&activeSlide===snapshot.index&&slideDeck[activeSlide]===snapshot.entry&&knownWBTargetAllowed()};
-},applyRefresh:(snapshot,authorized,endpoint)=>{
+}
+function applyKnownWBRefresh(snapshot,authorized,endpoint){
  // The authorized immutable replacement is consumed synchronously, once.
  // Same chart, exact cohort/order, exact source/unit and receipt scope.
  if(!knownWBCurrent(snapshot)||authorized.kind!=='oneShotCompleteWorldBankRefreshAuthorization'||authorized.reviewEpoch!==snapshot.scope.requestEpoch||authorized.scope.chartId!==snapshot.scope.chartId||authorized.scope.projectRevision!==snapshot.scope.projectRevision||authorized.request.endpoint!==endpoint||state.type!=='line'||state.source!=='World Bank · '+authorized.request.indicatorId||state.yTitle!==authorized.profile.unit||state.sourceLinks?.length!==1||state.sourceLinks[0].url!==endpoint||state.sourceRetrievedAt!==authorized.originalLocalFetchedAt||!sameTableEntries(state.headers,authorized.headers)||state.rows.length!==authorized.rows.length||state.rows.some((r,i)=>r[0]!==authorized.rows[i][0])||sameTableEntries(state.rows,authorized.rows))return false;
- const old=state,version=explicitSortStateVersion,oldUndo=undoStack.slice(),oldRedo=redoStack.slice(),store=workspaceStorage(),saved=store.getItem('chartform-project');
+ // Use the existing local transaction gate to suppress intermediate
+ // publication and recovery writes while the update and its proof run.
+ if(mappedBrandLocalTransaction||!studioRecoveryReady)return false;
+ const old=state,version=explicitSortStateVersion,oldUndo=undoStack.slice(),oldRedo=redoStack.slice(),store=workspaceStorage(),recovery=sessionStorage,saved=store.getItem('chartform-project'),recovered=recovery.getItem('chartform-working-session'),deck=slideDeck,active=activeSlide,range=slideRange,anchor=rangeAnchor,priorBaseline=baseline,removed=removedSlide,priorRecoveryFailed=recoveryStorageFailed;
+ const graph=new Map(),protos=new Map([[undoStack,Object.getPrototypeOf(undoStack)],[redoStack,Object.getPrototypeOf(redoStack)]]),history=new Map([[undoStack,Object.getOwnPropertyDescriptors(undoStack)],[redoStack,Object.getOwnPropertyDescriptors(redoStack)]]),keys=Object.getOwnPropertyDescriptors;
+ function visit(value){
+  if(!value||typeof value!=='object'||graph.has(value)||history.has(value))return;
+  if(graph.size>=150000)throw Error('Source refresh rollback exceeds the bounded local review size.');
+  const proto=Object.getPrototypeOf(value);if(proto!==Object.prototype&&proto!==Array.prototype)throw Error('Source refresh rollback requires ordinary project objects.');
+  const descriptors=keys(value);graph.set(value,descriptors);protos.set(value,proto);
+  for(const k of Reflect.ownKeys(descriptors)){const d=descriptors[k];if(!('value' in d))throw Error('Source refresh rollback requires ordinary data fields.');visit(d.value)}
+ }
+ // Protect every original nested chart/deck/history/source object, including
+ // unchanged aliases which generic update intentionally retains.
+ visit(old);visit(deck);visit(range);visit(anchor);visit(priorBaseline);visit(removed);for(const item of [...oldUndo,...oldRedo])visit(item);
+ function descriptorEqual(a,b){return !!a&&!!b&&a.enumerable===b.enumerable&&a.configurable===b.configurable&&('value' in a?'value' in b&&a.writable===b.writable&&Object.is(a.value,b.value):!('value' in b)&&a.get===b.get&&a.set===b.set)}
+ function matches(object,descriptors){const now=keys(object),expected=Reflect.ownKeys(descriptors),actual=Reflect.ownKeys(now);return expected.length===actual.length&&expected.every(k=>Object.hasOwn(now,k)&&descriptorEqual(descriptors[k],now[k]))}
+ function restoreOwn(object,descriptors){if(protos.has(object)&&Object.getPrototypeOf(object)!==protos.get(object)&&!Reflect.setPrototypeOf(object,protos.get(object)))throw Error('Could not restore a changed source object prototype.');for(const k of Reflect.ownKeys(object))if(!Object.hasOwn(descriptors,k)&&!Reflect.deleteProperty(object,k))throw Error('Could not restore a changed source object field.');Object.defineProperties(object,descriptors)}
+ const sameArray=(a,b)=>a.length===b.length&&a.every((v,i)=>Object.is(v,b[i])),graphIntact=()=>[...graph].every(([o,d])=>Object.getPrototypeOf(o)===protos.get(o)&&matches(o,d));
+ const scopeIntact=()=>slideDeck===deck&&activeSlide===active&&slideRange===range&&rangeAnchor===anchor&&baseline===priorBaseline&&removedSlide===removed&&sameArray(deck,snapshot.entries);
+ function restoreBytes(storage,key,bytes){if(storage.getItem(key)===bytes)return;if(bytes===null)storage.removeItem(key);else storage.setItem(key,bytes)}
+ function restore(){
+  for(const [object,d] of [...graph].reverse())restoreOwn(object,d);
+  for(const [object,d] of history)restoreOwn(object,d);
+  state=old;explicitSortStateVersion=version;slideDeck=deck;activeSlide=active;slideRange=range;rangeAnchor=anchor;baseline=priorBaseline;removedSlide=removed;recoveryStorageFailed=priorRecoveryFailed;
+  restoreBytes(store,'chartform-project',saved);restoreBytes(recovery,'chartform-working-session',recovered);
+ }
+ function restored(){return state===old&&explicitSortStateVersion===version&&scopeIntact()&&graphIntact()&&[...history].every(([o,d])=>Object.getPrototypeOf(o)===protos.get(o)&&matches(o,d))&&recoveryStorageFailed===priorRecoveryFailed&&store.getItem('chartform-project')===saved&&recovery.getItem('chartform-working-session')===recovered}
  // Explicitly preserve all row-indexed visual metadata and source attribution
  // otherwise the generic editor classifies row replacement as a manual edit.
  const patch={rows:structuredClone(authorized.rows),sourceLinks:old.sourceLinks,sourceRows:old.sourceRows,sourceRetrievedAt:authorized.currentLocalFetchedAt,sourceNote:'Source: World Bank · Reported update '+authorized.currentProviderReportedMetadata.lastUpdated,webDataEdited:false,dataBases:old.dataBases,pointColors:old.pointColors,categoryColorSlots:old.categoryColorSlots,motionElements:old.motionElements,motionElementOrder:old.motionElementOrder,detachedLegends:old.detachedLegends,markers:old.markers,queryAudit:old.queryAudit};
- try{if(update(patch)===false||!sameTableEntries(state.rows,authorized.rows)||state.sourceRetrievedAt!==authorized.currentLocalFetchedAt)throw Error('Refresh was refused.');return true}
- catch(error){
-  // Synchronous update failures (even after a partial state installation)
-  // restore the exact prior chart and history; old source session stays retired.
-  state=old;explicitSortStateVersion=version;undoStack.splice(0,undoStack.length,...oldUndo);redoStack.splice(0,redoStack.length,...oldRedo);
-  try{if(saved===null)store.removeItem('chartform-project');else store.setItem('chartform-project',saved)}catch{}
-  try{render();persistStudioRecovery()}catch{}
-  return false
+ // Serialize intended values BEFORE the actual editor update; never compare
+ // against a shallow expected object sharing mutable row/source aliases.
+ const expected={...old,...patch},expectedDescriptors=keys(expected),expectedBytes=JSON.stringify(expected),expectedUndo=[...oldUndo,old].slice(-40);visit(patch.rows);
+ const postValid=()=>state!==old&&Object.getPrototypeOf(state)===Object.prototype&&explicitSortStateVersion===version+1&&scopeIntact()&&graphIntact()&&matches(state,expectedDescriptors)&&Object.getPrototypeOf(undoStack)===protos.get(undoStack)&&Object.getPrototypeOf(redoStack)===protos.get(redoStack)&&matches(undoStack,keys(expectedUndo))&&matches(redoStack,keys([]))&&JSON.stringify(state)===expectedBytes;
+ try{
+  if(!knownWBCurrent(snapshot)||!restored())throw Error('Current chart or source changed before refresh.');
+  mappedBrandLocalTransaction=true;
+  if(update(patch)===false||!postValid()||store.getItem('chartform-project')!==saved||recovery.getItem('chartform-working-session')!==recovered)throw Error('Refresh was refused or incomplete.');
+  mappedBrandLocalTransaction=false;
+  store.setItem('chartform-project',expectedBytes);if(store.getItem('chartform-project')!==expectedBytes)throw Error('Refresh was not saved exactly.');
+  persistStudioRecovery();
+  const r=StudioRecovery.readSession(),sameJSON=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  if(recoveryStorageFailed||!r||!sameJSON(r.project,state)||!sameJSON(r.deck,serializeSlideDeck())||!sameJSON(r.undo,undoStack)||!sameJSON(r.redo,redoStack)||!postValid())throw Error('Refresh recovery was not saved exactly.');
+  globalThis.chartformPublishEdit?.();
+  if(!postValid()||store.getItem('chartform-project')!==expectedBytes)throw Error('Refresh changed after installation.');
+  return true;
+ }catch(error){
+  // Restore original nested references/values/descriptors and history in
+  // place; even an injected in-place source/appearance mutation is undone.
+  mappedBrandLocalTransaction=true;
+  try{restore();try{render()}catch{}restore();if(!restored())throw Error('Previous chart or recovery could not be fully verified.');}
+  catch{throw Error('Refresh outcome could not be verified; previous local chart/history or recovery may not be fully restored.')}
+  return false;
+ }finally{mappedBrandLocalTransaction=false}
+
+}
+// Trusted actual editor adapter. No receipt imported from chart/citation or
+// persisted state. Stable reference tokens are tied to real chart and deck
+// objects, with exact live snapshots checked afresh for every callback.
+function knownWBEditor(readEpoch){
+ let receipt=null,cache=null,target=null,descriptor=null;
+ const json=v=>JSON.stringify(v),plain=v=>JSON.parse(JSON.stringify(v));
+ function read(){
+  const t=knownWBCapture(readEpoch());
+  const sameTarget=descriptor&&descriptor.deck===t.deck&&descriptor.index===t.index&&descriptor.entry===t.entry&&descriptor.entries.length===t.entries.length&&descriptor.entries.every((e,i)=>e===t.entries[i]);
+  if(!sameTarget){descriptor={deck:t.deck,index:t.index,entry:t.entry,entries:t.entries};target={};cache=null;}
+  const s=t.state,activeReceipt=receipt?.state===s?receipt:null;
+  // Raw hash and provider metadata are private ephemeral facts from the
+  // exact validated authorization; all other evidence is actual editor data.
+  const source=plain({type:s.type,indicatorId:activeReceipt&&typeof s.source==='string'&&s.source.startsWith('World Bank · ')?s.source.slice('World Bank · '.length):null,unit:s.yTitle||'',source:s.source||'',link:s.link||'',sourceLinks:s.sourceLinks||[],sourceRows:s.sourceRows||[],sourceRetrievedAt:s.sourceRetrievedAt||'',sourceNote:s.sourceNote||'',webDataEdited:!!s.webDataEdited,rawSHA256:activeReceipt?.rawSHA256??null,providerReportedMetadata:activeReceipt?.providerReportedMetadata??null});
+  const appearance=plain(Object.fromEntries(Object.entries(s).filter(([k])=>!['rows','sourceRetrievedAt','sourceNote'].includes(k))));
+  if(cache&&cache.state===s&&cache.target===target){
+   if(cache.snapshot!==t.snapshot||cache.headers!==s.headers||cache.rows!==s.rows||json(cache.source)!==json(source)||json(cache.appearance)!==json(appearance)||cache.scope.projectRevision!==t.version)throw Error('Live chart or source changed in place; review expired.');
+   if(cache.scope.requestEpoch!==t.scope.requestEpoch)cache.scope=t.scope;
+  }else cache={target,state:s,scope:t.scope,chart:{headers:s.headers,rows:s.rows},source,appearance,snapshot:t.snapshot,headers:s.headers,rows:s.rows};
+  return {target:cache.target,state:cache.state,scope:cache.scope,chart:cache.chart,source:cache.source,appearance:cache.appearance};
  }
-}});
+ function remember(source){receipt={state,rawSHA256:source.rawSHA256,providerReportedMetadata:structuredClone(source.providerReportedMetadata)};cache=null;}
+ function create(snapshot,result){const created=applyKnownWBNew(snapshot,result);if(!created||!created.current())return null;remember(result.source);return created;}
+ function commit(authorization,expected){
+  const before=read();if(before.target!==expected.target||before.state!==expected.state||before.scope!==expected.scope)return false;
+  const snapshot=knownWBCapture(readEpoch());let ok;try{ok=applyKnownWBRefresh(snapshot,authorization,authorization.request.endpoint)}catch(error){receipt=null;cache=null;throw error}
+  if(ok!==true)return false;remember({rawSHA256:authorization.currentRawSHA256,providerReportedMetadata:authorization.currentProviderReportedMetadata});return true
+ }
+ function isBound(w){try{const v=read();return v.target===w.target&&v.state===w.state&&v.chart===w.chart&&v.source===w.source&&v.appearance===w.appearance&&v.scope.chartId===w.scope.chartId&&v.scope.projectRevision===w.scope.projectRevision}catch{return false}}
+ function invalidate(){receipt=null;cache=null;target=null;descriptor=null;}
+ return Object.freeze({read,create,commit,isBound,invalidate})
+}
+knownWorldBankReview=ChartformWorldBankReviewUI.mount({capture:knownWBCapture,isCurrent:knownWBCurrent,notice,makeEditor:knownWBEditor});
 window.addEventListener('hashchange',()=>{if(location.hash!=='#studio')knownWorldBankReview?.onStateChange()});
 const datasetFiles=new Map();
 const datasetRequests=new Map();
