@@ -10226,16 +10226,103 @@ function exportAnalysisDetails(audit){
   '<div class="table-wrap"><table><caption>Contributing source rows</caption><thead><tr>'+
   headers+'</tr></thead><tbody>'+rows+'</tbody></table></div></details>';
 }
+function ordinaryHtmlExplorerEligible(project){
+ return !project.infographic&&['bar','horizontal','line'].includes(project.type)&&
+  project.motion==='none'&&!project.columnDepth&&!project.comboSecondaryAxis&&
+  Array.isArray(project.headers)&&project.headers.length>=2&&project.headers.length<=9&&
+  Array.isArray(project.rows)&&project.rows.length>0&&project.rows.length<=500&&
+  project.rows.every(row=>Array.isArray(row)&&row.length===project.headers.length&&
+   row.slice(1).every(value=>value===null||Number.isFinite(value)));
+}
+// Standalone exported HTML: use the original DOM table order, BEFORE the
+// independent table search/sort initializer. No additional project data is serialized.
+function bindOrdinaryHtmlExplorer(root,graphic,tableRoot){
+ const surface=graphic?.querySelector(':scope > svg'),table=tableRoot?.querySelector('table');
+ const rows=Array.from(table?.querySelectorAll('tbody tr')||[]),headings=Array.from(table?.querySelectorAll('thead [data-sort-column]')||[]);
+ const readout=root?.querySelector('[data-explorer-readout]'),live=root?.querySelector('[data-explorer-live]');
+ if(!root||!surface||!readout||!live||!rows.length||headings.length<2||rows.some(row=>row.cells.length!==headings.length))return;
+ const cells=rows.map(row=>Array.from(row.cells,cell=>({text:cell.textContent,missing:cell.hasAttribute('data-missing')})));
+ const names=headings.slice(1).map(button=>button.textContent),marks=new Map();
+ const key=(row,series)=>row+':'+series;
+ for(const mark of surface.querySelectorAll('[data-chart-row][data-chart-series]')){
+  const row=mark.getAttribute('data-chart-row'),series=mark.getAttribute('data-chart-series');
+  if(!/^(0|[1-9][0-9]*)$/.test(row)||!/^(0|[1-9][0-9]*)$/.test(series))return;
+  const i=Number(row),j=Number(series),id=key(i,j);
+  if(!cells[i]?.[j+1]||cells[i][j+1].missing||marks.has(id))return;
+  marks.set(id,mark);
+ }
+ // Malformed or mismatching rendered marks never receive a misleading explorer.
+ for(let i=0;i<cells.length;i++)for(let j=0;j<names.length;j++){
+  if(!cells[i][j+1].missing&&!marks.has(key(i,j)))return;
+ }
+ let selected=null,active=null;
+ const empty='Select a point or use the arrow keys.';
+ function clear(){
+  active?.classList.remove('html-chart-point-active');active=null;selected=null;
+  readout.textContent=empty;live.textContent='Selection cleared.';
+ }
+ function select(i,j,announce){
+  const cell=cells[i]?.[j+1];
+  if(!cell)return;
+  active?.classList.remove('html-chart-point-active');active=marks.get(key(i,j))||null;
+  active?.classList.add('html-chart-point-active');selected={i,j};
+  const value=cell.missing?'Missing value (no plotted mark)':cell.text;
+  const valueText=cells[i][0].text+' (category '+(i+1)+' of '+cells.length+') · '+names[j]+
+   ' (series '+(j+1)+' of '+names.length+') · '+value;
+  readout.textContent=valueText;
+  if(announce)live.textContent=valueText;
+ }
+ function point(event,announce){
+  const mark=event.target.closest?.('[data-chart-row][data-chart-series]');
+  if(!mark||!surface.contains(mark))return;
+  const i=Number(mark.getAttribute('data-chart-row')),j=Number(mark.getAttribute('data-chart-series'));
+  if(marks.get(key(i,j))===mark&&(announce||selected?.i!==i||selected?.j!==j))select(i,j,announce);
+ }
+ const horizontal=root.getAttribute('data-horizontal')==='true';
+ root.addEventListener('focus',()=>select(selected?.i??0,selected?.j??0,true));
+ root.addEventListener('keydown',event=>{
+  if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  if(event.key==='Escape'){event.preventDefault();clear();return}
+  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
+  event.preventDefault();
+  if(!selected){select(0,0,true);return}
+  let {i,j}=selected;
+  if(event.key==='Home')i=0;
+  else if(event.key==='End')i=cells.length-1;
+  else if(horizontal){
+   if(event.key==='ArrowUp')i--;
+   if(event.key==='ArrowDown')i++;
+   if(event.key==='ArrowLeft')j--;
+   if(event.key==='ArrowRight')j++;
+  }else{
+   if(event.key==='ArrowLeft')i--;
+   if(event.key==='ArrowRight')i++;
+   if(event.key==='ArrowUp')j--;
+   if(event.key==='ArrowDown')j++;
+  }
+  select(Math.max(0,Math.min(cells.length-1,i)),Math.max(0,Math.min(names.length-1,j)),true);
+ });
+ surface.addEventListener('pointerover',event=>{if(event.pointerType!=='touch')point(event,false)});
+ surface.addEventListener('click',event=>point(event,true));
+ root.hidden=false;
+}
+function ordinaryHtmlExplorerMarkup(project){
+ const horizontal=project.type==='horizontal';
+ const instructions=(horizontal?'Up/down for categories; left/right for series.':'Left/right for categories; up/down for series.')+' Escape clears.';
+ return '<section hidden data-chart-explorer data-horizontal="'+horizontal+'" tabindex="0" role="group" aria-label="Explore chart values" aria-describedby="chartExplorerHelp chartExplorerValue"><strong>Explore chart values</strong><p id="chartExplorerHelp">Hover or tap a plotted point, or focus here and use arrow keys. '+instructions+' Use keys or the data table for zero-size bars and missing values.</p><p id="chartExplorerValue" data-explorer-readout>Select a point or use the arrow keys.</p><span data-explorer-live role="status" class="chart-explorer-sr"></span></section>';
+}
+const ordinaryHtmlExplorerStyle='[data-chart-explorer]{border:1px solid currentColor;border-radius:6px;padding:10px 12px;margin:8px 0 12px;overflow-wrap:anywhere}[data-chart-explorer] p{margin:4px 0}[data-chart-explorer]:focus-visible{outline:3px solid currentColor;outline-offset:3px}.chart-explorer-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}#graphic .html-chart-point-active{stroke:#fff!important;stroke-width:3!important;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 3px #245aff)}';
 function exportHtml(project,view={}){
  const source=safeChartSources(project).length?escape(project.source||''):'';
  const clickBuild=project.motion==='build'&&project.motionTrigger==='click';
+ const explorer=ordinaryHtmlExplorerEligible(project);
  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'+
   '<title>'+escape(project.title)+'</title><style>body{font:16px/1.5 system-ui;margin:24px auto;max-width:850px;padding:0 12px}'+
   '#graphic{overflow:auto}#graphic>svg{display:block;max-width:100%;height:auto}#fullSize:checked~#graphic>svg{max-width:none}main>label{display:inline-block;margin:0 0 8px 4px}summary{cursor:pointer;padding:8px 0}.table-wrap{overflow:auto}'+
   'table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:center;padding:6px 10px;border-bottom:1px solid #bbb}'+
   '.presentation-controls{box-sizing:border-box;background:Canvas;color:CanvasText;border:1px solid currentColor;border-radius:6px;padding:max(.75rem,env(safe-area-inset-top)) max(.75rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) max(.75rem,env(safe-area-inset-left))}.presentation-controls :is(button,input){min-height:44px;max-width:100%}.presentation-controls label{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;max-width:100%}.presentation-controls :focus-visible{outline:3px solid currentColor;outline-offset:2px}.presentation-controls button:disabled{border-style:dashed}#buildStatus{flex:1 1 14rem;min-width:0;max-width:65ch;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}'+
-  'caption{text-align:center}[data-sort-column]{padding:2px 4px;background:transparent;border:0;color:inherit;text-decoration:underline;cursor:pointer}th[aria-sort=ascending] button:after{content:" ↑"}th[aria-sort=descending] button:after{content:" ↓"}.presentation-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{font:inherit;padding:8px 12px}</style><main><input id="fullSize" type="checkbox"><label for="fullSize">Show chart at full size</label><div id="graphic" tabindex="0" aria-label="Chart preview">'+svg(-1,project,!clickBuild,clickBuild?0:null)+'</div>'+(clickBuild?exportBuildControls(project):'')+(source?'<p>'+source+'</p>':'')+ safeChartSources(project).map(s=>'<p><a href="'+escape(s.url)+'">'+escape(s.title)+'</a></p>').join('')+
-  '<details'+(view.query||view.coverage&&view.coverage!=='all'||view.column!=null?' open':'')+'><summary>View chart data</summary>'+searchableChartData(project,view)+'</details><script>document.querySelectorAll("[data-chart-data-search]").forEach(root=>('+bindChartDataSearch.toString()+')(root,'+spreadsheetCsv.toString()+'))</script>'+exportAnalysisDetails(project.queryAudit)+(project.infographic?InfographicStudio.exportRuntime(project):'')+'</main></html>';
+  'caption{text-align:center}[data-sort-column]{padding:2px 4px;background:transparent;border:0;color:inherit;text-decoration:underline;cursor:pointer}th[aria-sort=ascending] button:after{content:" ↑"}th[aria-sort=descending] button:after{content:" ↓"}.presentation-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{font:inherit;padding:8px 12px}'+(explorer?ordinaryHtmlExplorerStyle:'')+'</style><main><input id="fullSize" type="checkbox"><label for="fullSize">Show chart at full size</label><div id="graphic" tabindex="0" aria-label="Chart preview">'+svg(-1,project,!clickBuild,clickBuild?0:null)+'</div>'+(clickBuild?exportBuildControls(project):'')+(explorer?ordinaryHtmlExplorerMarkup(project):'')+(source?'<p>'+source+'</p>':'')+ safeChartSources(project).map(s=>'<p><a href="'+escape(s.url)+'">'+escape(s.title)+'</a></p>').join('')+
+  '<details'+(view.query||view.coverage&&view.coverage!=='all'||view.column!=null?' open':'')+'><summary>View chart data</summary>'+searchableChartData(project,view)+'</details>'+(explorer?'<script>('+bindOrdinaryHtmlExplorer.toString()+')(document.querySelector(\"[data-chart-explorer]\"),document.getElementById(\"graphic\"),document.querySelector(\"[data-chart-data-search]\"))</script>':'')+'<script>document.querySelectorAll("[data-chart-data-search]").forEach(root=>('+bindChartDataSearch.toString()+')(root,'+spreadsheetCsv.toString()+'))</script>'+exportAnalysisDetails(project.queryAudit)+(project.infographic?InfographicStudio.exportRuntime(project):'')+'</main></html>';
 }
 function chartPng(project){return svgPng(svg(-1,project))}
 // Rasterization turns scalable SVG geometry into pixels. Raising scale doubles each dimension at 2x and uses roughly four times the pixel memory.

@@ -27,6 +27,13 @@ function zip(name,content,{declared=Buffer.byteLength(content),flags=0,badCRC=fa
  await assert.rejects(()=>archive(zip('x','test',{badCRC:true})).part('x'),/checksum/);
  await assert.rejects(()=>archive(zip('x','test'),2).part('x'),/size limit/);
  const budget={remaining:4};await archive(zip('x','test'),10,budget).part('x');assert.equal(budget.remaining,0);await assert.rejects(()=>archive(zip('x','more'),10,budget).part('x'),/size limit/);
- const app=fs.readFileSync('app.js','utf8');assert.match(app,/params\.get\('import'\)==='pptx'\|\|params\.get\('revise'\)==='pptx'\?sessionStorage:localStorage/);
+ const app=fs.readFileSync('app.js','utf8');
+ // Verify the actual storage selector, not a brittle spelling of an allowlist.
+ const first=app.indexOf('function workspaceStorage(){'),last=app.indexOf('function stored(',first);
+ assert.ok(first>=0&&last>first,'workspaceStorage source');
+ const sessionStorage={},localStorage={};
+ const storage=(search)=>new Function('location','sessionStorage','localStorage','URLSearchParams',app.slice(first,last)+';return workspaceStorage();')({search},sessionStorage,localStorage,URLSearchParams);
+ for(const query of ['?qa=isolated','?demo=meeting','?import=pptx','?revise=pptx','?revise=xlsx-notes-two-target','?revise=xlsx-native-table','?qa=isolated&revise=unknown'])assert.equal(storage(query),sessionStorage,query);
+ for(const query of ['','?qa=normal','?demo=other','?import=csv','?revise=unknown','?revise=xlsx-native-table-other','?import=PPTX','?revise=PPTX'])assert.equal(storage(query),localStorage,query);
  console.log('PPTX import guard checks passed: archive path/CRC/limits, workbook range and tab isolation. Browser roundtrip: tests/pptx-import-browser.mjs.');
 })().catch(error=>{console.error(error);process.exitCode=1});

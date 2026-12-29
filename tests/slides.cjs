@@ -17,6 +17,7 @@ const context = vm.createContext({
   InfographicStudio,
   crypto: {randomUUID: () => 'test-block-id'},
   recoveredStudio: null,
+  explicitSortStateVersion: 0, // Match the initial production deck epoch.
   svg: (_, project) => project.title,
   chartHeight: project => InfographicStudio.formats[project.infographic?.format] || 480,
 });

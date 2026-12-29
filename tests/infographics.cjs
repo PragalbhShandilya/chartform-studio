@@ -527,6 +527,7 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
  const messages={},history=[{title:'Before the infographic'}],redo=[{title:'A later step'}];
  const context=vm.createContext({
   InfographicStudio:I,MetricFormulas:require('../metric-formulas.js'),...require('../category-layout.js'),state:fixture,
+  knownWorldBankReview:null,traceSession:null,explicitSortStateVersion:0, // Match unmounted UI and initial version state.
   undoStack:[...history],redoStack:[...redo],editingInfoChart:null,selectedInfoBlocks:new Set(),
   $:id=>messages[id]??={textContent:''},
   stopPlayback(){},render(){},persistStudioRecovery(){},localStorage:{setItem(){}},crypto:require('node:crypto').webcrypto,

@@ -18,7 +18,7 @@ Start from the intro page or open the [studio directly](https://pragalbhshandily
 - Edit chart data and appearance, save reusable styles, and compare a revision with a pinned reference.
 - Manually trace a static PNG, JPEG or WebP linear-axis chart into reviewed, approximate editable line or vertical-bar values; no OCR or verified source claim.
 - Add draggable annotations and shapes, edit their line styles in floating menus, and animate individual bars or series.
-- Export PNG, SVG, animated SVG, HTML with a data table, CSV, or an editable Chartform project.
+- Export PNG, SVG, animated SVG, HTML with a data table, CSV, or an editable Chartform project. In Chartform AI, **Chart actions → Download chart as HTML** includes a local point explorer for static ordinary bar, horizontal-bar and line charts. Explore categories and series by hovering or tapping plotted points, or using arrow keys. Zero-size bars and missing values remain accessible with keys or in the independent data table. Animated, 3D and other charts retain their existing HTML export.
 
 ## Refresh display values in a supported generated native table
 
