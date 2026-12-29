@@ -1,0 +1,299 @@
+[
+  {
+    "before": [
+      {
+        "key": "A",
+        "value": 10
+      }
+    ],
+    "after": [
+      {
+        "key": "A",
+        "value": 20
+      }
+    ],
+    "unitBefore": "m",
+    "unitAfter": "m",
+    "includeZero": false,
+    "expectedStatus": "ready",
+    "domain": [
+      10,
+      20
+    ],
+    "marks": [
+      {
+        "key": "A",
+        "before": 10,
+        "after": 20,
+        "beforeFraction": 0,
+        "afterFraction": 1,
+        "changed": true
+      }
+    ],
+    "unit": "m"
+  },
+  {
+    "before": [
+      {
+        "key": "A",
+        "value": 10
+      }
+    ],
+    "after": [
+      {
+        "key": "A",
+        "value": 10
+      }
+    ],
+    "unitBefore": "m",
+    "unitAfter": "m",
+    "includeZero": false,
+    "expectedStatus": "flat",
+    "domain": [
+      10,
+      10
+    ],
+    "marks": [
+      {
+        "key": "A",
+        "before": 10,
+        "after": 10,
+        "beforeFraction": null,
+        "afterFraction": null,
+        "changed": false
+      }
+    ],
+    "unit": "m"
+  },
+  {
+    "before": [
+      {
+        "key": "A",
+        "value": -10
+      }
+    ],
+    "after": [
+      {
+        "key": "A",
+        "value": -5
+      }
+    ],
+    "unitBefore": "v",
+    "unitAfter": "v",
+    "includeZero": false,
+    "expectedStatus": "ready",
+    "domain": [
+      -10,
+      -5
+    ],
+    "marks": [
+      {
+        "key": "A",
+        "before": -10,
+        "after": -5,
+        "beforeFraction": 0,
+        "afterFraction": 1,
+        "changed": true
+      }
+    ],
+    "unit": "v"
+  },
+  {
+    "before": [
+      {
+        "key": "A",
+        "value": 1
+      }
+    ],
+    "after": [
+      {
+        "key": "A",
+        "value": 1
+      }
+    ],
+    "unitBefore": "x",
+    "unitAfter": "x",
+    "includeZero": true,
+    "expectedStatus": "ready",
+    "domain": [
+      0,
+      1
+    ],
+    "marks": [
+      {
+        "key": "A",
+        "before": 1,
+        "after": 1,
+        "beforeFraction": 1,
+        "afterFraction": 1,
+        "changed": false
+      }
+    ],
+    "unit": "x"
+  },
+  {
+    "before": [
+      {
+        "key": "A",
+        "value": 10
+      }
+    ],
+    "after": [
+      {
+        "key": "A",
+        "value": 20
+      }
+    ],
+    "unitBefore": "m",
+    "unitAfter": "m",
+    "includeZero": true,
+    "expectedStatus": "ready",
+    "domain": [
+      0,
+      20
+    ],
+    "marks": [
+      {
+        "key": "A",
+        "before": 10,
+        "after": 20,
+        "beforeFraction": 0.5,
+        "afterFraction": 1,
+        "changed": true
+      }
+    ],
+    "unit": "m"
+  },
+  {
+    "before": [
+      {
+        "key": "A",
+        "value": 10
+      }
+    ],
+    "after": [
+      {
+        "key": "A",
+        "value": 20
+      }
+    ],
+    "unitBefore": "",
+    "unitAfter": "m",
+    "includeZero": false,
+    "expectedStatus": "held",
+    "reason": "Invalid unit"
+  },
+  {
+    "before": [
+      {
+        "key": "A",
+        "value": 10
+      }
+    ],
+    "after": [
+      {
+        "key": "B",
+        "value": 20
+      }
+    ],
+    "unitBefore": "m",
+    "unitAfter": "m",
+    "includeZero": false,
+    "expectedStatus": "held",
+    "reason": "Key mismatch"
+  },
+  {
+    "before": [
+      {
+        "key": "A",
+        "value": 10
+      },
+      {
+        "key": "A",
+        "value": 7
+      }
+    ],
+    "after": [
+      {
+        "key": "A",
+        "value": 10
+      }
+    ],
+    "unitBefore": "m",
+    "unitAfter": "m",
+    "includeZero": false,
+    "expectedStatus": "held",
+    "reason": "Duplicate key"
+  },
+  {
+    "before": [
+      {
+        "key": "",
+        "value": 10
+      }
+    ],
+    "after": [
+      {
+        "key": "A",
+        "value": 10
+      }
+    ],
+    "unitBefore": "m",
+    "unitAfter": "m",
+    "includeZero": false,
+    "expectedStatus": "held",
+    "reason": "Empty key"
+  },
+  {
+    "before": [],
+    "after": [
+      {
+        "key": "A",
+        "value": 10
+      }
+    ],
+    "unitBefore": "m",
+    "unitAfter": "m",
+    "includeZero": false,
+    "expectedStatus": "held",
+    "reason": "Array length out of bounds"
+  },
+  {
+    "before": [
+      {
+        "key": "A",
+        "value": null
+      }
+    ],
+    "after": [
+      {
+        "key": "A",
+        "value": 10
+      }
+    ],
+    "unitBefore": "m",
+    "unitAfter": "m",
+    "includeZero": false,
+    "expectedStatus": "held",
+    "reason": "Non-finite value"
+  },
+  {
+    "before": [
+      {
+        "key": "A",
+        "value": 10
+      }
+    ],
+    "after": [
+      {
+        "key": "B",
+        "value": 10
+      }
+    ],
+    "unitBefore": "m",
+    "unitAfter": "m",
+    "includeZero": false,
+    "expectedStatus": "held",
+    "reason": "Inconsistent keys"
+  }
+]

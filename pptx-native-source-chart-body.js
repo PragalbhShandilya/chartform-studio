@@ -5,7 +5,7 @@
  'use strict';
  const common=typeof module!=='undefined'&&module.exports;
  const Import=common?require('./pptx-import.js'):root.PptxImport,Revision=common?require('./pptx-revise.js'):root.PptxRevision,Workbook=common?require('./pptx-native-workbook.js'):root.PptxNativeWorkbook,Mixed=common?require('./pptx-native-mixed.js'):root.PptxNativeMixed,Two=common?require('./pptx-native-two-series-xlsx.js'):root.PptxNativeTwoSeriesXlsx;
- const Claim=common?require('./claim-audit.js'):root.ChartformClaimAudit,Binding=common?require('./claim-review-binding.js'):root.ChartformClaimReviewBinding;
+ const Claim=common?require('./claim-audit.js'):root.ChartformClaimAudit,Binding=common?require('./claim-review-binding.js'):root.ChartformClaimReviewBinding,Paired=common?require('./paired-review-scale.js'):root.ChartformPairedReviewScale;
  const MiB=1024*1024,maxOriginal=8*MiB,maxExpanded=24*MiB,maxSource=2*MiB,maxRows=200,template='metric-category-value-unit-period-v1',kind='nativeSourceBoundChartAndBody';
  const fail=m=>{throw Error(m)},keys=(v,k)=>v&&typeof v==='object'&&!Array.isArray(v)&&Reflect.ownKeys(v).length===k.length&&k.every(n=>Object.hasOwn(Object.getOwnPropertyDescriptor(v,n)||{},'value'));
  const ownDense=a=>Array.isArray(a)&&Reflect.ownKeys(a).length===a.length+1&&Array.from({length:a.length},(_,i)=>Object.getOwnPropertyDescriptor(a,String(i))).every(d=>d&&Object.hasOwn(d,'value'));
@@ -216,8 +216,14 @@
    const percent=['%','percent','percentage'].includes(String(t.mapping?.sourceUnit).toLowerCase());
    if(r.claim.unit!==(percent?'percent':'number'))fail('Explicit raw claim unit must match the previously declared chart and source unit; no unit conversion or inference.');
   }
-  const c=await (r.mode==='single'?prepare(p,x,t,check,JSZip):r.mode==='two'?prepareTwo(p,x,t,check,JSZip):prepareUnchanged(p,x,t,check,JSZip));
-  if(!same(c.proposal,review))fail('The exact current source preview changed; review again before checking a claim.');
+  const prepared=await prepareReviewCohort(p,x,t,review,r.mode,check,JSZip),{rows}=prepared;
+  check();const originalAudit=Claim.auditClaim(rows.map(row=>({key:row.key,value:row.original})),r.claim),proposedAudit=Claim.auditClaim(rows.map(row=>({key:row.key,value:row.proposed})),r.claim);
+  const evidence=await bindReviewCohort(p,x,t,review,r.mode,r.requestEpoch,{claim:r.claim,orderConfirmed:r.orderConfirmed},prepared,check);
+  return freeze({...evidence,kind:'sourceBoundClaimReviewOnly',claim:r.claim,orderConfirmed:r.orderConfirmed,originalAudit,proposedAudit});
+ }
+ async function prepareReviewCohort(p,x,t,review,mode,check,JSZip){
+  const c=await (mode==='single'?prepare(p,x,t,check,JSZip):mode==='two'?prepareTwo(p,x,t,check,JSZip):prepareUnchanged(p,x,t,check,JSZip));
+  if(!same(c.proposal,review))fail('The exact current source preview changed; review again before comparing the verified values.');
   const m=t.mapping,i=t.chart.identity,plan=c.plan,table=c.table,source=await Workbook.preview(plan,c.source,t.selection,m),sourceSummary=source.sourceProposal.summary;
   if(!same(plan.identity,i)||!same(table.selection,t.selection)||!same(source.selection,t.selection)||source.sourceSHA256!==c.sourceSHA256||!same(source.sourceProposal.mapping,m)||sourceSummary.matched!==table.rows.length||sourceSummary.changed+sourceSummary.unchanged!==table.rows.length||table.rows.length<2||table.rows.length>maxRows)fail('Full exact General source cohort is not available for a claim.');
   const native=plan.series.filter(s=>s.id===m.seriesId&&s.name===m.seriesName&&s.formula===m.formula);
@@ -238,11 +244,23 @@
    if(!safeLabel(key)||!Revision.validNativeNumber(proposed)||Object.is(proposed,-0)||values.length!==1||typeof originalRaw!=='string'||Revision.parseNumericEdit(originalRaw.trim())!==series.values[index])fail('Exact native/source raw value cannot be proven.');
    return {key,original:series.values[index],proposed,originalRaw,sourceRaw,sourceKeyCell:columnLabel(k+1)+(row+2),sourceValueCell:columnLabel(v+1)+(row+2),nativeCell:address,nativeCellSHA256:proof.cellSHA256[index].sha256};
   });
-  check();const originalAudit=Claim.auditClaim(rows.map(row=>({key:row.key,value:row.original})),r.claim),proposedAudit=Claim.auditClaim(rows.map(row=>({key:row.key,value:row.proposed})),r.claim);
-  const targetSha=await fingerprint({mode:r.mode,chart:t.chart,body:t.body,mapping:m,selection:t.selection,sourceMapping:Workbook.mappingEvidence(table,m,'general'),selectedTextSHA256:source.sourceProposal.sourceSHA256,planSHA256:source.sourceProposal.planSHA256,reviewSHA256:await fingerprint(review),nativeProof:proof}),claimSha=await fingerprint({claim:r.claim,orderConfirmed:r.orderConfirmed}),bindingInput={originalSha:c.originalSHA256,sourceSha:c.sourceSHA256,targetSha,worksheet:t.selection.name,seriesId:m.seriesId,keyColumn:m.sourceKey,valueColumn:m.sourceMetric,unit:m.sourceUnit,period:m.sourcePeriod,claimSha,requestEpoch:r.requestEpoch,rows:rows.map(row=>({key:row.key,value:row.proposed,cell:row.sourceValueCell,raw:row.sourceRaw}))};
-  const captured=Binding.captureClaimReview(bindingInput);if(!captured||!Binding.isClaimReviewCurrent(captured,bindingInput))fail('Claim review scope could not be bound exactly.');
-  await fresh(p,x,c,check);return freeze({kind:'sourceBoundClaimReviewOnly',binding:captured,claim:r.claim,orderConfirmed:r.orderConfirmed,seriesName:m.seriesName,sourceWorksheet:t.selection.name,embeddedWorksheet:range.sheet,originalPeriod:t.narrative.oldPeriod,proposedPeriod:m.sourcePeriod,unit:m.sourceUnit,originalAudit,proposedAudit,rows});
+  check();return {c,m,proof,plan,table,source,range,rows};
  }
- const api=Object.freeze({preview,stageSelection,revise,withTwoSeries,withUnchangedSecond,auditClaim});
+ // One immutable source/target/review binding for both read-only surfaces.
+ async function bindReviewCohort(p,x,t,review,mode,requestEpoch,requested,prepared,check){
+  const {c,m,proof,table,source,range,rows}=prepared;
+  const targetSha=await fingerprint({mode,chart:t.chart,body:t.body,mapping:m,selection:t.selection,sourceMapping:Workbook.mappingEvidence(table,m,'general'),selectedTextSHA256:source.sourceProposal.sourceSHA256,planSHA256:source.sourceProposal.planSHA256,reviewSHA256:await fingerprint(review),nativeProof:proof}),claimSha=await fingerprint(requested),bindingInput={originalSha:c.originalSHA256,sourceSha:c.sourceSHA256,targetSha,worksheet:t.selection.name,seriesId:m.seriesId,keyColumn:m.sourceKey,valueColumn:m.sourceMetric,unit:m.sourceUnit,period:m.sourcePeriod,claimSha,requestEpoch,rows:rows.map(row=>({key:row.key,value:row.proposed,cell:row.sourceValueCell,raw:row.sourceRaw}))};
+  const captured=Binding.captureClaimReview(bindingInput);if(!captured||!Binding.isClaimReviewCurrent(captured,bindingInput))fail('Review scope could not be bound exactly.');
+  await fresh(p,x,c,check);return {binding:captured,seriesName:m.seriesName,sourceWorksheet:t.selection.name,embeddedWorksheet:range.sheet,originalPeriod:t.narrative.oldPeriod,proposedPeriod:m.sourcePeriod,unit:m.sourceUnit,rows};
+ }
+ async function compareReview(p,x,input,reviewed,request,{JSZip=root.JSZip}={}){
+  const t=clone(input),review=clone(reviewed),r=clone(request),check=deadline();
+  if(!Paired?.pairedPlotDomain||!Binding?.captureClaimReview||!keys(r,['requestEpoch','mode'])||!Number.isSafeInteger(r.requestEpoch)||r.requestEpoch<0||!['single','two','unchangedSecond'].includes(r.mode)||(r.mode==='single')!==!Object.hasOwn(t,'secondMapping'))fail('Choose a comparison of the exact current verified source scope.');
+  const prepared=await prepareReviewCohort(p,x,t,review,r.mode,check,JSZip),{m,rows}=prepared,scale=Paired.pairedPlotDomain(rows.map(row=>({key:row.key,value:row.original})),rows.map(row=>({key:row.key,value:row.proposed})),m.chartUnit,m.sourceUnit,true);
+  if(!['ready','flat'].includes(scale.status)||scale.marks.length!==rows.length||scale.domain[0]>0||scale.domain[1]<0||scale.unit!==m.sourceUnit||!scale.marks.every((mark,j)=>mark.key===rows[j].key&&mark.before===rows[j].original&&mark.after===rows[j].proposed))fail('Exact common zero-baseline review scale unavailable.');
+  const evidence=await bindReviewCohort(p,x,t,review,r.mode,r.requestEpoch,{kind:'pairedLinearReview',includeZero:true},prepared,check);
+  return freeze({...evidence,kind:'sourceBoundPairedReviewOnly',scale});
+ }
+ const api=Object.freeze({preview,stageSelection,revise,withTwoSeries,withUnchangedSecond,auditClaim,compareReview});
  if(common)module.exports=api;else root.PptxNativeSourceChartBody=api;
 })(globalThis);
