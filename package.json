@@ -12,6 +12,7 @@
     "check:linked-metric-review-browser": "node tests/linked-metric-review-browser.cjs",
     "check:annual-growth-browser": "node tests/annual-growth-browser.cjs",
     "check:dashboard-import-browser": "node tests/pptx-dashboard-import-browser.cjs",
+    "check:mobile-data-editor-browser": "node tests/mobile-data-editor-browser.cjs",
     "check:period-comparison-browser": "node tests/period-comparison-production-browser.cjs",
     "check:ratio-review-browser": "node tests/ratio-review-production-browser.cjs",
     "check:office-row-witness-browser": "node tests/pptx-office-row-witness-production-browser.cjs",

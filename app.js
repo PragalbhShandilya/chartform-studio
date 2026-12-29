@@ -9321,8 +9321,25 @@ $('chatPanel').onkeydown=event=>{
   setChatOpen(false,true);
  }
 };
+// The compact inspector overlays the data editor rather than taking its own
+// grid column. Explicit spreadsheet navigation should reveal the editor.
+function closeCompactInspectorForData(){
+ const studio=$('studioView');
+ if(!window.matchMedia('(max-width: 980px)').matches||studio.classList.contains('viewer-focused')||studio.classList.contains('full-data')||studio.classList.contains('inspector-collapsed'))return false;
+ $('toggleInspector').click();
+ return true;
+}
+function openRibbonDataEditor(smooth=false){
+ if(window.matchMedia('(max-width: 980px)').matches){
+  closeCompactInspectorForData();
+  selectStudioSection('data');
+  $('dataHeading').focus({preventScroll:true});
+  $('sheet').scrollIntoView({block:'center'});
+ }else $('sheet').scrollIntoView({block:'center',...(smooth?{behavior:'smooth'}:{})});
+}
 document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=>{
  const target=button.dataset.workspace;
+ if(target==='data')closeCompactInspectorForData();
  selectStudioSection(target);
  const section=$(target==='data'?'dataHeading':target);
  section.focus({preventScroll:true});
@@ -13909,6 +13926,9 @@ function beginCellEdit(input,replace=false){
  if(replace)input.select();
  else input.setSelectionRange(input.value.length,input.value.length);
 }
+$('sheet').addEventListener('focusin',event=>{
+ if(sheetPosition(event.target))closeCompactInspectorForData();
+});
 $('sheet').onfocusin=event=>{
  const pos=sheetPosition(event.target);
  if(!pos)return;
@@ -14228,7 +14248,9 @@ $('applySheet').onclick=()=>{
  try{
   const data=sheetData();
   if(editingInfoChart){
-   validateInfoChartData(editingInfoChart,data);
+   const edit=editingInfoChart,block=edit.project.infographic.blocks.find(b=>b.id===edit.blockId);
+   if(block?.kind!=='chart')throw Error('The selected chart panel changed.');
+   validateInfoChartData(block.localTable?{...edit,project:{...edit.project,...block.localTable}}:edit,data);
    clearSheetDraft();
    update({...data,pointColors:state.pointColors,markers:state.markers});
    sheetNotice('Data applied to the chart panel. Save and return to update the infographic.');
@@ -17359,7 +17381,7 @@ function paintSlideGroup(){
 
    for(const name of ['Copy','Paste','Duplicate'])button(name,()=>slideClipboardAction(name==='Copy'&&!groupSelection().length?'copySlide':name==='Duplicate'&&!groupSelection().length?'duplicateSlide':name.toLowerCase()),name==='Duplicate'?'Duplicate selected objects':name+' selected objects across projects and tabs');divider();
    button('New slide',click('addSlides'));button('Library',()=>window.studioLibrary.open());divider();
-   button('Layout',()=>section('infographicPanel'));button('Data',()=>$('sheet').scrollIntoView({block:'center',behavior:'smooth'}));button('Elements',elements);
+   button('Layout',()=>section('infographicPanel'));button('Data',()=>openRibbonDataEditor(true));button('Elements',elements);
    divider();button('Copy style',copyStyle);button('Paste style',pasteStyle).id='pasteStyle';sync();
   },
   Insert(){
@@ -17383,7 +17405,7 @@ function paintSlideGroup(){
      update({infographic:{...state.infographic,blocks:state.infographic.blocks.map(b=>ids.has(b.id)?{...b,chartOptions:{...b.chartOptions,[key]:enabled,...(key==='legend'?{fullFrame:true}:{})}}:b)}});
     });
    }
-   divider();button('Calculations',calc);button('Compare',()=>section('compare'));button('Data',()=>$('sheet').scrollIntoView({block:'center'}));
+   divider();button('Calculations',calc);button('Compare',()=>section('compare'));button('Data',()=>openRibbonDataEditor());
   },
   Format:format,
   Arrange(){

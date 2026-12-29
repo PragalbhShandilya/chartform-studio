@@ -29,6 +29,8 @@ vm.runInContext(`
   function readCsv(){throw Error('No data rows in CSV');}
   let state=structuredClone(initial), editingInfoChart=null, baseline=null, selectedInfoBlocks;
   const undoStack=[], redoStack=[];
+  let linkedMetricInvalidations=0;
+  function invalidateLinkedMetricScope(){linkedMetricInvalidations++}
   function clearSlideEditor(){}
   function applyState(project){state=project}
   let mayChangeSlide=true;
@@ -78,7 +80,9 @@ for (const through of [
   'JSON.parse(JSON.stringify(serializeDeckProject()))',
   'JSON.parse(JSON.stringify({id:"Deck",project:serializeDeckProject()})).project',
 ]) {
+  const invalidations=run("linkedMetricInvalidations");
   run(`openDeckProject(${through})`);
+  assert.equal(run("linkedMetricInvalidations"),invalidations+1,"Installing a replacement deck invalidates linked-metric review");
   assert.deepEqual(slides(), ['Revenue', 'Edited revenue', 'Slide 3', 'Revenue · Donut']);
   assert.equal(run('activeSlide'), 2);
   assert.equal(run('slideDeck[1].project.rows[0][1]'), 99);
