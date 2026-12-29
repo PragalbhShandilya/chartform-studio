@@ -92,6 +92,7 @@ VERSIONED_ASSETS = (
     "source-refresh-ui.css",
     "source-refresh.js",
     "screenshot-digitizer.js",
+    "screenshot-two-series-digitizer.js",
     "worldbank-source.js",
     "worldbank-observed-scope.js",
     "worldbank-source-profile-kernel.js",
