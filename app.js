@@ -6508,6 +6508,25 @@ async function explicitSortAssistant(prompt,signal,newSlide=false,expected=state
  if(!sameTableEntries(state.rows,result.proposed.rows))throw Error('The local sort could not be applied. Review the current chart.');
  return 'Sorted '+command.name+' '+(command.direction==='asc'?'ascending':'descending')+'. Equal values kept their original row order; missing values stayed last. Row-linked source evidence and other columns were preserved.';
 }
+// Browser chat includes the prompt just submitted. Bind recognized local
+// comparisons to their slide and schema, without persisting any data or IDs.
+const comparisonTurns=new WeakMap();
+function localComparison(prompt,history){
+ const slide=slideDeck[activeSlide];
+ const last=history.at(-1);
+ const current=last?.role==='user'&&last.message===prompt?last:null;
+ const scope=JSON.stringify([state.headers,typeof editingInfoChart!=='undefined'&&editingInfoChart?.blockId]);
+ const seen=comparisonTurns.get(slide);
+ const result=chartPeriodAnswer(prompt,state,current?history.slice(0,-1):history,turn=>seen?.get(turn)===scope);
+ if(!result)return null;
+ requireAppliedChartDrafts();
+ if(current&&slide){
+  if(!seen)comparisonTurns.set(slide,new WeakMap());
+  comparisonTurns.get(slide).set(current,scope);
+ }
+ return result.message;
+
+}
 // Route supported edits locally before requesting generation or research from the hosted service.
 // Start here when a question unexpectedly changes a chart. A request may be handled locally before reaching the hosted model.
 // The signal belongs to this turn. Cancellation should stop pending work before it edits the project.
@@ -6530,6 +6549,10 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
  if(!newSlide&&!blankAI&&(typeof datasetFiles==='undefined'||!datasetFiles.size)&&typeof chartRankAnswer==='function'){
   const rank=chartRankAnswer(prompt,state,typeof chatHistory==='undefined'?[]:chatHistory);
   if(rank){requireAppliedChartDrafts();return rank.message}
+ }
+ if(!newSlide&&!blankAI&&typeof chartPeriodAnswer==='function'&&!/\b(?:uploaded|attached|datasets?|csvs?|excel|xlsx?|files?|spreadsheets?|workbooks?|worksheets?|reports?|pptx?|docx?|reference|web|internet|online)\b/i.test(prompt)){
+  const answer=localComparison(prompt,typeof chatHistory==='undefined'?[]:chatHistory);
+  if(answer)return answer;
  }
  const needsChart='Create or open a chart first, then send the edit again.';
  // Let the model interpret timing and order together before any local

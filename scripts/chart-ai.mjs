@@ -1298,86 +1298,6 @@ function slideEvidence(chart,slides){
  }
  return series;
 }
-// Calculate narrow, explicitly requested comparisons from the complete active
-// table. This path never asks a language model to guess the denominator,
-// choose one of several measures, or reinterpret an absolute change as growth.
-const comparisonBasis=String.raw`percentage[- ]points?|percent(?:age)?|relative|absolute|%`;
-function comparisonKind(value){
- const kind=(value||'').toLowerCase();
- return /points?/.test(kind)?'points':/absolute/.test(kind)?'absolute':kind?'relative':'both';
-}
-function explicitComparison(prompt){
- if(typeof prompt!=='string'||prompt.length>400||/[;\n]/.test(prompt))return null;
- const clean=prompt.trim().replace(/[?!.]$/,'');
- const match=clean.match(new RegExp(String.raw`^(?:(?:what (?:was|is)|calculate|tell me|compute)\s+(?:the\s+)?)(?:(${comparisonBasis})\s+)?change(?:\s+in\s+(.+?))?\s+from\s+(.+?)\s+to\s+(.+)$`,'i'));
- if(!match)return null;
- // Never consume a compound edit as a row/column label.
- if(match.slice(2).some(part=>part&&/\b(?:and then|then|also|and (?:add|plot|chart|make|change|show|remove|update|create|format|draw|annotate|calculate|compare|put|use|export))\b/i.test(part)))return null;
- return {kind:comparisonKind(match[1]),series:match[2]||'',from:match[3],to:match[4]};
-}
-function comparisonFollowup(prompt){
- const match=prompt.trim().match(new RegExp(String.raw`^(?:(?:actually|no|sorry)[,.]?\s*)?(?:give (?:it|that) |(?:use|show|calculate|express) (?:it|that) )?(?:in\s+)?(${comparisonBasis})(?:\s+change)?(?:\s+instead)?[.!?]?$`,'i'));
- return match?comparisonKind(match[1]):null;
-}
-function resolveComparison(prompt,history){
- const direct=explicitComparison(prompt);
- if(direct)return direct;
- const correction=comparisonFollowup(prompt);
- if(!correction)return null;
- const recent=conversationContext(history).filter(turn=>turn.role==='user');
- // Inherit only from a contiguous run of prior explicit comparisons/corrections.
- // Never trust the assistant to supply the operands or revive a stale question.
- for(const turn of recent.toReversed()){
-  if(turn.message.trim()===prompt.trim())continue;
-  const prior=explicitComparison(turn.message);
-  if(prior)return {...prior,kind:correction};
-  if(!comparisonFollowup(turn.message))break;
- }
- return null;
-}
-function deterministicComparison(request,chart){
- if(!request||!chart)return null;
- const answer=(message,dataOrigin='conversation')=>({message,chart:null,dataOrigin,sources:[],rowSources:[]});
- const clarify=message=>answer(message,'clarification');
- if(!Array.isArray(chart.rows)||!chart.rows.length||chart.rowCount>chart.rows.length)
-  return clarify('The current chart table is incomplete. Select a smaller complete table before calculating the change.');
- const normalize=value=>String(value??'').trim().replace(/^["“‘']|["”’']$/g,'').trim().toLowerCase();
- const columnNames=chart.headers.slice(1);
- const requested=normalize(request.series);
- const exact=columnNames.flatMap((name,index)=>requested===normalize(name)?[index+1]:[]);
- const candidates=exact.length?exact:columnNames.flatMap((name,index)=>{
-  const base=normalize(name).replace(/\s*\([^()]+\)\s*$/,'').trim();
-  return !requested||requested===base?[index+1]:[];
- });
- if(candidates.length!==1)return clarify('Which series should I compare? The current table contains '+columnNames.join(', ')+'.');
- const column=candidates[0],header=chart.headers[column];
- const endpoints=[request.from,request.to].map(label=>chart.rows.filter(row=>normalize(row[0])===normalize(label)));
- if(endpoints.some(matches=>matches.length!==1))return clarify('Which two unique '+chart.headers[0]+' labels should I compare? Use the exact labels in the current table.');
- const [[from],[to]]=endpoints;
- if(from===to)return clarify('Choose two different '+chart.headers[0]+' labels to compare.');
- const start=from[column],end=to[column];
- if(!Number.isFinite(start)||!Number.isFinite(end))return clarify('The current table has a missing or nonnumeric '+header+' observation for '+from[0]+' or '+to[0]+'. Missing values cannot be treated as zero.');
- // Reuse Studio's tested point-comparison arithmetic so editor metrics and
- // chat answers agree, including relative changes whose raw difference overflows.
- const percentage=/%|\bpercent(?:age)?\b/i.test(header);
- const fraction=!percentage&&(/\bfraction\b/i.test(header)||/\bproportion\b[^)]*0\s*[-–—]\s*1/i.test(header));
- const fmt=value=>String(Number(value.toPrecision(12)));
- const raw=value=>String(value)+(percentage?'%':'');
- const period='In the current table, '+header+' was '+raw(start)+' in '+from[0]+' and '+raw(end)+' in '+to[0]+'. ';
- const direction=value=>value>0?'increase':value<0?'decrease':'no change';
- if(fraction&&(start<0||start>1||end<0||end>1))return clarify('The '+header+' values are outside the 0–1 fractional proportion range. Confirm their stored scale before calculating percentage points.');
- const compared=statistics.chartPointComparison(start,end,percentage?'percent':fraction?'fraction':'values');
- if(request.kind==='points'){
-  if(!percentage&&!fraction)return clarify('Percentage-point change requires an explicitly labelled percentage or fractional proportion. The units of '+header+' do not establish that basis. Is it a percentage or a fraction?');
-  if(compared.difference===null)return clarify('The difference exceeds the supported numeric range. Rescale the values before comparing them.');
-  return answer(period+'The percentage-point change is '+fmt(compared.difference)+' pp ('+direction(compared.difference)+').');
- }
- const absolute=compared.difference===null?'The absolute change exceeds the supported numeric range.':percentage||fraction?'The absolute change is '+fmt(compared.difference)+' percentage points.':'The absolute change is '+fmt(compared.difference)+' in the stored '+header+' units.';
- if(request.kind==='absolute')return answer(period+absolute);
- const relative=compared.relative;
- const relativeText=start<=0?'Relative percent change is not reported because the starting value is '+(start===0?'zero':'negative')+'. A positive baseline is required for this growth convention.':!Number.isFinite(relative)?'Relative percent change exceeds the supported numeric range.':'Relative percent change is '+fmt(relative)+'% ('+direction(relative)+'), calculated as (ending value − starting value) / starting value × 100.';
- return answer(period+(request.kind==='both'?absolute+' ':'')+relativeText);
-}
 function analysisOnly(prompt){
  if(statistics.chartGuidanceQuestion(prompt))return true;
  const followWithEdit=/[.?;]\s*(?:please\s+)?(?:now\s+)?(?:add|create|insert|edit|update|replace|change|make|remove|hide|show|move|apply)\b/i;
@@ -2002,7 +1922,7 @@ export async function generateChart(body,{key,model='gpt-6-luna',fetcher=fetch,o
  if(!meetingRevision&&!image&&!body.deckPart&&body.destination!=='new'&&!body.datasets?.length&&!body.reports?.length){
   const rank=statistics.chartRankAnswer(body.prompt,chart,body.conversation);
   if(rank)return rank;
-  const comparison=deterministicComparison(resolveComparison(body.prompt,body.conversation),chart);
+  const comparison=statistics.chartPeriodAnswer(body.prompt,chart,body.conversation);
   if(comparison)return comparison;
  }
  const social=/^(?:hi|hey|hello|good (?:morning|afternoon|evening)|thanks(?: a lot)?|thank you(?: so much)?|how are you)(?: there| chartform)?[.!?]*$/i.test(body.prompt.trim());

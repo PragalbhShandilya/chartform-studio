@@ -346,3 +346,182 @@ function chartGuidanceQuestion(prompt){
  return guidance.test(prompt)&&!followWithEdit.test(prompt);
 }
 if(typeof module!=='undefined')module.exports.chartGuidanceQuestion=chartGuidanceQuestion;
+
+// Shared by Studio, Chartform AI and the hosted request handler. The browser
+// can additionally require that earlier questions belong to this slide.
+const chartPeriodAnswer=(()=>{
+// Calculate narrow, explicitly requested comparisons from the complete active
+// table. This path never asks a language model to guess the denominator,
+// choose one of several measures, or reinterpret an absolute change as growth.
+const comparisonBasis=String.raw`percentage[- ]points?|percent(?:age)?|relative|absolute|%`;
+function comparisonKind(value){
+ const kind=(value||'').toLowerCase();
+ return /points?/.test(kind)?'points':/absolute/.test(kind)?'absolute':kind?'relative':'both';
+}
+function explicitComparison(prompt){
+ if(typeof prompt!=='string'||prompt.length>400||/[;\n]/.test(prompt))return null;
+ const clean=prompt.trim().replace(/[?!.]$/,'');
+ const match=clean.match(new RegExp(String.raw`^(?:(?:what (?:was|is)|calculate|tell me|compute)\s+(?:the\s+)?)(?:(${comparisonBasis})\s+)?change(?:\s+in\s+(.+?))?\s+from\s+(.+?)\s+to\s+(.+)$`,'i'));
+ if(!match)return null;
+ // Never consume a compound edit as a row/column label.
+ if(match.slice(2).some(part=>part&&/\b(?:and then|then|also|and (?:add|plot|chart|make|change|show|remove|update|create|format|draw|annotate|calculate|compare|put|use|export))\b/i.test(part)))return null;
+ return {kind:comparisonKind(match[1]),series:match[2]||'',from:match[3],to:match[4]};
+}
+function comparisonFollowup(prompt){
+ const match=prompt.trim().match(new RegExp(String.raw`^(?:(?:actually|no|sorry)[,.]?\s*)?(?:give (?:it|that) |(?:use|show|calculate|express) (?:it|that) )?(?:in\s+)?(${comparisonBasis})(?:\s+change)?(?:\s+instead)?[.!?]?$`,'i'));
+ return match?comparisonKind(match[1]):null;
+}
+// A period is a labelled bucket, never a row offset. Avoid Date.parse, which
+// invents missing years and interprets numeric labels differently by locale.
+const timeColumn=/^(?:months?|quarters?|years?|periods?|dates?|category|time)$/i;
+const months='January February March April May June July August September October November December'.split(' ');
+function period(label){
+ const text=String(label).trim().toLowerCase().replace(/\s+/g,' ');
+ const year=text.match(/^\d{4}$/);
+ if(year)return {year:+text,size:1,index:0};
+ const quarter=text.replace(/^(\d{4}) (q[1-4])$/,'$2 $1').match(/^q([1-4]) (\d{4})$/);
+ if(quarter)return {year:+quarter[2],size:4,index:+quarter[1]-1};
+ const iso=text.match(/^(\d{4})-(0[1-9]|1[012])$/);
+ if(iso)return {year:+iso[1],size:12,index:+iso[2]-1};
+ const name=text.match(/^([a-z]+) (\d{4})$/);
+ if(!name)return null;
+ const index=months.findIndex(month=>[month.toLowerCase(),month.slice(0,3).toLowerCase()].includes(name[1]==='sept'?'sep':name[1]));
+ return index<0?null:{year:+name[2],size:12,index};
+}
+function incompletePeriod(text){
+ return /^q[1-4]$/i.test(text)||months.some(name=>name.toLowerCase()===text.toLowerCase()||name.slice(0,3).toLowerCase()===text.toLowerCase())||/^sept$/i.test(text);
+}
+function labelOf({year,size,index}){
+ return (size===12?months[index]+' ':size===4?'Q'+(index+1)+' ':'')+year;
+}
+const cadencePattern=/^(yoy|mom|qoq|year[- ](?:over|on)[- ]year|month[- ](?:over|on)[- ]month|quarter[- ](?:over|on)[- ]quarter)(?: (.+))?$/i;
+function cadence(value){
+ const match=value.match(cadencePattern);
+ return match&&!match[2]?match[1][0].toLowerCase():null;
+}
+function calendarQuestion(text){
+ const question=text.replace(/^(?:please )?(?:what (?:was|is)|calculate|compute|tell me) (?:the )?/i,'');
+ const suffix=question.match(/^(.+?) (?:in|for) ([^ ]+(?: \d{4}| Q[1-4])?)$/i);
+ if(/\b(?:and|then|also|slide|using|from|source|forecast|chart|plot|web|uploaded|attached)\b/i.test(text))return null;
+ // A missing date in “YoY growth in Sales” must never turn Sales into a
+ // date or silently select the only visible metric on a subsequent turn.
+ const dated=suffix&&(period(suffix[2])||incompletePeriod(suffix[2]));
+ const head=(dated?suffix[1]:question).match(/^(.+?) (growth|change)(?: (?:in|for) (.+))?$/i);
+ if(!head)return null;
+ // Both “YoY growth in Sales” and “YoY Sales growth” name one measure.
+ const spec=head[1].match(cadencePattern);
+ if(!spec)return null;
+ const basis=spec[2]&&new RegExp('^('+comparisonBasis+')$','i').test(spec[2])?spec[2]:null;
+ if(!basis&&spec[2]&&head[3])return null;
+ const kind=basis?comparisonKind(basis):/^growth$/i.test(head[2])?'relative':'both';
+ return {cadence:spec[1][0].toLowerCase(),series:head[3]||(basis?'':spec[2]||''),to:dated?suffix[2]:null,kind};
+}
+function parseTurn(prompt){
+ if(typeof prompt!=='string'||prompt.length>400||/[;\n]/.test(prompt))return null;
+ const text=prompt.trim().replace(/[?!.]$/,'').replace(/\s+/g,' ');
+ const direct=explicitComparison(prompt)||calendarQuestion(text);
+ if(direct)return {direct};
+ const kind=comparisonFollowup(prompt);
+ if(kind)return {kind};
+ const short=text.replace(/^(?:actually|no|sorry)[,.]? /i,'').replace(/ instead$/i,'');
+ const base=short.match(/^use (.+?) as (?:the )?(?:base|baseline|base period)$/i);
+ if(base&&(period(base[1])||incompletePeriod(base[1])))return {from:base[1],cadence:null,calendar:true};
+ const unit=cadence(short.replace(/^(?:use|what about|how about|switch to) /i,''));
+ if(unit)return {cadence:unit,from:null};
+ const next=short.match(/^(?:and for|what about|how about) (.+)$/i);
+ return next&&(period(next[1])||incompletePeriod(next[1]))?{to:next[1]}:null;
+}
+function resolveComparison(prompt,history,inScope){
+ const change=parseTurn(prompt);
+ if(!change||change.direct)return change?.direct;
+ // Replay only user operations, oldest first. Never extract values from prose.
+ const changes=[change];
+ for(const turn of (Array.isArray(history)?history.slice(-24):[]).reverse()){
+  if(turn?.role==='assistant')continue;
+  const prior=turn?.role==='user'&&parseTurn(turn.message);
+  if(!prior)break;
+  if(inScope&&!inScope(turn))return {unbound:true};
+  if(prior.direct){
+   const request=Object.assign({},prior.direct,...changes.reverse());
+   // “Dec to Jan, what about Feb?” could mean Dec to Feb or Jan to Feb.
+   // Only carry an interval or fixed base the user actually specified.
+   if(changes.some(item=>item.to)&&!request.cadence&&!request.calendar)return {ambiguousBase:true};
+   return request;
+  }
+  changes.push(prior);
+ }
+ // Generic "percent instead" or "what about 2025?" may be unrelated edits.
+ return change.from||change.cadence?{unbound:true}:null;
+}
+function calendarEndpoints(request,chart,clarify){
+ const target=period(request.to),unit=request.cadence;
+ if(!target||!target.year||!timeColumn.test(String(chart.headers[0]).trim()))
+  return clarify('Which dated period should I use? Include the year and use a month, quarter or year from the current time column.');
+ if(unit==='m'&&target.size!==12||unit==='q'&&target.size!==4)
+  return clarify('The comparison interval must match the periods in the table. Which two periods should I compare?');
+ let base=period(request.from);
+ if(unit){
+  const previous=target.index-1;
+  base=unit==='y'?{...target,year:target.year-1}:{...target,year:target.year-(previous<0?1:0),index:(previous+target.size)%target.size};
+ }
+ const labels=chart.rows.map(row=>period(row[0]));
+ if(base?.size!==target.size||labels.some(item=>item?.size!==target.size))
+  return clarify('Use a single time scale with an explicit year on every label. Which two periods should I compare?');
+ const endpoints=[];
+ for(const point of [base,target]){
+  const matches=chart.rows.filter((_,i)=>labels[i].year===point.year&&labels[i].index===point.index);
+  if(matches.length!==1)return clarify('I need exactly one observation for '+labelOf(point)+'. '+(matches.length?'Which duplicate should I use?':'That period is missing from the current table.'));
+  endpoints.push(matches);
+ }
+ return endpoints;
+}
+function deterministicComparison(request,chart){
+ if(!request||!Array.isArray(chart?.headers)||chart.headers.length<2)return null;
+ const answer=(message,dataOrigin='conversation')=>({message,chart:null,dataOrigin,sources:[],rowSources:[]});
+ const clarify=message=>answer(message,'clarification');
+ if(request.ambiguousBase)return clarify('Which base period should I use for that comparison? Specify a fixed base or a year-over-year, quarter-over-quarter or month-over-month interval.');
+ if(request.unbound)return clarify('Which measure and ending period should I compare on this slide? Please include the base period or comparison interval.');
+ if(!Array.isArray(chart.rows)||!chart.rows.length||chart.rowCount>chart.rows.length||chart.rows.some(row=>!Array.isArray(row)||row.length!==chart.headers.length))
+  return clarify('The current chart table is incomplete. Select a smaller complete table before calculating the change.');
+ const normalize=value=>String(value??'').trim().replace(/^["“‘']|["”’']$/g,'').trim().toLowerCase();
+ const columnNames=chart.headers.slice(1);
+ const requested=normalize(request.series);
+ const exact=requested?columnNames.flatMap((name,index)=>requested===normalize(name)?[index+1]:[]):[];
+ const candidates=exact.length?exact:columnNames.flatMap((name,index)=>{
+  const base=normalize(name).replace(/\s*\([^()]+\)\s*$/,'').trim();
+  return !requested||requested===base?[index+1]:[];
+ });
+ if(candidates.length!==1)return clarify('Which series should I compare? The current table contains '+columnNames.join(', ')+'.');
+ const column=candidates[0],header=chart.headers[column];
+ const dated=request.cadence||request.calendar||(period(request.from)&&period(request.to)&&timeColumn.test(String(chart.headers[0]).trim()));
+ const endpoints=dated?calendarEndpoints(request,chart,clarify):[request.from,request.to].map(label=>chart.rows.filter(row=>normalize(row[0])===normalize(label)));
+ if(!Array.isArray(endpoints))return endpoints;
+ if(endpoints.some(matches=>matches.length!==1))return clarify('Which two unique '+chart.headers[0]+' labels should I compare? Use the exact labels in the current table.');
+ const [[from],[to]]=endpoints;
+ if(from===to)return clarify('Choose two different '+chart.headers[0]+' labels to compare.');
+ const start=from[column],end=to[column];
+ if(!Number.isFinite(start)||!Number.isFinite(end))return clarify('The current table has a missing or nonnumeric '+header+' observation for '+from[0]+' or '+to[0]+'. Missing values cannot be treated as zero.');
+ // Reuse Studio's tested point-comparison arithmetic so editor metrics and
+ // chat answers agree, including relative changes whose raw difference overflows.
+ const percentage=/%|\bpercent(?:age)?\b/i.test(header);
+ const fraction=!percentage&&(/\bfraction\b/i.test(header)||/\bproportion\b[^)]*0\s*[-–—]\s*1/i.test(header));
+ const fmt=value=>String(Number(value.toPrecision(12)));
+ const raw=value=>String(value)+(percentage?'%':'');
+ const observations='In the current table, '+header+' was '+raw(start)+' in '+from[0]+' and '+raw(end)+' in '+to[0]+'. ';
+ const direction=value=>value>0?'increase':value<0?'decrease':'no change';
+ if(fraction&&(start<0||start>1||end<0||end>1))return clarify('The '+header+' values are outside the 0–1 fractional proportion range. Confirm their stored scale before calculating percentage points.');
+ const compared=chartPointComparison(start,end,percentage?'percent':fraction?'fraction':'values');
+ if(request.kind==='points'){
+  if(!percentage&&!fraction)return clarify('Percentage-point change requires an explicitly labelled percentage or fractional proportion. The units of '+header+' do not establish that basis. Is it a percentage or a fraction?');
+  if(compared.difference===null)return clarify('The difference exceeds the supported numeric range. Rescale the values before comparing them.');
+  return answer(observations+'The percentage-point change is '+fmt(compared.difference)+' pp ('+direction(compared.difference)+').');
+ }
+ const absolute=compared.difference===null?'The absolute change exceeds the supported numeric range.':percentage||fraction?'The absolute change is '+fmt(compared.difference)+' percentage points.':'The absolute change is '+fmt(compared.difference)+' in the stored '+header+' units.';
+ if(request.kind==='absolute')return answer(observations+absolute);
+ const relative=compared.relative;
+ const relativeText=start<=0?'Relative percent change is not reported because the starting value is '+(start===0?'zero':'negative')+'. A positive baseline is required for this growth convention.':!Number.isFinite(relative)?'Relative percent change exceeds the supported numeric range.':'Relative percent change is '+fmt(relative)+'% ('+direction(relative)+'), calculated as (ending value − starting value) / starting value × 100.';
+ return answer(observations+(request.kind==='both'?absolute+' ':'')+relativeText);
+}
+return (prompt,chart,history,inScope)=>deterministicComparison(resolveComparison(prompt,history,inScope),chart);
+})();
+if(typeof module!=='undefined')module.exports.chartPeriodAnswer=chartPeriodAnswer;
