@@ -75,6 +75,8 @@ VERSIONED_ASSETS = (
     "two-source-reconcile.js",
     "two-source-intake.js",
     "long-data-pivot.js",
+    "long-data-pivot-refresh.js",
+    "long-data-pivot-refresh-ui.js",
     "long-data-pivot-ui.js",
     "two-source-review-ui.js",
     "pptx-native-source-chart-body-ui.js",

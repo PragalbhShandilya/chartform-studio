@@ -14457,7 +14457,7 @@ function restoreStudioUI(){
 }
 window.addEventListener('pagehide',persistStudioRecovery);
 window.addEventListener('beforeunload',event=>{persistStudioRecovery();if(datasetRestoring||recoveryFilesPending||[...datasetFiles.values()].some(entry=>entry.pending)||recoveryStorageFailed||recoveryFileSaveFailed&&datasetFiles.size){event.preventDefault();event.returnValue=''}});
-const longPivotReviewEvent=event=>!!event.target?.closest?.('#longPivotDialog,#openLongPivot,#undoLongPivot');
+const longPivotReviewEvent=event=>!!event.target?.closest?.('#longPivotDialog,#openLongPivot,#undoLongPivot,#longPivotRefreshDialog,#openLongPivotRefresh');
 document.addEventListener('input',event=>{if(!longPivotReviewEvent(event))persistStudioRecovery()});
 document.addEventListener('change',event=>{if(!longPivotReviewEvent(event))persistStudioRecovery()});
 // Mapped Apply/Undo owns its atomic local save; never schedule a second

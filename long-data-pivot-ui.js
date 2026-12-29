@@ -41,10 +41,10 @@ function restore(t){
  restoreBytes(t.storage,storeKey,t.projectBytes);restoreBytes(t.recovery,recoveryKey,t.recoveryBytes);
 }
 function restored(t){try{return modelMatches(t)}catch{return false}}
-function rollback(t,originalError){
+function rollback(t,originalError,operation='Grouped slide'){
  mappedBrandLocalTransaction=true;
  try{restore(t);try{render()}catch{}restore(t);if(!restored(t))fail('Previous local project or history could not be restored exactly.')}
- catch{fail('Grouped slide transaction did not complete; previous local project/recovery could not be verified. Reopen your saved project.')}
+ catch{fail(operation+' transaction did not complete; previous local project/recovery could not be verified. Reopen your saved project.')}
  finally{mappedBrandLocalTransaction=false}
  throw originalError;
 }
@@ -93,16 +93,42 @@ function undo(){
  try{
   mappedBrandLocalTransaction=true;restore(before);render();restore(before);
   if(!restored(before))fail('Could not verify restoration of the previous deck.');
-  lastAdd=null;undoButton.hidden=true;notice('Grouped slide removed; previous deck restored.');
+  lastAdd=null;undoButton.hidden=true;notice('Grouped slide removed; previous deck restored.');refreshController?.sync();
  }catch(error){try{rollback(after,error)}catch(e){notice(e.message)}lastAdd=null;undoButton.hidden=true}
  finally{mappedBrandLocalTransaction=false}
 }
 undoButton.addEventListener('click',undo);
 // Never undo another edit or an altered recovery state. The immediate
 // dedicated action is independent of ordinary chart undo history.
-for(const event of ['input','change','click'])document.addEventListener(event,e=>{if(!e.target?.closest?.('#longPivotDialog,#openLongPivot,#undoLongPivot'))queueMicrotask(syncUndo)});
+for(const event of ['input','change','click'])document.addEventListener(event,e=>{if(!e.target?.closest?.('#longPivotDialog,#openLongPivot,#undoLongPivot,#longPivotRefreshDialog,#openLongPivotRefresh'))queueMicrotask(syncUndo)});
 root.addEventListener('hashchange',()=>{routeEpoch++;syncUndo()});
 root.addEventListener('pagehide',()=>{routeEpoch++;syncUndo()});
+// Same-chart refresh is separate from additive grouped-slide creation. It
+// keeps the old chart and all sibling entries, with one normal chart Undo.
+function refreshTarget(){
+ if(!available())fail('Finish or discard pending edits and open a local grouped chart in Studio.');
+ root.ChartformLongDataPivotRefresh.verifyProject(state);return witness();
+}
+function refreshCurrent(t,inside=false){return available(inside)&&modelMatches(t)}
+function refreshApply(t,d){
+ if(!refreshCurrent(t)||d?.kind!=='confirmedGroupedCsvRefreshDraft'||!['values-changed','provenance-only'].includes(d.status)||!d.patch||Object.keys(d.patch).length!==4||!['rows','queryAudit','subtitle','sourceNote'].every(k=>Object.hasOwn(d.patch,k)))fail('The reviewed grouped chart or exact local target changed.');
+ const previous=witness(),patch=structuredClone(d.patch),next={...t.state,...patch};
+ root.ChartformLongDataPivotRefresh.verifyProject(next);
+ if(!recoverableProject(next)||!same(next.headers,t.state.headers)||next.rows.length!==t.state.rows.length||next.rows.some((r,i)=>r[0]!==t.state.rows[i][0]))fail('The complete fixed-cohort grouped chart is not editable.');
+ if(globalThis.StudioArrange?.blocked(t.state,patch))fail('Unlock the selected chart before refreshing.');
+ const expected=JSON.stringify(next),nextGraph=graphOf([next]),expectedUndo=desc([...t.undo,t.state].slice(-40)),emptyRedo=desc([]);
+ const installed=()=>routeEpoch===t.routeEpoch&&location.hash==='#studio'&&!new URLSearchParams(location.search).has('room')&&!$('shareProject')?.hasAttribute('data-live')&&workspaceStorage()===t.storage&&sessionStorage===t.recovery&&state===next&&explicitSortStateVersion===t.version+1&&slideDeck===t.deck&&activeSlide===t.active&&slideRange===t.range&&rangeAnchor===t.anchor&&baseline===t.baseline&&removedSlide===t.removed&&persistedSheetDraft===t.draft&&t.graph.intact([undoStack,redoStack])&&nextGraph.intact()&&ownEqual(undoStack,expectedUndo)&&ownEqual(redoStack,emptyRedo)&&JSON.stringify(state)===expected;
+ try{
+  mappedBrandLocalTransaction=true;svg(-1,structuredClone(next));
+  if(!refreshCurrent(t,true)||!nextGraph.intact()||JSON.stringify(next)!==expected)fail('The current chart or reviewed values changed before refresh.');
+  undoStack.push(t.state);if(undoStack.length>40)undoStack.shift();
+  if(applyState(next)===false||!installed()||t.storage.getItem(storeKey)!==previous.projectBytes||t.recovery.getItem(recoveryKey)!==previous.recoveryBytes)fail('The grouped refresh was refused or incomplete.');
+  mappedBrandLocalTransaction=false;t.storage.setItem(storeKey,expected);persistStudioRecovery();
+  const saved=StudioRecovery.readSession();
+  if(!installed()||t.storage.getItem(storeKey)!==expected||recoveryStorageFailed||!saved||!same(saved.project,state)||!same(saved.deck,serializeSlideDeck())||!same(saved.undo,undoStack)||!same(saved.redo,redoStack))fail('The complete grouped refresh could not be saved exactly.');
+  lastAdd=null;undoButton.hidden=true;return true;
+ }catch(error){rollback(previous,error,'Grouped chart refresh')}finally{mappedBrandLocalTransaction=false}
+}
 function open(){
  if(document.querySelector('#longPivotDialog'))return;
  let target;try{target=snapshot()}catch(e){notice(e.message);return}
@@ -144,9 +170,10 @@ function open(){
  reviewButton.onclick=async()=>{if(reviewButton.disabled)return;const m=form(),id=++token,f=chosen,c=catalog;busy=true;clearReview();sync();status.textContent='Checking every selected row and exact sum…';try{const r=await root.ChartformLongDataPivot.preview(f,c,m);if(id!==token||!current()||!same(form(),m))fail('Current source, mapping or deck changed. Review again.');mapping=m;reviewed=r;renderReview(r);status.textContent='Check every value and coverage before approving.';}catch(e){if(id===token)status.textContent=e.message}finally{if(id===token){busy=false;sync()}}};
  apply.onclick=async()=>{if(busy||!eligible()){sync();return}const id=token,r=reviewed,m=mapping,f=chosen,c=catalog;busy=true;sync();const approved=()=>id===token&&reviewed===r&&mapping===m&&eligible();try{const d=await root.ChartformLongDataPivot.confirm(f,c,m,r,{approved:true,current:approved});if(!approved())fail('Current source, mapping, approval or deck changed. Review again.');commit(target,d);added=true;dialog.close();notice('Added one grouped chart slide. Undo grouped slide restores the previous deck before further edits.')}catch(e){if(id===token&&dialog.open){clearReview();status.textContent=e.message+' Review again before retrying.'}}finally{if(id===token){busy=false;sync()}}};
  get('[data-close]').onclick=get('[data-cancel]').onclick=()=>dialog.close();
- dialog.onclose=()=>{token++;busy=false;clearReview();dialog.remove();syncUndo();if(added&&!undoButton.hidden){undoButton.focus({preventScroll:true});undoButton.scrollIntoView({block:'nearest'})}};
+ dialog.onclose=()=>{token++;busy=false;clearReview();dialog.remove();syncUndo();refreshController?.sync();if(added&&!undoButton.hidden){undoButton.focus({preventScroll:true});undoButton.scrollIntoView({block:'nearest'})}};
  dialog.showModal();controls.file.focus();sync();
 }
 $('openLongPivot').addEventListener('click',open);
-root.ChartformLongDataPivotUI=Object.freeze({open,invalidateUndo(){if(!mappedBrandLocalTransaction&&lastAdd)syncUndo()}});
+const refreshController=root.ChartformLongDataPivotRefreshUI?.mount({capture:refreshTarget,isCurrent:refreshCurrent,apply:refreshApply,getProject:()=>state,notice});
+root.ChartformLongDataPivotUI=Object.freeze({open,invalidateUndo(){if(!mappedBrandLocalTransaction){if(lastAdd)syncUndo();refreshController?.sync()}}});
 })(globalThis);
