@@ -17,13 +17,44 @@ function labelToken(raw){
  if(!valid(value)||!quoted&&(!/^[\p{L}\p{N}][\p{L}\p{N} _-]*$/u.test(value)||blocked.test(value)))return null;
  return value;
 }
+// Match a named pair, never infer a weight from a percentage or a nearby
+// column. A conjunction or separator inside a quoted header is literal.
+function weighted(text,headers){
+ const reason='Name one metric and one distinct weight column, for example “Calculate the weighted average of Score by Responses”. Use quotes around punctuation.';
+ const hold=()=>({kind:'held',message:reason,reason:'explicit-weighted-pair-required'});
+ if(text.length>400||/[;\r\n]/.test(text)||/[?!.]{2,}$/.test(text))return hold();
+ const request=text.replace(/[?!.]$/,'').replace(/^(?:please\s+)?(?:(?:what (?:was|is)|calculate|compute|tell me|show|give me|can you (?:calculate|compute))\s+(?:(?:the|a)\s+)?)?/i,'');
+ const head=/^(weighted\s+)?(?:mean|average)(?: of)? (.+)$/i.exec(request);
+ if(!head)return hold();
+ const pair=/^("[^"]+"|[^"]+?) (weighted by|by|using) ("[^"]+"|[^"]+)$/i.exec(head[2]);
+ if(!pair||!head[1]&&!/^weighted by$/i.test(pair[2]))return hold();
+ const metric=labelToken(pair[1]),weight=labelToken(pair[3]);
+ if(!metric||!weight||metric===weight||!Array.isArray(headers)||Object.getPrototypeOf(headers)!==Array.prototype||
+    headers.length<3||headers.length>9||Reflect.ownKeys(headers).length!==headers.length+1)return hold();
+ const names=[];
+ for(let i=0;i<headers.length;i++){
+  const d=Object.getOwnPropertyDescriptor(headers,String(i));
+  if(!d?.enumerable||!Object.hasOwn(d,'value')||!valid(d.value))return hold();
+  names.push(d.value);
+ }
+ if(new Set(names.map(near)).size!==names.length||names.indexOf(metric)<1||names.indexOf(weight)<1)return hold();
+ return Object.freeze({kind:'weighted-review',metric,weight,canApply:false});
+}
 function intent(prompt,headers,{externalScope=false}={}){
  if(typeof prompt!=='string'||!prompt.trim())return other();
  const text=prompt.trim(),unquoted=text.replace(/"[^"]*"/g,'');
  // Explicit named uploaded/attached file or separately chosen external source
  // stays on the pre-existing route; this helper never consumes an unseen file.
  if(externalScope||/\b(?:uploaded|attached)\s+(?:file|dataset|workbook|spreadsheet|report|data|csv|excel|xlsx|pptx|docx)\b/i.test(unquoted)||/\b(?:from|in|using)\s+(?:(?:the|only)\s+)*[^\s"']+\.(?:csv|xlsx?|pptx?|docx?|txt|md)\b/i.test(unquoted)||/\b(?:from|in|using)\s+(?:(?:the|only)\s+)*"[^"]+\.(?:csv|xlsx?|pptx?|docx?|txt|md)"/i.test(text)||/\b(?:from|in|using)\s+(?:(?:the|only)\s+)*(?:reference slide|previous slide|slide\s+\d+|web|internet|online|https?:\/\/)/i.test(unquoted))return other();
- if(/^\s*(?:what (?:is|was) (?:a|an) |how (?:does|do) |what does )/i.test(text))return other();
+ if(/^\s*(?:what (?:is|was) (?:a|an) |how (?:does|do) |what does )/i.test(text)&&!/^what (?:is|was) a weighted (?:mean|average) .+ (?:by|using) /i.test(text))return other();
+ if(/\bweighted[-\s]+(?:mean|average)\b|\b(?:mean|average)\b[\s\S]*\bweighted\s+by\b/i.test(unquoted)){
+  // A named workbook may also lead the instruction (“Use report.xlsx ...”).
+  if(/\b(?:use|using|from|in|with|on)\s+(?:(?:the|only)\s+)*(?:"[^"]+"|[^\s"']+)\.(?:csv|xlsx?|pptx?|docx?|txt|md)\b/i.test(text)||
+     /\b(?:use|with|on)\s+(?:(?:the|only)\s+)*"[^"]+\.(?:csv|xlsx?|pptx?|docx?|txt|md)"/i.test(text))return other();
+  if(/\bweighted\s+(?:mean|average)\b/i.test(unquoted)&&!/\b(?:by|using)\b/i.test(unquoted))
+   return held('Without a named weight column, weighted, rolling, or inferred scope is excluded. Try “Calculate the weighted average of Score by Responses”.');
+  return weighted(text,headers);
+ }
  if(/^\s*(?:please\s+)?(?:do not|don't|never)\s+(?:calculate|compute)\s+(?:the\s+)?(?:total|sum|mean|average)\b/i.test(text))return held('No aggregate was calculated.');
  if(!direct.test(text)||/^total reset$/i.test(text))return other();
  if(text.length>400||/[;\r\n]/.test(text)||/[?!.]{2,}$/.test(text))return held('Ask one aggregate question at a time.');

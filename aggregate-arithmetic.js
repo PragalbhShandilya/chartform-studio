@@ -65,5 +65,43 @@ function calculateExact(values,operation){
   return Object.freeze({status:'verified',canApply:false,operation,observed:p.length,missing,zeros,cohortSize:values.length,numerator:n.toString(),denominator:d.toString(),...displayRational(n,d),precisionBasis:'Exact rational of canonical stored decimal number strings; display rounds to 12 significant digits.'});
  }catch(e){return Object.freeze({status:'held',canApply:false,reason:e.message||'invalid-cohort'})}
 }
-const api=Object.freeze({calculateExact});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ChartformAggregateArithmetic=api;
+// Multiply the canonical decimal coefficients before summing. Intermediate
+// products can be smaller than Number.MIN_VALUE or too large to represent
+// precisely as Numbers. Align at one decimal exponent for each sum.
+function calculateWeightedExact(values,weights,kind){
+ try{
+  if(!['count','quantity'].includes(kind))fail('declare-weight-kind');
+  const dense=a=>Array.isArray(a)&&Object.getPrototypeOf(a)===Array.prototype&&a.length>=1&&a.length<=500&&Reflect.ownKeys(a).length===a.length+1;
+  if(!dense(values)||!dense(weights)||values.length!==weights.length)fail('invalid-cohort');
+  function cell(a,i){
+   const d=Object.getOwnPropertyDescriptor(a,String(i));
+   if(!d?.enumerable||!own(d,'value'))fail('invalid-cohort');
+   if(d.value===null)fail('missing-pair');
+   return parts(d.value);
+  }
+  const products=[],positive=[];
+  for(let i=0;i<values.length;i++){
+   const value=cell(values,i),weight=cell(weights,i);
+   if(weight.coefficient<0n)fail('negative-weight');
+   if(kind==='count'&&!Number.isSafeInteger(weights[i]))fail('invalid-count');
+   if(weight.coefficient===0n)continue;
+   positive.push(weight);
+   products.push({coefficient:value.coefficient*weight.coefficient,exp:value.exp+weight.exp});
+  }
+  if(!positive.length)fail('zero-total-weight');
+  const sum=list=>{
+   const exp=Math.min(...list.map(x=>x.exp));
+   return {exp,coefficient:list.reduce((s,x)=>s+x.coefficient*pow10(x.exp-exp),0n)};
+  };
+  const product=sum(products),weight=sum(positive);
+  const [wn,wd]=rational(weight);
+  const [pn,pd]=rational(product);
+  const g=gcd(pn*wd,pd*wn),n=pn*wd/g,d=pd*wn/g;
+  return Object.freeze({status:'verified',operation:'weightedMean',canApply:false,
+   numerator:String(n),denominator:String(d),weightNumerator:String(wn),weightDenominator:String(wd),
+   observed:positive.length,zeroWeights:values.length-positive.length,cohortSize:values.length,
+   ...displayRational(n,d)});
+ }catch(e){return Object.freeze({status:'held',canApply:false,reason:e.message||'invalid-cohort'})}
+}
+const api=Object.freeze({calculateExact,calculateWeightedExact});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ChartformAggregateArithmetic=api;
 })(globalThis);

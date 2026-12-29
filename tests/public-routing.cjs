@@ -15,6 +15,7 @@ vm.createContext(context);vm.runInContext(code,context);
  const responses=[];
  const workflow={
   ChartformContextPreview:{dispatch:(body,options)=>gate.dispatch(body,{...options,review:async()=> 'send'})},
+  ChartformTwoSourceReconcile:require('../two-source-reconcile.js'),ChartformExplicitFilter:require('../explicit-filter.js'),ChartformExplicitAggregate:require('../explicit-aggregate.js'),ChartformExplicitSort:require('../explicit-sort.js'),ChartformRatioIntent:require('../ratio-intent.js'),ChartformUnitScaleIntent:require('../unit-scale-intent.js'),
   ...context,...require("../statistics.js"),state:project,structuredClone,chartNumber:String,aiHasResult:true,editingInfoChart:false,chatHistory:[],olderAIConversation:[],draft:true,
   TextEncoder,...layout,InfographicStudio:{panelColumns:(_,block)=>block.chartSeries||[]},activeSlide:0,slideDeck:[{}],currentSlideProject:()=>workflow.state,
   $:()=>({value:'infographic'}),hasFormulaDrafts:()=>workflow.draft,hasWorkingDataDraft:()=>false,
@@ -128,26 +129,21 @@ vm.createContext(context);vm.runInContext(code,context);
  assert.equal(workflow.state.webDataEdited,true);
  assert.equal(workflow.state.sourceRows.length,0);
  workflow.state=researched;
+ // Since the reviewed local filter/sort gates, fuzzy category filtering and
+ // non-explicit pie reordering are held before any provider request. Preserve
+ // the exact project and row links instead of expecting speculative AI edits.
  const filterPrompt='Show only the northern region in the existing data';
- responses.push({prompt:filterPrompt,result:{message:'I filtered the entries.',dataOrigin:'provided',currentDataUse:'derived',
-  chart:{...project,rows:[originalRows[0]]}}});
- await workflow.assistant(filterPrompt);
- assert.equal(workflow.state.sourceLinks[0],originalLink);
- assert.equal(workflow.state.sourceRetrievedAt,retrievedAt);
- assert.equal(workflow.state.webDataEdited,true);
- assert.equal(workflow.state.sourceRows.length,0);
+ assert.match(await workflow.assistant(filterPrompt),/one exact current numeric header and comparison/);
+ assert.equal(workflow.state,researched);
+ assert.equal(workflow.state.sourceRows,originalRowSources);
+ assert.equal(workflow.state.webDataEdited,false);
  const sortingPrompt='Sort pie slices clockwise from low to high';
  const sorting={...researched,type:'pie',color:'#2468ac',rows:[['North',30],['North',12],['Other',20]],pointColors:{'1:0':'#9966cc'},
   sourceRows:[['north30'],['north12'],['other20']]};
  workflow.state=sorting;
- const sortedRows=[sorting.rows[1],sorting.rows[2],sorting.rows[0]].map(row=>[...row]);
- responses.push({prompt:sortingPrompt,result:{message:'I sorted the slices.',dataOrigin:'provided',currentDataUse:'derived',
-  chart:{...project,type:'pie',rows:sortedRows,color:sorting.color}}});
- await workflow.assistant(sortingPrompt);
- assert.deepEqual(JSON.parse(JSON.stringify(workflow.state.rows)),sortedRows);
- assert.deepEqual(workflow.state.rows.map((_,i)=>layout.chartPointColor(workflow.state,i,0)),
-  [1,2,0].map(i=>layout.chartPointColor(sorting,i,0)));
- assert.deepEqual(workflow.state.sourceRows,[sorting.sourceRows[1],sorting.sourceRows[2],sorting.sourceRows[0]]);
+ assert.match(await workflow.assistant(sortingPrompt),/one exact current numeric column and direction/);
+ assert.equal(workflow.state,sorting);
+ assert.deepEqual(workflow.state.sourceRows,sorting.sourceRows);
  assert.equal(workflow.state.webDataEdited,false);
  workflow.state=researched;
  const replacementPrompt='Create a new revenue chart using the values in my message';

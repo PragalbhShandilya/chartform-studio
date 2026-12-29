@@ -6540,6 +6540,19 @@ async function explicitAggregateAssistant(prompt,signal,newSlide=false,expected=
  if(command.kind==='held')return command.message;
  if(expected!==state||newSlide||isBlankAIConversation()||editingInfoChart||!['#ai','#studio'].includes(location.hash))return 'Open one complete ordinary current chart and ask again. No aggregate was calculated.';
  requireAppliedChartDrafts();
+ if(command.kind==='weighted-review'){
+  const chart=ChartformAggregateCurrent.weightedSnapshot(state);
+  if(!chart)return 'Choose a complete ordinary chart with valid numeric rows and source associations. No weighted mean was calculated.';
+  const before=state,version=explicitSortStateVersion,route=location.hash,deck=slideDeck,slide=activeSlide,entry=deck[slide];
+  const selector=route==='#ai'?$('aiOutputMode'):null,mode=selector?.value,snapshot=JSON.stringify(chart);
+  const current=()=>!signal?.aborted&&state===before&&version===explicitSortStateVersion&&slideDeck===deck&&activeSlide===slide&&deck[slide]===entry&&
+   location.hash===route&&(!selector||$('aiOutputMode')===selector&&selector.value===mode)&&!editingInfoChart&&!hasFormulaDrafts()&&!hasWorkingDataDraft()&&
+   JSON.stringify(ChartformAggregateCurrent.weightedSnapshot(state))===snapshot;
+  const answer=await ChartformWeightedReview.review(command,chart,signal,current,selector);
+  if(answer.kind==='stale'||!current())return 'The chart, source or review changed. Ask again on the current slide.';
+  if(answer.kind!=='reviewed')return 'Weighted mean review cancelled.';
+  return 'Slide '+(slide+1)+' at request time. '+answer.message;
+ }
  const before=state,version=explicitSortStateVersion,route=location.hash,deck=slideDeck,slide=activeSlide,entry=deck[slide],mode=route==='#ai'?$('aiOutputMode').value:null,snapshot=JSON.stringify(state);
  const current=()=>!signal?.aborted&&state===before&&version===explicitSortStateVersion&&slideDeck===deck&&activeSlide===slide&&deck[slide]===entry&&location.hash===route&&(route!=='#ai'||$('aiOutputMode').value===mode)&&!editingInfoChart&&!hasFormulaDrafts()&&!hasWorkingDataDraft()&&JSON.stringify(state)===snapshot;
  // Yield before evaluating to let pending current-chart edits settle.

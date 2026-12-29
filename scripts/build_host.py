@@ -43,6 +43,7 @@ CLIENT_ASSETS = (
     "aggregate-arithmetic.js",
     "aggregate-current.js",
     "explicit-aggregate.js",
+    "weighted-review.js",
     "ratio-oracle.js",
     "ratio-provenance.js",
     "ratio-intent.js",

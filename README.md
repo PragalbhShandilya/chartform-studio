@@ -20,6 +20,10 @@ Start from the intro page or open the [studio directly](https://pragalbhshandily
 - Add draggable annotations and shapes, edit their line styles in floating menus, and animate individual bars or series.
 - Export PNG, SVG, animated SVG, HTML with a data table, CSV, or an editable Chartform project.
 
+## Check a weighted mean locally
+
+In Studio or Chartform AI, ask for one exact current numeric metric and a distinct weight column, for example **Calculate the weighted average of Score by Responses**. Confirm the metric and weight units, common population and period, and whether the weights are whole counts or nonnegative quantities. The read-only review includes every stored original row and any recorded row links; zero weights are excluded, while missing pairs, negative weights, ambiguous scope and a zero total weight stop the calculation. It reports the exact rational from stored decimal values with a display rounded to at most 12 significant digits. Neither chart data nor appearance changes, and the review does not independently verify the original spreadsheet or source links. No data is sent to AI for this local calculation.
+
 ## Review estimates from a screenshot
 
 In Studio, choose **Recreate from image** or use **Recreate editable chart** on a saved reference. Select a static PNG, JPEG or WebP image (up to 25 MiB; 100 million decoded pixels), describe the current ordinary chart, declare its unit and two visibly distinct linear Y-axis ticks, and mark the plot corners and those two tick levels. For vertical bars, the visible zero baseline and selected endpoint require explicit acknowledgement. Enter each category label and select its image point in left-to-right order. Only 1–500 unique labelled points inside the calibrated interval are accepted. No extrapolation, automatic sorting, or truncation.
