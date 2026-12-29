@@ -33,6 +33,8 @@ CLIENT_ASSETS = (
     "pptx-native-category-rollover.js",
     "pptx-native-mixed.js",
     "pptx-native-mixed-ui.js",
+    "local-review-conflicts.js",
+    "pptx-workbook-notes-review.js",
     "paired-review-scale.js",
     "claim-audit.js",
     "claim-review-binding.js",
