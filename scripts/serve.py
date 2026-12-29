@@ -88,6 +88,7 @@ ASSETS = {
             "claim-audit.js",
             "claim-review-binding.js",
             "pptx-native-source-chart-body.js",
+            "pptx-native-combined-recipe.js",
             "pptx-native-source-chart-body-ui.js",
             "pptx-native-dual-axis-xlsx.js",
             "pptx-native-dual-axis-ui.js",
