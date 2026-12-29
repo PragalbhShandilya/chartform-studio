@@ -6,6 +6,7 @@ import {runInNewContext} from 'node:vm';
 import {generateChart} from '../scripts/chart-ai.mjs';
 import statistics from '../statistics.js';
 import ChartformExplicitSort from '../explicit-sort.js';
+import ChartformExplicitFilter from '../explicit-filter.js';
 
 const chart={title:'Sales',headers:['Month','Sales (USD)'],type:'bar',subtitle:'',
  rows:[['Jan 2026',150],['Dec 2025',120],['Jan 2025',100],['2026-02',180],['February 2025',90]],
@@ -89,7 +90,7 @@ for(const other of [yearly.slice(0,-1)+' and then hide the legend','Chart YoY gr
 // Execute the actual shared Studio / AI assistant with its browser-style
 // history (the just-submitted user prompt is already in the array).
 const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
-const ui={ChartformExplicitSort,state:structuredClone(chart),chatHistory:[],datasetFiles:new Map(),slideDeck:[{},{}],activeSlide:0,
+const ui={ChartformExplicitSort,ChartformExplicitFilter,state:structuredClone(chart),chatHistory:[],datasetFiles:new Map(),slideDeck:[{},{}],activeSlide:0,
  requestedDeck:()=>null,isBlankAIConversation:()=>false,aiSlideDestination:()=>false,
  hasFormulaDrafts:()=>false,hasWorkingDataDraft:()=>false,editingInfoChart:null};
 runInNewContext(readFileSync(new URL('../statistics.js',import.meta.url),'utf8')+'\n'+

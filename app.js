@@ -6508,6 +6508,26 @@ async function explicitSortAssistant(prompt,signal,newSlide=false,expected=state
  if(!sameTableEntries(state.rows,result.proposed.rows))throw Error('The local sort could not be applied. Review the current chart.');
  return 'Sorted '+command.name+' '+(command.direction==='asc'?'ascending':'descending')+'. Equal values kept their original row order; missing values stayed last. Row-linked source evidence and other columns were preserved.';
 }
+async function explicitFilterAssistant(prompt,signal,newSlide=false,expected=state){
+ const command=ChartformExplicitFilter.intent(prompt,state.headers);
+ if(command.kind==='other')return null;
+ if(command.kind==='held')return command.message;
+ if(expected!==state)return 'The original chart changed. No filter was applied.';
+ if(newSlide||isBlankAIConversation()||editingInfoChart||!['#ai','#studio'].includes(location.hash))return 'Open one complete ordinary current chart and filter its exact numeric column. No changes were applied.';
+ requireAppliedChartDrafts();
+ const before=state,version=explicitSortStateVersion,route=location.hash,deck=slideDeck,slide=activeSlide,entry=deck[slide],mode=route==='#ai'?$('aiOutputMode').value:null,snapshot=JSON.stringify(state);
+ const current=(full=true)=>!signal?.aborted&&state===before&&version===explicitSortStateVersion&&slideDeck===deck&&activeSlide===slide&&deck[slide]===entry&&location.hash===route&&(route!=='#ai'||$('aiOutputMode').value===mode)&&!editingInfoChart&&(!full||!hasFormulaDrafts()&&!hasWorkingDataDraft()&&JSON.stringify(state)===snapshot);
+ const result=ChartformExplicitFilter.plan(before,command,{chartPermutationColors,chartRemapRows});
+ const choice=await ChartformExplicitFilter.review(command,before,result,signal,current);
+ if(choice==='stale'||!current())return 'The current chart changed or the filter was stopped. No filter was applied; review the current chart and try again.';
+ if(choice!=='apply')return 'Filter cancelled. The chart was not changed.';
+ signal?.throwIfAborted();requireAppliedChartDrafts();
+ if(!current())return 'The current chart changed. No filter was applied.';
+ if(!result.patch)return 'Already filtered as requested. No chart changes were needed.';
+ if(update(result.patch)===false)return 'The chart is locked. No filter was applied.';
+ if(!sameTableEntries(state.rows,result.proposed.rows))throw Error('The local filter could not be applied. Review the current chart.');
+ return 'Filtered '+command.name+' '+command.symbol+' '+command.spec.threshold+'. '+result.proof.rowOrder.length+' rows retained in original order, with any existing row source evidence and other columns preserved.';
+}
 // Browser chat includes the prompt just submitted. Bind recognized local
 // comparisons to their slide and schema, without persisting any data or IDs.
 const comparisonTurns=new WeakMap();
@@ -6532,6 +6552,7 @@ function localComparison(prompt,history){
 // The signal belongs to this turn. Cancellation should stop pending work before it edits the project.
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
+ if(ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other')return explicitFilterAssistant(prompt,signal,newSlide);
  if(ChartformExplicitSort.intent(prompt,state.headers).kind!=='other')return explicitSortAssistant(prompt,signal,newSlide);
  if(typeof chartGuidanceQuestion==='function'&&chartGuidanceQuestion(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
  const deckPlan=requestedDeck(prompt);
@@ -7275,6 +7296,7 @@ async function requestChartResult(payload,signal,progress){
  return result;
 }
 async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
+ if(ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other')return explicitFilterAssistant(prompt,signal,newSlide,before);
  if(ChartformExplicitSort.intent(prompt,state.headers).kind!=='other')return explicitSortAssistant(prompt,signal,newSlide,before);
  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace for public research or open-ended requests. Pasted values, spreadsheet commands and supported edits work here.');
  progress('Processing request');
@@ -8774,7 +8796,7 @@ $('aiForm').onsubmit=async event=>{
   setAITaskProgress(label,sources,task);
  };
  try{
-  const reply=attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
+  const reply=attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
   if(state!==before){aiHasResult=true;aiChartDismissed=false;}
   chatMessage('assistant',reply,true,research,checks);
   if(attachment&&aiImage===attachment&&state!==before)setAIImage(null);

@@ -36,6 +36,8 @@ CLIENT_ASSETS = (
     "local-review-conflicts.js",
     "sort-oracle.js",
     "explicit-sort.js",
+    "filter-oracle.js",
+    "explicit-filter.js",
     "report-diagnostic.js",
     "pptx-report-recipe-compatibility.js",
     "two-series-diagnostic.js",
