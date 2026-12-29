@@ -11,9 +11,9 @@ function hostedAIUser(request){
 }
 // Count actual bytes before decoding or retaining another chunk. A declared
 // Content-Length alone is not an allocation or trust boundary.
-async function limitedText(request,limit){
+async function limitedText(request,limit,strict=false){
  if(Number(request.headers.get('content-length'))>limit)return null;
- const reader=request.body?.getReader(),decoder=new TextDecoder();let text='',size=0;
+ const reader=request.body?.getReader(),decoder=new TextDecoder('utf-8',{fatal:strict,ignoreBOM:strict});let text='',size=0;
  if(reader)try{
   while(true){
    const {done,value}=await reader.read();if(done)break;
@@ -30,9 +30,16 @@ export default {async fetch(request,env,ctx){
  if(path==='/api/share')return sharedProject(request,env,json);
  if(path==='/api/status'){
   if(!hostedAIUser(request))return json({error:'Sign in to the Chartform workspace first'},401);
-  return json({ready:Boolean(env.OPENAI_API_KEY)});
+  const status=json({ready:Boolean(env.OPENAI_API_KEY)});
+  if(env.OPENAI_API_KEY)status.headers.set('X-Chartform-Native-Draft','1');
+  return status;
  }
- if(path==='/api/chart'){
+ const nativeDraft=path==='/api/native-meeting-draft';
+ if(path==='/api/chart'||nativeDraft){
+  // Both operations spend the same per-user allowance. Native drafts must
+  // also come from a browser on this origin with an exact JSON body.
+  if(nativeDraft&&(request.headers.get('origin')!==url.origin||
+    request.headers.get('content-type')!=='application/json'))return json({error:'Invalid draft origin or type'},403);
   if(request.method!=='POST')return json({error:'Use POST'},405);
   const origin=request.headers.get('origin');if(origin&&origin!==url.origin)return json({error:'Request origin is not allowed'},403);
   // Throttle chart generation per user within this Worker instance.
@@ -42,9 +49,12 @@ export default {async fetch(request,env,ctx){
   if(recent.length>=20)return json({error:'Please wait before sending more AI requests'},429);
   recent.push(now);requests.set(owner,recent);
   try{
-   const input=await limitedText(request,200000);
+   const input=await limitedText(request,nativeDraft?32768:200000,nativeDraft);
    if(!input)return json({error:'Request is too large'},413);
-   const body=JSON.parse(input.text),options={key:env.OPENAI_API_KEY,model:env.OPENAI_MODEL||'gpt-6-luna',signal:request.signal};
+   if(nativeDraft)return await nativeMeeting(input.text,env,request.signal,limitedText,json);
+   const body=JSON.parse(input.text);
+   if(body&&Object.hasOwn(body,'nativeMeetingInterpret'))return json({error:'Invalid chart request'},400);
+   const options={key:env.OPENAI_API_KEY,model:env.OPENAI_MODEL||'gpt-6-luna',signal:request.signal};
    // Forward progress immediately and finish with one result or error event.
    if(body.stream===true){
     const stream=new TransformStream(),writer=stream.writable.getWriter(),encoder=new TextEncoder();
@@ -59,7 +69,7 @@ export default {async fetch(request,env,ctx){
     return new Response(stream.readable,{headers:{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store','X-Accel-Buffering':'no'}});
    }
    return json(await generateChart(body,options));
-  }catch(error){return json({error:error.name==='TimeoutError'?'AI timed out; please try again':error.message},error.status||400);}
+  }catch(error){if(nativeDraft)return json({error:'Invalid draft request'},400);return json({error:error.name==='TimeoutError'?'AI timed out; please try again':error.message},error.status||400);}
  }
  if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});
  // Only serve paths included in the build-time client asset map.

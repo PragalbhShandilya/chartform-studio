@@ -35,6 +35,8 @@ VERSIONED_ASSETS = (
     "pptx-native-source-chart-body-ui.js",
     "pptx-native-dual-axis-xlsx.js",
     "pptx-native-dual-axis-ui.js",
+    "pptx-native-ai-evidence.js",
+    "pptx-native-ai-ui.js",
     "pptx-revise-ui.js",
     "pptx-native-xlsx-batch.js",
     "pptx-native-frame-xlsx-batch.js",
