@@ -105,13 +105,14 @@
  const office=R+'/officeDocument',sheetType=R+'/worksheet',styleType=R+'/styles',stringType=R+'/sharedStrings',themeType=R+'/theme';
  const rootTypes={[office]:/^xl\/workbook\.xml$/,'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties':/^docProps\/core\.xml$/,[R+'/extended-properties']:/^docProps\/app\.xml$/};
  const bookTypes={[sheetType]:/^xl\/worksheets\/sheet[1-9]\d*\.xml$/,[styleType]:/^xl\/styles\.xml$/,[stringType]:/^xl\/sharedStrings\.xml$/,[themeType]:/^xl\/theme\/theme[1-9]\d*\.xml$/};
- async function context(file){
+ async function context(file,mode='strict'){
   if(!Import||!Revision||!Source)fail('Local native source verifiers unavailable');
   if(!file||typeof file.name!=='string'||!/\.xlsx$/i.test(file.name)||!Number.isSafeInteger(file.size)||file.size<22||file.size>maxBytes||typeof file.arrayBuffer!=='function')fail('Choose a standard values-only XLSX up to 2 MiB');
   const raw=await file.arrayBuffer();if(!(raw instanceof ArrayBuffer)||raw.byteLength!==file.size||raw.byteLength>maxBytes)fail('XLSX byte size changed');const bytes=new Uint8Array(raw);
   const zip=Import.archive(bytes,maxExpanded),names=new Set(zip.entries.keys());
   if(names.size>80||new Set([...names].map(n=>n.toLowerCase())).size!==names.size||[...zip.entries.values()].reduce((n,e)=>n+e.size,0)>maxExpanded)fail('Excessive or ambiguous workbook archive');
-  if([...names].some(name=>!allowedPart(name)))fail('Unsupported workbook parts (macros, external links, formulas/calc chain, comments, tables, drawings or additional structures are not supported)');
+  const emptyGeneratedDir=name=>mode==='percent-fraction-9-10'&&['xl/tables/','xl/worksheets/_rels/'].includes(name)&&zip.entries.get(name)?.size===0&&![...names].some(p=>p!==name&&p.startsWith(name));
+  if([...names].some(name=>!allowedPart(name)&&!emptyGeneratedDir(name)))fail('Unsupported workbook parts (macros, external links, formulas/calc chain, comments, tables, drawings or additional structures are not supported)');
   await contentTypes(zip,names);
   const packageLinks=await relations(zip,'_rels/.rels','package.xml',rootTypes),rootOffice=[...packageLinks.values()].filter(x=>x.type===office);
   if(rootOffice.length!==1||rootOffice[0].part!==workbookPart)fail('Missing or ambiguous standard workbook root');
@@ -140,13 +141,14 @@
   return {zip,links,sheets,numericPrecision,sourceSHA256:await hash(bytes)};
  }
  async function inspect(file){const x=await context(file);return freeze({sourceSHA256:x.sourceSHA256,sheets:x.sheets.map(s=>({...s,sourceSHA256:x.sourceSHA256}))})}
+ async function inspectPercentFraction(file){const x=await context(file,'percent-fraction-9-10');return freeze({sourceSHA256:x.sourceSHA256,sheets:x.sheets.map(s=>({...s,sourceSHA256:x.sourceSHA256}))})}
  function assertSelection(x,selection){
   const sheet=x.sheets.find(s=>s.sheetId===selection?.sheetId);
   if(!sheet||!sheet.selectable||!eq({...sheet,sourceSHA256:x.sourceSHA256},selection))fail('Choose a verified visible worksheet; source or selection changed');
   return sheet;
  }
  function relationPart(x,kind){return [...x.links.values()].find(r=>r.type===kind)?.part}
- async function styles(x){
+ async function styles(x,mode='strict'){
   const part=relationPart(x,styleType);if(!part)return null;
   const node=await x.zip.xml(part);rootCheck(node,'styleSheet',S);
   // Existing Excel default fonts/fills/borders/alignment are not interpreted.
@@ -155,7 +157,11 @@
   // ISO/IEC 29500 §18.8.30 (numFmt), and Microsoft MS-OI29500 §18.8.45 (xf):
   // a differing cell format must explicitly apply its number format.
   excelMetadata(node,'styleSheet');
-  const formats=direct(node,'numFmts',S,true);if(formats&&(kids(formats).length||attr(formats,'count')!==null&&attr(formats,'count')!=='0'))fail('Custom number formats are unsupported');
+  const formats=direct(node,'numFmts',S,true);
+  if(formats&&(kids(formats).length||attr(formats,'count')!==null&&attr(formats,'count')!=='0')){
+   const list=kids(formats),f=list[0],generatedGeneral=mode==='percent-fraction-9-10'&&attrsOnly(formats,['count'])&&attr(formats,'count')==='1'&&!childText(formats).trim()&&list.length===1&&f.namespaceURI===S&&f.localName==='numFmt'&&leaf(f,['numFmtId','formatCode'])&&!f.textContent.trim()&&attr(f,'numFmtId')==='0'&&attr(f,'formatCode')==='General';
+   if(!generatedGeneral)fail('Custom number formats are unsupported');
+  }
   const baseNode=direct(node,'cellStyleXfs'),xfNode=direct(node,'cellXfs'),bases=kids(baseNode),xfs=kids(xfNode);
   if([baseNode,xfNode].some(n=>!attrsOnly(n,['count'])||childText(n).trim()||attr(n,'count')!==null&&attr(n,'count')!==String(kids(n).length)))fail('Malformed workbook style counts');
   if(!bases.length||bases.length>128||!xfs.length||xfs.length>128||node.getElementsByTagNameNS('*','xf').length!==bases.length+xfs.length||node.getElementsByTagNameNS('*','cellXfs').length!==1||node.getElementsByTagNameNS('*','cellStyleXfs').length!==1)fail('Excessive, missing or ambiguous workbook styles');
@@ -165,7 +171,7 @@
  const plainFormatAttrs=new Set(['numFmtId','fontId','fillId','borderId','xfId','applyNumberFormat','applyFont','applyFill','applyBorder','applyAlignment','applyProtection','pivotButton','quotePrefix']);
  const ordinaryFormat=record=>Array.from(record.attributes||[]).every(a=>a.namespaceURI==='http://www.w3.org/2000/xmlns/'||!a.namespaceURI&&plainFormatAttrs.has(a.localName)&&(/^(?:numFmtId|fontId|fillId|borderId|xfId)$/.test(a.localName)?unsigned(a.value):bool(a.value)))&&kids(record).every(c=>!kids(c).length);
  const notTrue=value=>value===null||['0','false'].includes(value);
- function verifiedStyle(cell,kind,style){
+ function verifiedStyle(cell,kind,style,mode='strict'){
   const raw=attr(cell,'s');if(!style){if(raw!==null)fail('Cell style cannot be verified');return}
   if(raw!==null&&!unsigned(raw))fail('Invalid cell style');
   const xf=style.xfs[raw===null?0:Number(raw)],baseId=attr(xf,'xfId'),apply=attr(xf,'applyNumberFormat');
@@ -174,15 +180,17 @@
   const fmt=attr(xf,'numFmtId');
   if(fmt==='0')return '0';
   if(kind==='text'&&fmt==='49'&&['1','true'].includes(apply))return;
-  if(kind==='numeric'&&['1','2','3','4'].includes(fmt)){
+  if(kind==='numeric'&&(['1','2','3','4'].includes(fmt)||mode==='percent-fraction-9-10'&&['9','10'].includes(fmt))){
    // ID 1: 0; 2: 0.00; 3: #,##0; 4: #,##0.00. These only display
    // the stored <v> number with rounding/grouping. We do not render,
    // parse the display string, round, rescale, or change raw precision.
+   // IDs 9/10 are reachable only through the dedicated fraction reader;
+   // they are never interpreted as plain Number display formats or converted.
    // Require a directly applied, nondefault cell XF and an explicitly
    // linked General parent. A missing/false apply or unresolved
    // inheritance stays refused even if another implementation renders it.
    const base=style.bases[Number(baseId)],baseApply=attr(base,'applyNumberFormat');
-   if(raw===null||raw==='0'||baseId===null||!base||attr(base,'xfId')!==null||!['1','true'].includes(apply)||baseApply!==null&&!['1','true'].includes(baseApply)||!ordinaryFormat(xf)||!ordinaryFormat(base)||!notTrue(attr(xf,'quotePrefix'))||!notTrue(attr(xf,'pivotButton'))||!notTrue(attr(base,'quotePrefix'))||!notTrue(attr(base,'pivotButton')))fail('Ambiguous applied plain number format');
+   if(raw===null||raw==='0'||baseId===null||!base||attr(base,'xfId')!==null||!['1','true'].includes(apply)||baseApply!==null&&!['1','true'].includes(baseApply)||!ordinaryFormat(xf)||!ordinaryFormat(base)||!notTrue(attr(xf,'quotePrefix'))||!notTrue(attr(xf,'pivotButton'))||!notTrue(attr(base,'quotePrefix'))||!notTrue(attr(base,'pivotButton')))fail(mode==='percent-fraction-9-10'?'Ambiguous applied percentage fraction number format':'Ambiguous applied plain number format');
    return fmt;
   }
   fail('Only unambiguous General numeric cells, explicitly applied built-in plain number formats 1–4, and plain text cells are supported; dates, times, percent and custom styles are refused');
@@ -226,7 +234,7 @@
    if(hidden(col)||!absentOrFalse(attr(col,'collapsed'))||attr(col,'width')!==null&&!positive(attr(col,'width'))||attr(col,'style')!==null&&attr(col,'style')!=='0'||!leaf(col,['min','max','width','style','hidden','bestFit','customWidth','phonetic','outlineLevel','collapsed'])||col.textContent.trim()||!unsigned(lo)||!unsigned(hi)||Number(lo)<=previousColumn||Number(hi)<Number(lo)||Number(hi)>16384||outline!==null&&(!unsigned(outline)||Number(outline)>7)||['bestFit','customWidth','phonetic'].some(k=>attr(col,k)!==null&&!bool(attr(col,k))))fail('Hidden, malformed or custom-styled worksheet columns are unsupported');previousColumn=Number(hi)}
   const dataNode=direct(doc,'sheetData'),rows=kids(dataNode);if(!attrsOnly(dataNode,[])||childText(dataNode).trim()||rows.length<2||rows.length>maxRows)fail('Worksheet must contain header plus 1–500 data rows');
   if(doc.getElementsByTagNameNS('*','row').length!==rows.length||doc.getElementsByTagNameNS('*','c').length!==rows.reduce((n,row)=>n+kids(row).length,0)||doc.getElementsByTagNameNS('*','col').length!==kids(columns).length||doc.getElementsByTagNameNS('*','sheetData').length!==1)fail('Ambiguous physical worksheet row, cell or column placement');
-  const style=await styles(x),sharedPart=relationPart(x,stringType),shared=sharedPart?await x.zip.xml(sharedPart):null;
+  const style=await styles(x,mode),sharedPart=relationPart(x,stringType),shared=sharedPart?await x.zip.xml(sharedPart):null;
   if(shared)rootCheck(shared,'sst',S);
   const strings=kids(shared),unique=attr(shared,'uniqueCount'),count=attr(shared,'count');if(strings.length>16000||strings.some(n=>n.localName!=='si'||n.namespaceURI!==S)||unique!=null&&unique!==String(strings.length)||count!=null&&(!unsigned(count)||Number(count)<strings.length))fail('Unsupported or oversized shared string table');
   const data=[],types=[],equivalent=[],formatEvidence=[];
@@ -238,13 +246,13 @@
     rootCheck(cell,'c',S);const column=c<26?String.fromCharCode(65+c):'A'+String.fromCharCode(65+c-26);
     if(attr(cell,'r')!==column+(r+1)||attr(cell,'cm')!==null||attr(cell,'vm')!==null||attr(cell,'ph')!==null||!attrsOnly(cell,['r','s','t'])||childText(cell).trim())fail('Missing, duplicate or unsupported worksheet cell identity');
     const cellType=attr(cell,'t'),t=cellType===null?'n':cellType;let value;
-    if(t==='n'){if(!x.numericPrecision)fail('Precision-as-displayed or ambiguous workbook calculation precision is unsupported for numeric data');const fmt=verifiedStyle(cell,'numeric',style);if(mode==='frame-general'&&fmt!==undefined&&fmt!=='0')fail('Same-slide frame refresh requires General numeric worksheet cells only');const v=direct(cell,'v');if(kids(cell).length!==1||!leaf(v))fail('Ambiguous raw numeric cell');value=v.textContent;
+    if(t==='n'){if(!x.numericPrecision)fail('Precision-as-displayed or ambiguous workbook calculation precision is unsupported for numeric data');const fmt=verifiedStyle(cell,'numeric',style,mode);if(mode==='frame-general'&&fmt!==undefined&&fmt!=='0')fail('Same-slide frame refresh requires General numeric worksheet cells only');const v=direct(cell,'v');if(kids(cell).length!==1||!leaf(v))fail('Ambiguous raw numeric cell');value=v.textContent;
      try{Revision.parseNumericEdit(value)}catch(error){
       if(mode!==binary64Mode||r===0||(!headerInspection&&data[0][c]!==metricHeader)||!['2','4'].includes(fmt))throw error;
       const canonical=equivalentFormattedFraction(value,fmt);
       if(!headerInspection)equivalent.push({sourceRecord:r+1,sourceColumn:metricHeader,cellCoordinate:column+(r+1),rawLexical:value,canonical,numberFormatId:Number(fmt)});
      }
-     if(mode==='plain-number-display-1-4')formatEvidence.push({sourceRecord:r+1,sourceColumn:c+1,cellCoordinate:column+(r+1),rawLexical:value,numberFormatId:Number(fmt??0),styleIndex:attr(cell,'s')===null?null:Number(attr(cell,'s'))});
+     if(mode==='plain-number-display-1-4'||mode==='percent-fraction-9-10')formatEvidence.push({sourceRecord:r+1,sourceColumn:c+1,cellCoordinate:column+(r+1),rawLexical:value,numberFormatId:Number(fmt??0),styleIndex:attr(cell,'s')===null?null:Number(attr(cell,'s'))});
      kind.push('numeric')}
     else if(t==='inlineStr'){verifiedStyle(cell,'text',style);if(kids(cell).length!==1)fail('Ambiguous inline text cell');value=plainString(direct(cell,'is'));kind.push('text')}
     else if(t==='s'){verifiedStyle(cell,'text',style);const v=direct(cell,'v'),raw=v.textContent;if(kids(cell).length!==1||!leaf(v)||!unsigned(raw)||!strings[Number(raw)])fail('Invalid shared string reference');value=plainString(strings[Number(raw)]);kind.push('text')}
@@ -263,7 +271,7 @@
   if(!eq(Source.parseCSV(csv),data))fail('Worksheet lexical table cannot be represented exactly');
   // Keep the source lexical table intact. Only explicitly opted-in mapped
   // metric cells are represented canonically for the existing strict CSV engine.
-  if(!equivalent.length)return {data,types,csv,equivalent,...(mode==='plain-number-display-1-4'?{formatEvidence}:{}),selection:{...sheet,sourceSHA256:x.sourceSHA256}};
+  if(!equivalent.length)return {data,types,csv,equivalent,...(['plain-number-display-1-4','percent-fraction-9-10'].includes(mode)?{formatEvidence}:{}),selection:{...sheet,sourceSHA256:x.sourceSHA256}};
   const canonicalData=data.map(row=>row.slice());
   for(const item of equivalent)canonicalData[item.sourceRecord-1][headers.indexOf(item.sourceColumn)]=item.canonical;
   const canonicalCSV=canonicalData.map(row=>row.map(value=>'"'+value.replace(/"/g,'""')+'"').join(',')).join('\n');
@@ -277,6 +285,16 @@
  // verification and raw lexical values as the existing single-series reader;
  // no binary64 relaxation, display conversion, formula or cached value.
  async function readSelectedPlainNumberEvidence(file,selection){const x=await context(file),table=await selectedTable(x,structuredClone(selection),'plain-number-display-1-4');return freeze({selection:table.selection,headers:table.data[0],rows:table.data.slice(1),types:table.types.slice(1),formatEvidence:table.formatEvidence})}
+ // Explicit isolated percent profile: no default parser or preview route uses
+ // this mode. Require one exact category/metric table and direct verified
+ // built-in percentage XF on EVERY selected numeric data cell.
+ async function readSelectedPercentFractionEvidence(file,selection,metricHeader){
+  if(!plainLabel(metricHeader))fail('Choose exact percentage fraction metric header');
+  const x=await context(file,'percent-fraction-9-10'),table=await selectedTable(x,structuredClone(selection),'percent-fraction-9-10'),headers=table.data[0],metric=headers.indexOf(metricHeader);
+  if(headers.length!==2||metric!==1||table.types.slice(1).some(r=>r[0]!=='text'||r[1]!=='numeric')||table.formatEvidence.length!==table.data.length-1||table.formatEvidence.some((e,i)=>e.sourceRecord!==i+2||e.sourceColumn!==2||![9,10].includes(e.numberFormatId)||e.rawLexical!==table.data[i+1][1]))fail('Choose one complete text key and directly applied percentage ID9/10 numeric metric; mixed or missing formats refused');
+  const keys=new Set();for(const row of table.data.slice(1)){if(!plainLabel(row[0])||keys.has(near(row[0])))fail('Ambiguous or duplicate percentage category key');keys.add(near(row[0]));}
+  return freeze({selection:table.selection,headers,rows:table.data.slice(1),types:table.types.slice(1),formatEvidence:table.formatEvidence});
+ }
  // Explicit column discovery only; this reveals no numeric values or approval.
  // Any equivalent value outside the subsequently mapped metric is refused at preview.
  async function inspectPrecisionColumns(file,selection,options={}){
@@ -311,5 +329,5 @@
   if(key<0||metric<0||key===metric||table.types.some(row=>row[key]!=='text'||row[metric]!=='numeric'))fail('Verified worksheet mapping differs from declared columns');
   return freeze({category:{label:mapping.sourceKey,columnIndex:key+1,type:'text'},metric:{label:mapping.sourceMetric,columnIndex:metric+1,type:'numeric',numericMode}});
  }
- const api=Object.freeze({inspect,readSelected,readSelectedGeneral,readSelectedPlainNumberEvidence,inspectPrecisionColumns,preview,stageSelection,reviewFingerprint,mappingEvidence,validateApprovalIds:Source.validateApprovalIds});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
+ const api=Object.freeze({inspect,readSelected,readSelectedGeneral,readSelectedPlainNumberEvidence,readSelectedPercentFractionEvidence,inspectPercentFraction,inspectPrecisionColumns,preview,stageSelection,reviewFingerprint,mappingEvidence,validateApprovalIds:Source.validateApprovalIds});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
 })(globalThis);

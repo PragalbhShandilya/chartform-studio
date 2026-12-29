@@ -933,6 +933,53 @@
   return new Blob([file], {type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
  }
 
+ // Isolated explicit generated-only ratio fraction export prototype. The
+ // regular powerPoint path is unchanged. Only our own fresh output of one
+ // bounded ordinary chart can enter this postprocessor, never uploaded PPTX.
+ async function powerPointPercentFraction(slide,title,request){
+  const refuse=()=>{throw Error('Choose explicit fraction storage and one eligible ordinary chart with complete finite literal data, visible axes and labels off.')};
+  const exact=(o,ks)=>o&&Object.getPrototypeOf(o)===Object.prototype&&Reflect.ownKeys(o).length===ks.length&&ks.every(k=>{const d=Object.getOwnPropertyDescriptor(o,k);return d?.enumerable&&Object.hasOwn(d,'value')});
+  const safe=v=>typeof v==='string'&&v.length>0&&v.length<=120&&v===v.trim()&&!/[<>\x00-\x1f\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]/u.test(v);
+  if(!exact(request,['storage','dimension','format','metric','confirm'])||request.storage!=='fraction'||request.dimension!=='ratio'||!['0%','0.00%'].includes(request.format)||request.confirm!==true||!safe(request.metric))refuse();
+  const admitted={...request},req=()=>{if(!exact(request,Object.keys(admitted))||Object.keys(admitted).some(k=>request[k]!==admitted[k]))refuse()};
+  function snapshot(v,depth=0,b={left:100000}){if(--b.left<0||depth>30)refuse();if(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)&&!Object.is(v,-0)||typeof v==='string'&&v.length<=2*1024*1024)return v;if(Array.isArray(v)){if(v.length>10000||Reflect.ownKeys(v).length!==v.length+1)refuse();return Array.from({length:v.length},(_,i)=>{const d=Object.getOwnPropertyDescriptor(v,String(i));if(!d?.enumerable||!Object.hasOwn(d,'value'))refuse();return snapshot(d.value,depth+1,b)})}if(v&&Object.getPrototypeOf(v)===Object.prototype&&Reflect.ownKeys(v).length===Object.keys(v).length){const pairs=Object.keys(v).map(k=>{const d=Object.getOwnPropertyDescriptor(v,k);if(!d?.enumerable||!Object.hasOwn(d,'value')||k==='__proto__')refuse();return [k,snapshot(d.value,depth+1,b)]});return Object.fromEntries(pairs)}refuse()}
+  if(!safe(title))refuse();const admittedSlide=snapshot(slide),slideSnapshot=JSON.stringify(admittedSlide),slideRef=Object.getOwnPropertyDescriptor(slide,'project')?.value,live=()=>{req();if(Object.getOwnPropertyDescriptor(slide,'project')?.value!==slideRef||JSON.stringify(snapshot(slide))!==slideSnapshot)refuse()};
+  const p=admittedSlide.project;if(!p||!safe(p.title)||p.type!=='bar'||admittedSlide.hidden||p.infographic||p.dataLabels!==false||p.legend===true||p.showXAxis===false||p.showYAxis===false||p.overlays?.length||p.markers?.length||p.divergingProfile||!Array.isArray(p.headers)||p.headers.length!==2||p.headers[1]!==admitted.metric||!p.headers.every(safe)||p.headers[0]===p.headers[1]||!Array.isArray(p.rows)||p.rows.length<1||p.rows.length>100||!Number.isFinite(p.valueMin)||!Number.isFinite(p.valueMax)||p.valueMin>=p.valueMax)refuse();
+  const rows=p.rows.map(r=>{if(!Array.isArray(r)||r.length!==2||!safe(r[0])||typeof r[1]!=='number'||!Number.isFinite(r[1])||Object.is(r[1],-0)||r[1]<p.valueMin||r[1]>p.valueMax||Number(r[1].toPrecision(15))!==r[1]||Math.abs(r[1])>1e100||r[1]!==0&&Math.abs(r[1])<2.2250738585072014e-308)refuse();return r.slice()});
+  if(new Set(rows.map(r=>r[0].normalize('NFKC').toLowerCase())).size!==rows.length)refuse();
+  const expected={headers:p.headers.slice(),rows,kind:p.type,axis:{min:p.valueMin,max:p.valueMax},format:admitted.format};
+  const plan=nativeChartPlan(p,null);if(plan.reason||plan.series.length!==1||JSON.stringify(plan.series[0].labels)!==JSON.stringify(rows.map(r=>r[0]))||JSON.stringify(plan.series[0].values)!==JSON.stringify(rows.map(r=>r[1])))refuse();
+  const profile=window.PptxGeneratedPercentInspect;if(!profile||typeof profile.inspect!=='function')throw Error('Independent generated fraction inspector unavailable');
+  const original=await powerPoint([admittedSlide],title);live();
+  const originalBytes=new Uint8Array(await original.arrayBuffer()),zip=await window.JSZip.loadAsync(originalBytes),graph=await generatedOuterRelationshipGraph(zip);
+  const edges=graph.records.filter(r=>r.source==='ppt/slides/slide1.xml'&&r.type==='http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart'&&r.id==='rId1'),chartName=edges[0]?.target,id=chartName?.match(/^ppt\/charts\/chart([1-9][0-9]*)\.xml$/)?.[1],bookName='ppt/embeddings/Microsoft_Excel_Worksheet'+id+'.xlsx',sheetName='xl/worksheets/sheet1.xml',stylesName='xl/styles.xml';
+  if(!id||edges.length!==1||graph.members.length!==1||graph.members[0].target!=='ppt/slides/slide1.xml'||graph.records.some(r=>r.external)||graph.records.filter(r=>r.target===chartName).length!==1||graph.records.filter(r=>r.target===bookName).length!==1||!graph.records.some(r=>r.source===chartName&&r.target===bookName&&r.id==='rId1'&&r.type==='http://schemas.openxmlformats.org/officeDocument/2006/relationships/package'))refuse();
+  const read=async (z,n)=>{const part=z.file(n);if(!part)refuse();return part.async('string')},oldChart=await read(zip,chartName),bookBytes=await zip.file(bookName).async('uint8array'),book=await window.JSZip.loadAsync(bookBytes),oldSheet=await read(book,sheetName),oldStyles=await read(book,stylesName);
+  verifyGeneratedCategoryChartXML(oldChart);await verifyGeneratedWorkbookMetadata(book);
+  const groups=[...oldChart.matchAll(/<c:(barChart|lineChart)>[\s\S]*?<\/c:\1>/g)],valAxis=[...oldChart.matchAll(/<c:valAx>[\s\S]*?<\/c:valAx>/g)],catAxis=[...oldChart.matchAll(/<c:catAx>[\s\S]*?<\/c:catAx>/g)];
+  if(groups.length!==1||groups[0][1]!==p.type+'Chart'||valAxis.length!==1||catAxis.length!==1||/<c:(dispUnits|logBase|trendline|errBars|extLst|pivotSource)>/.test(oldChart)||[...oldChart.matchAll(/<c:ser>/g)].length!==1)refuse();
+  const valueAxis=valAxis[0][0],categoryAxis=catAxis[0][0],ids=[...categoryAxis.matchAll(/<c:axId val="([0-9]+)"\/>/g),...valueAxis.matchAll(/<c:axId val="([0-9]+)"\/>/g)].map(m=>m[1]),groupIds=[...groups[0][0].matchAll(/<c:axId val="([0-9]+)"\/>/g)].map(m=>m[1]);if(ids.length!==2||new Set(ids).size!==2||groupIds.length!==3||new Set(groupIds).size!==3||ids.some(id=>!groupIds.includes(id))||groupIds.filter(id=>!ids.includes(id)).join()!=='2094734556')refuse();
+  if(!valueAxis.includes('<c:min val="'+p.valueMin+'"/>')||!valueAxis.includes('<c:max val="'+p.valueMax+'"/>')||[...valueAxis.matchAll(/<c:numFmt formatCode="General" sourceLinked="0"\/>/g)].length!==1)refuse();
+  let labelCount=0,chart=oldChart.replace(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g,block=>{labelCount++;for(const key of ['showLegendKey','showVal','showCatName','showSerName','showPercent','showBubbleSize','showLeaderLines'])if([...block.matchAll(new RegExp('<c:'+key+' val="0"\\/>','g'))].length!==1)refuse();if(/<c:dLbl>|<c:separator>/.test(block))refuse();return ''});if(labelCount!==2)refuse();
+  const caches=[...chart.matchAll(/<c:numCache>[\s\S]*?<\/c:numCache>/g)];if(caches.length!==1||[...caches[0][0].matchAll(/<c:formatCode>General<\/c:formatCode>/g)].length!==1)refuse();
+  const pts=[...caches[0][0].matchAll(/<c:pt idx="([0-9]+)"><c:v>([^<>]+)<\/c:v><\/c:pt>/g)];if(pts.length!==rows.length||pts.some((m,i)=>m[1]!==String(i)||m[2]!==String(rows[i][1])))refuse();
+  chart=chart.replace(caches[0][0],caches[0][0].replace('<c:formatCode>General</c:formatCode>','<c:formatCode>'+admitted.format+'</c:formatCode>')).replace(valueAxis,valueAxis.replace('<c:numFmt formatCode="General" sourceLinked="0"/>','<c:numFmt formatCode="'+admitted.format+'" sourceLinked="0"/>')).replace(/<c:(barChart|lineChart)>[\s\S]*?<\/c:\1>/g,g=>g.replace('<c:axId val="2094734556"/>',''));
+  if(chart===oldChart)refuse();verifyGeneratedCategoryChartXML(chart);
+  const fid=admitted.format==='0%'?9:10;
+  const xfs='<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="'+fid+'" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>';
+  if([...(oldStyles.matchAll(/<borders count="1">[\s\S]*?<\/borders>/g))].length!==1||/<cell(?:Style)?Xfs/.test(oldStyles))refuse();
+  const styles=oldStyles.replace('</borders>','</borders>'+xfs),cells=[...oldSheet.matchAll(/<c r="B([2-9]|[1-9][0-9]+)"><v>([^<>]+)<\/v><\/c>/g)];
+  if(cells.length!==rows.length||cells.some((m,i)=>m[1]!==String(i+2)||m[2]!==String(rows[i][1])))refuse();
+  const sheet=oldSheet.replace(/<c r="B([2-9]|[1-9][0-9]+)"><v>([^<>]+)<\/v><\/c>/g,(_,i,v)=>'<c r="B'+i+'" s="1"><v>'+v+'</v></c>');
+  book.file(sheetName,sheet,{createFolders:false});book.file(stylesName,styles,{createFolders:false});zip.file(chartName,chart,{createFolders:false});zip.file(bookName,await book.generateAsync({type:'uint8array',compression:'DEFLATE'}),{createFolders:false});
+  const out=await zip.generateAsync({type:'uint8array',compression:'DEFLATE'}),result=new File([out],'generated-percent-fraction.pptx',{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}),proof=await profile.inspect(result);
+  if(!proof||JSON.stringify(proof.headers)!==JSON.stringify(expected.headers)||JSON.stringify(proof.rows)!==JSON.stringify(expected.rows)||proof.kind!==expected.kind||proof.format!==expected.format||JSON.stringify(proof.axis)!==JSON.stringify(expected.axis))refuse();
+  async function parity(before,after,changed){const names=Object.keys(before.files).sort();if(JSON.stringify(names)!==JSON.stringify(Object.keys(after.files).sort()))refuse();for(const n of names){if(before.files[n].dir||changed.includes(n))continue;const a=await before.file(n).async('uint8array'),b=await after.file(n).async('uint8array');if(a.length!==b.length||a.some((v,i)=>v!==b[i]))refuse();}}
+  const before=await window.JSZip.loadAsync(originalBytes),after=await window.JSZip.loadAsync(out),innerBefore=await window.JSZip.loadAsync(bookBytes),innerAfter=await window.JSZip.loadAsync(await after.file(bookName).async('uint8array'));await parity(before,after,[chartName,bookName]);await parity(innerBefore,innerAfter,[sheetName,stylesName]);
+  if(await read(after,chartName)!==chart||await read(innerAfter,sheetName)!==sheet||await read(innerAfter,stylesName)!==styles)refuse();
+  live();return result;
+ }
+
  // A companion workbook is explicitly separate from the PowerPoint file.
  // Preserve the exact Studio snapshot and only the referenced input columns;
  // common bounded formulas receive separate ordinary Excel recalculation cells.
@@ -1101,5 +1148,5 @@
   return document.output('blob');
  }
 
- window.ChartformDeckExport = {powerPoint, pdf, exportReview, metricAuditWorkbook};
+ window.ChartformDeckExport = {powerPoint, powerPointPercentFraction, pdf, exportReview, metricAuditWorkbook};
 })();

@@ -43,6 +43,8 @@
     "check:native-large-report-recipe-browser": "node tests/pptx-native-large-report-recipe-browser.cjs",
     "check:native-large-report-recipe-ui-browser": "node tests/pptx-native-large-report-recipe-ui-browser.cjs",
     "check:export-preview-browser": "node tests/export-preview-lifecycle-browser.cjs",
+    "check:generated-percent-producer": "node tests/generated-percent-producer.cjs",
+    "check:generated-percent-export-browser": "node tests/generated-percent-export-browser.cjs",
     "check:pptx-year-browser": "node tests/pptx-quoted-year-browser.cjs",
     "check:editable-meeting-note-file-browser": "node tests/editable-meeting-note-file-browser.cjs",
     "check:meeting-clarification-browser": "node tests/meeting-clarification-browser.cjs",

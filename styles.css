@@ -3534,3 +3534,23 @@ body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-
 .linked-metric-grid input,.linked-metric-grid select{width:100%;min-width:0;box-sizing:border-box}
 .linked-metric-chain{padding-left:18px}.linked-metric-chain li{margin:8px 0;overflow-wrap:anywhere}.linked-metric-chain span{display:block;color:var(--muted);font-size:11px}
 @media(max-width:420px){.linked-metric-grid,.linked-metric-grid.two{grid-template-columns:1fr}}
+
+
+/* Separate current-slide opt-in export; compact and keyboard accessible. */
+#exports .native-percent-export{margin-top:16px;border-top:1px solid var(--border);padding-top:12px;min-width:0}
+#exports .native-percent-export summary{font-size:13px;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+#exports .native-percent-export[open] summary{margin-bottom:10px}
+#exports .native-percent-export [hidden]{display:none!important}
+#exports .native-percent-export label{display:block;margin:10px 0;font-size:12px;line-height:1.45}
+#exports .native-percent-export select,#exports #nativePercentDownload{width:100%;min-width:0;max-width:100%;white-space:normal}
+#exports .native-percent-export .native-percent-confirm{display:flex;gap:9px;align-items:flex-start;text-wrap:pretty}
+#exports .native-percent-confirm input{flex:none;width:16px;height:16px;margin:2px 0 0}
+#exports .native-percent-table{max-height:180px;overflow:auto;border:1px solid var(--border);border-radius:7px}
+#exports .native-percent-table table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+#exports .native-percent-table caption{padding:6px 8px;text-align:left;line-height:1.4;color:var(--muted)}
+#exports .native-percent-table th,#exports .native-percent-table td{padding:7px 8px;text-align:left;overflow-wrap:anywhere;vertical-align:top;border-bottom:1px solid var(--border)}
+#exports .native-percent-table th:first-child{width:40%}
+#exports .native-percent-table :is(th,td):not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+#exports .native-percent-table tbody tr:last-child td{border-bottom:0}
+#exports .native-percent-export #nativePercentDownload{min-height:44px}
+@media(max-width:380px){#exports .native-percent-table th,#exports .native-percent-table td{padding:6px 4px;font-size:11px}}

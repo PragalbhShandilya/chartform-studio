@@ -10601,6 +10601,77 @@ $('transparentExport').onchange=refreshExportPreview;
 // Choose the export background independently of the editing canvas.
 function exportAppearance(project){return {...project,transparentBackground:$('transparentExport').checked}}
 let exportDownloadUrls=[],exportScopeEpoch=0,deckExportBusy=false,deckExportSnapshot=[],deckExportInvalid='';
+// Dedicated current-slide native percentage export, separate from ordinary
+// PPTX/PDF selection and source editing. Review is ephemeral to this dialog.
+let nativePercentEpoch=0,nativePercentReview=null,nativePercentBusy=false;
+function resetNativePercentExport(){
+ nativePercentEpoch++;nativePercentReview=null;nativePercentBusy=false;
+ $('exportNativePercent').open=false;$('nativePercentFormat').value='';$('nativePercentConfirm').checked=false;
+ $('nativePercentOptions').hidden=true;$('nativePercentPreview').hidden=true;$('nativePercentRows').replaceChildren();
+ $('nativePercentStatus').textContent='';$('nativePercentDownload').disabled=true;
+}
+function nativePercentContext(){
+ const p=currentSlideProject(),chosen=chosenSlides(),parser=window.PptxRevision;
+ if(location.hash!=='#studio'||editingInfoChart||p!==state||!parser||!window.PptxGeneratedPercentInspect||p.locked===true||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||chosen.length!==1||chosen[0]!==activeSlide||p.skipPresentation===true)return {error:'Choose the current visible, unlocked Studio slide and finish pending edits.'};
+ if(p.type!=='bar'||p.infographic||p.headers.length!==2||p.rows.length<1||p.rows.length>100)return {error:'Use one standalone vertical column chart with a single series and 1–100 rows.'};
+ if(!p.title?.trim()||p.subtitle||p.readout||p.sourceNote&&(p.sourceLinks?.length||p.importPptxSourceCredit===true))return {error:'Use one plain chart title without a subtitle, visible source credit or readout.'};
+ if(p.dataLabels!==false||p.legend===true||p.showXAxis===false||p.showYAxis===false||p.markers?.length||p.overlays?.length||p.divergingProfile||p.columnDepth===true||p.showBases===true||p.signMarks||p.fitMarks===true||p.motion&&p.motion!=='none')return {error:'Use visible axes and turn off labels, legend, annotations, extra marks and motion for this native file.'};
+ if(chartCategoryOrder(p).some((i,j)=>i!==j))return {error:'Use the original category order to preserve the exact stored rows.'};
+ const label=v=>typeof v==='string'&&v.length>0&&v.length<=120&&v===v.trim()&&!/[<>\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]/u.test(v)&&!/^\s*[=+@-]/.test(v);
+ if(!label(p.title)||!p.headers.every(label)||p.headers[0].normalize('NFKC').toLowerCase()===p.headers[1].normalize('NFKC').toLowerCase()||p.rows.some(r=>!Array.isArray(r)||r.length!==2||!label(r[0])||!parser.validNativeNumber(r[1])||Object.is(r[1],-0))||new Set(p.rows.map(r=>r[0].normalize('NFKC').toLowerCase())).size!==p.rows.length)return {error:'Use complete finite literal values, plain unique category keys and distinct column names.'};
+ let bounds;try{bounds=[p.valueMin,p.valueMax].map(v=>parser.parseNumericEdit(typeof v==='number'?String(v):v));if(bounds[0]>=bounds[1]||p.rows.some(r=>r[1]<bounds[0]||r[1]>bounds[1]))throw Error('bounds')}catch{return {error:'Set both explicit value-axis limits in Chart settings, with every stored fraction inside that range.'}}
+ const deck=slideDeck,active=activeSlide,entry=deck[active],version=explicitSortStateVersion,scope=exportScopeEpoch,signature=deckExportContent(p,deckExportBudget()),format=$('nativePercentFormat').value,epoch=nativePercentEpoch;
+ const current=()=>{try{return $('exports').open&&$('exportNativePercent').open&&location.hash==='#studio'&&nativePercentEpoch===epoch&&exportScopeEpoch===scope&&state===p&&currentSlideProject()===p&&!editingInfoChart&&slideDeck===deck&&activeSlide===active&&deck[active]===entry&&explicitSortStateVersion===version&&chosenSlides().length===1&&chosenSlides()[0]===active&&!assistantRequest&&!hasWorkingDataDraft()&&!hasFormulaDrafts()&&$('nativePercentFormat').value===format&&deckExportContent(p,deckExportBudget())===signature}catch{return false}};
+ return {p,active,bounds,format,scope,epoch,signature,current};
+}
+function paintNativePercentReview(){
+ $('nativePercentConfirm').checked=false;$('nativePercentRows').replaceChildren();$('nativePercentPreview').hidden=true;$('nativePercentDownload').disabled=true;nativePercentReview=null;
+ let review;try{review=nativePercentContext()}catch{review={error:'This slide cannot be verified for the native percentage profile.'}}
+ $('nativePercentOptions').hidden=!!review.error;$('nativePercentStatus').textContent=review.error||'Review the stored values on this current slide.';
+ if(review.error)return;
+ nativePercentReview=review;
+ if(!['0%','0.00%'].includes(review.format))return;
+ const digits=review.format==='0%'?0:2,formatter=new Intl.NumberFormat(undefined,{style:'percent',minimumFractionDigits:digits,maximumFractionDigits:digits});
+ const fragment=document.createDocumentFragment();
+ for(const row of review.p.rows){const tr=document.createElement('tr');for(const value of [row[0],String(row[1]),formatter.format(row[1])]){const td=document.createElement('td');td.textContent=value;tr.append(td)}fragment.append(tr)}
+ $('nativePercentRows').append(fragment);$('nativePercentPreview').hidden=false;
+}
+function syncNativePercentButton(){
+ const r=nativePercentReview;$('nativePercentDownload').disabled=nativePercentBusy||deckExportBusy||!r||!r.current()||!['0%','0.00%'].includes(r.format)||!$('nativePercentConfirm').checked;
+}
+$('exportNativePercent').addEventListener('toggle',()=>{
+ if(!$('exports').open)return;
+ if($('exportNativePercent').open){nativePercentEpoch++;paintNativePercentReview()}
+ else{nativePercentEpoch++;nativePercentReview=null;$('nativePercentFormat').value='';$('nativePercentConfirm').checked=false;$('nativePercentPreview').hidden=true;$('nativePercentRows').replaceChildren();$('nativePercentDownload').disabled=true;}
+});
+$('nativePercentFormat').addEventListener('change',()=>{nativePercentEpoch++;paintNativePercentReview()});
+$('nativePercentConfirm').addEventListener('change',()=>{if(nativePercentBusy){nativePercentEpoch++;nativePercentReview=null;$('nativePercentStatus').textContent='Approval changed. No file will be downloaded.'}syncNativePercentButton()});
+$('nativePercentDownload').onclick=async()=>{
+ const r=nativePercentReview,status=$('nativePercentStatus'),valid=()=>r&&nativePercentReview===r&&r.current()&&$('nativePercentConfirm').checked;
+ if(deckExportBusy||nativePercentBusy||!valid()||!['0%','0.00%'].includes(r.format)){status.textContent='Chart, display choice or approval changed. Review again.';syncNativePercentButton();return;}
+ const scope=r.scope,epoch=r.epoch,title=r.p.title+' native percentage';
+ nativePercentBusy=true;deckExportBusy=true;$('deckExportScope').disabled=true;$('nativePercentFormat').disabled=true;refreshDeckExportScope();syncNativePercentButton();
+ status.textContent='Preparing your native percentage chart…';
+ try{
+  const slides=window.ChartformDeck.getSlides({indices:[r.active],copyProjects:true});
+  if(slides.length!==1||!valid())throw Error('Review changed');
+  // Chart settings store explicit axis inputs as text; the separate producer
+  // receives only the exact parsed numeric limits on this private copy.
+  const slide=slides[0];slide.project.valueMin=r.bounds[0];slide.project.valueMax=r.bounds[1];
+  const file=await window.ChartformDeckExport.powerPointPercentFraction(slide,r.p.title,{storage:'fraction',dimension:'ratio',format:r.format,metric:r.p.headers[1],confirm:true});
+  if(!valid()){if(scope===exportScopeEpoch&&$('exports').open&&$('exportNativePercent').open)status.textContent='Chart, display choice or approval changed. No file was downloaded.';return;}
+  const proof=await window.PptxGeneratedPercentInspect.inspect(file);
+  if(!valid()||proof.kind!=='bar'||proof.format!==r.format||JSON.stringify(proof.headers)!==JSON.stringify(r.p.headers)||JSON.stringify(proof.rows)!==JSON.stringify(r.p.rows)||proof.axis.min!==r.bounds[0]||proof.axis.max!==r.bounds[1])throw Error('Review changed or exact output differed');
+  download(file,file.type,'pptx',title);status.textContent='Native percentage chart download started. Stored values are unchanged.';
+  $('nativePercentConfirm').checked=false;
+ }catch(error){
+  if(scope===exportScopeEpoch&&$('exports').open&&$('exportNativePercent').open)status.textContent=valid()?'This chart could not be verified for the native percentage profile. No file was downloaded.':'Chart, display choice or approval changed. No file was downloaded.';
+ }finally{
+  if(scope===exportScopeEpoch){deckExportBusy=false;nativePercentBusy=false;$('deckExportScope').disabled=false;$('nativePercentFormat').disabled=false;$('nativePercentConfirm').disabled=false;
+   if($('exports').open){refreshDeckExportScope();if(epoch===nativePercentEpoch)syncNativePercentButton();else if($('exportNativePercent').open){paintNativePercentReview();$('nativePercentStatus').textContent='Review changed. No file was downloaded. Confirm again.'}}}
+ }
+};
+
 function deckExportProjects(){return slideDeck.map((slide,index)=>index===activeSlide?currentSlideProject():slide.project)}
 // Snapshot only the portable slide project model, not the browser/editor runtime.
 // Length-prefixed primitive/key tokens and explicit array lengths/own keys form
@@ -10665,7 +10736,7 @@ function exportSlideIndices(){
  return $('deckExportSelected').checked?[...$('deckExportSlideList').querySelectorAll('input:checked')].map(input=>Number(input.value)):null;
 }
 function resetDeckExportScope(){
- exportScopeEpoch++;deckExportBusy=false;deckExportInvalid='';deckExportSnapshot=captureDeckExportSnapshot();
+ exportScopeEpoch++;deckExportBusy=false;deckExportInvalid='';deckExportSnapshot=captureDeckExportSnapshot();resetNativePercentExport();$('nativePercentFormat').disabled=false;$('nativePercentConfirm').disabled=false;
  $('deckExportAll').checked=true;$('deckExportSelected').checked=false;
  const list=$('deckExportSlideList');list.replaceChildren();
  slideDeck.forEach((slide,index)=>{
@@ -10685,6 +10756,7 @@ function refreshDeckExportScope(){
  if(hiddenSlides)$('exportSlides').textContent+=' · '+hiddenSlides+' hidden in PowerPoint';
  $('deckExportSelectionCount').textContent=stale?deckExportInvalid:selected?(entries.length?'Export '+entries.length+' selected slide'+(entries.length===1?'':'s')+' of '+count+'.':'Choose at least one slide to export.'):'';
  for(const button of $('exports').querySelectorAll('button[data-export="pptx"],button[data-export="pdf"]'))button.disabled=deckExportBusy||stale||!entries.length;
+ syncNativePercentButton();
  const fidelity=window.ChartformDeckExport?.exportReview(entries);
  if(fidelity&&entries.length&&!stale){
   const summary=[fidelity.nativeCharts+' native chart'+(fidelity.nativeCharts===1?'':'s')];if(fidelity.nativeTables)summary.push(fidelity.nativeTables+' editable table'+(fidelity.nativeTables===1?'':'s'));if(fidelity.drawingVisuals)summary.push(fidelity.drawingVisuals+' drawing-only visual'+(fidelity.drawingVisuals===1?'':'s'));if(fidelity.metricCards)summary.push(fidelity.metricCards+' metric snapshot'+(fidelity.metricCards===1?'':'s'));if(fidelity.liveText)summary.push(fidelity.liveText+' live-text snapshot'+(fidelity.liveText===1?'':'s'));
@@ -10706,7 +10778,7 @@ function releaseExportPreview(){
  for(const link of $('exports').querySelectorAll('a[data-export]')){link.removeAttribute('href');link.onclick=null;}
  $('replayExportMotion').onclick=null;
  $('exportPreviewGraphic').replaceChildren();
- $('deckExportSlideList').replaceChildren();deckExportSnapshot=[];
+ $('deckExportSlideList').replaceChildren();deckExportSnapshot=[];resetNativePercentExport();
 }
 $('exports').addEventListener('close',()=>{
  // A close event can be delivered after a rapid reopen. Keep the new preview.
