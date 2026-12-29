@@ -10,6 +10,8 @@
     "check:context-browser": "node tests/ai-context-gate-browser.mjs",
     "check:period-comparison-browser": "node tests/period-comparison-production-browser.cjs",
     "check:ratio-review-browser": "node tests/ratio-review-production-browser.cjs",
+    "check:office-row-witness-browser": "node tests/pptx-office-row-witness-production-browser.cjs",
+    "check:office-row-witness-adversarial": "node tests/pptx-office-row-witness-adversarial-browser.cjs",
     "check:office-border-browser": "node tests/pptx-office-border-production-browser.cjs",
     "check:current-aggregate-browser": "node tests/current-aggregate-production-browser.cjs",
     "check:explicit-filter-browser": "node tests/explicit-filter-production-browser.cjs",

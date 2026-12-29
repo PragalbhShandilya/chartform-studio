@@ -552,43 +552,68 @@
    if(hits!==count||text.includes(slot))reject('unexpected or missing XML value');
    return result;
   };
-  const profile=(one,two)=>n===1?one:two;
-  await check(shape(ids(await read(sheet)),/<v>[0-9.eE+-]+<\/v>/g,'<v/>',4*(n+1)),profile('97190e1564105dff1349d4186041531dead2d3bac9e4e1dee021e26ef6ba5bb9','397cbb68b6978fe54f7e892d9a473461d58ce015159494d0ca98d1577cce412f'),sheet);
-  await check(shape(ids(await read(table)),/ name="[^"<>]+"\/>/g,' name=""/>',n+1),profile('e1a4df2e54cd32eff5ae4ce294a4f43cb98a1be2130ae58ce8564373ef38fee3','1d9d4ba4579409d85aea5e81b0abeff6d3007b721f56635d31aaee82314eca87'),table);
-  await check(shape(await read(strings),/<t>[^<>]+<\/t>/g,'<t/>',n+4),profile('16096446e503dd9a0a3ff7cf3eef888885d587f330ea5343f3e13cf5049a51ad','ce9ab5dafbad64c6e1a0441dc57c4f0d7db6f9644476d4ca46890227d92ba76f'),strings);
+  // Only the exact reviewed 3-row dual template and synthetic 4/5-row
+  // extensions are supported. N comes from the table itself, then every
+  // sheet/chart structural fingerprint, typed cell and raw cache must agree.
+  // The old single-series profile and all fixed graph/style/owner checks stay
+  // exactly as before. No guessed range, intersection or variable shell.
+  const tab=await book.xml(table),extent=attr(tab,'ref'),range=/^A1:([BC])([4-6])$/.exec(extent||'');
+  const rows=range?Number(range[2])-1:0,last=rows+1,extended=rows>3;
+  if(!range||range[1]!== (n===1?'B':'C')||n===1&&rows!==3||n===2&&!(rows>=3&&rows<=5))reject('unsupported exact table extent (known 3–5 row dual-series profile only)');
+  if(extended){
+   // Exact regular-part inventory of the reviewed dual-series shell. Directory
+   // records may be omitted by a re-packer but cannot introduce orphan paths.
+   const names=[...zip.entries.keys()],regular=names.filter(k=>!k.endsWith('/')).sort(),dirs=names.filter(k=>k.endsWith('/'));
+   if(await digest(encoder.encode(JSON.stringify(regular)))!=='537b226f3150875eda36572c773edfd8c9100bfb92609eca09115fc7fe104016'||dirs.some(k=>zip.entries.get(k).size!==0||k!=='ppt/media/'&&!regular.some(part=>part.startsWith(k))))reject('expanded profile package inventory');
+  }
+  const shapeHashes=Object.freeze({
+   4:['c061f881980b422cef8aeedce2a74a95ced3d80f306315d63bd3a9a27b3b8527','04cd5c8933e521d0a7a80400a63ded63f9ad4a38f21f15edd12b1c91c2187839','c54a17cb7e7ba52ac95b0bbd02f225a1e3973d28f26755e73da5a784245fcaf1','3f48adea99e26b6c92bcfce725d88702b1ae8fd100a91a28ac887426c97bb213'],
+   5:['39289376904c9d4514b72f360ae279bc8cbbcc54b031ff264bcb7cd308bee98c','0c1926232cb91b75897f81ada498ae473f77f362c00f9547288c742d2d3dfd59','c39216e3695004fb37cb352b38ba4fd49c0ae513e387d9125b9602e488cd4bc8','211949e856e4e4265528ae8cae2722fa97fbbd3f184fbfaf9ed9e936b6ff4089']
+  });
+  const profile=(one,two,i)=>n===1?one:extended?shapeHashes[rows][i]:two;
+  const addresses=Array.from({length:rows},(_,i)=>i+2),labelCount=rows+n+1;
+  await check(shape(ids(await read(sheet)),/<v>[0-9.eE+-]+<\/v>/g,'<v/>',(rows+1)*(n+1)),profile('97190e1564105dff1349d4186041531dead2d3bac9e4e1dee021e26ef6ba5bb9','397cbb68b6978fe54f7e892d9a473461d58ce015159494d0ca98d1577cce412f',0),sheet);
+  await check(shape(ids(await read(table)),/ name="[^"<>]+"\/>/g,' name=""/>',n+1),profile('e1a4df2e54cd32eff5ae4ce294a4f43cb98a1be2130ae58ce8564373ef38fee3','1d9d4ba4579409d85aea5e81b0abeff6d3007b721f56635d31aaee82314eca87',1),table);
+  const rawStrings=await read(strings);
+  await check(shape(rawStrings,/<t>[^<>]+<\/t>/g,'<t/>',labelCount),profile('16096446e503dd9a0a3ff7cf3eef888885d587f330ea5343f3e13cf5049a51ad','ce9ab5dafbad64c6e1a0441dc57c4f0d7db6f9644476d4ca46890227d92ba76f',2),strings);
   const chart=decoder.decode(await zip.part(identity.chartPart,65536));
-  await check(shape(chart,/<c:v>[^<>]+<\/c:v>/g,'<c:v/>',7*n),profile('3961184ebc4ac7742a0790878163303cb0bbcc187df7bd7a26c246a2e641e099','3f4952183a303896cff363250d529166aad4ed0f6bdbad8f983013fc4dc9f8ac'),'chart, references or cache structure');
+  await check(shape(chart,/<c:v>[^<>]+<\/c:v>/g,'<c:v/>',(1+2*rows)*n),profile('3961184ebc4ac7742a0790878163303cb0bbcc187df7bd7a26c246a2e641e099','3f4952183a303896cff363250d529166aad4ed0f6bdbad8f983013fc4dc9f8ac',3),'chart, references or cache structure');
 
-  // Resolve the attached border, table, literal labels and every physical
-  // cell independently of the candidate mapping. This includes the series
-  // *other* than the one whose unchanged proof was requested.
-  const tab=await book.xml(table),cols=all(tab,'tableColumn'),labels=all(await book.xml(strings),'t').map(t=>t.textContent);
-  if(attr(tab,'tableBorderDxfId')!=='0'||attr(tab,'ref')!=='A1:'+profile('B','C')+'4'||new Set(cols.map(c=>attr(c,'id'))).size!==n+1)reject('table range or border');
-  if(labels.length!==n+4||labels.some(s=>!safeText(s)||/_x[0-9a-f]{4}_|[\p{Cf}\p{Cc}]/iu.test(s))||new Set(labels.map(s=>s.toLowerCase())).size!==labels.length)reject('ambiguous labels');
+  // All four per-count fingerprints include table/dimension/view ranges,
+  // sequential physical rows/cells, exact shared-string/cache counts and
+  // indices, series formulas, and every other byte of the reviewed structure.
+  // Independently inspect full typed cohort and exact raw values as well.
+  const cols=all(tab,'tableColumn'),labels=all(await book.xml(strings),'t').map(t=>t.textContent);
+  if(attr(tab,'tableBorderDxfId')!=='0'||attr(tab,'ref')!=='A1:'+(n===1?'B':'C')+last||new Set(cols.map(c=>attr(c,'id'))).size!==n+1)reject('table range or border');
+  if(labels.length!==labelCount||labels.some(s=>!safeText(s)||/_x[0-9a-f]{4}_|[\p{Cf}\p{Cc}]/iu.test(s))||new Set(labels.map(s=>s.toLowerCase())).size!==labels.length)reject('ambiguous labels');
+  if(extended&&(labels.some(s=>/[<>&"]|[\p{Cs}\p{Cn}\p{Zl}\p{Zp}]/u.test(s)||s!==s.trim()||s.length>120)||new Set(labels.map(s=>s.normalize('NFKC').toLowerCase())).size!==labels.length||!eq([...rawStrings.matchAll(/<t>([^<>]+)<\/t>/g)].map(m=>m[1]),labels)))reject('expanded profile requires literal unique shared labels');
   const used=new Set(),physical=new Map();
   for(const cell of all(await book.xml(sheet),'c')){
    const address=attr(cell,'r'),raw=child(cell,'v')?.textContent;
    if(attr(cell,'s')!=='1'||physical.has(address)||!raw)reject('cell identity or style');
    verifyGeneralRef('1');
    if(address.endsWith('1')||address.startsWith('A')){
-    if(attr(cell,'t')!=='s'||!/^[0-5]$/.test(raw)||!labels[+raw]||used.has(raw))reject('string reference');
+    if(attr(cell,'t')!=='s'||!/^(?:0|[1-9][0-9]*)$/.test(raw)||+raw>=labelCount||!labels[+raw]||used.has(raw))reject('string reference');
     used.add(raw);physical.set(address,labels[+raw]);
    }else{
     if(attr(cell,'t')!==null||String(parseNumericEdit(raw))!==raw)reject('noncanonical input number');
     physical.set(address,raw);
    }
   }
-  const headers=cols.map(c=>attr(c,'name')),categories=['A2','A3','A4'].map(a=>physical.get(a));
-  if(used.size!==labels.length||!eq(headers,'ABC'.slice(0,n+1).split('').map(c=>physical.get(c+'1'))))reject('table labels');
+  const headers=cols.map(c=>attr(c,'name')),categories=addresses.map(r=>physical.get('A'+r));
+  if(used.size!==labels.length||physical.size!==(rows+1)*(n+1)||!eq(headers,'ABC'.slice(0,n+1).split('').map(c=>physical.get(c+'1')))||extended&&!eq(headers,['Month','Actual','Plan']))reject('table labels or row count');
   const numericLeaves=[...chart.matchAll(/<c:numCache>(.*?)<\/c:numCache>/gs)].flatMap(m=>[...m[1].matchAll(/<c:v>([^<>]+)<\/c:v>/g)].map(v=>v[1]));
-  if(numericLeaves.length!==3*n)reject('numeric cache count');
+  if(numericLeaves.length!==rows*n)reject('numeric cache count');
   const native=kids(target.group,'ser');
   if(native.length!==n||all(target.chartRoot,'f').length!==n*3)reject('unexpected chart reference');
+  const rawSeries=extended?[...chart.matchAll(/<c:ser>(.*?)<\/c:ser>/gs)].map(m=>m[1]):[];
+  if(extended&&rawSeries.length!==n)reject('expanded exact raw series count');
   for(const [i,s] of series.entries()){
-   const col='BC'[i],formula='Sheet1!$'+col+'$2:$'+col+'$4',values=[2,3,4].map(r=>physical.get(col+r));
-   if(!eq(numericLeaves.slice(3*i,3*i+3),values)||s.id!==String(i)||s.formula!==formula||s.name!==headers[i+1]||!eq(s.categories,categories)||!eq(s.values,values.map(parseNumericEdit)))reject('series identity or values');
-   if(!eq(all(native[i],'f').map(v=>v.textContent),['Sheet1!$'+col+'$1','Sheet1!$A$2:$A$4',formula])||!eq(all(native[i],'v').map(v=>v.textContent),[s.name,...categories,...values]))reject('series formulas or raw cache');
-   verifyExclusiveCells(target,s,[0,1,2].map(rowIndex=>({rowIndex})));
+   const col='BC'[i],formula='Sheet1!$'+col+'$2:$'+col+'$'+last,values=addresses.map(r=>physical.get(col+r)),leaves=[s.name,...categories,...values];
+   if(!eq(numericLeaves.slice(rows*i,rows*i+rows),values)||s.id!==String(i)||s.formula!==formula||s.name!==headers[i+1]||!eq(s.categories,categories)||!eq(s.values,values.map(parseNumericEdit)))reject('series identity or values');
+   if(!eq(all(native[i],'f').map(v=>v.textContent),['Sheet1!$'+col+'$1','Sheet1!$A$2:$A$'+last,formula])||!eq(all(native[i],'v').map(v=>v.textContent),leaves))reject('series formulas or raw cache');
+   if(extended&&!eq([...rawSeries[i].matchAll(/<c:v>([^<>]+)<\/c:v>/g)].map(m=>m[1]),leaves))reject('expanded literal raw cache mismatch');
+   verifyExclusiveCells(target,s,addresses.map((_,rowIndex)=>({rowIndex})));
   }
  }
  // Read-only proof for a genuinely unchanged series in the separate larger
