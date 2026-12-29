@@ -1,7 +1,7 @@
 // Test actual client preflight and outbound request serialization with
 // synthetic data only. Never call a hosted AI provider.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const gate=require('../ai-context-preview.js'),ChartformExplicitSort=require('../explicit-sort.js'),ChartformExplicitFilter=require('../explicit-filter.js'),ChartformExplicitAggregate=require('../explicit-aggregate.js'),ChartformRatioIntent=require('../ratio-intent.js'),ChartformUnitScaleIntent=require('../unit-scale-intent.js');
+const gate=require('../ai-context-preview.js'),ChartformExplicitSort=require('../explicit-sort.js'),ChartformExplicitFilter=require('../explicit-filter.js'),ChartformExplicitAggregate=require('../explicit-aggregate.js'),ChartformRatioIntent=require('../ratio-intent.js'),ChartformUnitScaleIntent=require('../unit-scale-intent.js'),ChartformTwoSourceReconcile=require('../two-source-reconcile.js');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
 const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end));
 const fixtures=()=>new Map([
@@ -19,7 +19,7 @@ function fixture(){
  const state={title:'ACTIVE_TITLE_PRIVATE',source:'unrelated.xlsx',type:'bar',headers:['Category','ACTIVE_HEADER_PRIVATE'],rows:[['ACTIVE_PRIVATE',77331]],infographic:null};
  const sibling={title:'SIBLING_TITLE_PRIVATE',source:'other.docx',type:'bar',headers:['Category','SIBLING_HEADER_PRIVATE'],rows:[['SIBLING_PRIVATE',98765]],infographic:null};
  const context=vm.createContext({
-  datasetFiles,chatHistory,location:{hostname:'synthetic.local'},maxProjectSlides:30,ChartformExplicitSort,ChartformExplicitFilter,ChartformExplicitAggregate,ChartformRatioIntent,ChartformUnitScaleIntent,
+  datasetFiles,chatHistory,location:{hostname:'synthetic.local'},maxProjectSlides:30,ChartformExplicitSort,ChartformExplicitFilter,ChartformExplicitAggregate,ChartformRatioIntent,ChartformUnitScaleIntent,ChartformTwoSourceReconcile,
   ChartformContextPreview:{dispatch:(body,options)=>gate.dispatch(body,{...options,review:async manifest=>{reviewed.push(manifest);return typeof decision==='function'?decision(manifest):decision;}})},
   state,slideDeck:[{project:state},{project:sibling}],activeSlide:0,editingInfoChart:false,
   currentSlideProject:()=>state,preferredAIFormat:()=> 'chart',TextEncoder,InfographicStudio:{maxBlocks:80},pendingNewAISlide:null,

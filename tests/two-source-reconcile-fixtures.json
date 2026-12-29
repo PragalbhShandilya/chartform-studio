@@ -1,0 +1,14 @@
+{
+ "left":{"id":"alpha-0","name":"Alpha.csv","columns":["Account","Revenue"],"rows":[["A",10],["B",null],["C",0],["D",-5],["E",12],["G",7],["H",null]],"rowCount":7,"complete":true},
+ "right":{"id":"beta-0","name":"Beta.csv","columns":["Account","Revenue"],"rows":[["D",-5],["B",0],["A",11],["F",3],["C",0],["E",null],["H",null]],"rowCount":7,"complete":true},
+ "expectedRows":[
+  {"key":"A","status":"conflict","leftRow":0,"rightRow":2,"leftValue":10,"rightValue":11,"difference":"1"},
+  {"key":"B","status":"left-value-missing","leftRow":1,"rightRow":1,"leftValue":null,"rightValue":0,"difference":null},
+  {"key":"C","status":"match","leftRow":2,"rightRow":4,"leftValue":0,"rightValue":0,"difference":"0"},
+  {"key":"D","status":"match","leftRow":3,"rightRow":0,"leftValue":-5,"rightValue":-5,"difference":"0"},
+  {"key":"E","status":"right-value-missing","leftRow":4,"rightRow":5,"leftValue":12,"rightValue":null,"difference":null},
+  {"key":"G","status":"left-key-only","leftRow":5,"rightRow":null,"leftValue":7,"rightValue":null,"difference":null},
+  {"key":"H","status":"both-values-missing","leftRow":6,"rightRow":6,"leftValue":null,"rightValue":null,"difference":null},
+  {"key":"F","status":"right-key-only","leftRow":null,"rightRow":3,"leftValue":null,"rightValue":3,"difference":null}
+ ]
+}
