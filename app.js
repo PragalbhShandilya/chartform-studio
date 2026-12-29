@@ -7646,7 +7646,7 @@ function openDeckPreflight(){
   return {project,width:820,height:chartHeight(project),hidden:project.skipPresentation===true};
  });
  let checkedProjects=[];
- ChartformDeckPreflightUI.open({inspect(target){
+ ChartformDeckPreflightUI.open({openFacts:parent=>openDeckFactReview(parent,'review'),inspect(target){
   checkedProjects=snapshot();
   return ChartformDeckPreflight.inspect(checkedProjects,{target,overlayBounds:overlayPlacementBox,hasDataDraft:hasWorkingDataDraft()});
  },jump(issue){
@@ -7666,6 +7666,31 @@ function openDeckPreflight(){
   }
   return true;
  }});
+}
+// Separate read-only fact review. Exact portable deck signature, project/slide
+// identity and current route/scope; never mutate existing export guards.
+function repeatedFactContext(parent,origin){
+ const blocked=()=>!parent?.open||location.hash!=='#studio'||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||editingInfoChart||(origin==='export'&&deckExportBusy);
+ if(blocked())throw Error('Finish or discard pending edits and reopen the review in Studio.');
+ const deck=slideDeck,active=activeSlide,version=explicitSortStateVersion,entries=deck.slice(),projects=deckExportProjects(),epoch=exportScopeEpoch;
+ if(projects.length<2||projects.length>100)throw Error('Choose a deck with at least two visible chart slides.');
+ const budget=deckExportBudget(),signatures=projects.map(p=>deckExportContent(p,budget)),slides=projects.map((project,i)=>({name:project.title||'Untitled',hidden:project.skipPresentation===true,project}));
+ const exportSelection=origin==='export'?exportSlideIndices():null;
+ if(origin==='export'&&(deckExportInvalid||deckExportSnapshot.length!==projects.length||!projects.every((p,i)=>p===deckExportSnapshot[i].project&&signatures[i]===deckExportSnapshot[i].signature)))throw Error('Export scope is stale. Close and reopen Export.');
+ const scope=origin==='review'?slides.flatMap((s,i)=>s.hidden?[]:[i]):exportSelection===null?slides.map((_,i)=>i):exportSelection.slice();
+ if(scope.length<2||new Set(scope).size!==scope.length||scope.some(i=>!Number.isInteger(i)||i<0||i>=slides.length||slides[i].hidden))throw Error('Choose at least two distinct visible slides. Hidden export slides are not reviewed; select a visible-only export subset or use Deck preflight.');
+ const valid=(content=true)=>{
+  if(blocked()||slideDeck!==deck||activeSlide!==active||explicitSortStateVersion!==version||deck.length!==entries.length||deck.some((s,i)=>s!==entries[i]))return false;
+  if(origin==='export'){const selected=exportSlideIndices();if(exportScopeEpoch!==epoch||(selected===null)!==(exportSelection===null)||selected!==null&&(selected.length!==exportSelection.length||selected.some((v,i)=>v!==exportSelection[i])))return false}
+  const current=deckExportProjects();if(current.length!==projects.length||current.some((p,i)=>p!==projects[i]))return false;
+  if(content)try{const b=deckExportBudget();return current.every((p,i)=>deckExportContent(p,b)===signatures[i])}catch{return false}
+  return true;
+ };
+ return {slides,scope,origin,parent,valid};
+}
+function openDeckFactReview(parent,origin){
+ try{ChartformRepeatedFactsUI.open(repeatedFactContext(parent,origin))}
+ catch(e){ChartformRepeatedFactsUI.hold(parent,e.message||'Cannot verify current deck scope.')}
 }
 function openDeckProject(project,readProject=value=>value){
  const readSlide=value=>{const {deck:portableDeck,...slide}=readProject(value);return {...structuredClone(initial),...slide};};
@@ -10294,6 +10319,7 @@ function refreshDeckExportScope(){
   $('exportFidelityItems').replaceChildren();$('exportFidelity').hidden=true;$('metricAuditOptions').hidden=true;
  }
 }
+$('openExportRepeatedFacts').onclick=()=>openDeckFactReview($('exports'),'export');
 $('deckExportScope').addEventListener('change',()=>{if(!deckExportBusy){$('exportStatus').textContent='';refreshDeckExportScope()}});
 function releaseExportPreview(){
  // Preview-only URLs and DOM are not needed while the dialog is closed.

@@ -17,6 +17,8 @@ CLIENT_ASSETS = (
     "pptx-import.js",
     "deck-preflight.js",
     "deck-preflight-ui.js",
+    "repeated-facts.js",
+    "repeated-facts-ui.js",
     "ai-context-preview.js",
     "pptx-revise.js",
     "pptx-meeting-local.js",

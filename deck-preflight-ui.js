@@ -2,7 +2,7 @@
 (() => {
  'use strict';
  let dialog=null;
- function open({inspect,jump}){
+ function open({inspect,jump,openFacts}){
   dialog?.remove();
   const opener=document.activeElement;
   dialog=document.createElement('dialog');dialog.id='deckPreflight';
@@ -31,7 +31,7 @@
  @media(max-width:420px){#deckPreflight{padding:12px}#deckPreflight .pfControls{align-items:stretch}#deckPreflight .pfControls label{flex:1}#deckPreflight .pfControls label select{flex:1}}
  </style><header><h2 id="deckPreflightTitle">Deck preflight</h2><button type="button" data-close aria-label="Close preflight">×</button></header>
  <p>Review recorded data sources, units, slide boundaries and export limitations before sharing.</p>
- <div class="pfControls"><label>Export format <select><option value="pptx">PowerPoint</option><option value="pdf">PDF</option></select></label><button type="button" data-refresh>Check again</button></div>
+ <div class="pfControls"><label>Export format <select><option value="pptx">PowerPoint</option><option value="pdf">PDF</option></select></label><button type="button" data-refresh>Check again</button><button type="button" data-facts>Review repeated facts</button></div>
  <div class="pfSummary" role="status" aria-live="polite"></div><p class="pfNavigation" role="status" hidden></p><ol aria-label="Preflight findings"></ol><p class="pfEmpty" hidden>No findings in the checks performed. This is not a validation of the deck.</p>
  <details><summary>What is checked and what is not</summary><ul></ul></details>`;
   document.body.append(dialog);
@@ -59,6 +59,7 @@
    const limits=dialog.querySelector('details ul');limits.replaceChildren();for(const message of report.limitations)add(limits,'li',message);
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+  const facts=dialog.querySelector('[data-facts]');facts.hidden=typeof openFacts!=='function';facts.onclick=()=>openFacts?.(dialog);
   dialog.querySelector('[data-refresh]').onclick=render;format.onchange=render;
   dialog.addEventListener('close',()=>{dialog.remove();if(opener?.isConnected&&document.activeElement===document.body)opener.focus()},{once:true});
   render();dialog.showModal();format.focus();
