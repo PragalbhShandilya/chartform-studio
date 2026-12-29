@@ -44,6 +44,7 @@ CLIENT_ASSETS = (
     "filter-oracle.js",
     "explicit-filter.js",
     "aggregate-arithmetic.js",
+    "metric-formulas.js",
     "metric-dependencies.js",
     "metric-dependencies-worker.js",
     "linked-metric-review-ui.js",

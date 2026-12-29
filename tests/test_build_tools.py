@@ -121,6 +121,7 @@ class BuildHostTests(unittest.TestCase):
 WORKER_TEST = r"""
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
@@ -149,6 +150,31 @@ for (const asset of ['metric-dependencies-worker.js','metric-dependencies.js','l
     const response = await request('/' + asset);
     assert.equal(response.status, 200);
     assert.equal(await response.text(), await readFile(join(process.argv[3], asset), 'utf8'));
+}
+
+// Verify the exact versioned Worker request, then every actual importScripts
+// dependency through the packaged hosting router, not merely the source tree.
+const workerPath = /\.\/(metric-dependencies-worker\.js\?v=[0-9a-f]{12})/.exec(app)[1];
+const workerResponse = await request('/' + workerPath);
+assert.equal(workerResponse.status, 200, workerPath);
+assert.match(workerResponse.headers.get('Content-Type'), /^text\/javascript/);
+const workerSource = await workerResponse.text();
+const bytesHash = text => createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 12);
+assert.equal(workerPath.split('?v=')[1], bytesHash(workerSource));
+assert.equal(workerSource, await readFile(join(process.argv[3], 'metric-dependencies-worker.js'), 'utf8'));
+const importCall = /^importScripts\(([^\r\n]+)\);$/m.exec(workerSource);
+assert.ok(importCall, 'Expected one static Worker importScripts statement');
+const imports = [...importCall[1].matchAll(/'\.\/([a-z-]+\.js\?v=[0-9a-f]{12})'/g)].map(match => match[1]);
+assert.deepEqual(imports.map(x => x.split('?v=')[0]), ['aggregate-arithmetic.js','metric-formulas.js','metric-dependencies.js']);
+assert.equal(importCall[1], imports.map(x => "'./" + x + "'").join(', '), 'No unverified Worker import');
+for (const dependency of imports) {
+    const response = await request('/' + dependency);
+    assert.equal(response.status, 200, 'Worker dependency unavailable: ' + dependency);
+    assert.match(response.headers.get('Content-Type'), /^text\/javascript/);
+    const body = await response.text();
+    const [filename, fingerprint] = dependency.split('?v=');
+    assert.equal(bytesHash(body), fingerprint, 'Worker dependency fingerprint: ' + filename);
+    assert.equal(body, await readFile(join(process.argv[3], filename), 'utf8'), 'Worker dependency content: ' + filename);
 }
 
 const vendorAsset = 'vendor/LICENSE.jspdf.txt';
