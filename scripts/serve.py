@@ -64,6 +64,8 @@ ASSETS = {
             "pptx-native-mixed.js",
             "pptx-native-mixed-ui.js",
             "local-review-conflicts.js",
+            "two-series-diagnostic.js",
+            "pptx-two-recipe-compatibility.js",
             "recipe-diagnostic.js",
             "source-recipe-recovery.js",
             "recipe-diagnostic-binding.js",
