@@ -1923,6 +1923,7 @@ const recoveredProject=recoveredStudio?.project||(legacyReload?stored('chartform
 let selectedInfoBlocks=new Set(Array.isArray(recoveredStudio?.ui?.infographicSelection)?recoveredStudio.ui.infographicSelection.filter(id=>typeof id==='string').slice(0,InfographicStudio.maxBlocks):[]);
 const formulaDrafts=new Map(Object.entries(recoveredStudio?.ui?.formulaDrafts||{}).filter(([id,value])=>typeof value==='string'&&value.length<=1000));
 let editingInfoChart=recoveredStudio?.ui?.infographicEditing||null;
+let knownWorldBankReview=null;
 let state=freshStudioProject(), templates=stored('chartform-templates',[]);
 let traceSession=null,traceEpoch=0,traceReview=null,traceObserver=null;
 let explicitSortStateVersion=0;
@@ -2117,6 +2118,7 @@ function identifyOverlays(overlays){
 // Install a complete snapshot. Undo and redo can return here with an existing history.
 // Changing the rows invalidates the playback cursor. A frame from the old table could point past the last row.
 function applyState(next,preserveRedo=false){
+ knownWorldBankReview?.onStateChange();
  if(traceSession)resetTraceSession();
  explicitSortStateVersion++;
  if(next.overlays!==state.overlays&&Array.isArray(next.overlays))next={...next,overlays:identifyOverlays(next.overlays)};
@@ -4862,7 +4864,7 @@ async function interpret(prompt,signal,progress=()=>{}){
  const unsupportedScope=/\b(?:monthly|quarterly|weekly|daily|statistics canada|statcan|retail|registrations|seasonally adjusted|ages?\s*\d|sexes|male|female)\b/i.test(prompt);
  if(!visualRequest||!explicitWorldBank||rejectedWorldBank||unsupportedScope)throw Error('Use source-aware AI research for this request.');
  const indicator=indicators.find(([pattern])=>pattern.test(prompt));
- const places=countries.filter(([pattern])=>pattern.test(prompt));
+ const places=countries.filter(([pattern])=>pattern.test(prompt.replace(/\bworld\s*bank\b/gi,' ')));
  if(!indicator||!places.length)throw Error('Try a supported World Bank indicator and country, or enter values such as “Chart revenue: Q1 24, Q2 31”.');
  const current=new Date().getFullYear(),years=prompt.match(/\b(?:19|20)\d{2}\b/g)?.map(Number)||[];
  if(!years.length)throw Error('Which time period should I use?');
@@ -4925,6 +4927,18 @@ $('worldBankForm').onsubmit=async event=>{
    error.name==='TimeoutError'?'The World Bank request timed out. Try again.':error.message;
  }finally{button.disabled=false}
 };
+// Fixed observed-scope reviewed source is separate from legacy source parsing.
+function knownWBTargetAllowed(){return location.hash==='#studio'&&!state.infographic&&!editingInfoChart&&(!state.overlays||!state.overlays.length)&&!state.skipPresentation&&state.locked!==true&&!assistantRequest&&!hasFormulaDrafts()&&!hasWorkingDataDraft()&&chosenSlides().length===1&&chosenSlides()[0]===activeSlide&&selectedChartObjects.size===0;}
+function knownWBCapture(requestEpoch){if(!knownWBTargetAllowed())throw Error('Select one unlocked ordinary chart with no pending drafts or overlays.');const deck=slideDeck,index=activeSlide;return {state,version:explicitSortStateVersion,snapshot:JSON.stringify(state),deck,index,entry:deck[index],entries:deck.slice(),scope:{chartId:'slide-'+index,projectRevision:explicitSortStateVersion,requestEpoch}};}
+function knownWBCurrent(t){return knownWBTargetAllowed()&&state===t.state&&explicitSortStateVersion===t.version&&JSON.stringify(state)===t.snapshot&&slideDeck===t.deck&&activeSlide===t.index&&slideDeck[t.index]===t.entry&&slideDeck.length===t.entries.length&&slideDeck.every((e,i)=>e===t.entries[i]);}
+knownWorldBankReview=ChartformWorldBankReviewUI.mount({capture:knownWBCapture,isCurrent:knownWBCurrent,notice,apply:(snapshot,result)=>{
+ if(!knownWBCurrent(snapshot))throw Error('Current chart changed; review again.');
+ const r=result.source,resetKeys=['readout','comparisonFrom','comparisonTo','comparisonScale','detachedLegends','queryAudit','dataBases','showBases','seriesColors','pointColors','colourRules','keepInk','labelColumn','fitMarks','signMarks','legendNames','hiddenLegends','legendPositions','legendStyles','elementPositions','comboSecondaryAxis','secondaryTitle','secondaryMin','secondaryMax','valueMin','valueMax','xMin','xMax','columnDepth','barWidth','motion','motionElements','motionElementOrder','markers','overlays','showXAxis','showYAxis','dataLabels'],patch={...Object.fromEntries(resetKeys.map(k=>[k,structuredClone(initial[k])])),type:'line',title:'Population',subtitle:'India, United States · People',headers:structuredClone(r.headers),rows:structuredClone(r.rows),xTitle:'Year',yTitle:'People',source:'World Bank · SP.POP.TOTL',link:'https://data.worldbank.org/indicator/SP.POP.TOTL',sourceLinks:[{title:'World Bank · Population',url:result.endpoint}],sourceRows:r.rows.map(()=>[result.endpoint]),sourceRetrievedAt:result.fetchedAt,sourceNote:'Source: World Bank'+(r.providerReportedMetadata.lastUpdated?' · Reported update '+r.providerReportedMetadata.lastUpdated:''),webDataEdited:false,categoryColorSlots:[],queryAudit:null,infographic:null};
+ if(update(patch)===false)throw Error('Unlock the selected chart before replacing it.');
+ const after=state,version=explicitSortStateVersion,scope={...snapshot.scope,projectRevision:version};
+ return {scope,chart:{headers:after.headers,rows:after.rows},current:()=>state===after&&explicitSortStateVersion===version&&slideDeck===snapshot.deck&&activeSlide===snapshot.index&&slideDeck[activeSlide]===snapshot.entry&&knownWBTargetAllowed()};
+}});
+window.addEventListener('hashchange',()=>{if(location.hash!=='#studio')knownWorldBankReview?.onStateChange()});
 const datasetFiles=new Map();
 const datasetRequests=new Map();
 let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
@@ -7633,6 +7647,7 @@ function storeCurrentSlide(){
  slideDeck[activeSlide]={roomId:slideDeck[activeSlide].roomId,project:state,undo:[...undoStack],redo:[...redoStack],baseline};
 }
 function clearSlideEditor(){
+ knownWorldBankReview?.onStateChange();
  if($('liveEditor'))$('liveEditor').hidden=true;
  persistedSheetDraft=null;
  editingInfoChart=null;
