@@ -63,6 +63,8 @@ CLIENT_ASSETS = (
     "pptx-workbook-notes-review.js",
     "pptx-workbook-notes-multi-review.js",
     "pptx-workbook-notes-multi-ui.js",
+    "pptx-native-table-source.js",
+    "pptx-native-table-ui.js",
     "paired-review-scale.js",
     "claim-audit.js",
     "claim-review-binding.js",
