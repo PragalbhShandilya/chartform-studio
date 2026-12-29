@@ -69,12 +69,34 @@
   if(!source.rows?.length||!Array.isArray(source.headers)||source.headers.length<2)return skip('No eligible data series');
   if(options.divergingProfile||source.divergingProfile)return skip('Custom diverging layout is a drawing');
   const selected=b?.chartSeries?.length?b.chartSeries:b?.series?[b.series]:[],cols=selected.length?selected:source.headers.slice(1).map((_,i)=>i+1);
-  const panel=b&&typeof chartPanelData==='function'?chartPanelData(source,b,cols):{rows:source.rows.map(r=>[r[0],...cols.map(c=>r[c])]),headers:[source.headers[0],...cols.map(c=>source.headers[c])]};
-  const model={...source,...options,...panel,type};if(!model.rows?.length||model.headers.length<2)return skip('No eligible panel data');
+  const compact=!!b&&!b.localTable&&!options.fullFrame&&['bar','horizontal','pie','donut'].includes(type);
+  let panel;try{panel=b&&typeof chartPanelData==='function'?chartPanelData(source,b,cols):{rows:source.rows.map(r=>[r[0],...cols.map(c=>r[c])]),headers:[source.headers[0],...cols.map(c=>source.headers[c])]}}catch(e){if(compact)return skip('Compact chart row projection could not be verified');throw e}
+  const model={...source,...options,...panel,type};if(!Array.isArray(model.rows)||!model.rows.length||!Array.isArray(model.headers)||model.headers.length<2)return skip('No eligible panel data');
+  // The compact renderer excludes categories owned solely by another shared
+  // chart. Native caches and workbooks must use that exact current cohort,
+  // not a larger set of null cells from an unrelated panel.
+  let compactPositions=null;
+  if(compact)try{
+   const studio=typeof InfographicStudio!=='undefined'?InfographicStudio:null;
+   if(!studio||typeof studio.panelColumns!=='function'||typeof studio.panelVisiblePositions!=='function'||typeof chartCategoryOrder!=='function'||typeof chartPanelData!=='function'||!Array.isArray(source.infographic?.blocks))return skip('Compact chart row scope could not be verified');
+   const selectedCols=studio.panelColumns(source,b),effectiveCols=selectedCols.length?selectedCols:source.headers.slice(1).map((_,i)=>i+1),order=chartCategoryOrder({rows:source.rows,categoryOrder:options.categoryOrder});
+   if(effectiveCols.length!==cols.length||new Set(cols).size!==cols.length||effectiveCols.some((v,i)=>v!==cols[i]||!Number.isInteger(v)||v<1||v>=source.headers.length)||!Array.isArray(order)||order.length!==source.rows.length||new Set(order).size!==order.length||order.length!==model.rows.length||model.headers.length!==cols.length+1||![source.headers[0],...cols.map(i=>source.headers[i])].every((v,i)=>v===model.headers[i])||Array.from(order).some((r,i)=>!Number.isInteger(r)||r<0||r>=source.rows.length||!Array.isArray(source.rows[r])||source.rows[r].length!==source.headers.length||!Array.isArray(model.rows[i])||model.rows[i].length!==cols.length+1||![source.rows[r][0],...cols.map(c=>source.rows[r][c])].every((v,j)=>Object.is(v,model.rows[i][j]))))return skip('Compact chart row identity could not be verified');
+   const keep=studio.panelVisiblePositions(source,b,selectedCols,model.rows,order,source.infographic.blocks);
+   if(!Array.isArray(keep)||!keep.length||Array.from(keep).some((v,i)=>!Number.isInteger(v)||v<0||v>=order.length||(i&&v<=keep[i-1])))return skip('Compact chart visible rows could not be verified');
+   if(keep.length<order.length){
+    const map=new Map(keep.map((old,i)=>[old,i])),slots=model.categoryColorSlots,pointColors=model.pointColors||{};
+    if(!Array.isArray(slots)||slots.length!==order.length||!Array.from(slots).every(v=>Number.isSafeInteger(v)&&v>=0)||typeof pointColors!=='object'||Array.isArray(pointColors)||Object.keys(pointColors).some(k=>{if(!/^(-1|0|[1-9]\d*):(0|[1-9]\d*)$/.test(k))return true;const [r,c]=k.split(':').map(Number);return !Number.isSafeInteger(r)||!Number.isSafeInteger(c)||r>=order.length||c>=cols.length||typeof pointColors[k]!=='string'||!/^#[0-9a-f]{6}$/i.test(pointColors[k])}))return skip('Compact chart indexed appearance could not be verified');
+    model.pointColors=Object.fromEntries(Object.entries(pointColors).flatMap(([k,v])=>{const [r,c]=k.split(':').map(Number),n=r===-1?-1:map.get(r);return n===undefined?[]:[[n+':'+c,v]]}));
+    model.categoryColorSlots=keep.map(i=>slots[i]);
+    model.rows=keep.map(i=>model.rows[i]);
+    compactPositions=keep;
+   }
+  }catch{return skip('Compact chart visible rows or appearance could not be verified')}
   const labels=model.rows.map(row=>clean(row[0])),round=['pie','donut'].includes(type);
   let series=model.headers.slice(1).map((name,i)=>({name:clean(name),labels,values:model.rows.map(row=>Number.isFinite(row[i+1])?row[i+1]:null)}));
   if(round)series=series.slice(0,1);
   const notices=[];
+  if(compactPositions)notices.push('Native chart uses '+compactPositions.length+' visible compact categories; '+(panel.rows.length-compactPositions.length)+' sibling-only categories excluded from this chart’s data workbook. Other panels remain separate.');
   if(round){const values=series[0]?.values||[];if(values.some(v=>v<0)||!values.some(v=>v>0))return skip('Pie or donut requires nonnegative values and a positive total');if(values.includes(null))notices.push('Shares are of recorded values; missing-category notice is not reproduced in the native chart')}
   // Native PowerPoint preserves the chart data but does not reproduce
   // Studio-only annotation artwork. Scope nested notes to the chart's
@@ -82,11 +104,12 @@
   if(type==='donut'&&model.donutCenterLabel!=='none')notices.push('Donut centre total is omitted in native PowerPoint; use PDF or SVG for the visible total.');
   const markers=b?options.markers:source.markers;
   let visibleMarkerPositions=null;
-  if(b&&Array.isArray(markers)&&markers.length&&typeof InfographicStudio!=='undefined'&&typeof InfographicStudio.panelVisiblePositions==='function'&&typeof chartCategoryOrder==='function'){
+  if(compactPositions)visibleMarkerPositions=new Set(compactPositions);
+  else if(b&&Array.isArray(markers)&&markers.length&&typeof InfographicStudio!=='undefined'&&typeof InfographicStudio.panelVisiblePositions==='function'&&typeof chartCategoryOrder==='function'){
    const order=chartCategoryOrder({rows:source.rows,categoryOrder:options.categoryOrder});
    visibleMarkerPositions=new Set(InfographicStudio.panelVisiblePositions(source,b,InfographicStudio.panelColumns(source,b),model.rows,order,source.infographic?.blocks||[]));
   }
-  if(Array.isArray(markers)&&markers.some(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<model.rows.length&&(!b||visibleMarkerPositions?.has(m.index))&&String(m.note??'').trim()))notices.push('Timeline chart notes are omitted in native PowerPoint; use PDF or SVG for visible notes.');
+  if(Array.isArray(markers)&&markers.some(m=>Number.isInteger(m?.index)&&m.index>=0&&m.index<(compactPositions?panel.rows.length:model.rows.length)&&(!b||visibleMarkerPositions?.has(m.index))&&String(m.note??'').trim()))notices.push('Timeline chart notes are omitted in native PowerPoint; use PDF or SVG for visible notes.');
   if(type==='normalized'){
    if(model.rows.some(row=>row.slice(1).some(v=>v<0)))return skip('Negative components require drawing fallback in 100% stacked charts');
    if(model.rows.some(row=>row.slice(1).includes(null)))notices.push('Partial composition indicator is not reproduced; source blanks remain in the workbook');
