@@ -444,6 +444,181 @@
   if(after.descriptor.target.text!==change.value||!eq(after.descriptor.placement,target.descriptor.placement))fail('Revised body did not match expected identity and text');
   return {file:blob,sha256,changedParts:[identity.slidePart],changedWorkbookParts:[],verifiedUnchangedParts:verified,verifiedUnchangedWorkbookParts:0};
  }
+ // Read-only proof for a genuinely unchanged series in the separate larger
+ // report coverage lane. Never constructs a draft, replacement or archive.
+ async function verifyUnchangedSeries(file,identity,binding){
+  if(!identity||Object.hasOwn(identity,'chartRelId')||identity.kind||!binding||Object.keys(binding).length!==3||!['seriesId','seriesName','formula'].every(k=>Object.hasOwn(binding,k)&&typeof binding[k]==='string'))fail('Choose one explicit ordinary native series for unchanged coverage');
+  const target=await inspectTarget(file,identity.slideNumber);
+  if(!sameFields(identity,target.identity)||!importer.slideVisible(target.slideRoot)||!['bar','horizontal','line'].includes(target.slide.project.type))fail('Unchanged selected native chart identity or visibility changed');
+  const series=one(target.series.filter(s=>s.id===binding.seriesId&&s.name===binding.seriesName&&s.formula===binding.formula),'Unchanged series identity changed');
+  if(!series.values.length||series.values.length>200||series.values.some(v=>!validNativeNumber(v)))fail('Unchanged coverage requires 1–200 existing finite source values');
+  const verified=(await annotateRawSources(target)).find(s=>s.id===series.id);
+  if(!verified||verified.sourceErrors.some(e=>e!==null))fail('Unchanged native series source values are not exactly verified');
+  await verifyExclusivePart(target.zip,identity.chartPart,identity.slidePart,'Native chart');await verifyExclusivePart(target.zip,identity.workbookPart,identity.chartPart,'Embedded workbook');
+  verifyExclusiveCells(target,series,series.values.map((_,rowIndex)=>({rowIndex})));
+  const bookBytes=await target.zip.part(identity.workbookPart,workbookLimit),book=archiveBound(bookBytes,workbookLimit),sheet=await workbookSheet(book,series.formula);
+  // In this read-only lane require unambiguous physical sheet visibility. This
+  // conservative check is limited to the unchanged native target, not the
+  // separate external XLSX reader or legacy revision paths.
+  const ss='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  function visibilityAttribute(node,key,allowed){
+   const found=Array.from(node.attributes||[]).filter(a=>a.localName.toLowerCase()===key.toLowerCase());
+   if(found.length>1||found.some(a=>a.localName!==key||a.namespaceURI!=null||!allowed(a.value)))fail('Unchanged embedded workbook contains hidden or ambiguous visibility.');
+  }
+  // All relationships relevant to this embedded workbook must be explicit.
+  // The legacy reader is intentionally not changed; only newly acknowledged
+  // unchanged targets require this additional graph and cell/style proof.
+  const xmlns='http://www.w3.org/2000/xmlns/',relNS='http://schemas.openxmlformats.org/package/2006/relationships',officeRel='http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  const attrsOnly=(node,known,extra=()=>false)=>Array.from(node.attributes||[]).every(a=>a.namespaceURI===xmlns||a.namespaceURI==null&&known.includes(a.localName)||extra(a));
+  const strictAttr=(node,key)=>{
+   const found=Array.from(node.attributes||[]).filter(a=>a.namespaceURI!==xmlns&&a.localName.toLowerCase()===key.toLowerCase());
+   if(found.length>1||found.some(a=>a.localName!==key||a.namespaceURI!=null))fail('Unchanged physical XML attribute '+key+' is ambiguous.');
+   return found[0]?.value??null;
+  };
+  const uint=v=>typeof v==='string'&&/^(0|[1-9]\d*)$/.test(v)&&Number.isSafeInteger(Number(v));
+  const relationshipEdges=[],workbookPath='xl/workbook.xml';
+  for(const name of book.entries.keys())if(/\.rels$/i.test(name)){
+   if(name!=='_rels/.rels'&&!/(?:^|\/)_rels\/[^/]+\.rels$/.test(name))fail('Unchanged embedded workbook relationship part is ambiguous.');
+   const base=name==='_rels/.rels'?'':name.replace(/(^|\/)_rels\//,'$1').replace(/\.rels$/,'');
+   if(base&&!book.entries.has(base))fail('Unchanged embedded relationship source is missing.');
+   const root=await book.xml(name),ids=new Set();
+   if(root.namespaceURI!==relNS||root.localName!=='Relationships'||!attrsOnly(root,[])||root.textContent.trim())fail('Unchanged embedded relationship XML is ambiguous.');
+   for(const node of kids(root)){
+    if(node.namespaceURI!==relNS||node.localName!=='Relationship'||kids(node).length||node.textContent.trim()||!attrsOnly(node,['Id','Type','Target','TargetMode']))fail('Unchanged embedded relationship child or attribute is unsupported.');
+    const id=strictAttr(node,'Id'),type=strictAttr(node,'Type'),uri=strictAttr(node,'Target'),mode=strictAttr(node,'TargetMode');
+    if(!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(id||'')||ids.has(id.toLowerCase())||typeof type!=='string'||typeof uri!=='string'||!uri||uri!==uri.trim()||/[\p{Cc}\p{Cf}]/u.test(uri)||mode!==null&&mode!=='Internal')fail('Unchanged embedded relationship identity, target or mode is ambiguous.');
+    ids.add(id.toLowerCase());const part=importer.safePart(base,uri);
+    if(!book.entries.has(part))fail('Unchanged embedded relationship target is missing.');
+    const rootKinds=new Set([officeRel+'officeDocument',officeRel+'extended-properties',officeRel+'custom-properties',relNS+'/metadata/core-properties']);
+    const workbookKinds=new Set(['worksheet','styles','sharedStrings','theme'].map(v=>officeRel+v));
+    if(base===''?!rootKinds.has(type):base===workbookPath?!workbookKinds.has(type):!/^(?:xl\/worksheets\/[^/]+\.xml)$/.test(base)||type!==officeRel+'table')fail('Unchanged embedded relationship type or dependent ownership is unsupported.');
+    relationshipEdges.push({base,id,type,part});
+   }
+  }
+  const owner=(part,base,type)=>{const hits=relationshipEdges.filter(edge=>edge.part.toLowerCase()===part.toLowerCase());if(hits.length!==1||hits[0].part!==part||hits[0].base!==base||hits[0].type!==type)fail('Unchanged embedded relationship ownership is ambiguous.')};
+  owner(workbookPath,'',officeRel+'officeDocument');
+  owner(sheet.path,workbookPath,officeRel+'worksheet');
+  const doc=await book.xml(workbookPath),selected=await book.xml(sheet.path);
+  const declared=all(doc,'sheet'),seenSheets=new Set(),seenSheetIds=new Set();
+  for(const node of declared){
+   const rid=Array.from(node.attributes||[]).filter(a=>a.localName==='id'&&a.namespaceURI===officeRel.slice(0,-1)),sheetId=strictAttr(node,'sheetId'),sheetName=strictAttr(node,'name');
+   if(node.namespaceURI!==ss||rid.length!==1||!attrsOnly(node,['name','sheetId','state'],a=>a.namespaceURI===officeRel.slice(0,-1)&&a.localName==='id')||!uint(sheetId)||sheetId==='0'||seenSheetIds.has(sheetId)||!sheetName||seenSheets.has(rid[0].value))fail('Unchanged embedded worksheet identity is ambiguous.');
+   const edge=one(relationshipEdges.filter(e=>e.base===workbookPath&&e.id===rid[0].value&&e.type===officeRel+'worksheet'),'Unchanged embedded worksheet relationship missing.');
+   owner(edge.part,workbookPath,officeRel+'worksheet');seenSheets.add(rid[0].value);seenSheetIds.add(sheetId);
+  }
+  if(relationshipEdges.filter(e=>e.base===workbookPath&&e.type===officeRel+'worksheet').length!==declared.length)fail('Unchanged embedded workbook has unlisted worksheet relationships.');
+  for(const edge of relationshipEdges.filter(e=>e.type===officeRel+'table'))owner(edge.part,edge.base,edge.type);
+  const styleEdges=relationshipEdges.filter(e=>e.base===workbookPath&&e.type===officeRel+'styles');
+  if(styleEdges.length>1)fail('Unchanged embedded style relationships are ambiguous.');
+  for(const type of ['sharedStrings','theme']){const entries=relationshipEdges.filter(e=>e.base===workbookPath&&e.type===officeRel+type);if(entries.length>1)fail('Unchanged embedded metadata relationships are ambiguous.');for(const e of entries)owner(e.part,workbookPath,e.type)}
+  let styleSheet=null,pinnedDefault=false;
+  // No differential/conditional formatting may change the effective General
+  // interpretation of this newly acknowledged unchanged source series.
+  const directText=node=>Array.from(node.childNodes||[]).filter(n=>n.nodeType===3||n.nodeType===4).map(n=>n.nodeValue||'').join('');
+  function validateStyleStructure(style){
+   const allowed=['numFmts','fonts','fills','borders','cellStyleXfs','cellXfs','cellStyles','dxfs','tableStyles','colors'],seen=new Set();
+   if(!attrsOnly(style,[])||directText(style).trim())fail('Unchanged embedded style sheet structure is unsupported.');
+   for(const child of kids(style)){if(child.namespaceURI!==ss||!allowed.includes(child.localName)||seen.has(child.localName))fail('Unchanged embedded style sheet structure is unsupported.');seen.add(child.localName)}
+   const dxfs=kids(style,'dxfs')[0],tableStyles=kids(style,'tableStyles')[0];
+   if(all(style,'dxf').length||all(style,'dxfs').length>(dxfs?1:0)||dxfs&&(!attrsOnly(dxfs,['count'])||strictAttr(dxfs,'count')!=='0'||kids(dxfs).length||dxfs.textContent.trim()))fail('Unchanged embedded differential numeric styles are unsupported.');
+   if(tableStyles&&(!attrsOnly(tableStyles,['count','defaultTableStyle','defaultPivotStyle'])||strictAttr(tableStyles,'count')!=='0'||kids(tableStyles).length||tableStyles.textContent.trim()))fail('Unchanged embedded custom table styles are unsupported.');
+  }
+  if(styleEdges.length){const path=styleEdges[0].part;owner(path,workbookPath,officeRel+'styles');const bytes=await book.part(path,workbookLimit);styleSheet=await book.xml(path);
+   if(styleSheet.namespaceURI!==ss||styleSheet.localName!=='styleSheet')fail('Unchanged embedded style sheet is invalid.');
+   // The pinned generator's exact known implicit default General stylesheet
+   // has no cell XF at all; accept only absent cell style references for it.
+   pinnedDefault=await digest(bytes)==='c737200fb789bcf5b0e8f5b7f6b689431d0ba89e975cd49711a2bbbc2ffd6044';
+   if(!pinnedDefault)validateStyleStructure(styleSheet);
+  }else if([...book.entries.keys()].some(n=>/^xl\/styles\.xml$/i.test(n)))fail('Unchanged embedded style sheet is unlinked.');
+  function styleCollection(root,name,childName){
+   const groups=kids(root,name);if(groups.length!==1||groups[0].namespaceURI!==ss||!attrsOnly(groups[0],['count']))fail('Unchanged embedded style collection is missing or ambiguous.');
+   const n=strictAttr(groups[0],'count'),list=kids(groups[0]);
+   if(!uint(n)||Number(n)!==list.length||list.some(e=>e.namespaceURI!==ss||e.localName!==childName))fail('Unchanged embedded style collection is invalid.');
+   return list;
+  }
+  const verifiedStyleRefs=new Set();let styleMetadata=null;
+  function verifyGeneralRef(ref){
+   if(ref!==null&&!uint(ref))fail('Unchanged embedded numeric style reference is invalid.');
+   if(pinnedDefault||!styleSheet){if(ref!==null)fail('Unchanged embedded numeric style reference is unresolved.');return}
+   const index=Number(ref??'0');if(verifiedStyleRefs.has(index))return;
+   if(!styleMetadata){
+    const xfs=styleCollection(styleSheet,'cellXfs','xf'),baseXfs=styleCollection(styleSheet,'cellStyleXfs','xf'),fonts=styleCollection(styleSheet,'fonts','font'),fills=styleCollection(styleSheet,'fills','fill'),borders=styleCollection(styleSheet,'borders','border');
+    const fmts=kids(styleSheet,'numFmts');if(fmts.length>1)fail('Unchanged embedded numeric formats are ambiguous.');
+    if(fmts.length){const formats=styleCollection(styleSheet,'numFmts','numFmt'),ids=new Set();for(const format of formats){const id=strictAttr(format,'numFmtId');if(!attrsOnly(format,['numFmtId','formatCode'])||kids(format).length||!uint(id)||ids.has(id)||(id!=='0'||strictAttr(format,'formatCode')!=='General'))fail('Unchanged embedded General numeric format is ambiguous.');ids.add(id)}}
+    styleMetadata={xfs,baseXfs,fonts,fills,borders};
+   }
+   const {xfs,baseXfs,fonts,fills,borders}=styleMetadata,xf=xfs[index];
+   const flags=['applyNumberFormat','applyFont','applyFill','applyBorder','applyAlignment','applyProtection','pivotButton','quotePrefix'];
+   function general(node,base){
+    if(!node||!attrsOnly(node,['numFmtId','fontId','fillId','borderId','xfId',...flags])||kids(node).length||node.textContent.trim()||strictAttr(node,'numFmtId')!=='0')fail('Unchanged embedded numeric style must be a verified simple General style.');
+    for(const [name,collection] of [['fontId',fonts],['fillId',fills],['borderId',borders]]){const id=strictAttr(node,name);if(!uint(id)||Number(id)>=collection.length)fail('Unchanged embedded style component reference is unresolved.')}
+    for(const key of flags){const value=strictAttr(node,key);if(value!==null&&!['0','1','false','true'].includes(value)||['pivotButton','quotePrefix'].includes(key)&&!([null,'0','false'].includes(value)))fail('Unchanged embedded numeric style flags are ambiguous.')}
+    const parent=strictAttr(node,'xfId');if(base&&parent!==null||!base&&!uint(parent))fail('Unchanged embedded numeric style inheritance is ambiguous.');
+    return parent;
+   }
+   const parent=general(xf,false);general(baseXfs[Number(parent)],true);verifiedStyleRefs.add(index);
+  }
+
+  if(doc.namespaceURI!==ss||selected.namespaceURI!==ss)fail('Unchanged embedded workbook worksheet namespace is invalid.');
+  for(const n of all(doc,'sheet'))visibilityAttribute(n,'state',v=>v==='visible');
+  const clear=v=>['0','false'].includes(v),positive=v=>/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(v)&&Number.isFinite(Number(v))&&Number(v)>0;
+  for(const n of all(selected,'row')){visibilityAttribute(n,'hidden',clear);visibilityAttribute(n,'ht',positive)}
+  for(const n of all(selected,'col')){visibilityAttribute(n,'hidden',clear);visibilityAttribute(n,'width',positive);visibilityAttribute(n,'collapsed',clear);visibilityAttribute(n,'style',v=>v==='0');const style=strictAttr(n,'style');if(style!==null)verifyGeneralRef(style)}
+  for(const n of all(selected,'sheetFormatPr')){visibilityAttribute(n,'zeroHeight',clear);visibilityAttribute(n,'defaultRowHeight',positive);visibilityAttribute(n,'defaultColWidth',positive)}
+  for(const n of all(selected,'sheetPr'))visibilityAttribute(n,'filterMode',clear);
+  if(all(selected,'autoFilter').length)fail('Unchanged embedded workbook contains filtered worksheet data.');
+  if(['conditionalFormatting','conditionalFormattings','cfRule'].some(k=>all(selected,k).length))fail('Unchanged embedded conditional formatting is unsupported.');
+
+  const chartBytes=await target.zip.part(identity.chartPart,outerLimit),sheetBytes=await book.part(sheet.path,workbookLimit),chartXML=decoder.decode(chartBytes),sheetXML=decoder.decode(sheetBytes);
+  // Validate the physical XML runs using the same bounded lexical parser and
+  // numeric rules as actual revisions; no patch or synthetic edit is executed.
+  const only=(n,k)=>one(lk(n,k),'Unchanged physical '+k+' is ambiguous');
+  const tree=spans(chartXML),plot=only(only(tree,'chart'),'plotArea'),group=one(plot.children.filter(n=>/Chart$/.test(n.name)),'Unchanged chart group is ambiguous'),
+   selectedSeries=one(lk(group,'ser').filter(n=>la(only(n,'idx'))===series.id),'Unchanged series ID changed'),cache=only(only(only(selectedSeries,'val'),'numRef'),'numCache');
+  const worksheet=spans(sheetXML),data=only(worksheet,'sheetData'),cells=lk(data,'row').flatMap(row=>lk(row,'c'));
+  const chartNS='http://schemas.openxmlformats.org/drawingml/2006/chart';
+  const direct=(node,k,ns)=>{const item=one(kids(node,k),'Unchanged physical '+k+' is ambiguous');if(item.namespaceURI!==ns)fail('Unchanged physical XML namespace differs.');return item};
+  if(target.chartRoot.namespaceURI!==chartNS||all(selected,'row').some(n=>n.namespaceURI!==ss)||all(selected,'c').some(n=>n.namespaceURI!==ss))fail('Unchanged physical XML namespace differs.');
+  const chartPlot=direct(direct(target.chartRoot,'chart',chartNS),'plotArea',chartNS),chartGroup=one(kids(chartPlot).filter(n=>/Chart$/.test(n.localName)),'Unchanged physical chart group is ambiguous');
+  if(chartGroup.namespaceURI!==chartNS)fail('Unchanged physical XML namespace differs.');
+  const chartSeries=one(kids(chartGroup,'ser').filter(n=>attr(direct(n,'idx',chartNS))===series.id),'Unchanged physical series is ambiguous');
+  if(chartSeries.namespaceURI!==chartNS)fail('Unchanged physical XML namespace differs.');
+  const domCache=direct(direct(direct(chartSeries,'val',chartNS),'numRef',chartNS),'numCache',chartNS),domData=direct(selected,'sheetData',ss),domCells=[];
+  let previousRow=0;const physicalCells=new Set(),rowFields=['r','spans','s','customFormat','ht','hidden','customHeight','outlineLevel','collapsed','thickTop','thickBot','ph'];
+  for(const row of kids(domData)){
+   const ord=strictAttr(row,'r'),style=strictAttr(row,'s'),format=strictAttr(row,'customFormat');
+   if(row.localName!=='row'||row.namespaceURI!==ss||!attrsOnly(row,rowFields,a=>a.namespaceURI==='http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac'&&a.localName==='dyDescent'&&(a.value==='0'||positive(a.value)))||!uint(ord)||Number(ord)<=previousRow||Number(ord)>1048576||style!==null&&style!=='0'||!([null,'0','false'].includes(format)))fail('Unchanged physical worksheet row identity or style is ambiguous.');
+   previousRow=Number(ord);visibilityAttribute(row,'collapsed',clear);if(style!==null)verifyGeneralRef(style);
+   for(const cell of kids(row)){
+    const address=strictAttr(cell,'r'),match=/^([A-Z]{1,3})([1-9]\d*)$/.exec(address||'');strictAttr(cell,'s');strictAttr(cell,'t');
+    if(cell.localName!=='c'||cell.namespaceURI!==ss||!match||match[2]!==ord||physicalCells.has(address)||[...match[1]].reduce((v,c)=>v*26+c.charCodeAt(0)-64,0)>16384)fail('Unchanged physical worksheet cell and row coordinate differ.');
+    physicalCells.add(address);domCells.push(cell);
+   }
+  }
+  // The physical inventory must cover the entire selected sheet. A shadow
+  // row/cell/column/sheetData outside its proper direct container is not an
+  // unchanged verification, even if the chart's cached cells still match.
+  const rows=kids(domData,'row'),colsContainer=kids(selected,'cols');
+  if(colsContainer.length>1||colsContainer.some(n=>n.namespaceURI!==ss||kids(n).some(c=>c.namespaceURI!==ss||c.localName!=='col')))fail('Unchanged physical worksheet column inventory is ambiguous.');
+  const columns=colsContainer.length?kids(colsContainer[0],'col'):[];
+  const exactInventory=(tag,list)=>{const actual=all(selected,tag);return actual.length===list.length&&actual.every(n=>list.includes(n)&&n.namespaceURI===ss)};
+  if(!exactInventory('sheetData',[domData])||!exactInventory('row',rows)||!exactInventory('c',domCells)||!exactInventory('cols',colsContainer)||!exactInventory('col',columns))fail('Unchanged physical worksheet row, cell or column inventory is ambiguous.');
+  const seriesIdNode=direct(chartSeries,'idx',chartNS);if(!attrsOnly(seriesIdNode,['val'])||strictAttr(seriesIdNode,'val')!==series.id)fail('Unchanged physical native series index is ambiguous.');
+
+  if(lk(cache,'pt').length!==series.values.length||kids(domCache,'pt').length!==series.values.length)fail('Unchanged physical cache count differs.');
+  if(sheet.cells.length!==series.values.length)fail('Unchanged worksheet cell range changed');
+  for(const [i,value] of series.values.entries()){
+   const point=one(lk(cache,'pt').filter(n=>la(n,'idx')===String(i)),'Unchanged chart cache point is ambiguous'),cell=one(cells.filter(n=>la(n,'r')===sheet.cells[i]),'Unchanged workbook cell is ambiguous');
+   if(lc(cell,'f')||la(cell,'t')&&!['n'].includes(la(cell,'t')))fail('Unchanged workbook cell is not a finite input');
+   const domPoint=one(kids(domCache,'pt').filter(n=>attr(n,'idx')===String(i)),'Unchanged DOM cache point is ambiguous'),domCell=one(domCells.filter(n=>attr(n,'r')===sheet.cells[i]),'Unchanged DOM worksheet cell is ambiguous');
+   const chartValue=direct(domPoint,'v',chartNS),cellValue=direct(domCell,'v',ss),cellType=strictAttr(domCell,'t');
+   if(domPoint.namespaceURI!==chartNS||domCell.namespaceURI!==ss||!attrsOnly(domPoint,['idx'])||strictAttr(domPoint,'idx')!==String(i)||!attrsOnly(domCell,['r','s','t'])||!([null,'n'].includes(cellType))||!attrsOnly(chartValue,[])||!attrsOnly(cellValue,[])||kids(domPoint).length!==1||kids(domCell).length!==1||directText(domPoint).trim()||directText(domCell).trim()||kids(chartValue).length||kids(cellValue).length||parseNumericEdit(chartValue.textContent.trim())!==value||parseNumericEdit(cellValue.textContent.trim())!==value)fail('Unchanged physical DOM value or attribute differs from the verified series.');
+   verifyGeneralRef(strictAttr(domCell,'s'));
+   for(const [xml,node] of [[chartXML,one(lk(point,'v'),'Unchanged chart cache value is ambiguous')],[sheetXML,one(lk(cell,'v'),'Unchanged worksheet value is ambiguous')]])if(parseNumericEdit(spanText(xml,node).trim())!==value)fail('Unchanged physical XML value differs from the verified series');
+  }
+  const [chartSHA256,workbookSHA256,worksheetSHA256]=await Promise.all([digest(chartBytes),digest(bookBytes),digest(sheetBytes)]);
+  return {identity:structuredClone(target.identity),series:{seriesId:series.id,seriesName:series.name,formula:series.formula},verifiedRows:series.values.length,chartSHA256,workbookSHA256,worksheetSHA256};
+ }
  async function revise(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
   if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');const identity=proposal?.identity,change=proposal?.change;
   if(!identity||!change||!['title','seriesValues'].includes(change.kind))fail('Choose exactly one previewed title or series-value revision');
@@ -505,5 +680,5 @@
   }
   return {identity:plan.identity,change,report};
  }
- const api={preview,previewFrame,listChartFrames,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
+ const api={preview,previewFrame,listChartFrames,verifyUnchangedSeries,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
 })();

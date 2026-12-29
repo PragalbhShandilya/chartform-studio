@@ -102,14 +102,14 @@
   if(originals.size!==1||sources.size!==1)fail('All targets must use the same original PPTX and one current XLSX identity.');
   return targets.sort((a,b)=>a.identity.slideNumber-b.identity.slideNumber);
  }
- async function prepare(pptx,xlsx,input,check){
+ async function prepare(pptx,xlsx,input,check,allowUnchanged=false){
   if(!Revision||!Import||!Workbook||typeof Import.objectVisible!=='function'||typeof Import.slideVisible!=='function')fail('Local native refresh engines and strict visibility guards are unavailable.');
   const targets=validateTargets(input);
   const [original,source]=await Promise.all([capture(pptx,'.pptx',maxOriginal,pptxType),capture(xlsx,'.xlsx',2*MiB,xlsxType)]);
   check();const zip=await archive(original);await verifyOwners(zip,targets,check);
   const inspected=await Workbook.inspect(source);
   if(inspected.sourceSHA256!==targets[0].selection.sourceSHA256)fail('Source XLSX bytes changed; inspect, choose and preview again.');
-  const entries=[],candidates=[];let totalRows=0;
+  const entries=[],candidates=[],unchangedTargets=[];let totalRows=0;
   for(const target of targets){
    const {identity,selection,mapping}=target,number=identity.slideNumber;
    // Bind the exact current package, frame, chart and embedded workbook
@@ -128,50 +128,80 @@
    if(current.sourceSHA256!==inspected.sourceSHA256||!eq(current.selection,selection))fail('Slide '+number+': worksheet identity changed; preview again.');
    // A no-op target needs no revised copy; it cannot be silently dropped
    // from the explicitly chosen batch or used as an implied approval.
-   if(!current.sourceProposal.candidates.length)fail('Slide '+number+': no changed values. Every selected target needs explicit changes.');
+   if(!current.sourceProposal.candidates.length&&!allowUnchanged)fail('Slide '+number+': no changed values. Every selected target needs explicit changes.');
    const bound=current.sourceProposal.mapping,key=table.headers.indexOf(bound.sourceKey),metric=table.headers.indexOf(bound.sourceMetric);
    if(key<0||metric<0||key===metric||table.types.some(row=>row[key]!=='text'||row[metric]!=='numeric')||!eq(table.selection,current.selection))fail('Verified worksheet mapping differs from the reviewed columns.');
    const sourceMapping={category:{label:bound.sourceKey,columnIndex:key+1,type:'text'},metric:{label:bound.sourceMetric,columnIndex:metric+1,type:'numeric',numberFormat:'General'}};
-   entries.push({target,plan,current,frameEvidence,sourceMapping});
+   let unchangedProof=null;
+   if(!current.sourceProposal.candidates.length){
+    const summary=current.sourceProposal.summary;
+    if(!allowUnchanged||summary.matched<1||summary.changed!==0||summary.unchanged!==summary.matched||typeof Revision.verifyUnchangedSeries!=='function')fail('Unchanged target coverage cannot be verified completely.');
+    check();unchangedProof=await Revision.verifyUnchangedSeries(original,identity,{seriesId:bound.seriesId,seriesName:bound.seriesName,formula:bound.formula});
+    if(!eq(unchangedProof.identity,identity)||unchangedProof.verifiedRows!==summary.matched)fail('Unchanged target physical coverage differs from matched source rows.');
+    unchangedTargets.push({id:'unchanged-slide-'+number,checked:false,slideNumber:number,matched:summary.matched,proof:unchangedProof});
+   }
+   entries.push({target,plan,current,frameEvidence,sourceMapping,unchangedProof});
    for(const cell of current.sourceProposal.candidates)candidates.push({...structuredClone(cell),id:'slide-'+number+':'+cell.id,slideNumber:number,worksheet:selection.name});
   }
-  const proposal=freeze({kind:'nativeLargeGeneralXlsxBatch',originalSHA256:targets[0].identity.sha256,sourceSHA256:inspected.sourceSHA256,
+  if(allowUnchanged&&!candidates.length)fail('Every selected target already matches the current source. No changed copy is needed.');
+  const proposal=freeze({kind:allowUnchanged?'nativeLargeGeneralXlsxBatchWithCoverage':'nativeLargeGeneralXlsxBatch',originalSHA256:targets[0].identity.sha256,sourceSHA256:inspected.sourceSHA256,
    targets:entries.map(({target,current,frameEvidence,sourceMapping})=>({identity:target.identity,frame:frameEvidence,mapping:current.sourceProposal.mapping,declarationsConfirmed:target.declarationsConfirmed,sourceMapping,selection:current.selection,matched:current.sourceProposal.summary.matched,changed:current.sourceProposal.summary.changed,unchanged:current.sourceProposal.summary.unchanged,planSHA256:current.sourceProposal.planSHA256,selectedTextSHA256:current.sourceProposal.sourceSHA256})),
-   candidates,warnings:['Explicit unit and period declarations are user-confirmed, not independently verified.','Every changed cell on every chosen slide requires explicit approval. Original slide footnotes, source text and unrelated content remain unchanged.']});
+   candidates,...(allowUnchanged?{unchangedTargets}:{}),warnings:['Explicit unit and period declarations are user-confirmed, not independently verified.','Every changed cell on every chosen slide requires explicit approval. Original slide footnotes, source text and unrelated content remain unchanged.',...(allowUnchanged?['Every genuinely unchanged target must be explicitly acknowledged separately. No selected target is omitted.']:[])]});
   check();return {original,source,zip,entries,proposal};
  }
  async function preview(pptx,xlsx,targets){return (await prepare(pptx,xlsx,targets,deadline())).proposal}
- async function buildStage(current,reviewed,selectedIds,check){
+ async function buildStage(current,reviewed,selectedIds,check,allowUnchanged=false,coverageIds=[]){
   if(!eq(current.proposal,reviewed))fail('Original, source worksheet, mapping or proposal changed; preview and review again.');
   const wanted=current.proposal.candidates.map(c=>c.id),wantedSet=new Set(wanted),chosen=selectedIds;
   if(!Array.isArray(chosen)||chosen.length!==wanted.length||new Set(chosen).size!==chosen.length||Array.from(chosen).some(id=>!wantedSet.has(id)))fail('Explicitly approve every proposed cell on every chosen slide; no partial batch can be staged.');
+  const coverageWanted=allowUnchanged?current.proposal.unchangedTargets.map(c=>c.id):[];
+  if(allowUnchanged){Workbook.validateApprovalIds(chosen,wanted,{requireAll:true,message:'Explicitly approve every changed cell.'});validateCoverageIds(coverageIds,coverageWanted)}
   const drafts=[];
-  for(const {target,plan,current:sheetProposal} of current.entries){
+  for(const {target,plan,current:sheetProposal,unchangedProof} of current.entries){
    const number=target.identity.slideNumber,prefix='slide-'+number+':';
    const local=chosen.filter(id=>id.startsWith(prefix)).map(id=>id.slice(prefix.length));
    // The existing workbook verifier freshly checks raw lexical cells,
    // category mapping, exact source identity and all selected row IDs.
-   check();drafts.push(await Workbook.stageSelection(plan,current.source,target.selection,target.mapping,sheetProposal,local));
+   check();
+   if(allowUnchanged&&unchangedProof){if(local.length)fail('Unchanged coverage cannot contain value edits.');drafts.push({kind:'unchanged',identity:target.identity,proof:unchangedProof});continue}
+   const draft=await Workbook.stageSelection(plan,current.source,target.selection,target.mapping,sheetProposal,local);
+   drafts.push(allowUnchanged?{kind:'changed',draft}:draft);
   }
-  const reviewedProposalSHA256=await proposalDigest(current.proposal);check();return freeze({kind:'nativeLargeGeneralXlsxBatchReview',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,reviewedProposalSHA256,
-   selectedIds:wanted,drafts});
+  const reviewedProposalSHA256=await proposalDigest(current.proposal);check();return freeze({kind:allowUnchanged?'nativeLargeGeneralXlsxBatchWithCoverageReview':'nativeLargeGeneralXlsxBatchReview',originalSHA256:current.proposal.originalSHA256,sourceSHA256:current.proposal.sourceSHA256,reviewedProposalSHA256,
+   selectedIds:wanted,...(allowUnchanged?{coverageIds:coverageWanted}:{}),drafts});
  }
  async function stageSelection(pptx,xlsx,targets,proposal,selectedIds){
   const check=deadline(),reviewed=structuredClone(proposal),chosen=structuredClone(selectedIds),current=await prepare(pptx,xlsx,targets,check);
   return buildStage(current,reviewed,chosen,check);
  }
- async function reviseBatch(pptx,xlsx,targets,proposal,staged,{approveBatch=false,JSZip=globalThis.JSZip}={}){
+ function validateCoverageIds(ids,wanted=null){
+  if(Array.isArray(ids)&&ids.length===0&&Reflect.ownKeys(ids).length===1&&(wanted===null||wanted.length===0))return [];
+  return Workbook.validateApprovalIds(ids,wanted,{requireAll:wanted!==null,message:'Explicitly acknowledge every unchanged target; no omissions or extras.'});
+ }
+ async function previewWithCoverage(pptx,xlsx,targets){return (await prepare(pptx,xlsx,targets,deadline(),true)).proposal}
+ async function stageWithCoverage(pptx,xlsx,targets,proposal,selectedIds,coverageIds){
+  const chosen=Workbook.validateApprovalIds(selectedIds),coverage=validateCoverageIds(coverageIds),check=deadline(),reviewed=structuredClone(proposal),current=await prepare(pptx,xlsx,targets,check,true);
+  return buildStage(current,reviewed,chosen,check,true,coverage);
+ }
+ async function reviseBatchMode(pptx,xlsx,targets,proposal,staged,{approveBatch=false,JSZip=globalThis.JSZip}={},allowUnchanged=false){
   if(approveBatch!==true)fail('Explicitly approve the complete current batch before downloading a revised copy.');
-  const check=deadline(),reviewed=structuredClone(proposal),approved=structuredClone(staged),current=await prepare(pptx,xlsx,targets,check);
-  const fresh=await buildStage(current,reviewed,approved?.selectedIds,check);
+  if(allowUnchanged){Workbook.validateApprovalIds(staged?.selectedIds);validateCoverageIds(staged?.coverageIds)}
+  const check=deadline(),reviewed=structuredClone(proposal),approved=structuredClone(staged),current=await prepare(pptx,xlsx,targets,check,allowUnchanged);
+  const fresh=await buildStage(current,reviewed,approved?.selectedIds,check,allowUnchanged,allowUnchanged?approved.coverageIds:[]);
   if(!eq(approved,fresh))fail('Final batch review changed; stage and approve again.');
   if(!JSZip||typeof JSZip.loadAsync!=='function')fail('Local JSZip library is required');
   // Independently perform each full existing verified revision against the
   // same exact original. Keep only the two verified changed part bytes.
   // No complete intermediate copy is returned or retained across targets.
   const retained=new Map(),plans=[],reports=[];
-  for(const [i,{target,plan}] of current.entries.entries()){
-   check();const draft=fresh.drafts[i],id=target.identity,parts=[id.chartPart,id.workbookPart],one=await Revision.revise(current.original,draft,{JSZip});
+  for(const [i,{target,plan,unchangedProof}] of current.entries.entries()){
+   check();const id=target.identity;
+   if(allowUnchanged&&unchangedProof){
+    if(fresh.drafts[i].kind!=='unchanged'||!eq(fresh.drafts[i].proof,unchangedProof))fail('Unchanged target coverage changed.');
+    plans.push({slideNumber:id.slideNumber,expected:comparable(plan),unchangedProof});
+    reports.push({slideNumber:id.slideNumber,changedParts:[],changedWorkbookParts:[],unchangedCoverage:unchangedProof});continue;
+   }
+   const draft=allowUnchanged?fresh.drafts[i].draft:fresh.drafts[i],parts=[id.chartPart,id.workbookPart],one=await Revision.revise(current.original,draft,{JSZip});
    if(!eq(one.changedParts,parts))fail('Unexpected independent revision part scope.');
    const file=asFile(one.file),zip=await archive(file),after=await Revision.preview(file,id.slideNumber),expected=structuredClone(plan.series),series=expected.find(s=>s.id===draft.change.seriesId);
    for(const edit of draft.change.edits)series.values[edit.rowIndex]=edit.value;
@@ -186,15 +216,20 @@
   for(const [part,bytes] of retained){if(!writable.file(part))fail('Verified package part disappeared');writable.file(part,bytes,{createFolders:false})}
   const finalBytes=await writable.generateAsync({type:'uint8array',compression:'DEFLATE'});if(finalBytes.byteLength>maxOriginal)fail('Revised report exceeds the compressed size limit.');
   check();const finalFile=asFile(finalBytes),finalZip=await archive(finalFile),names=[...current.zip.entries.keys()].sort();
-  if(!eq(names,[...finalZip.entries.keys()].sort())||retained.size!==plans.length*2)fail('Final package part list or change union differs');
+  if(!eq(names,[...finalZip.entries.keys()].sort())||retained.size!==plans.filter(p=>!p.unchangedProof).length*2)fail('Final package part list or change union differs');
   let unchanged=0;
   for(const name of names){check();const [before,after]=await Promise.all([current.zip.part(name,limit),finalZip.part(name,limit)]);
    if(retained.has(name)){if(equalBytes(before,after)||!equalBytes(retained.get(name),after))fail('Approved part differs from independently verified bytes: '+name)}
    else{if(!equalBytes(before,after))fail('Unrelated package part changed: '+name);unchanged++}
   }
   const finalSHA=await rawDigest(finalBytes);
-  for(const item of plans){check();const after=await Revision.preview(finalFile,item.slideNumber);if(after.identity.sha256!==finalSHA||!eq(comparable(after),item.expected))fail('Final target does not match independently verified revision');}
+  for(const item of plans){check();const after=await Revision.preview(finalFile,item.slideNumber);if(after.identity.sha256!==finalSHA||!eq(comparable(after),item.expected))fail('Final target does not match independently verified revision');
+   if(item.unchangedProof){const proof=await Revision.verifyUnchangedSeries(finalFile,after.identity,item.unchangedProof.series),{identity,...expected}=item.unchangedProof,{identity:newIdentity,...checked}=proof;if(!same({...identity,sha256:finalSHA},newIdentity)||!eq(expected,checked))fail('Final unchanged physical coverage changed.')}
+  }
   await verifySuppliedCurrent(pptx,xlsx,current.proposal,check);check();return {file:new Blob([finalBytes],{type:pptxType}),sha256:finalSHA,changedParts:[...retained.keys()],verifiedUnchangedParts:unchanged,reports};
  }
- const api=Object.freeze({preview,stageSelection,reviseBatch});if(common)module.exports=api;else root.PptxNativeLargeXlsxBatch=api;
+ const reviseBatch=(pptx,xlsx,targets,proposal,staged,options)=>reviseBatchMode(pptx,xlsx,targets,proposal,staged,options);
+ const reviseWithCoverage=(pptx,xlsx,targets,proposal,staged,options)=>reviseBatchMode(pptx,xlsx,targets,proposal,staged,options,true);
+ const withUnchanged=Object.freeze({preview:previewWithCoverage,stageSelection:stageWithCoverage,reviseBatch:reviseWithCoverage});
+ const api=Object.freeze({preview,stageSelection,reviseBatch,withUnchanged});if(common)module.exports=api;else root.PptxNativeLargeXlsxBatch=api;
 })(globalThis);

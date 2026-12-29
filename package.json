@@ -17,6 +17,8 @@
     "check:native-xlsx-batch-ui-browser": "node tests/pptx-native-xlsx-batch-ui-browser.cjs",
     "check:native-large-xlsx-batch-browser": "node tests/pptx-native-large-xlsx-batch-browser.cjs",
     "check:native-large-xlsx-batch-ui-browser": "node tests/pptx-native-large-xlsx-batch-ui-browser.cjs",
+    "check:native-large-unchanged-browser": "node tests/pptx-native-large-unchanged-browser.cjs",
+    "check:native-large-unchanged-ui-browser": "node tests/pptx-native-large-unchanged-ui-browser.cjs",
     "check:native-large-report-recipe-browser": "node tests/pptx-native-large-report-recipe-browser.cjs",
     "check:native-large-report-recipe-ui-browser": "node tests/pptx-native-large-report-recipe-ui-browser.cjs",
     "check:export-preview-browser": "node tests/export-preview-lifecycle-browser.cjs",
