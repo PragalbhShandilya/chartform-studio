@@ -1,12 +1,13 @@
+(function(root){
 'use strict';
 // Standalone proof. Never turn an XLSX cache into a values-only worksheet,
 // a source proposal, or evidence of Excel having recently recalculated.
-const { createHash } = require('node:crypto');
-const { excelSelection, excelParts } = require('./xlsx-excel-formula-profile.js');
-const { archive } = require('./pptx-import.js');
-const { inspect } = require('./pptx-native-workbook.js');
-const { parseNumericEdit } = require('./pptx-revise.js');
-const { bind } = require('./metric-dependencies.js');
+const common = typeof module !== 'undefined' && !!module.exports && typeof require === 'function';
+const { excelSelection, excelParts } = common ? require('./xlsx-excel-formula-profile.js') : root.ChartformExcelFormulaProfile;
+const { archive } = common ? require('./pptx-import.js') : root.PptxImport;
+const { inspect } = common ? require('./pptx-native-workbook.js') : root.PptxNativeWorkbook;
+const { parseNumericEdit } = common ? require('./pptx-revise.js') : root.PptxRevision;
+const bind = common ? require('./metric-dependencies.js').bind : null;
 const S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const descent = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac';
 const XMLNS = 'http://www.w3.org/2000/xmlns/';
@@ -104,7 +105,12 @@ const pins = new Map([
   ['docProps/core.xml','1954deab9d45f733d7d230a805ed29ceadb5c373cc2b3a08c4763cb062557839'],
   ['[Content_Types].xml','64cd6cda2fd8ff82110c3e0227dca039831577f64080c8b5a9f6a6160767e209']
 ]);
-const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const sha = async bytes => {
+  if (common) return require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+  const data = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes;
+  check(root.crypto?.subtle,'local-digest-unavailable');
+  return Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('');
+};
 const decode = bytes => new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
 async function sheetJsSelection(zip, bytes) {
   const part = 'xl/worksheets/sheet1.xml';
@@ -125,12 +131,12 @@ async function sheetJsSelection(zip, bytes) {
       else check(title === name,'sheet-title');
       data = xml.replace(slot,workbook ? '<sheet name="__TITLE__"' : '<vt:lpstr>__TITLE__</vt:lpstr>');
     }
-    check(sha(data) === expected,'sheetjs-metadata');
+    check(await sha(data) === expected,'sheetjs-metadata');
   }
   const xml = decode(await zip.part(part,maxBytes));
   const declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n';
   check(xml.startsWith(declaration) && !/<[!?]/.test(xml.slice(declaration.length)),'unsupported-xml');
-  return {sheetId:'1',name,relationshipId:'rId1',part,selectable:true,sourceSHA256:sha(bytes)};
+  return {sheetId:'1',name,relationshipId:'rId1',part,selectable:true,sourceSHA256:await sha(bytes)};
 }
 
 async function openReview(blob) {
@@ -308,13 +314,18 @@ function auditRows(rows,request,sheetjs,strings) {
 // Secondary cross-check only AFTER each row agrees. A pair of compensating
 // stale caches must never pass by their column totals alone. Reuse the
 // monetary declaration and header guards from the named metric evaluator.
-function reconcile(request, audit) {
+async function reconcile(request, audit) {
   const { headers, fields, rowCount, operation, selection } = request;
   const schema = {scope:'shared',tableId:'table:'+selection.sourceSHA256,revision:1,complete:true,rowCount,headers,fields};
   const rows = audit.map(r => [r.label,...r.precedents.map(p => p.value),r.cache.value]);
   const terms = [1,2,3].map(index => ({index,column:headers[index],sign:index === 3 || (index === 2 && operation === 'subtract') ? -1 : 1}));
   const source = {schema,rows}, target = 'm:residual';
   const plan = {schema,target,definitions:[{id:target,name:'Workbook residual check',op:'sum',terms}]};
+  if (!common) {
+    const result = await browserResidual(source,plan);
+    check(result.status === 'verified' && result.used === rowCount && result.chain[0].numerator === '0','residual-mismatch');
+    return;
+  }
   const bound = bind(source,plan);
   check(bound.status === 'bound',bound.reason);
   const result = bound.preview(source,plan);
@@ -336,12 +347,56 @@ async function review(blob, raw) {
     const audit = profile === 'excel-native-general'
       ? desktopTable(await excelParts(zip,request.rowCount),request)
       : worksheet(await zip.xml(selection.part),request,profile === 'sheetjs-0.20.3');
-    reconcile(request,audit);
+    await reconcile(request,audit);
     return freeze({status:'review-required',canApply:false,profile,selection,headers:request.headers,
       fields:request.fields,operation:request.operation,rowCount:request.rowCount,audit,
       precision:'Exact decimal and binary64 checks agree. Review the source period, units and formula intent.'});
   } catch (error) {
-    return Object.freeze({status:'held',canApply:false,reason:error.message});
+    return Object.freeze({status:'held',canApply:false,reason:common ? error.message : safeReason(error)});
   }
 }
-module.exports = Object.freeze({inspectReview,review});
+// Browser uses the existing private named-metric Worker. Only internal,
+// parsed-and-validated worksheet data is sent. No caller-controlled URL.
+const browserWorkerUrl = './metric-dependencies-worker.js?v=a715ef6a9e3a';
+function safeReason(error) {
+  return typeof error?.message === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(error.message)
+    ? error.message : 'review-unavailable';
+}
+async function browserResidual(source, request) {
+  const owner = {projectId:'project:local-workbook-review',slideId:'slide:local',
+    tableId:source.schema.tableId,planId:'plan:residual'};
+  const requestId = 'request:'+root.crypto.randomUUID().toLowerCase();
+  const envelope = {version:1,kind:'bind',owner,requestId,revision:source.schema.revision,source,request};
+  const worker = new root.Worker(browserWorkerUrl);
+  try {
+    const send = kind => new Promise((resolve,reject)=>{
+      const timeout = setTimeout(()=>finish(Error('residual-timeout')),12000);
+      function finish(err,value) {
+        clearTimeout(timeout);
+        worker.onmessage = worker.onerror = worker.onmessageerror = null;
+        if(err) reject(err); else resolve(value);
+      }
+      worker.onerror = worker.onmessageerror = () => finish(Error('residual-unavailable'));
+      worker.onmessage = event => {
+        try {
+          const raw = event.data;
+          check(typeof raw==='string' && raw.length<=4*1024*1024,'invalid-receipt');
+          const r = JSON.parse(raw);
+          check(JSON.stringify(r)===raw && r.canApply===false,'invalid-receipt');
+          if(r.status==='held') throw Error(safeReason({message:r.reason}));
+          const status = kind==='bind' ? 'bound' : 'verified';
+          check(r.status===status && r.requestId===requestId && r.revision===envelope.revision &&
+            JSON.stringify(r.owner)===JSON.stringify(owner),'invalid-receipt');
+          finish(null,r);
+        } catch(e) {finish(e)}
+      };
+      try {worker.postMessage(JSON.stringify({...envelope,kind}));} catch(e) {finish(e)}
+    });
+    await send('bind');
+    const receipt = await send('preview');
+    return receipt.audit;
+  } finally { worker.terminate(); }
+}
+const api = Object.freeze({inspectReview,review});
+if (common) module.exports = api; else root.ChartformCalculatedWorksheetReview = api;
+})(globalThis);
