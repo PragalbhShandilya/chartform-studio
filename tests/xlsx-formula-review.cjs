@@ -179,6 +179,131 @@ async function writerProof() {
   console.log('Bundled SheetJS 0.20.3 native profile and independent Python ZIP/XML/Decimal passed. Both directions of arithmetic disagreement held.');
 }
 
+// The committed derivative blanks the sanitized last-save location, company
+// and creator slots. Original physical sheet, styles, chain and links remain.
+async function desktopProof() {
+  const before = holds;
+  const bytes = fs.readFileSync('tests/fixtures/excel-formula-minimal.xlsx');
+  const input = new Blob([bytes]);
+  const {selection,profile} = await inspectReview(input);
+  assert.equal(profile,'excel-native-general');
+  assert.equal(selection.sourceSHA256,'53c2737735f66864ef82fa125f8a75a4d56e5cf23d617609cf9a6520ce1232b3');
+  const req = {selection,headers,fields,operation:'subtract',rowCount:3};
+  const result = await review(input,JSON.stringify(req));
+  assert.equal(result.status,'review-required',result.reason);
+  assert.equal(result.canApply,false);
+  frozen(result);
+  assert.deepEqual(result.audit.map(x=>[x.address,x.label,x.formula,x.cache.raw,x.recomputed]),[
+    ['D2','Jan','B2-C2','40',40],['D3','Feb','B3-C3','0.05',0.05],['D4','Mar','B4-C4','-3.75',-3.75]
+  ]);
+  assert.equal(await digest(input),selection.sourceSHA256);
+  await assert.rejects(W.inspect(new File([input],'input.xlsx')),/Unsupported workbook parts/);
+  // Check the actual OOXML path and numbers without using the JS verifier.
+  const python = require('node:child_process').spawnSync('python3',['-B','-c',[
+    'import io,sys,zipfile,xml.etree.ElementTree as E',
+    'from decimal import Decimal',
+    'z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))',
+    'assert len(z.namelist())==11 and z.testzip() is None',
+    'xml=lambda name:E.fromstring(z.read(name))',
+    'assert [e.attrib["Target"] for e in xml("_rels/.rels") if e.attrib["Type"].endswith("/officeDocument")]==["xl/workbook.xml"]',
+    's,=xml("xl/workbook.xml").findall("{*}sheets/{*}sheet")',
+    'rid=s.attrib["{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"]',
+    'links={e.attrib["Id"]:e.attrib["Target"] for e in xml("xl/_rels/workbook.xml.rels")}',
+    'assert links[rid]=="worksheets/sheet1.xml" and len(links)==5',
+    'styles=xml("xl/styles.xml")',
+    'assert all([xf.get("numFmtId") for xf in styles.find("{*}"+tag)]==["0"] for tag in ("cellStyleXfs","cellXfs"))',
+    'sst=[x.findtext("{*}t") for x in xml("xl/sharedStrings.xml")]',
+    'assert sst==["Month","Revenue","Cost","Profit","Jan","Feb","Mar"]',
+    'assert [x.get("r") for x in xml("xl/calcChain.xml")]==["D2","D3","D4"]',
+    'rows=xml("xl/"+links[rid]).findall("{*}sheetData/{*}row")',
+    'for n,(a,b,c,d) in enumerate(rows[1:],2):',
+    ' assert int(a.findtext("{*}v"))==n+2 and d.findtext("{*}f")==f"B{n}-C{n}"',
+    ' x,y,v=[t.findtext("{*}v") for t in (b,c,d)]',
+    ' assert Decimal(x)-Decimal(y)==Decimal(v) and float(x)-float(y)==float(v)'
+  ].join('\n')],{input:bytes});
+  assert.equal(python.status,0,String(python.stderr));
+  const zip = await ctx.JSZip.loadAsync(bytes), parts = {};
+  for (const [path,entry] of Object.entries(zip.files)) parts[path] = await entry.async('string');
+  const sst='xl/sharedStrings.xml', chain='xl/calcChain.xml';
+  async function changed(p,patch={}) {
+    const source = await file(p);
+    const current = {...selection,sourceSHA256:await digest(source)};
+    return review(source,JSON.stringify({...req,selection:current,...patch}));
+  }
+  // Changing inert values must have no effect on the data or expose them.
+  const inert = {...parts};
+  inert[book] = inert[book].replace('url=""','url="URN_OPAQUE_314"').replace('xWindow="0"','xWindow="-150"')
+    .replace('windowWidth="24000"','windowWidth="18900"').replaceAll('11111111-','abcdefab-');
+  inert[sheet] = inert[sheet].replace('33333333-','abcdefab-');
+  inert['docProps/core.xml'] = inert['docProps/core.xml'].replace('<dc:creator>','<dc:creator>OPAQUE_887').replaceAll('2020-','2024-');
+  inert['docProps/app.xml'] = inert['docProps/app.xml'].replace('<Company>','<Company>OPAQUE_236');
+  const opaque = await changed(inert);
+  assert.deepEqual(opaque.audit,result.audit);
+  assert.doesNotMatch(JSON.stringify(opaque),/OPAQUE|abcdefab/);
+  for (const [path,a,b] of [
+    [sst,'uniqueCount="7"','uniqueCount="8"'],[sst,'<t>Jan</t>','<r><t>Jan</t></r>'],
+    [sst,'>Feb<','>Jan<'],[sst,'>Feb<','>Jan <'],[sheet,'<v>4</v>','<v>5</v>'],
+    [sheet,'<v>3</v>','<v>03</v>'],[sheet,'<v>5</v>','<v>7</v>'],
+    [chain,'D4','D3'],[chain,'D3','B3'],[chain,'i="1"','i="2"'],[chain,'l="1"','s="1"'],
+    [chain,'<c r="D4" i="1"/>',''],[chain,'</calcChain>','<c r="D5" i="1"/></calcChain>'],
+    [sheet,'<v>40</v>','<v>45</v>'],[sheet,'<v>40</v>',''],[sheet,'<v>40</v>','<v>40.00000000000001</v>'],
+    [sheet,'<v>0.1</v>','<v>-0</v>'],[sheet,'B4-C4','B4-C2'],[sheet,'B3-C3','D2-C3'],
+    [sheet,'<f>','<f t="shared">'],[sheet,'<f>','<f t="array">'],[sheet,'B2-C2','NOW()'],
+    [sheet,'r="D2"','r="D2" s="0"'],[sheet,'r="B3"','r="B3" s="1"'],[sheet,'r="D2"','r="D2" cm="1"'],
+    [sheet,'<row r="2"','<row hidden="1" r="2"'],[sheet,'<row r="2"','<row r="2" ht="0"'],
+    [sheet,'<row r="3"','<row r="3" xmlns:q="urn:other" q:hidden="1"'],
+    [sheet,'<sheetData>','<cols><col min="1" max="1" hidden="1"/></cols><sheetData>'],
+    [sheet,'</sheetData>','</sheetData><autoFilter ref="A1:D4"/>'],
+    [sheet,'</sheetData>','</sheetData ><autoFilter ref="A1:D4"/><sheetData ></sheetData>'],
+    [sheet,'<v>100</v>','<f>10*10</f><v>100</v>'],[sheet,'<v>60</v>','<v>60</v><v>60</v>'],
+    [sheet,'<dimension ref="A1:D4"','<dimension ref="A1:D3"'],[sheet,'sqref="A1:D4"','sqref="A1:D3"'],
+    [sheet,'r="B2"','r="C2"'],[sheet,'dyDescent="0.2"','dyDescent="0"'],
+    ['xl/styles.xml','numFmtId="0"','numFmtId="9"'],['xl/styles.xml','<cellXfs count="1">','<cellXfs count="2"><xf numFmtId="4"/>'],
+    [links,'Target="calcChain.xml"','Target="external.xml"'],[links,'<Relationship ','<Relationship TargetMode="External" '],
+    [book,'<sheet name=','<sheet state="hidden" name='],[book,'<sheets>','<definedNames/><sheets>'],
+    [book,'<calcPr ','<calcPr fullPrecision="0" '],[book,'<sheets>','<externalReferences/><sheets>'],
+    [book,'url=""','url="" unknown="1"'],[book,'<x15ac:absPath','<x15ac:other'],
+    ['docProps/core.xml','<dc:creator>','<dc:creator><x/>'],['docProps/app.xml','>Sheet1<','>Other<'],
+    ['[Content_Types].xml','sheet.main+xml','sheet.macroEnabled.main+xml']
+  ]) {
+    const xml=parts[path].replace(a,b);
+    assert.notEqual(xml,parts[path]);
+    held(await changed({...parts,[path]:xml}));
+  }
+  held(await changed({...parts,'xl/vbaProject.bin':'no'}));
+  held(await changed({...parts,'xl/worksheets/sheet2.xml':parts[sheet]}));
+  held(await changed({...parts,'xl/externalLinks/externalLink1.xml':'no'}));
+  const noChain = {...parts};
+  delete noChain[chain];
+  held(await changed(noChain));
+  held(await changed(parts,{fields:fields.map((f,i)=>i===2?{...f,period:'FY2025'}:f)}),'dimension-mismatch');
+  held(await changed(parts,{fields:fields.map((f,i)=>i===0?{...f,scale:1000}:f)}),'dimension-mismatch');
+  // Regenerate the three variable data parts for both size limits.
+  for (const [count,operation] of [[1,'add'],[500,'sum'],[501,'sum']]) {
+    const rows=[],entries=[],labels=[];
+    const ref='A1:D'+(count+1);
+    for (let n=2;n<=count+1;n++) {
+      const formula=operation==='sum'?'SUM(B'+n+':C'+n+')':'B'+n+'+C'+n;
+      const row='<row r="'+n+'" spans="1:4" x14ac:dyDescent="0.2"><c r="A'+n+'" t="s"><v>'+(n+2)+'</v></c>';
+      rows.push(row+lit('B'+n,'0.05')+lit('C'+n,'0.05')+'<c r="D'+n+'"><f>'+formula+'</f><v>0.1</v></c></row>');
+      entries.push('<c r="D'+n+'" i="1"'+(n===2?' l="1"':'')+'/>');
+      labels.push('<si><t>Row '+n+'</t></si>');
+    }
+    const altered = {...parts};
+    altered[sheet] = parts[sheet].replaceAll('A1:D4',ref).replace(/<row r="2".*<\/sheetData>/,rows.join('')+'</sheetData>');
+    altered[chain] = parts[chain].replace(/<c r=.*<\/calcChain>/,entries.join('')+'</calcChain>');
+    altered[sst] = parts[sst].replaceAll('="7"','="'+(count+4)+'"').replace(/<si><t>Jan.*<\/sst>/,labels.join('')+'</sst>');
+    const r = await changed(altered,{operation,rowCount:count});
+    if (count===501) {held(r,'invalid-request');continue;}
+    assert.equal(r.status,'review-required',r.reason);
+    assert.equal(r.audit.length,count);
+    assert.equal(r.audit.at(-1).recomputed,0.1);
+    const mismatch = altered[sheet].replace('<v>0.05</v>','<v>0.1</v>').replace('<v>0.05</v>','<v>0.2</v>').replace('</f><v>0.1</v>','</f><v>0.3</v>');
+    held(await changed({...altered,[sheet]:mismatch},{operation,rowCount:count}),'binary64-disagreement');
+  }
+  console.log('Excel native-origin fixture, independent relationships/decimal, inert metadata and 1–500 rows passed. Held '+(holds-before)+' desktop cases.');
+}
+
 (async()=>{
   const parts = packageParts(), f = await file(parts);
   const selection = (await W.inspect(f)).sheets[0];
@@ -289,5 +414,6 @@ async function writerProof() {
   held(await review(f,{toJSON(){throw Error('never call')}}),'invalid-request');
   console.log('All three expressions, zero, signed amounts, exact fractions and 500 rows passed. Held '+holds+' cases with no partial audit.');
   await writerProof();
-  console.log('Total held across both profiles: '+holds);
+  await desktopProof();
+  console.log('Total held across three profiles: '+holds);
 })().catch(error=>{console.error(error);process.exitCode=1;});

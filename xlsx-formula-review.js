@@ -2,11 +2,13 @@
 // Standalone proof. Never turn an XLSX cache into a values-only worksheet,
 // a source proposal, or evidence of Excel having recently recalculated.
 const { createHash } = require('node:crypto');
+const { excelSelection, excelParts } = require('./xlsx-excel-formula-profile.js');
 const { archive } = require('./pptx-import.js');
 const { inspect } = require('./pptx-native-workbook.js');
 const { parseNumericEdit } = require('./pptx-revise.js');
 const { bind } = require('./metric-dependencies.js');
 const S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const descent = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac';
 const XMLNS = 'http://www.w3.org/2000/xmlns/';
 const maxBytes = 2 * 1024 * 1024;
 const check = (ok, reason) => { if (!ok) throw Error(reason); };
@@ -19,9 +21,10 @@ const attr = (n,k) => n.getAttribute(k);
 
 // Exact immediate structure. Do not find the first matching descendant.
 // The offline DOM adapter stores mixed text as _text and child _tail.
-function node(n, name, allowed = [], text = false, ns = S) {
+function node(n, name, allowed = [], text = false, ns = S, desktopRow = false) {
   check(n?.localName === name && n.namespaceURI === ns, 'unexpected-element');
   for (const a of n.attributes) {
+    if (desktopRow && a.namespaceURI === descent && a.localName === 'dyDescent') continue;
     check(a.namespaceURI === XMLNS || (a.namespaceURI == null && allowed.includes(a.localName)), 'unexpected-attribute');
   }
   if (text) {
@@ -135,6 +138,9 @@ async function openReview(blob) {
   check(input.size <= maxBytes,'oversized-source');
   const bytes = new Uint8Array(await input.arrayBuffer());
   const zip = archive(bytes,4*maxBytes);
+  if (zip.entries.has('xl/calcChain.xml') && zip.entries.has('xl/sharedStrings.xml')) {
+    return {zip,profile:'excel-native-general',selection:await excelSelection(zip,bytes)};
+  }
   if (zip.entries.has('xl/metadata.xml')) {
     return {zip,profile:'sheetjs-0.20.3',selection:await sheetJsSelection(zip,bytes)};
   }
@@ -157,16 +163,18 @@ function stringCell(cell, address, sheetjs) {
   const ts = sheetjs ? [inline] : node(inline,'is');
   check(ts.length === 1,'invalid-inline-string');
   node(ts[0],sheetjs ? 'v' : 't',[],true);
-  const value = ts[0].textContent;
+  return plainText(ts[0].textContent);
+}
+function plainText(value) {
   check(value && value.length <= 100 && value === value.trim() &&
     !/^[=+@-]|_x[\da-f]{4}_|[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/iu.test(value),'invalid-label');
   return value;
 }
 
 // Exact millionths from the XML digits, before Number conversion. Keep the
-// original profile's extra dyadic restriction. SheetJS decimals must round
+// original profile's extra dyadic restriction. All decimals must round
 // trip canonically as well as satisfy both independent arithmetic checks.
-function number(v, address, sheetjs) {
+function number(v, address, decimalProfile) {
   check(v, 'missing-number');
   node(v,'v',[],true);
   const raw = v.textContent;
@@ -177,22 +185,21 @@ function number(v, address, sheetjs) {
   const value = parseNumericEdit(raw);
   const digits = frac.replace(/0+$/,'');
   check(String(value) === whole + (digits ? '.'+digits : ''),'numeric-roundtrip');
-  if (!sheetjs) check(micros % 15625n === 0n && BigInt(value * 64) === micros / 15625n,'inexact-dyadic');
+  if (!decimalProfile) check(micros % 15625n === 0n && BigInt(value * 64) === micros / 15625n,'inexact-dyadic');
   return { micros, evidence:{address,raw,value} };
 }
-function numericParts(cell, address, sheetjs) {
+function numericParts(cell, address, decimalProfile) {
   const parts = node(cell,'c',['r','t']);
-  check(attr(cell,'r') === address && (sheetjs ? attr(cell,'t') === null : [null,'n'].includes(attr(cell,'t'))), 'numeric-cell-identity');
+  check(attr(cell,'r') === address && (decimalProfile ? attr(cell,'t') === null : [null,'n'].includes(attr(cell,'t'))), 'numeric-cell-identity');
   return parts;
 }
-function checkRow(cells, r, operation, sheetjs) {
-  const label = stringCell(cells[0],'A'+r,sheetjs);
+function checkRow(cells, r, operation, decimalProfile, label) {
   const [b,c] = ['B','C'].map((col,i) => {
-    const parts = numericParts(cells[i+1],col+r,sheetjs);
+    const parts = numericParts(cells[i+1],col+r,decimalProfile);
     check(parts.length === 1 && parts[0].localName === 'v','literal-precedent-required');
-    return number(parts[0],col+r,sheetjs);
+    return number(parts[0],col+r,decimalProfile);
   });
-  const address = 'D'+r, parts = numericParts(cells[3],address,sheetjs);
+  const address = 'D'+r, parts = numericParts(cells[3],address,decimalProfile);
   check(parts[0]?.localName === 'f','formula-required');
   check(parts.length > 1 && parts[1].localName === 'v' && parts[1].textContent.length,'missing-cache');
   check(parts.length === 2,'ambiguous-cache');
@@ -200,14 +207,14 @@ function checkRow(cells, r, operation, sheetjs) {
   const formula = parts[0].textContent;
   const expected = operation === 'sum' ? 'SUM(B'+r+':C'+r+')' : 'B'+r+(operation === 'add' ? '+' : '-')+'C'+r;
   check(formula === expected, 'unexpected-formula');
-  const cache = number(parts[1],address,sheetjs);
+  const cache = number(parts[1],address,decimalProfile);
   const sub = operation === 'subtract';
   const micros = sub ? b.micros-c.micros : b.micros+c.micros;
   const computed = sub ? b.evidence.value-c.evidence.value : b.evidence.value+c.evidence.value;
   check(cache.micros === micros,'stale-cache');
   check(Object.is(computed,cache.evidence.value),'binary64-disagreement');
   return { label, labelAddress:'A'+r, address, formula, precedents:[b.evidence,c.evidence],
-    cache:cache.evidence, recomputed:computed, ...(sheetjs ? {decimalMicros:String(micros)} : {ticks64:String(micros / 15625n)}) };
+    cache:cache.evidence, recomputed:computed, ...(decimalProfile ? {decimalMicros:String(micros)} : {ticks64:String(micros / 15625n)}) };
 }
 
 function worksheet(root, request, sheetjs) {
@@ -231,16 +238,65 @@ function worksheet(root, request, sheetjs) {
   check(children.length === 1,'unexpected-worksheet-structure');
   const rows = node(children[0],'sheetData');
   check(rows.length === request.rowCount+1,'incomplete-table');
+  return auditRows(rows,request,sheetjs);
+}
+
+// The desktop envelope is checked before parsing. Attributes below sheetData
+// are still untrusted. Only the observed row geometry hint is permitted.
+function desktopTable({root,sst,chain},request) {
+  const count = request.rowCount;
+  const items = node(sst,'sst',['count','uniqueCount']);
+  check(items.length === count+4 && attr(sst,'count') === String(items.length) &&
+    attr(sst,'uniqueCount') === String(items.length),'shared-string-count');
+  const strings = items.map(si=>{
+    const children = node(si,'si');
+    check(children.length === 1,'shared-string-shape');
+    node(children[0],'t',[],true);
+    return plainText(children[0].textContent);
+  });
+  check(new Set(strings).size === strings.length,'duplicate-shared-string');
+  // Membership only. The calculation chain never supplies a value.
+  const targets = node(chain,'calcChain');
+  check(targets.length === count,'chain-count');
+  targets.forEach((c,i)=>{
+    leaf(c,'c',['r','i','l']);
+    check(attr(c,'r') === 'D'+(i+2) && attr(c,'i') === '1' &&
+      attr(c,'l') === (i === 0 ? '1' : null),'chain-identity');
+  });
+  // The envelope pin masks the interior of sheetData. Verify the entire
+  // direct child inventory too, so a second sibling cannot hide in that slot.
+  const children = kids(root);
+  check(children.map(c=>c.localName).join('|') === 'dimension|sheetViews|sheetFormatPr|sheetData|pageMargins' &&
+    root.getElementsByTagNameNS('*','sheetData').length === 1,'desktop-sheet-structure');
+  const rows = node(children[3],'sheetData');
+  check(rows.length === count+1,'incomplete-table');
+  return auditRows(rows,request,false,strings);
+}
+
+function sharedCell(cell,address,index,strings) {
+  const parts = node(cell,'c',['r','t']);
+  check(attr(cell,'r') === address && attr(cell,'t') === 's' && parts.length === 1,'shared-cell');
+  node(parts[0],'v',[],true);
+  check(parts[0].textContent === String(index),'shared-string-index');
+  return strings[index];
+}
+function auditRows(rows,request,sheetjs,strings) {
   const labels = new Set(), audit = [];
   for (const [i,row] of rows.entries()) {
-    const cells = node(row,'row',['r']);
+    if (strings) {
+      const hints = [...row.attributes].filter(a=>a.namespaceURI === descent && a.localName === 'dyDescent');
+      check(hints.length === 1 && hints[0].value === '0.2' && attr(row,'spans') === '1:4','excel-row-format');
+    }
+    const cells = strings ? node(row,'row',['r','spans'],false,S,true) : node(row,'row',['r']);
     check(attr(row,'r') === String(i+1) && cells.length === 4,'row-identity');
     if (!i) {
-      const headers = cells.map((cell,j) => stringCell(cell,'ABCD'[j]+'1',sheetjs));
+      const headers = cells.map((cell,j) => strings ? sharedCell(cell,'ABCD'[j]+'1',j,strings) : stringCell(cell,'ABCD'[j]+'1',sheetjs));
       check(JSON.stringify(headers) === JSON.stringify(request.headers),'header-mismatch');
       continue;
     }
-    const item = checkRow(cells,i+1,request.operation,sheetjs);
+    const address = 'A'+(i+1);
+    const rowLabel = strings ? sharedCell(cells[0],address,i+3,strings) : stringCell(cells[0],address,sheetjs);
+    const item = checkRow(cells,i+1,request.operation,sheetjs || !!strings,rowLabel);
     const key = item.label.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
     check(key && !labels.has(key),'ambiguous-row');
     labels.add(key);
@@ -277,7 +333,9 @@ async function review(blob, raw) {
       Number.isInteger(request.rowCount) && request.rowCount > 0 && request.rowCount <= 500,'invalid-request');
     const {zip,profile,selection} = await openReview(blob);
     check(JSON.stringify(request.selection) === JSON.stringify(selection),'selection-mismatch');
-    const audit = worksheet(await zip.xml(selection.part),request,profile === 'sheetjs-0.20.3');
+    const audit = profile === 'excel-native-general'
+      ? desktopTable(await excelParts(zip,request.rowCount),request)
+      : worksheet(await zip.xml(selection.part),request,profile === 'sheetjs-0.20.3');
     reconcile(request,audit);
     return freeze({status:'review-required',canApply:false,profile,selection,headers:request.headers,
       fields:request.fields,operation:request.operation,rowCount:request.rowCount,audit,
