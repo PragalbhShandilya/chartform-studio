@@ -6574,6 +6574,23 @@ async function explicitRatioAssistant(prompt,signal,newSlide=false,expected=stat
  if(choice.kind!=='reviewed')return 'Ratio review cancelled. No chart changes were made.';
  return 'Reviewed '+command.numeratorHeader+' ÷ '+command.denominatorHeader+' as '+command.representation+' on slide '+(slide+1)+' at request time: '+choice.counts.defined+' defined rows, '+choice.counts.missing+' missing inputs, '+choice.counts.zeroDenominator+' zero denominators. Result reviewed separately; no chart edits or AI data send.';
 }
+async function explicitUnitScaleAssistant(prompt,signal,newSlide=false,expected=state){
+ const command=ChartformUnitScaleIntent.intent(prompt,state.headers);
+ if(command.kind==='other')return null;
+ if(command.kind==='held')return command.message;
+ if(expected!==state||state.locked===true||newSlide||isBlankAIConversation()||editingInfoChart||!['#ai','#studio'].includes(location.hash))return 'Open one complete ordinary current chart for the exact unit scale. No chart changes were made.';
+ requireAppliedChartDrafts();
+ const before=state,version=explicitSortStateVersion,route=location.hash,deck=slideDeck,slide=activeSlide,entry=deck[slide],mode=route==='#ai'?$('aiOutputMode').value:null,snapshot=JSON.stringify(state);
+ const current=(full=true)=>!signal?.aborted&&state===before&&version===explicitSortStateVersion&&slideDeck===deck&&activeSlide===slide&&deck[slide]===entry&&location.hash===route&&(route!=='#ai'||$('aiOutputMode').value===mode)&&!editingInfoChart&&state.locked!==true&&(!full||!hasFormulaDrafts()&&!hasWorkingDataDraft()&&JSON.stringify(state)===snapshot);
+ // Include exact original table and all metadata the provenance proof checks.
+ const fields=['type','headers','rows','infographic','_panelRowOrder','_panelColumns','complete','rowCount','skipPresentation','usesActiveChartRows','elementPositions','partEdits','motionElements','detachedLegends','legendPositions','manualInk','overlays','motionElementOrder','markers','colourRules','activeRules','queryAudit','readout','referenceImage','keepInk','comparisonFrom','comparisonTo','categoryOrder','sourceLinks','sourceRows','dataBases','categoryColorSlots','pointColors','seriesColors','legendNames','legendStyles','hiddenLegends','source','sourceNote','sourceRetrievedAt','link','webDataEdited'];
+ const project=structuredClone(Object.fromEntries(fields.filter(k=>Object.hasOwn(before,k)).map(k=>[k,before[k]])));
+ if(project.usesActiveChartRows===true||project.complete===false||project.infographic||!['bar','line','area','horizontal'].includes(project.type)||Object.hasOwn(project,'_panelRowOrder')||Object.hasOwn(project,'_panelColumns')||!Array.isArray(project.rows)||project.rows.length<1||project.rows.length>500||Object.hasOwn(project,'rowCount')&&project.rowCount!==project.rows.length)return 'Choose a complete ordinary current chart, not a partial table or panel. No scale table was calculated.';
+ const choice=await ChartformUnitScaleReview.review(command,project,signal,current);
+ if(choice.kind==='stale'||!current())return 'The current chart changed or the scale review was stopped. No current scale result is retained; review the current chart and try again.';
+ if(choice.kind!=='reviewed')return 'Scale review cancelled. No chart changes were made.';
+ return 'Reviewed '+command.sourceHeader+' → '+command.targetHeader+' on slide '+(slide+1)+' at request time: factor 10^'+choice.factorPower10+'; '+choice.counts.observed+' observed, '+choice.counts.missing+' missing, '+choice.counts.zeros+' true zeros. Exact stored decimal scale only; no exchange rate, chart edits or AI data send.';
+}
 // Browser chat includes the prompt just submitted. Bind recognized local
 // comparisons to their slide and schema, without persisting any data or IDs.
 const comparisonTurns=new WeakMap();
@@ -6602,6 +6619,7 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
  if(ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other')return explicitAggregateAssistant(prompt,signal,newSlide);
  if(ChartformExplicitSort.intent(prompt,state.headers).kind!=='other')return explicitSortAssistant(prompt,signal,newSlide);
  if(ChartformRatioIntent.intent(prompt,state.headers).kind!=='other')return explicitRatioAssistant(prompt,signal,newSlide);
+ if(ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other')return explicitUnitScaleAssistant(prompt,signal,newSlide);
  if(typeof chartGuidanceQuestion==='function'&&chartGuidanceQuestion(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
  const deckPlan=requestedDeck(prompt);
  if(deckPlan)return generateAIDeck(prompt,deckPlan,signal,progress);
@@ -7348,6 +7366,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
  if(ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other')return explicitAggregateAssistant(prompt,signal,newSlide,before);
  if(ChartformExplicitSort.intent(prompt,state.headers).kind!=='other')return explicitSortAssistant(prompt,signal,newSlide,before);
  if(ChartformRatioIntent.intent(prompt,state.headers).kind!=='other')return explicitRatioAssistant(prompt,signal,newSlide,before);
+ if(ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other')return explicitUnitScaleAssistant(prompt,signal,newSlide,before);
  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace for public research or open-ended requests. Pasted values, spreadsheet commands and supported edits work here.');
  progress('Processing request');
  const datasets=await aiUploadedDatasetContext(prompt,signal,progress);
@@ -8846,7 +8865,7 @@ $('aiForm').onsubmit=async event=>{
   setAITaskProgress(label,sources,task);
  };
  try{
-  const reply=attachment&&ChartformRatioIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local ratio. No chart changes were made.':attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
+  const reply=attachment&&ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local unit scale. No chart changes were made.':attachment&&ChartformRatioIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local ratio. No chart changes were made.':attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
   if(state!==before){aiHasResult=true;aiChartDismissed=false;}
   chatMessage('assistant',reply,true,research,checks);
   if(attachment&&aiImage===attachment&&state!==before)setAIImage(null);

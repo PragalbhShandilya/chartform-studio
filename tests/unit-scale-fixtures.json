@@ -1,0 +1,11 @@
+[
+ {"name":"millions-to-thousands","source":"millions","target":"thousands","values":[1.25,-2,0,null,3.125],"expected":["1250","-2000","0",null,"3125"]},
+ {"name":"thousands-to-billions","source":"thousands","target":"billions","values":[1,2,-3,0,null],"expected":["0.000001","0.000002","-0.000003","0",null]},
+ {"name":"units-to-millions","source":"units","target":"millions","values":[1000000,-10,1,null],"expected":["1","-0.00001","0.000001",null]},
+ {"name":"billions-to-units","source":"billions","target":"units","values":[1.2345,-0.000001,0],"expected":["1234500000","-1000","0"]},
+ {"name":"decimal-canonical","source":"millions","target":"thousands","values":[0.1,0.2,-0.3],"expected":["100","200","-300"]},
+ {"name":"tiny subnormal upscale","source":"millions","target":"thousands","values":[5e-324],"expected":["5e-321"]},
+ {"name":"tiny downside underflow","source":"thousands","target":"millions","values":[5e-324],"held":true},
+ {"name":"overflow cap","source":"millions","target":"thousands","values":[1e100],"held":true},
+ {"name":"all null","source":"units","target":"thousands","values":[null,null],"held":true}
+]
