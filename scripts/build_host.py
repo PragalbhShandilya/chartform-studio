@@ -6,7 +6,7 @@ import re
 import shutil
 from pathlib import Path
 
-from version_assets import ROOT, versioned_assets
+from version_assets import ROOT, versioned_assets, versioned_metric_worker
 
 CLIENT_ASSETS = (
     "index.html",
@@ -44,6 +44,9 @@ CLIENT_ASSETS = (
     "filter-oracle.js",
     "explicit-filter.js",
     "aggregate-arithmetic.js",
+    "metric-dependencies.js",
+    "metric-dependencies-worker.js",
+    "linked-metric-review-ui.js",
     "aggregate-current.js",
     "explicit-aggregate.js",
     "weighted-review.js",
@@ -163,7 +166,7 @@ def build(root: Path, output_dir: Path) -> Path:
 
     # Calculate asset versions in memory so a build leaves the checkout untouched.
     html, app = versioned_assets(root, (root / "index.html").read_bytes(), (root / "app.js").read_bytes())
-    versioned = {"index.html": html.decode("utf-8"), "app.js": app.decode("utf-8")}
+    versioned = {"index.html": html.decode("utf-8"), "app.js": app.decode("utf-8"), "metric-dependencies-worker.js": versioned_metric_worker(root).decode("utf-8")}
     assets = {
         "/" + name: {
             "content": versioned[name] if name in versioned else source(name),

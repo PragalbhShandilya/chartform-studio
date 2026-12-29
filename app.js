@@ -1924,6 +1924,8 @@ let selectedInfoBlocks=new Set(Array.isArray(recoveredStudio?.ui?.infographicSel
 const formulaDrafts=new Map(Object.entries(recoveredStudio?.ui?.formulaDrafts||{}).filter(([id,value])=>typeof value==='string'&&value.length<=1000));
 let editingInfoChart=recoveredStudio?.ui?.infographicEditing||null;
 let knownWorldBankReview=null;
+let linkedMetricReview=null,linkedMetricScopeEpoch=1;
+function invalidateLinkedMetricScope(){linkedMetricScopeEpoch++;linkedMetricReview?.onScopeChange();}
 let state=freshStudioProject(), templates=stored('chartform-templates',[]);
 let traceSession=null,traceEpoch=0,traceReview=null,traceObserver=null;
 let explicitSortStateVersion=0;
@@ -1954,6 +1956,7 @@ let slideDeck=[{}],activeSlide=0,removedSlide=null;
 let slideRange=null,rangeAnchor=null;
 function chosenSlides(){return slideRange||[activeSlide]}
 function chooseThumbnail(index,event){
+ invalidateLinkedMetricScope();
  if(traceSession)resetTraceSession();
  const extend=event.shiftKey,toggle=event.ctrlKey||event.metaKey;
  const anchor=rangeAnchor??activeSlide;
@@ -1985,6 +1988,7 @@ function readSlideDeck(deck,readProject){
  return {active:deck.active,slides:deck.slides.map((project,index)=>index===deck.active?{}:{project:readProject(project)})};
 }
 function installSlideDeck({active,slides}){
+ invalidateLinkedMetricScope();
  explicitSortStateVersion++;
  window.chartformDisconnect?.();
  activeSlide=active;
@@ -2120,6 +2124,7 @@ function identifyOverlays(overlays){
 // Install a complete snapshot. Undo and redo can return here with an existing history.
 // Changing the rows invalidates the playback cursor. A frame from the old table could point past the last row.
 function applyState(next,preserveRedo=false){
+ invalidateLinkedMetricScope();
  knownWorldBankReview?.onStateChange();
  if(traceSession)resetTraceSession();
  explicitSortStateVersion++;
@@ -3512,6 +3517,7 @@ function selectionItems(){
 }
 // Reflect the current selection in alignment and group styling controls.
 function refreshMultipleSelection(){
+ invalidateLinkedMetricScope();
  paintWhole();
  const root=chartExplorer.querySelector(':scope>svg');
  root?.querySelectorAll('.multi-selection-frame').forEach(node=>node.remove());
@@ -5037,6 +5043,29 @@ function knownWBEditor(readEpoch){
 }
 knownWorldBankReview=ChartformWorldBankReviewUI.mount({capture:knownWBCapture,isCurrent:knownWBCurrent,notice,makeEditor:knownWBEditor});
 window.addEventListener('hashchange',()=>{if(location.hash!=='#studio')knownWorldBankReview?.onStateChange()});
+function linkedMetricTarget(){
+ return knownWBTargetAllowed()&&!state.referenceImage&&!state.keepInk&&state.queryAudit==null&&
+  state.headers?.length===3&&state.complete!==false&&state.usesActiveChartRows!==true&&!Object.hasOwn(state,'_panelRowOrder')&&!Object.hasOwn(state,'_panelColumns');
+}
+function captureLinkedMetricReview(){
+ if(!linkedMetricTarget())throw Error('Current chart is not eligible.');
+ const table=ChartformAggregateCurrent.weightedSnapshot(state);
+ if(!table||table.headers.length!==3)throw Error('Current chart data is not eligible.');
+ const deck=slideDeck,index=activeSlide;
+ return {table,state,deck,index,entry:deck[index],entries:deck.slice(),version:explicitSortStateVersion,
+  scopeEpoch:linkedMetricScopeEpoch,draftVersion:sheetDraftVersion,snapshot:JSON.stringify(table)};
+}
+function linkedMetricCurrent(t){
+ try{
+  const v=captureLinkedMetricReview();
+  return v.state===t.state&&v.version===t.version&&v.scopeEpoch===t.scopeEpoch&&v.draftVersion===t.draftVersion&&
+   v.snapshot===t.snapshot&&v.deck===t.deck&&v.index===t.index&&v.entry===t.entry&&
+   v.entries.length===t.entries.length&&v.entries.every((e,i)=>e===t.entries[i]);
+ }catch{return false;}
+}
+linkedMetricReview=ChartformLinkedMetricReview.mount({capture:captureLinkedMetricReview,isCurrent:linkedMetricCurrent,notice,
+ workerUrl:'./metric-dependencies-worker.js?v=a715ef6a9e3a'});
+
 const datasetFiles=new Map();
 const datasetRequests=new Map();
 let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
@@ -7613,6 +7642,7 @@ let wasWorkspace=false,aiHasResult=Boolean(recoveredStudio?.aiHasResult);
 // Switch between Home, Templates, Studio and AI. Handle leaving the workspace before showing another view.
 // The pages share one document. The hash identifies the destination, while JavaScript decides which view is visible.
 function showRoute(focus=false){
+ invalidateLinkedMetricScope();
  if(traceSession&&location.hash!=='#studio')resetTraceSession();
  const fullData=location.hash==='#data';
  const inStudio=location.hash==='#studio'||fullData;
@@ -7674,6 +7704,7 @@ function openSlideActions(index,button,event){
 // Rebuild thumbnails and active-slide feedback after edits or reordering.
 // Thumbnails represent individual slides. Use the slide snapshot for each preview so one edit cannot repaint every slide identically.
 function renderSlideStrip(){
+ invalidateLinkedMetricScope();
  if($('studioView').hidden||$('studioView').classList.contains('full-data'))return;
  $('slideCounter').textContent=(activeSlide+1)+' of '+slideDeck.length;
  $('slideBack').disabled=activeSlide===0;
@@ -7762,6 +7793,7 @@ function storeCurrentSlide(){
  slideDeck[activeSlide]={roomId:slideDeck[activeSlide].roomId,project:state,undo:[...undoStack],redo:[...redoStack],baseline};
 }
 function clearSlideEditor(){
+ invalidateLinkedMetricScope();
  knownWorldBankReview?.onStateChange();
  if($('liveEditor'))$('liveEditor').hidden=true;
  persistedSheetDraft=null;
@@ -13736,6 +13768,7 @@ function refreshSheetPreview(dirty){
 
 }
 function saveSheetDraft(){
+ invalidateLinkedMetricScope();
  if(traceSession)resetTraceSession();
  pendingSheetCut=null;
  paintCellSelection();
@@ -13758,6 +13791,7 @@ function saveSheetDraft(){
  }
 }
 function clearSheetDraft(){
+ invalidateLinkedMetricScope();
  if(persistedSheetDraft?.base===sheetBase)persistedSheetDraft=null;
  persistStudioRecovery();
  try{

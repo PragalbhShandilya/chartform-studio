@@ -34,10 +34,16 @@ class VersionAssetsTests(unittest.TestCase):
                 (root / name).parent.mkdir(exist_ok=True)
                 (root / name).write_bytes(b"// Bytes to hash\r\n")
             (root / "studio-recovery.js").write_bytes(recovery)
+            linked_worker = b"importScripts('./aggregate-arithmetic.js', './metric-formulas.js', './metric-dependencies.js');\r\n"
+            (root / "metric-dependencies-worker.js").write_bytes(linked_worker)
+            dependency = b"// linked reference core\r\n"
+            (root / "metric-dependencies.js").write_bytes(dependency)
+
 
             html = b'<script src="./app.js?v=old"></script>\r\n<script src="./statistics.js"></script>\r\n'
             app = (
                 b"new Worker('./datasets-worker.js?v=old');\r\n"
+                b"new Worker('./metric-dependencies-worker.js?v=old');\r\n"
                 b"// BEGIN INFOGRAPHIC ENGINE\nold infographic\n// END INFOGRAPHIC ENGINE\r\n"
                 b"// BEGIN RECOVERY FALLBACK\nold recovery\n// END RECOVERY FALLBACK\r\n"
             )
@@ -51,11 +57,19 @@ class VersionAssetsTests(unittest.TestCase):
             self.assertIn(b"Asset versions are stale", stale.stderr)
             self.assertEqual(html_path.read_bytes(), html)
             self.assertEqual(app_path.read_bytes(), app)
+            self.assertEqual((root / "metric-dependencies-worker.js").read_bytes(), linked_worker)
 
             subprocess.run(command, check=True, capture_output=True)
             worker_version = hashlib.sha256(worker).hexdigest()[:12].encode()
+            expected_linked = linked_worker
+            for name in ("aggregate-arithmetic.js", "metric-formulas.js", "metric-dependencies.js"):
+                value = hashlib.sha256((root / name).read_bytes()).hexdigest()[:12].encode()
+                expected_linked = expected_linked.replace(name.encode(), name.encode() + b"?v=" + value)
+            linked_version = hashlib.sha256(expected_linked).hexdigest()[:12].encode()
+            self.assertEqual((root / "metric-dependencies-worker.js").read_bytes(), expected_linked)
             expected_app = (
                 b"new Worker('./datasets-worker.js?v=" + worker_version + b"');\r\n"
+                b"new Worker('./metric-dependencies-worker.js?v=" + linked_version + b"');\r\n"
                 b"// BEGIN INFOGRAPHIC ENGINE\n" + formulas + b"\n" + infographics
                 + b"\n// END INFOGRAPHIC ENGINE\r\n"
                 b"// BEGIN RECOVERY FALLBACK\n{\nconst recoveryAPI=()=>{};\r\n"
@@ -129,6 +143,14 @@ const app = await (await request('/app.js')).text();
 assert.equal(app.match(/\/\/ BEGIN INFOGRAPHIC ENGINE/g).length, 1);
 assert.equal(app.match(/\/\/ BEGIN RECOVERY FALLBACK/g).length, 1);
 assert.match(app, /\.\/datasets-worker\.js\?v=[0-9a-f]{12}/);
+assert.match(app, /\.\/metric-dependencies-worker\.js\?v=[0-9a-f]{12}/);
+assert.match(html, /\.\/linked-metric-review-ui\.js\?v=[0-9a-f]{12}/);
+for (const asset of ['metric-dependencies-worker.js','metric-dependencies.js','linked-metric-review-ui.js']) {
+    const response = await request('/' + asset);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), await readFile(join(process.argv[3], asset), 'utf8'));
+}
+
 const vendorAsset = 'vendor/LICENSE.jspdf.txt';
 assert.equal(
     await (await request('/' + vendorAsset)).text(),
