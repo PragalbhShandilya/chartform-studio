@@ -4937,6 +4937,23 @@ knownWorldBankReview=ChartformWorldBankReviewUI.mount({capture:knownWBCapture,is
  if(update(patch)===false)throw Error('Unlock the selected chart before replacing it.');
  const after=state,version=explicitSortStateVersion,scope={...snapshot.scope,projectRevision:version};
  return {scope,chart:{headers:after.headers,rows:after.rows},current:()=>state===after&&explicitSortStateVersion===version&&slideDeck===snapshot.deck&&activeSlide===snapshot.index&&slideDeck[activeSlide]===snapshot.entry&&knownWBTargetAllowed()};
+},applyRefresh:(snapshot,authorized,endpoint)=>{
+ // The authorized immutable replacement is consumed synchronously, once.
+ // Same chart, exact cohort/order, exact source/unit and receipt scope.
+ if(!knownWBCurrent(snapshot)||authorized.kind!=='oneShotCompleteWorldBankRefreshAuthorization'||authorized.reviewEpoch!==snapshot.scope.requestEpoch||authorized.scope.chartId!==snapshot.scope.chartId||authorized.scope.projectRevision!==snapshot.scope.projectRevision||authorized.request.endpoint!==endpoint||state.type!=='line'||state.source!=='World Bank · '+authorized.request.indicatorId||state.yTitle!==authorized.profile.unit||state.sourceLinks?.length!==1||state.sourceLinks[0].url!==endpoint||state.sourceRetrievedAt!==authorized.originalLocalFetchedAt||!sameTableEntries(state.headers,authorized.headers)||state.rows.length!==authorized.rows.length||state.rows.some((r,i)=>r[0]!==authorized.rows[i][0])||sameTableEntries(state.rows,authorized.rows))return false;
+ const old=state,version=explicitSortStateVersion,oldUndo=undoStack.slice(),oldRedo=redoStack.slice(),store=workspaceStorage(),saved=store.getItem('chartform-project');
+ // Explicitly preserve all row-indexed visual metadata and source attribution
+ // otherwise the generic editor classifies row replacement as a manual edit.
+ const patch={rows:structuredClone(authorized.rows),sourceLinks:old.sourceLinks,sourceRows:old.sourceRows,sourceRetrievedAt:authorized.currentLocalFetchedAt,sourceNote:'Source: World Bank · Reported update '+authorized.currentProviderReportedMetadata.lastUpdated,webDataEdited:false,dataBases:old.dataBases,pointColors:old.pointColors,categoryColorSlots:old.categoryColorSlots,motionElements:old.motionElements,motionElementOrder:old.motionElementOrder,detachedLegends:old.detachedLegends,markers:old.markers,queryAudit:old.queryAudit};
+ try{if(update(patch)===false||!sameTableEntries(state.rows,authorized.rows)||state.sourceRetrievedAt!==authorized.currentLocalFetchedAt)throw Error('Refresh was refused.');return true}
+ catch(error){
+  // Synchronous update failures (even after a partial state installation)
+  // restore the exact prior chart and history; old source session stays retired.
+  state=old;explicitSortStateVersion=version;undoStack.splice(0,undoStack.length,...oldUndo);redoStack.splice(0,redoStack.length,...oldRedo);
+  try{if(saved===null)store.removeItem('chartform-project');else store.setItem('chartform-project',saved)}catch{}
+  try{render();persistStudioRecovery()}catch{}
+  return false
+ }
 }});
 window.addEventListener('hashchange',()=>{if(location.hash!=='#studio')knownWorldBankReview?.onStateChange()});
 const datasetFiles=new Map();

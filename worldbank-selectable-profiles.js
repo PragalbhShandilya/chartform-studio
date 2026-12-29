@@ -47,7 +47,7 @@ async function validate(input,rawBytes,responseURL,fetchedAt){
  return freeze({...r,profile:{indicatorId:req.indicatorId,label:p.label,unit:p.unit,decimalMetadata:p.decimal,domain:p.domain,allowedCountries:p.countries,observedYears:[p.start,p.end],observedSampleSHA256:p.observedSampleSHA256},localFetchedAt:fetchedAt,validationBasis:'Strict response profile and complete exact selected grid; observed sample hashes are not proof of all selectable subset requests or source authenticity.'})
 }
 function createSession(){
- const kernel=K.createSession(),issued=new WeakMap(),bound=new WeakMap();
+ const kernel=K.createSession(),issued=new WeakMap(),bound=new WeakMap(),refreshReviews=new WeakMap(),latest=new WeakMap();
  function guard(args,captured,objects,raw){
   const stable=()=>stableArgs(args,captured,objects,raw);
   return ()=>{if(!stable()||typeof captured.current!=='function'||captured.current()!==true||!stable())fail('Guarded caller source, chart or review scope changed.');return true}
@@ -78,7 +78,46 @@ function createSession(){
   if(checked.rawSHA256!==r.currentRawSHA256)fail('Guarded raw response changed.');current();
   return freeze({...r,profile:checked.profile,originalLocalFetchedAt:rec.source.localFetchedAt,currentLocalFetchedAt:checked.localFetchedAt,validationBasis:checked.validationBasis})
  }
- return Object.freeze({previewNew,bindCreated,previewRefresh});
+ // New standalone, explicit complete-cohort review and single-use authorization.
+ // The caller later applies the returned replacement synchronously using its
+ // current undo-aware chart mutation; this prototype never writes chart state.
+ async function previewRefreshForApproval(args){
+  const a=captureArgs(args,['binding','chart','scope','rawBytes','responseURL','fetchedAt','current','approvedReviewOnly','reviewEpoch']),rec=bound.get(a.binding);
+  if(!rec)fail('Current guarded session binding required.');
+  const previous=latest.get(a.binding);if(!Number.isSafeInteger(a.reviewEpoch)||a.reviewEpoch<=rec.scope.requestEpoch||previous&&a.reviewEpoch<=previous.epoch)fail('Fresh increasing review epoch required.');
+  // Starting another valid epoch irrevocably invalidates any prior review.
+  const ticket={epoch:a.reviewEpoch};latest.set(a.binding,ticket);
+  const chart=freeze(witness(a.chart)),scope=freeze(witness(a.scope));if(a.approvedReviewOnly!==true||!equalWitness(scope,rec.scope)||!equalWitness(chart,rec.chart)||!isBytes(a.rawBytes)||!validTime(a.fetchedAt)||a.fetchedAt<=rec.source.localFetchedAt)fail('Fresh exact bound chart, source receipt time and scope required.');
+  const raw=new Uint8Array(a.rawBytes),current=guard(args,a,{chart,scope},raw);
+  const live=()=>{if(latest.get(a.binding)!==ticket||bound.get(a.binding)!==rec)fail('Refresh review superseded or session retired.');current();if(latest.get(a.binding)!==ticket||bound.get(a.binding)!==rec)fail('Refresh review superseded or session retired.');return true};
+  live();
+  const reviewed=await previewRefresh({binding:a.binding,chart,scope,rawBytes:raw,responseURL:a.responseURL,fetchedAt:a.fetchedAt,current:live,approvedReviewOnly:true});live();
+  if(reviewed.originalRawSHA256!==a.binding.rawSHA256||reviewed.originalLocalFetchedAt!==a.binding.localFetchedAt||reviewed.currentLocalFetchedAt!==a.fetchedAt||reviewed.profile.indicatorId!==rec.request.indicatorId||reviewed.profile.unit!==rec.source.profile.unit||reviewed.currentProviderReportedMetadata.lastUpdated<rec.source.providerReportedMetadata.lastUpdated||!equalWitness(reviewed.headers,witness(rec.chart.headers)))fail('Guarded source identity or unit changed.');
+  const changed=reviewed.groups.filter(g=>g.status!=='unchanged'),canAuthorize=changed.length>0&&reviewed.currentCoverage.numeric>0;
+  const result=freeze({...reviewed,kind:'completeKnownWorldBankRefreshApprovalReview',reviewEpoch:a.reviewEpoch,changedCount:changed.length,unchangedCount:reviewed.groups.length-changed.length,canAuthorize,wholeApproval:false,canApply:false});
+  // Private original arguments + exact raw bytes + immutable result. Never
+  // accept a deserialized review, externally supplied groups, or copied binding.
+  refreshReviews.set(result,{a,args,scope,chart,raw,ticket,rec,live,changed});return result
+ }
+ function authorizeRefresh(args){
+  const a=captureArgs(args,['review','binding','chart','scope','rawBytes','responseURL','fetchedAt','reviewEpoch','current','approvals','wholeApproved']),v=refreshReviews.get(a.review);
+  if(!v||!a.review.canAuthorize||a.wholeApproved!==true||a.binding!==v.a.binding||a.chart!==v.a.chart||a.scope!==v.a.scope||a.rawBytes!==v.a.rawBytes||a.responseURL!==v.a.responseURL||a.fetchedAt!==v.a.fetchedAt||a.reviewEpoch!==v.a.reviewEpoch||latest.get(a.binding)!==v.ticket||bound.get(a.binding)!==v.rec)fail('Current complete changed-cohort review and explicit whole approval required.');
+  const approvals=freeze(witness(a.approvals));const expected=v.changed.map(g=>({id:g.id,before:g.before,after:g.after,checked:true}));
+  // An exact ordered approval list covers every changed cell once, no
+  // unchecked/missing/extra group, no unchanged acknowledgement masquerade.
+  if(!equalWitness(approvals,witness(expected)))fail('All exact changed observations require fresh individual approval.');
+  const current=guard(args,a,{chart:v.chart,scope:v.scope,approvals},v.raw);
+  const check=()=>{v.live();current();if(!stableArgs(v.args,v.a,{chart:v.chart,scope:v.scope},v.raw)||!stableArgs(args,a,{chart:v.chart,scope:v.scope,approvals},v.raw)||latest.get(a.binding)!==v.ticket||bound.get(a.binding)!==v.rec)fail('Refresh witness or approval changed.');};
+  check();
+  const r=a.review,result=freeze({kind:'oneShotCompleteWorldBankRefreshAuthorization',scope:v.scope,reviewEpoch:r.reviewEpoch,request:r.request,profile:r.profile,headers:r.headers,rows:r.rows,originalRawSHA256:r.originalRawSHA256,currentRawSHA256:r.currentRawSHA256,originalLocalFetchedAt:r.originalLocalFetchedAt,currentLocalFetchedAt:r.currentLocalFetchedAt,currentProviderReportedMetadata:r.currentProviderReportedMetadata,changedCount:r.changedCount,unchangedCount:r.unchangedCount,coverage:r.currentCoverage,retireBinding:true});
+  check();
+  // Consume and retire old binding before returning. No silent rebind; a
+  // subsequent refresh cannot reuse this source session or prior approvals.
+  refreshReviews.delete(a.review);latest.delete(a.binding);bound.delete(a.binding);return result
+ }
+ function cancelRefresh(binding,reviewEpoch){const t=latest.get(binding);if(!t||t.epoch!==reviewEpoch||!bound.has(binding))return false;latest.set(binding,{epoch:reviewEpoch,cancelled:true});return true}
+ function invalidateRefresh(binding){if(bound.has(binding)){latest.delete(binding);bound.delete(binding);return true}return false}
+ return Object.freeze({previewNew,bindCreated,previewRefresh,previewRefreshForApproval,authorizeRefresh,cancelRefresh,invalidateRefresh});
 }
 const A=Object.freeze({registry,request,validate,createSession});if(common)module.exports=A;else root.ChartformWorldBankSelectableProfiles=A;
 })(globalThis);
