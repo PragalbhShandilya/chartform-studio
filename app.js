@@ -6528,6 +6528,33 @@ async function explicitFilterAssistant(prompt,signal,newSlide=false,expected=sta
  if(!sameTableEntries(state.rows,result.proposed.rows))throw Error('The local filter could not be applied. Review the current chart.');
  return 'Filtered '+command.name+' '+command.symbol+' '+command.spec.threshold+'. '+result.proof.rowOrder.length+' rows retained in original order, with any existing row source evidence and other columns preserved.';
 }
+// Evaluate exact current raw table locally; never use the truncated AI context.
+// A saved answer describes the request-time chart, not a standing live value.
+async function explicitAggregateAssistant(prompt,signal,newSlide=false,expected=state){
+ const command=ChartformExplicitAggregate.intent(prompt,state.headers);
+ if(command.kind==='other')return null;
+ if(command.kind==='held')return command.message;
+ if(expected!==state||newSlide||isBlankAIConversation()||editingInfoChart||!['#ai','#studio'].includes(location.hash))return 'Open one complete ordinary current chart and ask again. No aggregate was calculated.';
+ requireAppliedChartDrafts();
+ const before=state,version=explicitSortStateVersion,route=location.hash,deck=slideDeck,slide=activeSlide,entry=deck[slide],mode=route==='#ai'?$('aiOutputMode').value:null,snapshot=JSON.stringify(state);
+ const current=()=>!signal?.aborted&&state===before&&version===explicitSortStateVersion&&slideDeck===deck&&activeSlide===slide&&deck[slide]===entry&&location.hash===route&&(route!=='#ai'||$('aiOutputMode').value===mode)&&!editingInfoChart&&!hasFormulaDrafts()&&!hasWorkingDataDraft()&&JSON.stringify(state)===snapshot;
+ // Yield before evaluating to let pending current-chart edits settle.
+ await new Promise(resolve=>setTimeout(resolve,0));
+ if(!current())return 'The current chart changed or the request was stopped. No aggregate was calculated; ask again on the current chart.';
+ // Exact selected fields, not normalized/sanitized provider context or inferred source.
+ const chart=Object.fromEntries(['type','headers','rows','infographic','_panelRowOrder','_panelColumns','complete','usesActiveChartRows','skipPresentation','rowCount','sourceLinks','sourceRows'].filter(k=>Object.hasOwn(before,k)).map(k=>[k,before[k]]));
+ const evidence=ChartformAggregateCurrent.aggregateCurrent(chart,command.spec);
+ if(!current())return 'The current chart changed. No aggregate was calculated; ask again.';
+ if(evidence.status!=='verified'||evidence.canApply!==false){
+  const reason={'all-selected-values-missing':'All selected values are missing.','category-not-found':'No exact matching category is present.','category-label-ambiguous':'The category matches ambiguous near-identical labels.','complete-ordinary-current-chart-required':'Choose a complete ordinary current chart, not a partial table or panel.','invalid-exact-chart-table':'A complete exact numeric table with unique headers is required.','source-evidence-incomplete':'Current source associations are incomplete.','source-evidence-unverified':'Current source associations cannot be verified.'}[evidence.reason]||'The current table or request could not be verified.';
+  return reason+' No aggregate was calculated.';
+ }
+ const r=evidence.results,operation=evidence.operation==='sum'?'Arithmetic sum':'Unweighted arithmetic mean',scope=evidence.scope==='category'?'category “'+evidence.category+'” (every exact matching row)':'all current table rows';
+ const label='Slide '+(slide+1)+(typeof before.title==='string'&&before.title?' — '+before.title.slice(0,120):'');
+ const result=operation+' of '+evidence.metric+' for '+scope+': '+(r.displayApproximate?'approximately ':'')+r.display+'. '+r.observed+' observed, '+r.missing+' missing (excluded), '+r.zeros+' zero (included) across '+r.cohortSize+' selected rows.';
+ const source=chart.sourceRows?.length?evidence.linkedRows+' selected rows have existing source associations; '+evidence.unlinkedRows+' do not.':'Calculated from the stored chart table only; no row-level source evidence claimed.';
+ return label+' (request-time values). '+result+' '+(evidence.operation==='sum'?'Arithmetic sum only; additivity is not established.':'Each observed row has equal weight.')+' Stored column scale; no unit conversion or independently verified unit. Calculated from stored decimal number strings, rounded to 12 significant digits when necessary, not original spreadsheet precision. '+source+' No chart edits or AI data send.';
+}
 // Browser chat includes the prompt just submitted. Bind recognized local
 // comparisons to their slide and schema, without persisting any data or IDs.
 const comparisonTurns=new WeakMap();
@@ -6553,6 +6580,7 @@ function localComparison(prompt,history){
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
  if(ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other')return explicitFilterAssistant(prompt,signal,newSlide);
+ if(ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other')return explicitAggregateAssistant(prompt,signal,newSlide);
  if(ChartformExplicitSort.intent(prompt,state.headers).kind!=='other')return explicitSortAssistant(prompt,signal,newSlide);
  if(typeof chartGuidanceQuestion==='function'&&chartGuidanceQuestion(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
  const deckPlan=requestedDeck(prompt);
@@ -7297,6 +7325,7 @@ async function requestChartResult(payload,signal,progress){
 }
 async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
  if(ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other')return explicitFilterAssistant(prompt,signal,newSlide,before);
+ if(ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other')return explicitAggregateAssistant(prompt,signal,newSlide,before);
  if(ChartformExplicitSort.intent(prompt,state.headers).kind!=='other')return explicitSortAssistant(prompt,signal,newSlide,before);
  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace for public research or open-ended requests. Pasted values, spreadsheet commands and supported edits work here.');
  progress('Processing request');
@@ -8796,7 +8825,7 @@ $('aiForm').onsubmit=async event=>{
   setAITaskProgress(label,sources,task);
  };
  try{
-  const reply=attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
+  const reply=attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
   if(state!==before){aiHasResult=true;aiChartDismissed=false;}
   chatMessage('assistant',reply,true,research,checks);
   if(attachment&&aiImage===attachment&&state!==before)setAIImage(null);
