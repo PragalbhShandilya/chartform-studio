@@ -108,7 +108,7 @@ ASSETS = {
             "pptx-native-frame-xlsx-batch.js",
             "pptx-native-large-xlsx-batch.js",
             "pptx-native-large-report-recipe.js",
-            "pptx-native-xlsx-batch-ui.js",
+            "pptx-native-xlsx-batch-ui.js", "pptx-native-two-workbook-report.js", "pptx-native-two-workbook-ui.js",
             "deck-export.js",
             "infographics.js",
             "metric-formulas.js",
