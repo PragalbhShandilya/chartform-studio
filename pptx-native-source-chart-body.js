@@ -5,6 +5,7 @@
  'use strict';
  const common=typeof module!=='undefined'&&module.exports;
  const Import=common?require('./pptx-import.js'):root.PptxImport,Revision=common?require('./pptx-revise.js'):root.PptxRevision,Workbook=common?require('./pptx-native-workbook.js'):root.PptxNativeWorkbook,Mixed=common?require('./pptx-native-mixed.js'):root.PptxNativeMixed,Two=common?require('./pptx-native-two-series-xlsx.js'):root.PptxNativeTwoSeriesXlsx;
+ const Claim=common?require('./claim-audit.js'):root.ChartformClaimAudit,Binding=common?require('./claim-review-binding.js'):root.ChartformClaimReviewBinding;
  const MiB=1024*1024,maxOriginal=8*MiB,maxExpanded=24*MiB,maxSource=2*MiB,maxRows=200,template='metric-category-value-unit-period-v1',kind='nativeSourceBoundChartAndBody';
  const fail=m=>{throw Error(m)},keys=(v,k)=>v&&typeof v==='object'&&!Array.isArray(v)&&Reflect.ownKeys(v).length===k.length&&k.every(n=>Object.hasOwn(Object.getOwnPropertyDescriptor(v,n)||{},'value'));
  const ownDense=a=>Array.isArray(a)&&Reflect.ownKeys(a).length===a.length+1&&Array.from({length:a.length},(_,i)=>Object.getOwnPropertyDescriptor(a,String(i))).every(d=>d&&Object.hasOwn(d,'value'));
@@ -82,7 +83,7 @@
    source:{selection:source.selection,mappingEvidence:Workbook.mappingEvidence(table,t.mapping,'general'),mapping:source.sourceProposal.mapping,planSHA256:source.sourceProposal.planSHA256,selectedTextSHA256:source.sourceProposal.sourceSHA256,summary:source.sourceProposal.summary},
    narrative:{template,category:n.category,metric:m.seriesName,unit:m.chartUnit,oldPeriod:n.oldPeriod,newPeriod:m.sourcePeriod,sourceRecord:cell.sourceRecord,sourceColumn:cell.sourceColumn,sourceHeader:cell.sourceHeader,raw:cell.raw,beforeValue:cell.before,afterValue:cell.after,beforeText:before,afterText:after},
    candidates,warnings:['Units and periods are user-confirmed labels, not independently verified. No conversion, rounding or AI judgment.','Only this exact neutral metric callout and selected series change; all other text and content stay unchanged.']});
-  check();return {...cur,mixedInput,mixedProposal,proposal,engine};
+  check();return {...cur,mixedInput,mixedProposal,proposal,engine,plan,table};
  }
  async function preview(p,x,input,{JSZip=root.JSZip}={}){const check=deadline(),c=await prepare(p,x,input,check,JSZip);await fresh(p,x,c,check);return c.proposal}
  function approvedIds(ids,wanted=null){return Workbook.validateApprovalIds(ids,wanted,{requireAll:wanted!==null,message:'Explicitly approve every source-bound chart value and the exact body change.'})}
@@ -202,6 +203,46 @@
   await fresh(p,x,c,check);return {...result,verifiedUnchangedParts:untouched,verifiedUnchangedWorkbookParts:inner,verifiedUnchangedSecondSeries:{series:after.series,verifiedRows:after.verifiedRows,seriesSHA256:after.seriesSHA256,cellSHA256:after.cellSHA256}};
  }
  const withUnchangedSecond=Object.freeze({preview:unchangedPreview,stageSelection:unchangedStage,revise:unchangedRevise});
- const api=Object.freeze({preview,stageSelection,revise,withTwoSeries,withUnchangedSecond});
+ // Read-only quantitative claim review uses the entire verified cohort, not
+ // the changed-value subset. It is separately requested and never feeds stage
+ // or revision, and it makes no inference about prose, units or chronology.
+ const columnLabel=n=>{let out='';for(;n>0;n=Math.floor((n-1)/26))out=String.fromCharCode(65+(n-1)%26)+out;return out};
+ async function auditClaim(p,x,input,reviewed,request,{JSZip=root.JSZip}={}){
+  const t=clone(input),r=clone(request),review=clone(reviewed),check=deadline();
+  if(!Claim?.auditClaim||!Binding?.captureClaimReview||!keys(r,['claim','orderConfirmed','requestEpoch','mode'])||!Number.isSafeInteger(r.requestEpoch)||r.requestEpoch<0||typeof r.orderConfirmed!=='boolean'||!['single','two','unchangedSecond'].includes(r.mode)||!r.claim||typeof r.claim.kind!=='string'||(r.mode==='single')!==!Object.hasOwn(t,'secondMapping'))fail('Choose a structured claim against the exact current reviewed source scope.');
+  const trends=['strictlyIncreasing','strictlyDecreasing','flat'],isTrend=trends.includes(r.claim.kind);
+  if(isTrend&&r.orderConfirmed!==true)fail('Explicitly confirm original chart category order as chronological for this trend claim.');
+  if(r.claim.kind==='change'){
+   const percent=['%','percent','percentage'].includes(String(t.mapping?.sourceUnit).toLowerCase());
+   if(r.claim.unit!==(percent?'percent':'number'))fail('Explicit raw claim unit must match the previously declared chart and source unit; no unit conversion or inference.');
+  }
+  const c=await (r.mode==='single'?prepare(p,x,t,check,JSZip):r.mode==='two'?prepareTwo(p,x,t,check,JSZip):prepareUnchanged(p,x,t,check,JSZip));
+  if(!same(c.proposal,review))fail('The exact current source preview changed; review again before checking a claim.');
+  const m=t.mapping,i=t.chart.identity,plan=c.plan,table=c.table,source=await Workbook.preview(plan,c.source,t.selection,m),sourceSummary=source.sourceProposal.summary;
+  if(!same(plan.identity,i)||!same(table.selection,t.selection)||!same(source.selection,t.selection)||source.sourceSHA256!==c.sourceSHA256||!same(source.sourceProposal.mapping,m)||sourceSummary.matched!==table.rows.length||sourceSummary.changed+sourceSummary.unchanged!==table.rows.length||table.rows.length<2||table.rows.length>maxRows)fail('Full exact General source cohort is not available for a claim.');
+  const native=plan.series.filter(s=>s.id===m.seriesId&&s.name===m.seriesName&&s.formula===m.formula);
+  if(native.length!==1||native[0].values.length!==table.rows.length||native[0].categories.length!==table.rows.length||native[0].sourceErrors.some(e=>e!==null)||native[0].values.some(v=>!Revision.validNativeNumber(v)||Object.is(v,-0)))fail('All original native series values must be independently verified finite values; blanks cannot be interpreted as zero.');
+  const series=native[0],binding={seriesId:m.seriesId,seriesName:m.seriesName,formula:m.formula},sameSlide=i.slideNumber===t.body.identity.slideNumber,proof=await (sameSlide?Revision.verifyUnchangedSeriesFrameCells(c.original,t.chart.frameIdentity,binding,{geometry:t.chart.geometry,body:t.body}):Revision.verifyUnchangedSeriesCells(c.original,i,binding)),range=Import.range(m.formula);
+  if(!same(proof.identity,sameSlide?t.chart.frameIdentity:i)||!same(proof.series,binding)||proof.verifiedRows!==table.rows.length||!same(proof.cellSHA256.map(x=>x.address),range.cells))fail('Original native cell and series proof differs.');
+  const originalZip=checkedZip(new Uint8Array(await c.original.arrayBuffer())),book=checkedZip(await originalZip.part(i.workbookPart,maxExpanded),8*MiB),rootSheet=await book.xml(proof.sheetPart),ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',physicalCells=new Map();
+  for(const cell of rootSheet.getElementsByTagNameNS(ns,'c')){const address=cell.getAttribute('r');if(physicalCells.has(address))fail('Native physical cell is ambiguous.');physicalCells.set(address,cell)}
+  const k=table.headers.indexOf(m.sourceKey),v=table.headers.indexOf(m.sourceMetric),seen=new Map();
+  if(k<0||v<0||k===v)fail('Exact distinct source columns required.');
+  for(const [index,row] of table.rows.entries()){
+   if(table.types[index][k]!=='text'||table.types[index][v]!=='numeric'||typeof row[k]!=='string'||!safeLabel(row[k])||seen.has(row[k]))fail('Source category or raw numeric cell is ambiguous.');
+   seen.set(row[k],index);
+  }
+  const chosen=new Set(series.categories);if(chosen.size!==series.categories.length||chosen.size!==seen.size||series.categories.some(key=>!seen.has(key)))fail('Exact complete source cohort differs from native series categories.');
+  const rows=series.categories.map((key,index)=>{
+   const row=seen.get(key),sourceRaw=table.rows[row][v],proposed=Revision.parseNumericEdit(sourceRaw),address=range.cells[index],cell=physicalCells.get(address),values=Array.from(cell?.children||[]).filter(n=>n.namespaceURI===ns&&n.localName==='v'),originalRaw=values[0]?.textContent;
+   if(!safeLabel(key)||!Revision.validNativeNumber(proposed)||Object.is(proposed,-0)||values.length!==1||typeof originalRaw!=='string'||Revision.parseNumericEdit(originalRaw.trim())!==series.values[index])fail('Exact native/source raw value cannot be proven.');
+   return {key,original:series.values[index],proposed,originalRaw,sourceRaw,sourceKeyCell:columnLabel(k+1)+(row+2),sourceValueCell:columnLabel(v+1)+(row+2),nativeCell:address,nativeCellSHA256:proof.cellSHA256[index].sha256};
+  });
+  check();const originalAudit=Claim.auditClaim(rows.map(row=>({key:row.key,value:row.original})),r.claim),proposedAudit=Claim.auditClaim(rows.map(row=>({key:row.key,value:row.proposed})),r.claim);
+  const targetSha=await fingerprint({mode:r.mode,chart:t.chart,body:t.body,mapping:m,selection:t.selection,sourceMapping:Workbook.mappingEvidence(table,m,'general'),selectedTextSHA256:source.sourceProposal.sourceSHA256,planSHA256:source.sourceProposal.planSHA256,reviewSHA256:await fingerprint(review),nativeProof:proof}),claimSha=await fingerprint({claim:r.claim,orderConfirmed:r.orderConfirmed}),bindingInput={originalSha:c.originalSHA256,sourceSha:c.sourceSHA256,targetSha,worksheet:t.selection.name,seriesId:m.seriesId,keyColumn:m.sourceKey,valueColumn:m.sourceMetric,unit:m.sourceUnit,period:m.sourcePeriod,claimSha,requestEpoch:r.requestEpoch,rows:rows.map(row=>({key:row.key,value:row.proposed,cell:row.sourceValueCell,raw:row.sourceRaw}))};
+  const captured=Binding.captureClaimReview(bindingInput);if(!captured||!Binding.isClaimReviewCurrent(captured,bindingInput))fail('Claim review scope could not be bound exactly.');
+  await fresh(p,x,c,check);return freeze({kind:'sourceBoundClaimReviewOnly',binding:captured,claim:r.claim,orderConfirmed:r.orderConfirmed,seriesName:m.seriesName,sourceWorksheet:t.selection.name,embeddedWorksheet:range.sheet,originalPeriod:t.narrative.oldPeriod,proposedPeriod:m.sourcePeriod,unit:m.sourceUnit,originalAudit,proposedAudit,rows});
+ }
+ const api=Object.freeze({preview,stageSelection,revise,withTwoSeries,withUnchangedSecond,auditClaim});
  if(common)module.exports=api;else root.PptxNativeSourceChartBody=api;
 })(globalThis);

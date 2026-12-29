@@ -33,6 +33,8 @@ CLIENT_ASSETS = (
     "pptx-native-category-rollover.js",
     "pptx-native-mixed.js",
     "pptx-native-mixed-ui.js",
+    "claim-audit.js",
+    "claim-review-binding.js",
     "pptx-native-source-chart-body.js",
     "pptx-native-source-chart-body-ui.js",
     "pptx-native-dual-axis-xlsx.js",

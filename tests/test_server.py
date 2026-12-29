@@ -112,7 +112,7 @@ class PreviewServerTests(unittest.TestCase):
         # Explicitly allow the shipped native-revision modules, not a prefix or directory.
         names = ("pptx-meeting-batch.js", "pptx-native-batch.js", "pptx-native-source.js",
                  "pptx-native-workbook.js", "pptx-native-recipe.js",
-                 "pptx-native-xlsx-batch.js", "pptx-native-frame-xlsx-batch.js", "pptx-native-large-xlsx-batch.js", "pptx-native-large-report-recipe.js", "pptx-native-xlsx-batch-ui.js", "pptx-native-circular-xlsx.js", "pptx-native-donut-xlsx.js", "pptx-native-pie-xlsx.js", "pptx-native-two-series-xlsx.js", "pptx-native-two-series-recipe.js", "pptx-native-category-rollover.js", "pptx-native-dual-axis-xlsx.js", "pptx-native-dual-axis-ui.js", "pptx-native-ai-evidence.js", "pptx-native-ai-ui.js", "pptx-native-source-chart-body.js", "pptx-native-source-chart-body-ui.js")
+                 "pptx-native-xlsx-batch.js", "pptx-native-frame-xlsx-batch.js", "pptx-native-large-xlsx-batch.js", "pptx-native-large-report-recipe.js", "pptx-native-xlsx-batch-ui.js", "pptx-native-circular-xlsx.js", "pptx-native-donut-xlsx.js", "pptx-native-pie-xlsx.js", "pptx-native-two-series-xlsx.js", "pptx-native-two-series-recipe.js", "pptx-native-category-rollover.js", "pptx-native-dual-axis-xlsx.js", "pptx-native-dual-axis-ui.js", "pptx-native-ai-evidence.js", "pptx-native-ai-ui.js", "claim-audit.js", "claim-review-binding.js", "pptx-native-source-chart-body.js", "pptx-native-source-chart-body-ui.js")
         for name in names:
             with self.subTest(asset=name):
                 data = ("// fixture " + name).encode()
