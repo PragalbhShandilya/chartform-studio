@@ -67,6 +67,7 @@ ASSETS = {
             "pptx-native-batch.js",
             "pptx-native-source.js",
             "pptx-native-workbook.js",
+            "pptx-generated-percent-inspect.js",
             "pptx-native-recipe.js",
             "pptx-native-circular-xlsx.js",
             "pptx-native-donut-xlsx.js",

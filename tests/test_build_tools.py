@@ -140,6 +140,41 @@ const html = await page.text();
 assert.match(html, /\.\/app\.js\?v=[0-9a-f]{12}/);
 assert.equal(html, await (await request('/index.html')).text());
 
+// Every actual versioned relative script src or stylesheet href in the
+// packaged index must be retrievable with the correct MIME and body hash.
+// Inspect only the static attributes (not data-src, inline scripts or external
+// links); query the precise versioned URL generated for the shipped index.
+const indexAssets = [];
+for (const [, tag, attrs] of html.matchAll(/<(script|link)\b([^>]*)>/gi)) {
+    const isScript = tag.toLowerCase() === 'script';
+    if (!isScript && !/\srel\s*=\s*(["'])stylesheet\1/i.test(attrs)) continue;
+    const match = new RegExp('\\s' + (isScript ? 'src' : 'href') + '\\s*=\\s*(["\'])([^"\']+)\\1', 'i').exec(attrs);
+    if (!match || !match[2].startsWith('./') || !match[2].includes('?v=')) continue;
+    const parts = /^\.\/([a-zA-Z0-9_./-]+\.(?:js|css))\?v=([0-9a-f]{12})$/.exec(match[2]);
+    assert.ok(parts && !parts[1].split('/').includes('..'), 'Unexpected versioned relative asset: ' + match[2]);
+    assert.equal(parts[1].endsWith(isScript ? '.js' : '.css'), true, 'Mismatched index asset type');
+    indexAssets.push({path:parts[1], version:parts[2], mime:isScript ? 'text/javascript' : 'text/css'});
+}
+assert.ok(indexAssets.length >= 90, 'Unexpectedly few index asset URLs');
+assert.equal(new Set(indexAssets.map(asset => asset.path)).size, indexAssets.length);
+assert.ok(indexAssets.some(asset => asset.path === 'pptx-generated-percent-inspect.js'));
+const assetFailures = [];
+for (const asset of indexAssets) {
+    const response = await request('/' + asset.path + '?v=' + asset.version);
+    if (response.status !== 200) {
+        assetFailures.push(asset.path + ': HTTP ' + response.status);
+        continue;
+    }
+    const body = await response.text();
+    const contentType = response.headers.get('Content-Type') || '';
+    if (contentType.split(';')[0] !== asset.mime) assetFailures.push(asset.path + ': wrong MIME ' + contentType);
+    const hash = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12);
+    if (hash !== asset.version) assetFailures.push(asset.path + ': fingerprint mismatch');
+    if (body !== await readFile(join(process.argv[3], asset.path), 'utf8')) assetFailures.push(asset.path + ': byte mismatch');
+}
+assert.deepEqual(assetFailures, [], 'Versioned index asset serving failures');
+
+
 const app = await (await request('/app.js')).text();
 assert.equal(app.match(/\/\/ BEGIN INFOGRAPHIC ENGINE/g).length, 1);
 assert.equal(app.match(/\/\/ BEGIN RECOVERY FALLBACK/g).length, 1);
