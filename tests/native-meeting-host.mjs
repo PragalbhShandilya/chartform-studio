@@ -9,7 +9,8 @@ import {pathToFileURL} from 'node:url';
 import http from 'node:http';
 const tmp=mkdtempSync(join(tmpdir(),'chartform-evidence-'));
 const origin='https://synthetic.invalid',path='/api/native-meeting-draft';
-const env={OPENAI_API_KEY:'synthetic',OPENAI_MODEL:'offline'};
+const baseEnv={OPENAI_API_KEY:'synthetic',OPENAI_MODEL:'offline'};
+const env={...baseEnv,NATIVE_MEETING_DRAFT_MODE:'enabled'};
 const headers={'content-type':'application/json',origin,'oai-authenticated-user-id':'fixture'};
 const context={seriesLabel:'Revenue',targets:[{targetId:'t0',label:'February'}],notes:[{index:0,text:'Set February to 21.'}]};
 const body=JSON.stringify({nativeMeetingInterpret:true,context});
@@ -40,7 +41,7 @@ async function run(){
  await status(413,'ê'.repeat(17000));
  await status(413,body,{'content-length':'32769'});
  await status(400,new Uint8Array([255,255]));
- await status(503,body,{}, {},{});
+ await status(503,body,{}, {},{NATIVE_MEETING_DRAFT_MODE:'enabled'});
  for(const bad of [
   {...context,slideNumber:1},{...context,sourceSha256:'x'},{...context,targets:[{...context.targets[0],before:5}]},
   {...context,notes:[{index:0,text:'a'.repeat(401)}]},{...context,targets:[{label:'Z',targetId:'t1'}]},
@@ -49,9 +50,50 @@ async function run(){
  await status(400,body.replace('{','{"stream":true,'));
  await status(400,body.replace('{','{"nativeMeetingInterpret":true,'));
  assert.equal(calls.length,0);
+ // No capability advertisement or provider request until expressly enabled.
+ const readiness=(config,identity='fixture')=>worker.fetch(new Request(origin+'/api/status',{headers:{'oai-authenticated-user-id':identity}}),config);
+ async function checkReadiness(config,identity,shown,ready=true){
+  const r=await readiness(config,identity);assert.equal(r.status,200);
+  assert.deepEqual(await r.json(),{ready});
+  assert.equal(r.headers.get('X-Chartform-Native-Draft'),shown?'1':null);
+ }
+ for(const mode of [undefined,'','off','unknown','ENABLED',' enabled ']){
+  const config={...baseEnv,NATIVE_MEETING_DRAFT_MODE:mode};
+  await checkReadiness(config,'fixture',false);
+  await status(403,body,{}, {},config);
+ }
+ const ownerTest={...baseEnv,NATIVE_MEETING_DRAFT_MODE:'owner-test',NATIVE_MEETING_DRAFT_TEST_USER_ID:'owner-fixture'};
+ const ownerHeader={'oai-authenticated-user-id':'owner-fixture'};
+ for(const id of [undefined,'','owner-fixture,other','owner fixture',' owner-fixture','other']){
+  const config={...ownerTest,NATIVE_MEETING_DRAFT_TEST_USER_ID:id};
+  await checkReadiness(config,'owner-fixture',false);
+  await status(403,body,ownerHeader,{},config);
+ }
+ for(const id of ['','owner-fixture,other','owner fixture']){
+  assert.equal((await readiness(ownerTest,id)).status,401);
+  await status(401,body,{'oai-authenticated-user-id':id},{},ownerTest);
+ }
+ await checkReadiness(ownerTest,'owner-fixture',true);
+ await checkReadiness(ownerTest,'nonowner-fixture',false);
+ await checkReadiness({...ownerTest,OPENAI_API_KEY:undefined},'owner-fixture',false,false);
+ // Neither a display identity nor a body claim can authorize a nonowner.
+ for(let i=0;i<21;i++)await status(403,JSON.stringify({nativeMeetingInterpret:true,owner:'owner-fixture',context}),
+  {'oai-authenticated-user-id':'nonowner-fixture','oai-authenticated-user-email':'owner-fixture@example.invalid'},{},ownerTest);
+ // Rejected drafts did not exhaust the existing chart allowance.
+ const ordinary=await worker.fetch(new Request(origin+'/api/chart',{method:'POST',headers:{...headers,'oai-authenticated-user-id':'nonowner-fixture'},body}),ownerTest);
+ assert.equal(ordinary.status,400);
+ await status(403,body,{...ownerHeader,origin:'https://other.invalid'},{},ownerTest);
+ await status(403,body,{...ownerHeader,'content-type':'text/plain'},{},ownerTest);
+ assert.equal(calls.length,0);
+ const ownerRes=await send(body,ownerHeader,{},ownerTest);assert.equal(ownerRes.status,200);assert.deepEqual(await ownerRes.json(),result);
+ assert.equal(calls.length,1);
+ // Enabled mode is restricted to authenticated visitors; status without key stays ordinary not-ready.
+ await checkReadiness(env,'fixture',true);
+ await checkReadiness({...env,OPENAI_API_KEY:undefined},'fixture',false,false);
+ console.log('PASS native meeting capability: default off; readiness + POST owner-test exact identity, malformed/other/body claims refused; denied drafts do not consume ordinary allowance');
  const res=await send();assert.equal(res.status,200);assert.deepEqual(await res.json(),result);
  assert.equal(res.headers.get('cache-control'),'no-store');
- const [req]=calls;
+ const req=calls.at(-1);
  assert.deepEqual(Object.keys(req).sort(),['input','instructions','max_output_tokens','model','store','text']);
  assert.equal(req.store,false);assert.equal(req.model,'offline');assert.equal(req.text.format.strict,true);
  assert.deepEqual(JSON.parse(req.input),context);
@@ -85,7 +127,7 @@ async function run(){
 }
 // Optional loopback adapter for the mounted WebKit test. Only fixed synthetic
 // examples are recognized. No network forwarding, cookies or file logging.
-function serve(){
+function serve(config=env){
  stub=req=>{
   const c=JSON.parse(req.input);
   assert.equal(c.seriesLabel,'Revenue');
@@ -102,11 +144,12 @@ function serve(){
   if(r.headers.host!=='127.0.0.1:19684'||!['/api/status',path].includes(r.url)&&r.method!=='GET'){out.writeHead(403);out.end();return}
   const chunks=[];for await(const chunk of r)chunks.push(chunk);
   const request=new Request(base+r.url,{method:r.method,headers:{...r.headers,'oai-authenticated-user-id':'wk-test'},body:chunks.length?Buffer.concat(chunks):undefined});
-  const res=await worker.fetch(request,env);
+  const res=await worker.fetch(request,config);
   out.writeHead(res.status,{...Object.fromEntries(res.headers),'content-security-policy':"default-src 'self' data: blob: 'unsafe-eval' 'unsafe-inline'; connect-src 'self'"});
   out.end(Buffer.from(await res.arrayBuffer()));
  });
  server.listen(19684,'127.0.0.1',()=>console.log('Synthetic Worker ready'));
 }
 if(process.argv.includes('--loopback'))serve();
+else if(process.argv.includes('--loopback-off'))serve(baseEnv);
 else try{await run()}finally{globalThis.fetch=original}

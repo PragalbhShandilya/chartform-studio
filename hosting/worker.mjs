@@ -3,11 +3,23 @@ const requests=new Map();
 // Sites supplies this identity after its own sign-in and access checks. An
 // arbitrary direct Worker request is not independently authenticated here;
 // never fall back to a shared identity or accept a user ID from the body.
+// Opaque platform IDs must be a single nonempty token. Reject combined
+// duplicate headers and control/whitespace characters; do not assume an ID prefix.
+function validHostedAIUser(value){
+ return typeof value==='string'&&value.length>0&&value.length<=512&&/^[^\s,\x00-\x1f\x7f-\x9f]+$/u.test(value);
+}
 function hostedAIUser(request){
  const value=request.headers.get('oai-authenticated-user-id');
- // Opaque platform IDs must be a single nonempty token. Reject combined
- // duplicate headers and control/whitespace characters; do not assume an ID prefix.
- return typeof value==='string'&&value.length>0&&value.length<=512&&/^[^\s,\x00-\x1f\x7f-\x9f]+$/u.test(value)?value:null;
+ return validHostedAIUser(value)?value:null;
+}
+// Both readiness and direct POST use this default-deny capability gate.
+// A test identity is the exact, separately verified Site-scoped platform ID,
+// never an account ID guessed from metadata, a display email or a body claim.
+function nativeMeetingAllowed(owner,env){
+ if(!validHostedAIUser(owner))return false;
+ if(env.NATIVE_MEETING_DRAFT_MODE==='enabled')return true;
+ return env.NATIVE_MEETING_DRAFT_MODE==='owner-test'&&
+  validHostedAIUser(env.NATIVE_MEETING_DRAFT_TEST_USER_ID)&&owner===env.NATIVE_MEETING_DRAFT_TEST_USER_ID;
 }
 // Count actual bytes before decoding or retaining another chunk. A declared
 // Content-Length alone is not an allocation or trust boundary.
@@ -29,9 +41,10 @@ export default {async fetch(request,env,ctx){
  const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
  if(path==='/api/share')return sharedProject(request,env,json);
  if(path==='/api/status'){
-  if(!hostedAIUser(request))return json({error:'Sign in to the Chartform workspace first'},401);
+  const owner=hostedAIUser(request);
+  if(!owner)return json({error:'Sign in to the Chartform workspace first'},401);
   const status=json({ready:Boolean(env.OPENAI_API_KEY)});
-  if(env.OPENAI_API_KEY)status.headers.set('X-Chartform-Native-Draft','1');
+  if(env.OPENAI_API_KEY&&nativeMeetingAllowed(owner,env))status.headers.set('X-Chartform-Native-Draft','1');
   return status;
  }
  const nativeDraft=path==='/api/native-meeting-draft';
@@ -45,6 +58,7 @@ export default {async fetch(request,env,ctx){
   // Throttle chart generation per user within this Worker instance.
   const owner=hostedAIUser(request);
   if(!owner)return json({error:'Sign in to the Chartform workspace first'},401);
+  if(nativeDraft&&!nativeMeetingAllowed(owner,env))return json({error:'Native meeting drafts are unavailable.'},403);
   const now=Date.now(),recent=(requests.get(owner)||[]).filter(time=>now-time<3600000);
   if(recent.length>=20)return json({error:'Please wait before sending more AI requests'},429);
   recent.push(now);requests.set(owner,recent);

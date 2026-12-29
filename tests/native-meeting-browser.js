@@ -1,7 +1,7 @@
 // Run at /?revise=pptx#studio against tests/native-meeting-host.mjs --loopback.
 // The browser uses a synthetic deck and the actual revision dialog. Block
 // external network and pass only the mock Worker the typed synthetic notes.
-async function nativeMeetingTest(log=console.log){
+async function nativeMeetingTest(log=console.log,{capabilityExpected=true}={}){
  if(location.origin!=='http://127.0.0.1:19684')throw Error('Requires the loopback Worker fixture');
  const d=document.querySelector('#pptxRevision'),el=s=>d.querySelector(s),q=s=>el('[data-am-'+s+']');
  const check=(yes,why)=>{if(!yes)throw Error(why)};
@@ -28,10 +28,12 @@ async function nativeMeetingTest(log=console.log){
   pick(original);event(file,'change');
   await until(()=>!file.disabled&&!!series.options.length,'series not available');
   if(!values.checked)values.click();
-  await until(()=>!q('panel').hidden,'AI panel unavailable');
+  if(capabilityExpected)await until(()=>!q('panel').hidden,'AI panel unavailable');
  };
  const errors=[],record=e=>errors.push(e.message);window.addEventListener('error',record);
  const raw=window.fetch;let sends=0,release,gate=false,downloads=0,signal;
+ const readiness=await raw('/api/status');check(readiness.ok&&(await readiness.json()).ready===true,'ordinary AI readiness changed');
+ check(readiness.headers.get('X-Chartform-Native-Draft')===(capabilityExpected?'1':null),'wrong capability readiness');
  const click=HTMLAnchorElement.prototype.click;
  HTMLAnchorElement.prototype.click=function(){downloads++};
  window.fetch=async(url,opts)=>{
@@ -53,6 +55,12 @@ async function nativeMeetingTest(log=console.log){
  };
  try{
   log('Inspecting original');await upload();log('Starting consent '+el('[data-coverage-list]').textContent);check(!el('[data-batch-mode]').disabled,'batch fixture unavailable');
+  if(!capabilityExpected){
+   await new Promise(r=>setTimeout(r,100));
+   check(q('panel').hidden&&!q('panel').open&&!sends&&!downloads&&!errors.length,'disabled native capability became usable');
+   check(el('tbody input[data-row-index="1"]').value==='8','ordinary native values editor changed');
+   log('PASS default-off: ordinary AI ready, original values editor works, native panel hidden, no send or download');return;
+  }
   const line="For February, let's settle on 21.";
   async function prepare(text=line){
    if(!q('panel').open)q('panel').querySelector('summary').click();
