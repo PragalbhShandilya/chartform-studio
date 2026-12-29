@@ -6723,6 +6723,15 @@ async function explicitUnitScaleAssistant(prompt,signal,newSlide=false,expected=
 // Browser chat includes the prompt just submitted. Bind recognized local
 // comparisons to their slide and schema, without persisting any data or IDs.
 const comparisonTurns=new WeakMap();
+// This read-only question requires no upload, even when an unrelated file
+// is open. Explicit research and file requests retain the normal route.
+function localCagr(prompt,newSlide,expected){
+ const result=chartCagrAnswer(prompt,newSlide||expected!==state?null:state);
+ if(!result)return null;
+ if(newSlide||expected!==state||isBlankAIConversation()||editingInfoChart)return 'Select an existing current chart with annual data and ask again.';
+ requireAppliedChartDrafts();
+ return result.message;
+}
 function localComparison(prompt,history){
  const slide=slideDeck[activeSlide];
  const last=history.at(-1);
@@ -6744,6 +6753,10 @@ function localComparison(prompt,history){
 // The signal belongs to this turn. Cancellation should stop pending work before it edits the project.
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
+ if(typeof chartCagrAnswer==='function'){
+  const answer=localCagr(prompt,newSlide,state);
+  if(answer)return answer;
+ }
  if(ChartformTwoSourceReconcile.requested(prompt))return 'Use Reconcile two local files to choose both raw CSV or General XLSX sources and verify exact rows locally. No data was sent to AI.';
  if(ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other')return explicitFilterAssistant(prompt,signal,newSlide);
  if(ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other')return explicitAggregateAssistant(prompt,signal,newSlide);
@@ -7492,6 +7505,10 @@ async function requestChartResult(payload,signal,progress){
  return result;
 }
 async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
+ if(typeof chartCagrAnswer==='function'){
+  const answer=localCagr(prompt,newSlide,before);
+  if(answer)return answer;
+ }
  if(ChartformTwoSourceReconcile.requested(prompt))return 'Use Reconcile two local files for a verified local comparison. No data was sent to AI.';
  if(ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other')return explicitFilterAssistant(prompt,signal,newSlide,before);
  if(ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other')return explicitAggregateAssistant(prompt,signal,newSlide,before);
@@ -9024,7 +9041,7 @@ $('aiForm').onsubmit=async event=>{
   setAITaskProgress(label,sources,task);
  };
  try{
-  const reply=attachment&&ChartformTwoSourceReconcile.requested(prompt)?'Choose two local CSV or General XLSX files in Reconcile two local files. No data was sent to AI.':attachment&&ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local unit scale. No chart changes were made.':attachment&&ChartformRatioIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local ratio. No chart changes were made.':attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
+  const reply=attachment&&typeof chartCagrAnswer==='function'&&chartCagrAnswer(prompt,null)?'Remove the image attachment and choose the exact current chart for a local CAGR. No CAGR was calculated.':attachment&&ChartformTwoSourceReconcile.requested(prompt)?'Choose two local CSV or General XLSX files in Reconcile two local files. No data was sent to AI.':attachment&&ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local unit scale. No chart changes were made.':attachment&&ChartformRatioIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local ratio. No chart changes were made.':attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
   if(state!==before){aiHasResult=true;aiChartDismissed=false;}
   chatMessage('assistant',reply,true,research,checks);
   if(attachment&&aiImage===attachment&&state!==before)setAIImage(null);

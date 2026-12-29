@@ -1909,6 +1909,12 @@ export async function generateChart(body,{key,model='gpt-6-luna',fetcher=fetch,o
  onProgress?.({stage:'reading'});
  body=retryChartRequest(body);
  if(!body)return {message:'What request would you like me to retry?',chart:null,dataOrigin:'conversation',sources:[],rowSources:[]};
+ // Check raw rows first. Projecting them for the model can remove invalid
+ // entries and completeness flags or truncate duplicate unit-suffixed names.
+ if(!meetingRevision&&!image&&!body.deckPart&&!body.datasets?.length&&!body.reports?.length){
+  const cagr=statistics.chartCagrAnswer(body.prompt,body.destination==='new'?null:body.chart);
+  if(cagr)return cagr;
+ }
  const chart=projectChartContext(body.chart);
  const slides=slideConversationContext(body.slides);
  const activeSlide=slides.find(slide=>slide.active);

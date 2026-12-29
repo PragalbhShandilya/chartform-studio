@@ -347,6 +347,90 @@ function chartGuidanceQuestion(prompt){
 }
 if(typeof module!=='undefined')module.exports.chartGuidanceQuestion=chartGuidanceQuestion;
 
+// A CAGR is a geometric rate between two observations. Do not reuse the
+// ordinary relative-change calculation or infer a period from row order.
+function chartCagrAnswer(prompt,chart){
+ if(typeof prompt!=='string')return null;
+ const text=prompt.trim().replace(/[?!.]$/,'');
+ const visible=text.replace(/"[^"]*"/g,'');
+ const term=/\b(?:cagr|compound(?:ed)?[-\s]+annual[-\s]+growth(?:[-\s]+rate)?)\b/i;
+ // Strip only exact no-web directives for classification; never mask file,
+ // dataset or external-source terms elsewhere in the same request.
+ const question=text.replace(/,? (?:without (?:using |searching )?(?:the )?(?:web|internet)|no web(?: search)?|offline)$/i,'');
+ const scopeQuestion=question.replace(/^(?:(?:do not|don't|never) (?:use|search) (?:the )?(?:web|internet)|no web(?: search)?|offline)\s*[.,;:!]\s+/i,'');
+ const ambiguousAnnual=/^(?:what (?:was|is)|calculate|compute) (?:the )?annual growth (?:in|of|for) .+ in [1-9]\d{3}$/i.test(scopeQuestion);
+ if(!term.test(visible)&&!ambiguousAnnual&&!/^annuali[sz]e monthly growth\b/i.test(scopeQuestion))return null;
+ const outside=/\b(?:uploaded|attached|datasets?|csvs?|excel|xlsx?|files?|spreadsheets?|workbooks?|worksheets?|reports?|pptx?|docx?|reference|web|internet|online|world bank|public (?:data|sources?)|according to|data from|look up|research|search|retrieve|fetch)\b|https?:\/\//i;
+ if(outside.test(scopeQuestion.replace(/"[^"]*"/g,''))||/\.(?:csv|xlsx?|pptx?|docx?)\b/i.test(scopeQuestion))return null;
+ // Leave definitions and ordinary styling commands on their existing route.
+ if(/^(?:what (?:is|does) (?:a |the )?(?:cagr|compound annual growth rate)(?: mean)?|(?:define|explain) (?:the )?(?:cagr|compound annual growth rate))$/i.test(text))return null;
+ if(chartGuidanceQuestion(text)&&!/\d{4}|\b(?:current|this)\b/i.test(text))return null;
+ if(/^(?:please )?(?:make|set|rename|change|update|hide|delete|move|remove|format|edit|style|sort|filter|recolou?r|add|insert|create)\b/i.test(visible)&&!/\b(?:calculate|compute|determine|find|derive|then|from)\b/i.test(visible))return null;
+
+ const reply=(message,dataOrigin='clarification')=>({chart:null,message,dataOrigin,sources:[],rowSources:[]});
+ if(ambiguousAnnual)return reply('Do you want a year-over-year change or CAGR between two specified calendar years?');
+ const specify=()=>reply('Name one current metric and two calendar years, for example “Calculate CAGR in Revenue from 2020 to 2023”. Ask for edits separately.');
+ if(text.length>400||/[;\r\n]/.test(text))return specify();
+ const request=question.replace(/^(?:please )?(?:(?:what (?:was|is)|calculate|compute|tell me|show(?: me)?|find|give me|can you calculate) (?:the )?)?/i,'');
+ const match=/^(?:cagr|compound(?:ed)?[- ]annual[- ]growth[- ]rate) (?:of|in|for) ("[^"]+"|[^"]+?) (?:from ([1-9]\d{3}) to ([1-9]\d{3})|between ([1-9]\d{3}) and ([1-9]\d{3}))$/i.exec(request);
+ if(!match)return specify();
+ const metric=match[1].replace(/^"|"$/g,''),first=match[2]||match[4],last=match[3]||match[5],years=Number(last)-Number(first);
+ if(years<=0)return reply('Choose a starting year before the ending year.');
+ if(!match[1].startsWith('"')&&/\b(?:and|or|then|using|with|versus|convert|exclude|slide|annualize|forecast)\b/i.test(metric))return specify();
+
+ // Inspect the *original* current table, before any context truncation,
+ // dropping malformed rows, converting types or shortening headers.
+ const dense=(a,min,max)=>{
+  if(!Array.isArray(a)||a.length<min||a.length>max||Reflect.ownKeys(a).length!==a.length+1)return false;
+  for(let i=0;i<a.length;i++){
+   const d=Object.getOwnPropertyDescriptor(a,i);
+   if(!d?.enumerable||!Object.hasOwn(d,'value'))return false;
+  }
+  return true;
+ };
+ const incomplete=()=>reply('Select one complete current chart with a Year column and numeric observations. I cannot calculate CAGR from a partial table or panel.');
+ if(!chart||chart.infographic||chart.partial||chart.truncated||Object.hasOwn(chart,'_panelRowOrder')||Object.hasOwn(chart,'_panelColumns')||
+    Object.hasOwn(chart,'complete')&&chart.complete!==true||Object.hasOwn(chart,'usesActiveChartRows')&&chart.usesActiveChartRows!==false||
+    chart.skipPresentation||!dense(chart.headers,2,9)||!dense(chart.rows,2,500)||Object.hasOwn(chart,'rowCount')&&chart.rowCount!==chart.rows.length)return incomplete();
+ const {headers,rows}=chart;
+ const normalize=s=>s.normalize('NFKC').toLowerCase();
+ if(!headers.every(h=>typeof h==='string'&&h.length&&h.length<=120&&h.trim()===h&&!/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(h))||
+    new Set(headers.map(normalize)).size!==headers.length)return incomplete();
+ if(!/^(?:calendar )?years?$/i.test(headers[0]))return reply('CAGR requires a Year or Calendar Year column with four-digit calendar years.');
+ const matches=headers.flatMap((h,i)=>i&&(h.toLowerCase()===metric.toLowerCase()||h.replace(/\s*\([^()]+\)$/,'').toLowerCase()===metric.toLowerCase())?[i]:[]);
+ if(matches.length!==1)return reply('Which one numeric column should I use for CAGR? Include the exact unit suffix if several columns share the same name.');
+ const index=matches[0],header=headers[index];
+ const currencies=header.match(/\b(?:USD|EUR|GBP|INR|JPY|AUD|CAD|CHF|CNY|RMB|HKD|SGD)\b|[$₹£€¥]/gi)||[];
+ if(currencies.length>1||/[%‰/→]|\b(?:percent(?:age)?|pp|fraction|proportion|ratio|rate|cagr|bps|basis points?|fx|mixed|converted|fiscal)\b/i.test(header))
+  return reply('Choose a level measured in one consistent unit. I cannot compound a percentage, rate or mixed-unit series here.');
+ const observations=new Map();
+ for(const row of rows){
+  if(!dense(row,headers.length,headers.length)||typeof row[0]!=='string'||!/^[1-9]\d{3}$/.test(row[0])||
+     !row.slice(1).every(v=>v===null||Number.isFinite(v)&&!Object.is(v,-0)))return incomplete();
+  if(observations.has(row[0]))return reply('The year '+row[0]+' is duplicated. Use a single observation per calendar year.');
+  observations.set(row[0],row[index]);
+ }
+ const start=observations.get(first),end=observations.get(last);
+ if(!Number.isFinite(start)||!Number.isFinite(end))return reply('I need a numeric '+header+' value for both '+first+' and '+last+'. A missing observation cannot be treated as zero.');
+ if(start<=0||end<0)return reply('CAGR requires a positive starting value and a nonnegative ending value.');
+ const context=header+' went from '+start+' in '+first+' to '+end+' in '+last+' over '+years+' elapsed year'+(years===1?'':'s')+'. ';
+ const formula=' Using the stored endpoints, CAGR = ((ending value / starting value)^(1 / '+years+') − 1) × 100%.';
+ if(end===0||end===start)return reply(context+'CAGR is '+(end===0?'-100':'0')+'%.'+formula,'conversation');
+
+ // Subtraction retains the small difference between adjacent floats when
+ // log(end)-log(start) or pow(end/start,1/years)-1 would round it away.
+ // Use separate logs only for an overflowing or subnormal quotient.
+ const delta=end-start,ratio=end/start;
+ const logRatio=Math.abs(delta)<=start/2?Math.log1p(delta/start):
+  Number.isFinite(ratio)&&ratio>=2**-1022?Math.log(ratio):Math.log(end)-Math.log(start);
+ const percent=100*Math.expm1(logRatio/years);
+ const shown=Number(percent.toPrecision(12));
+ if(!Number.isFinite(shown)||Math.sign(shown)!==Math.sign(delta))return reply(context+'The annual rate cannot be displayed reliably at this precision.');
+ if(shown<=-100)return reply(context+'CAGR is slightly above −100%. The ending value is positive, but the difference from −100% is below display precision.'+formula,'conversation');
+ return reply(context+'CAGR is approximately '+shown+'%.'+formula,'conversation');
+}
+if(typeof module!=='undefined')module.exports.chartCagrAnswer=chartCagrAnswer;
+
 // Shared by Studio, Chartform AI and the hosted request handler. The browser
 // can additionally require that earlier questions belong to this slide.
 const chartPeriodAnswer=(()=>{
