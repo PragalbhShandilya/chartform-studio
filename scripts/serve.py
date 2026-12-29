@@ -60,6 +60,8 @@ ASSETS = {
             "repeated-facts-ui.js",
             "ai-context-preview.js",
             "pptx-revise.js",
+            "pptx-dashboard-import.js",
+            "pptx-dashboard-import-ui.js",
             "pptx-meeting-local.js",
             "pptx-meeting-batch.js",
             "pptx-native-batch.js",

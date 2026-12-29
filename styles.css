@@ -3513,3 +3513,11 @@ body :is(button,a,select,summary):focus-visible {outline:2px solid #bbb;outline-
 .known-wb-fields{display:grid;gap:10px;min-width:0}.known-wb-fields label{display:grid;gap:4px;min-width:0}.known-wb-fields select{width:100%;min-width:0}.known-wb-fields fieldset{min-width:0;border:1px solid var(--border);border-radius:8px;padding:8px;margin:0}.known-wb-countries{display:flex;flex-wrap:wrap;gap:8px 14px}.known-wb-countries label{display:flex;align-items:center;gap:6px}.known-wb-countries input{width:auto;margin:0}.known-wb-years{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 
 .known-wb-change{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:6px;font-size:.8rem;white-space:nowrap}.known-wb-change input{width:auto;margin:0}
+
+/* Mobile panel editing has its own save/discard toolbar. Avoid stacking the
+   sticky project toolbar on top of it while the user edits chart data. */
+@media(max-width:650px) {
+ #studioView > main:has(> #infographicEditingBar:not([hidden])) > .fcp-project-toolbar { position:static; }
+ #studioView > main > #infographicEditingBar:not([hidden]) { position:sticky; top:0; z-index:26; }
+ #studioView > main > #infographicEditingBar:not([hidden]) button { min-height:40px; }
+}

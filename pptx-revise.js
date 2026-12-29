@@ -132,6 +132,118 @@
   const context=await slideContext(file,slideNumber);
   return {slideNumber,sha256:context.sha256,...(!importer.slideVisible(context.slideRoot)?{hidden:true}:{}),frames:(await frameCatalog(context)).map(item=>item.descriptor)};
  }
+ // Additive read-only import intake. Use the same exact frame placement,
+ // exclusive package ownership, workbook/cache and raw-number checks as revision.
+ // Do not involve the single-chart slide importer or require unsupported peers.
+ async function verifiedDashboardFrames(file,slideNumber){
+  const context=await slideContext(file,slideNumber);
+  const {slideRoot,tree,zip}=context;
+  if(!importer.slideVisible(slideRoot)||!importer.objectVisible(tree)||nativeFrames(context).length!==2||all(slideRoot,'chart').length!==2)fail('Choose a visible slide with exactly two top-level native chart frames');
+  const objects=kids(tree).filter(n=>!['nvGrpSpPr','grpSpPr','extLst'].includes(n.localName));
+  if(objects.some(n=>!['graphicFrame','sp'].includes(n.localName))||objects.filter(n=>n.localName==='graphicFrame').length!==2||objects.some(n=>!importer.objectVisible(n)))fail('Contains hidden, grouped or unsupported slide objects');
+  const ids=all(slideRoot,'cNvPr').map(n=>attr(n,'id'));
+  if(ids.some(id=>!/^([1-9]\d*)$/.test(id||'')||!Number.isSafeInteger(Number(id))||Number(id)>4294967295)||new Set(ids).size!==ids.length)fail('Ambiguous native slide object identities');
+  const catalog=await frameCatalog(context);
+  if(catalog.length!==2||catalog.some(item=>!item.descriptor.supported||!item.descriptor.geometry||!item.descriptor.placement||item.descriptor.chartType))fail('Both independent ordinary chart frames must be supported and geometrically verified');
+  const [a,b]=catalog.map(item=>item.descriptor.geometry);
+  if(Math.max(a.x,b.x)<Math.min(a.x+a.w,b.x+b.w)&&Math.max(a.y,b.y)<Math.min(a.y+a.h,b.y+b.h))fail('Native chart frames overlap');
+  const parts=catalog.flatMap(item=>[item.descriptor.identity.chartPart,item.descriptor.identity.workbookPart]);
+  if(new Set(parts.map(part=>part.toLowerCase())).size!==4)fail('Shared native charts or embedded workbooks are unsupported');
+  const owners=new Map(parts.map(part=>[part.toLowerCase(),[]]));
+  // Catch case aliases to these four parts as well as the ordinary exact
+  // ownership checks already performed by the frame catalog.
+  for(const path of zip.entries.keys())if(path.endsWith('.rels')){
+   const owner=path==='_rels/.rels'?'':path.replace(/\/_rels\//,'/').replace(/\.rels$/,'');
+   const relations=await zip.xml(path);
+   for(const r of kids(relations,'Relationship')){if(attr(r,'TargetMode')==='External')continue;const destination=importer.safePart(owner,attr(r,'Target'));if(owners.has(destination.toLowerCase()))owners.get(destination.toLowerCase()).push([owner,destination]);}
+  }
+  const frames=[];
+  for(const {descriptor,project,warnings} of catalog){
+   const identity=descriptor.identity;
+   for(const [part,owner] of [[identity.chartPart,context.slidePart],[identity.workbookPart,identity.chartPart]])if(!eq(owners.get(part.toLowerCase()),[[owner,part]]))fail('Native chart or workbook has an ambiguous package relationship');
+   const frame=one(nativeFrames(context).filter(n=>attr(child(child(n,'nvGraphicFramePr'),'cNvPr'),'id')===identity.frameId),'Native frame identity changed');
+   const found=await frameParts(context,frame,true);
+   if(!sameFields(found.identity,identity))fail('Native frame identity changed');
+   // The legacy chart reader intentionally rebuilds cached text. For this
+   // stricter whole-dashboard transfer, do not present a field, formula,
+   // linked title or custom label as a statically verified editable string.
+   const cNS='http://schemas.openxmlformats.org/drawingml/2006/chart',aNS='http://schemas.openxmlformats.org/drawingml/2006/main';
+   const chart=child(found.chartRoot,'chart'),plot=child(chart,'plotArea'),catAxis=child(plot,'catAx'),valueAxis=child(plot,'valAx');
+   function staticTitle(node,expected,required=false){
+    const titles=kids(node,'title');
+    if(!titles.length&&!expected&&!required)return null;
+    const title=one(titles,'Chart and axis title must be one static text run'),tx=one(kids(title,'tx'),'Chart and axis title must be one static text run'),rich=one(kids(tx,'rich'),'Linked or formula chart titles are unsupported');
+    const paragraph=one(kids(rich,'p'),'Chart and axis title must be one static text run'),run=one(kids(paragraph,'r'),'Chart and axis title must be one static text run'),text=one(kids(run,'t'),'Chart and axis title must be one static text run');
+    if(title.namespaceURI!==cNS||tx.namespaceURI!==cNS||rich.namespaceURI!==cNS||paragraph.namespaceURI!==aNS||run.namespaceURI!==aNS||text.namespaceURI!==aNS||kids(tx).length!==1||all(title,'t').length!==1||all(rich,'r').length!==1||all(rich,'p').length!==1||['fld','hlinkClick','hlinkMouseOver','strRef','numRef','f'].some(name=>all(title,name).length)||!safeText(text.textContent)||text.textContent!==expected)fail('Chart and axis title must be verified static text; dynamic or linked titles are unsupported');
+    return title;
+   }
+   const titles=[staticTitle(chart,project.title,true),staticTitle(catAxis,project.xTitle),staticTitle(valueAxis,project.yTitle)].filter(Boolean);
+   if(all(found.chartRoot,'title').length!==titles.length||all(found.chartRoot,'title').some(node=>!titles.includes(node)))fail('Unexpected native chart title structure');
+   if(all(found.chartRoot,'dLbls').some(node=>['fld','hlinkClick','hlinkMouseOver','strRef','numRef','f','tx','t'].some(name=>all(node,name).length)))fail('Dynamic or custom native chart label text is unsupported');
+   if(['extLst','pivotSource','pivotFmts','filteredSeries','filteredCategoryTitle'].some(name=>all(found.chartRoot,name).length))fail('Chart filters, pivot or extension data are unsupported for visible dashboard import');
+   // Chart caches can retain values from hidden worksheets, rows or columns.
+   // Inspect every referenced sheet before exposing any values in the review.
+   // The narrow dashboard importer conservatively holds hidden or filtered
+   // worksheet structures; the ordinary importer remains unchanged.
+   const book=archiveBound(await zip.part(identity.workbookPart,workbookLimit),workbookLimit),bookRoot=await book.xml('xl/workbook.xml'),bookRelations=await readRelations(book,'xl/workbook.xml');
+   const sNS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+   if(bookRoot.namespaceURI!==sNS||bookRoot.localName!=='workbook'||['pivotCaches','externalReferences','extLst'].some(name=>all(bookRoot,name).length))fail('Workbook visibility cannot be verified for pivot or extension data');
+   const checkedSheets=new Set();
+   function plainAttr(node,name){const matches=Array.from(node?.attributes||[]).filter(a=>a.localName===name);if(matches.length>1||matches.some(a=>a.namespaceURI!=null||a.prefix||typeof a.name==='string'&&a.name!==name))fail('Ambiguous workbook visibility attribute');return attr(node,name);}
+   function notHidden(node,name){if(![null,'0','false'].includes(plainAttr(node,name)))fail('Hidden or ambiguous workbook row, column or default visibility');}
+   for(const formula of all(found.chartRoot,'f')){
+    const reference=importer.range(formula.textContent),sheet=one(kids(child(bookRoot,'sheets'),'sheet').filter(n=>attr(n,'name')===reference.sheet),'Referenced workbook sheet is ambiguous');
+    if(sheet.namespaceURI!==sNS||![null,'visible'].includes(plainAttr(sheet,'state')))fail('Hidden or ambiguous referenced workbook worksheet');
+    const part=resolved(bookRelations,'xl/workbook.xml',relID(sheet),'worksheet');
+    if(checkedSheets.has(part))continue;checkedSheets.add(part);
+    const worksheet=await book.xml(part);
+    if(worksheet.namespaceURI!==sNS||worksheet.localName!=='worksheet'||['autoFilter','sortState','tableParts','pivotTableParts','extLst'].some(name=>all(worksheet,name).length))fail('Filtered, table, pivot or extension worksheet visibility is unsupported');
+    const data=one(kids(worksheet,'sheetData'),'Referenced worksheet data is ambiguous');
+    for(const f of kids(worksheet,'sheetFormatPr'))notHidden(f,'zeroHeight');
+    for(const row of kids(data,'row')){
+     if(row.namespaceURI!==sNS)fail('Unexpected worksheet row structure');notHidden(row,'hidden');notHidden(row,'collapsed');
+     const height=plainAttr(row,'ht'),outline=plainAttr(row,'outlineLevel');if(height!==null&&(!Number.isFinite(Number(height))||Number(height)<=0)||outline!==null&&outline!=='0')fail('Hidden, zero-height or grouped workbook rows are unsupported');
+    }
+    for(const cols of kids(worksheet,'cols'))for(const col of kids(cols)){
+     const min=plainAttr(col,'min'),max=plainAttr(col,'max'),width=plainAttr(col,'width'),outline=plainAttr(col,'outlineLevel');
+     if(col.namespaceURI!==sNS||col.localName!=='col'||!/^([1-9]\d*)$/.test(min||'')||!/^([1-9]\d*)$/.test(max||'')||Number(min)>Number(max)||Number(max)>16384||width!==null&&(!Number.isFinite(Number(width))||Number(width)<=0)||outline!==null&&outline!=='0')fail('Hidden, zero-width or ambiguous workbook column structure');
+     notHidden(col,'hidden');notHidden(col,'collapsed');
+    }
+   }
+   if(!checkedSheets.size)fail('No verified visible embedded worksheet');
+   const series=kids(found.group,'ser').map((n,i)=>{
+    const id=attr(child(n,'idx')),name=project.headers[i+1],formula=child(child(child(n,'val'),'numRef'),'f')?.textContent;
+    if(!/^\d+$/.test(id||'')||!name||!formula||importer.range(formula).cells.length!==project.rows.length)fail('Series lacks a stable workbook identity');
+    return {id,name,formula,values:project.rows.map(row=>row[i+1]),categories:project.rows.map(row=>row[0])};
+   });
+   if(series.length!==project.headers.length-1||new Set(series.map(s=>s.id)).size!==series.length)fail('Ambiguous native series identity');
+   const proofs=await annotateRawSources({...found,zip,series});
+   if(proofs.some(s=>s.sourceErrors.some(Boolean)))fail('Both charts must have exact finite workbook and cache values within supported precision');
+   frames.push({descriptor,project,warnings});
+  }
+  // Simple explicit text above or below both chart frames. Nothing from a
+  // master/placeholder is inferred; no separate notes/artwork is imported.
+  const aNS='http://schemas.openxmlformats.org/drawingml/2006/main',pNS='http://schemas.openxmlformats.org/presentationml/2006/main';
+  const int=(n,key)=>{const raw=attr(n,key);return /^[-+]?\d+$/.test(raw||'')&&Number.isSafeInteger(Number(raw))?Number(raw):null};
+  const boxes=frames.map(f=>f.descriptor.geometry),top=Math.min(...boxes.map(g=>g.y)),bottom=Math.max(...boxes.map(g=>g.y+g.h));
+  const headings=[],footers=[];
+  for(const shape of objects.filter(n=>n.localName==='sp')){
+   const body=child(shape,'txBody'),props=child(shape,'spPr'),transform=child(props,'xfrm'),off=child(transform,'off'),ext=child(transform,'ext');
+   const paragraphs=all(body,'p'),text=paragraphs.length===1?all(paragraphs[0],'t').map(t=>t.textContent).join(''):'';
+   if(shape.namespaceURI!==pNS||!body||!props||!transform||!off||!ext||kids(props,'xfrm').length!==1||kids(transform).length!==2||off.namespaceURI!==aNS||ext.namespaceURI!==aNS||
+      (attr(transform,'rot')!=null&&int(transform,'rot')!==0)||['flipH','flipV'].some(key=>attr(transform,key)!=null&&!['0','false'].includes(attr(transform,key)))||
+      !safeText(text)||/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(text)||/\{\{|\}\}/.test(text)||all(body,'hlinkClick').length||all(body,'fld').length||all(props,'solidFill').length||all(props,'gradFill').length||all(props,'blipFill').length)fail('Contains unsupported styled, linked or complex text; use a simple title or source footnote');
+   const x=int(off,'x'),y=int(off,'y'),w=int(ext,'cx'),h=int(ext,'cy');
+   if([x,y,w,h].some(v=>v===null)||x<0||y<0||w<=0||h<=0||x>boxes[0].slideWidth-w||y>boxes[0].slideHeight-h)fail('Simple slide text geometry is missing or out of bounds');
+   if(/^\s*(?:source|sources|data source|note|notes)\s*:/i.test(text)&&text.length<=112&&y>=bottom)footers.push(text);
+   else if(y+h<=top)headings.push({text,x,y});
+   else fail('Text overlaps chart frames or lies outside supported heading or footnote positions');
+  }
+  if(headings.length!==1||footers.length>1)fail('Choose a dashboard with exactly one simple slide heading and optional source footnote');
+  const rgb=attr(child(child(child(child(slideRoot,'cSld'),'bg'),'bgPr'),'solidFill')?.children?.[0]);
+  const background=/^[0-9a-f]{6}$/i.test(rgb||'')?'#'+rgb.toLowerCase():'#ffffff';
+  return {sha256:context.sha256,slideNumber,slidePart:context.slidePart,frames,heading:headings[0].text,sourceNote:footers[0]||'',background};
+ }
  function explicitChartTitle(chartRoot){
   const title=child(child(chartRoot,'chart'),'title'),texts=all(title,'t');
   if(texts.length!==1||all(title,'fld').length||all(title,'hlinkClick').length||!safeText(texts[0].textContent))return {supported:false,reason:'Selected chart title is missing, complex or not a single bounded text run'};
@@ -890,5 +1002,5 @@
   }
   return {identity:plan.identity,change,report};
  }
- const api={preview,previewFrame,listChartFrames,verifyUnchangedSeries,verifyUnchangedSeriesCells,verifyUnchangedSeriesFrameCells,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,chartBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
+ const api={preview,previewFrame,listChartFrames,verifiedDashboardFrames,verifyUnchangedSeries,verifyUnchangedSeriesCells,verifyUnchangedSeriesFrameCells,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,chartBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
 })();
