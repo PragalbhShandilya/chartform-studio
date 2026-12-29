@@ -7,15 +7,14 @@ const check = ok => { if (!ok) throw Error('excel-profile-mismatch'); };
 const sheet = 'xl/worksheets/sheet1.xml';
 const strings = 'xl/sharedStrings.xml', chain = 'xl/calcChain.xml';
 const book = 'xl/workbook.xml', core = 'docProps/core.xml', app = 'docProps/app.xml';
-// These five documents are byte-exact after decompression. In particular,
+// These four documents are byte-exact after decompression. In particular,
 // the sole effective XF and its parent are General. No differential formats,
 // external targets, additional sheet relationships or content types.
 const fixed = new Map([
   ['[Content_Types].xml','6504cbf95a0f19df96c98f46e032720f9ea839ba91e22ce2a0a6dc94e088f03f'],
   ['_rels/.rels','73e5a29f48d5ab979eeda062493bc7e679265c1344ef936978b8becec5549497'],
   ['xl/_rels/workbook.xml.rels','371ca5b9d79477a00c2a6f29d90f2c1ee9f14f96a2f931ca6a5943cffa08d7a9'],
-  ['xl/styles.xml','63fe200c81047ec7cdcce9f37279b1f8b6852a7de730bda0d283747cdc3d6b23'],
-  ['xl/theme/theme1.xml','e1857c54927d2ecf5af623cdea84c9c1bee3a2123a7c7d9ab2931bdb291b68cd']
+  ['xl/styles.xml','63fe200c81047ec7cdcce9f37279b1f8b6852a7de730bda0d283747cdc3d6b23']
 ]);
 async function xml(zip,path,limit=16384) {
   const text = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await zip.part(path,limit));
@@ -30,6 +29,15 @@ function mask(text, pattern, replacement) {
   const matches = text.match(pattern);
   check(matches?.length === 1);
   return text.replace(pattern,replacement);
+}
+// The observed themeFamily extension has two opaque document IDs. Pin its
+// precise namespace and tag shape, then hash every other theme byte.
+async function theme(zip) {
+  let text = await xml(zip, 'xl/theme/theme1.xml');
+  const guid = '\\{[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\\}';
+  const prefix = '<thm15:themeFamily xmlns:thm15="http://schemas.microsoft.com/office/thememl/2012/main" name="Office Theme"';
+  text = mask(text, new RegExp(prefix.replaceAll('.', '\\.')+' id="'+guid+'" vid="'+guid+'"/>','g'),prefix+' id="#" vid="#"/>');
+  check(sha(text) === '7af08af7a0e14dbf2730d5e98629b1570144d41d8082ae0ee2b8917eb883df6b');
 }
 function identity(text) {
   const name = /<sheet name="([A-Za-z][A-Za-z0-9 _-]{0,30})"/.exec(text)?.[1];
@@ -69,11 +77,12 @@ function properties(coreXml,appXml,name) {
 }
 
 async function excelSelection(zip,bytes) {
-  const names = [...fixed.keys(),book,core,app,sheet,strings,chain];
+  const names = [...fixed.keys(),'xl/theme/theme1.xml',book,core,app,sheet,strings,chain];
   const dirs = ['_rels/','xl/','xl/_rels/','xl/worksheets/','xl/theme/','docProps/'];
   check(names.every(p=>zip.entries.has(p)));
   for (const [path,e] of zip.entries) check(names.includes(path) || (dirs.includes(path) && !e.size && !e.comp));
   for (const [path,pin] of fixed) check(sha(await zip.part(path,16384)) === pin);
+  await theme(zip);
   const name = identity(await xml(zip,book));
   properties(await xml(zip,core),await xml(zip,app),name);
   return {sheetId:'1',name,relationshipId:'rId1',part:sheet,selectable:true,sourceSHA256:sha(bytes)};

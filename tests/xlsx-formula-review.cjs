@@ -237,10 +237,17 @@ async function desktopProof() {
   inert[sheet] = inert[sheet].replace('33333333-','abcdefab-');
   inert['docProps/core.xml'] = inert['docProps/core.xml'].replace('<dc:creator>','<dc:creator>OPAQUE_887').replaceAll('2020-','2024-');
   inert['docProps/app.xml'] = inert['docProps/app.xml'].replace('<Company>','<Company>OPAQUE_236');
+  const theme = 'xl/theme/theme1.xml';
+  inert[theme] = inert[theme].replace('{44444444-4444-4444-4444-444444444444}','{abcdefab-1234-5678-aaaa-0123456789ab}')
+    .replace('{55555555-5555-5555-5555-555555555555}','{fedcbafe-8765-4321-bbbb-ba9876543210}');
+  assert.notEqual(inert[theme],parts[theme]);
   const opaque = await changed(inert);
   assert.deepEqual(opaque.audit,result.audit);
-  assert.doesNotMatch(JSON.stringify(opaque),/OPAQUE|abcdefab/);
+  assert.doesNotMatch(JSON.stringify(opaque),/OPAQUE|abcdefab|fedcbafe/);
   for (const [path,a,b] of [
+    [theme,'name="Office Theme" id=','name="Different Theme" id='],
+    [theme,'id="{44444444-4444-4444-4444-444444444444}"','id="not-a-guid"'],
+    [theme,'xmlns:thm15="http://schemas.microsoft.com/office/thememl/2012/main"','xmlns:thm15="urn:other"'],
     [sst,'uniqueCount="7"','uniqueCount="8"'],[sst,'<t>Jan</t>','<r><t>Jan</t></r>'],
     [sst,'>Feb<','>Jan<'],[sst,'>Feb<','>Jan <'],[sheet,'<v>4</v>','<v>5</v>'],
     [sheet,'<v>3</v>','<v>03</v>'],[sheet,'<v>5</v>','<v>7</v>'],
