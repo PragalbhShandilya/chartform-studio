@@ -62,17 +62,19 @@
  }
  // Inputs are explicit current selections; label suggestions never stage or approve.
  async function suggest(p,x,input,recipe){const r=validate(recipe);if(!dense(input,r.count))fail('Explicitly select all current recipe slots.');const scopes=structuredClone(input),[o,s]=await inputs(p,x),columns=await bind(o,s,scopes,r);await fresh(p,x,o,s);return freeze({columns,warning:'Mapping labels only. Confirm fresh matching units and periods separately for every target; no cells selected.'})}
- async function preview(p,x,input,recipe,confirmation){
+ const unchecked=(proposal,coverage)=>proposal.candidates.length>0&&proposal.candidates.every(c=>c.checked===false)&&(!coverage||Array.isArray(proposal.unchangedTargets)&&proposal.unchangedTargets.every(t=>t.checked===false));
+ const engine=coverage=>coverage?Large.withUnchanged:Large;
+ async function previewMode(p,x,input,recipe,confirmation,coverage){
   const r=validate(recipe);if(!dense(input,r.count))fail('Explicitly select all current recipe slots.');const scopes=structuredClone(input);
   if(!dense(confirmation,r.count)||!confirmation.every(c=>exact(c,['confirmed',...declarations])&&c.confirmed===true&&matching(c)))fail('Freshly confirm matching units and periods for every report slot.');
-  const confirmed=structuredClone(confirmation),[o,s]=await inputs(p,x),columns=await bind(o,s,scopes,r),targets=scopes.map((t,i)=>({identity:t.identity,selection:t.selection,declarationsConfirmed:true,mapping:{...t.series,...columns[i],...Object.fromEntries(declarations.map(k=>[k,confirmed[i][k]]))}})),proposal=await Large.preview(o.file,s.file,targets);
-  if(proposal.originalSHA256!==o.sha||proposal.sourceSHA256!==s.sha||proposal.candidates.some(c=>c.checked!==false))fail('Current report review differs or includes prior approval.');
+  const confirmed=structuredClone(confirmation),[o,s]=await inputs(p,x),columns=await bind(o,s,scopes,r),targets=scopes.map((t,i)=>({identity:t.identity,selection:t.selection,declarationsConfirmed:true,mapping:{...t.series,...columns[i],...Object.fromEntries(declarations.map(k=>[k,confirmed[i][k]]))}})),proposal=await engine(coverage).preview(o.file,s.file,targets);
+  if(proposal.originalSHA256!==o.sha||proposal.sourceSHA256!==s.sha||!unchecked(proposal,coverage))fail('Current report review differs or includes prior approval.');
   await fresh(p,x,o,s);return freeze({targets,proposal});
  }
- async function create(p,x,input,reviewed){
+ async function createMode(p,x,input,reviewed,coverage){
   if(!dense(input,input?.length)||![4,5].includes(input.length))fail('Choose four or five explicit current targets.');
-  const targets=structuredClone(input),proof=structuredClone(reviewed),[o,s]=await inputs(p,x),current=await Large.preview(o.file,s.file,targets);
-  if(!same(proof,current)||current.candidates.some(c=>c.checked!==false))fail('Save only from a complete freshly verified unchecked review.');
+  const targets=structuredClone(input),proof=structuredClone(reviewed),[o,s]=await inputs(p,x),current=await engine(coverage).preview(o.file,s.file,targets);
+  if(!same(proof,current)||!unchecked(current,coverage))fail('Save only from a complete freshly verified unchecked review.');
   const catalog=await Import.inspect(o.file,{visibleOnly:true}),out={kind,version:1,format,count:targets.length};
   for(const [i,t] of targets.entries()){
    const resource=catalog.slides.find(v=>v.index===t.identity.slideNumber),slideTitle=resource?.title;titleMatches(catalog,slideTitle,t.identity.slideNumber);
@@ -81,5 +83,11 @@
   }
   const r=validate(out);await bind(o,s,targets.map(scopeOf),r);await fresh(p,x,o,s);return r;
  }
- const api=Object.freeze({create,serialize,parse,readFile,suggest,preview});if(common)module.exports=api;else root.PptxNativeLargeReportRecipe=api;
+ // Coverage is an explicit current-run choice, never a saved recipe preference.
+ // Both modes rebind the same portable labels to fresh explicit scopes and
+ // declarations. Only the existing strict coverage engine can verify no-ops.
+ const preview=(p,x,input,r,confirmation)=>previewMode(p,x,input,r,confirmation,false);
+ const create=(p,x,input,reviewed)=>createMode(p,x,input,reviewed,false);
+ const withUnchanged=Object.freeze({preview:(p,x,input,r,confirmation)=>previewMode(p,x,input,r,confirmation,true),create:(p,x,input,reviewed)=>createMode(p,x,input,reviewed,true)});
+ const api=Object.freeze({create,serialize,parse,readFile,suggest,preview,withUnchanged});if(common)module.exports=api;else root.PptxNativeLargeReportRecipe=api;
 })(globalThis);

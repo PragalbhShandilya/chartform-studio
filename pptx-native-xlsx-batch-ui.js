@@ -36,7 +36,7 @@
   <label><span data-pxb-pptx-label>Original PPTX (25 MB / 30 slides)</span><input data-pxb-pptx type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"></label><p data-pxb-pptx-status role="status">Choose the original presentation.</p>
   <label>Current values-only XLSX (2 MB, up to 10 worksheets)<input data-pxb-xlsx type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><p data-pxb-xlsx-status role="status">Choose one current workbook.</p>
   <div class="pxbMode" role="group" aria-label="Refresh scope"><label><input type="radio" name="pxbMode" data-pxb-distinct checked>One chart per slide</label><label><input type="radio" name="pxbMode" data-pxb-same>Charts on one slide</label><label><input type="radio" name="pxbMode" data-pxb-large>4–5 separate slides</label></div>
-  <section data-pxb-coverage-mode hidden><label class="pxbCheck"><input type="checkbox" data-pxb-coverage><span>Include verified unchanged targets</span></label><p>Manual mapping only. Acknowledge each completely matched unchanged target separately. At least one real value must change. Clear a loaded recipe to use this mode.</p></section>
+  <section data-pxb-coverage-mode hidden><label class="pxbCheck"><input type="checkbox" data-pxb-coverage><span>Include verified unchanged targets</span></label><p>Optional for manual mapping or a loaded recipe. Acknowledge each completely matched unchanged target separately. At least one real value must change. This choice is not saved in a recipe.</p></section>
   <div data-pxb-dashboard-scope hidden><label>Dashboard slide<select data-pxb-dashboard></select></label><p data-pxb-dashboard-status role="status"></p><div data-pxb-map class="pxbMap" aria-hidden="true" hidden></div><p data-pxb-map-caption hidden>Chart frame positions on the original slide. Shaded frames are selected.</p></div>
   <section data-pxb-recipe hidden><h3>Reusable report mapping</h3><p>Save the mapping labels after a fresh review. Recipes contain labels and prior declarations, which may be confidential. No source values or approvals.</p><label>Load local report recipe (.json)<input type="file" data-pxb-recipe-file accept=".json,application/json"></label><p data-pxb-recipe-status role="status"></p><ol data-pxb-recipe-slots></ol><button type="button" data-pxb-recipe-use>Use recipe column mappings</button> <button type="button" data-pxb-recipe-clear>Clear recipe</button></section>
   <p data-pxb-instructions>Choose a different visible chart slide and one verified series on each. Map an exact text category column and General numeric metric column, then declare matching units and periods. No new or missing categories, blanks, formulas or conversion.</p>
@@ -59,7 +59,8 @@
   const dashboardMode=()=>sameRadio.checked;
   const largeMode=()=>largeRadio.checked,scopeMode=()=>dashboardMode()?'frame':largeMode()?'large':'distinct',minTargets=()=>largeMode()?4:2,maxTargets=()=>largeMode()?5:3;
   const coverageMode=()=>coverageAvailable&&largeMode()&&coverage.checked;
-  const coverageConflict=()=>coverage.checked&&(!coverageAvailable||!largeMode()||recipe||recipePending);
+  const coverageConflict=()=>coverage.checked&&(!coverageAvailable||!largeMode()||recipePending||!!recipe&&!recipeAPI?.withUnchanged);
+  const currentRecipeAPI=()=>coverageMode()?recipeAPI?.withUnchanged:recipeAPI;
   const batchEngine=()=>dashboardMode()?window.PptxNativeFrameXlsxBatch:largeMode()?(coverageMode()?window.PptxNativeLargeXlsxBatch.withUnchanged:window.PptxNativeLargeXlsxBatch):window.PptxNativeXlsxBatch;
   const expectedKind=()=>dashboardMode()?'nativeSameSlideFrameXlsxBatch':largeMode()?(coverageMode()?'nativeLargeGeneralXlsxBatchWithCoverage':'nativeLargeGeneralXlsxBatch'):'nativeXlsxBatch';
   const originalWithinScope=()=>!!original&&(!largeMode()||original.size<=8*1024*1024);
@@ -76,7 +77,7 @@
   }
   const recipeScopes=()=>rows.map(recipeScope),recipeColumns=()=>rows.map(r=>({sourceKey:r.key.value,sourceMetric:r.metric.value}));
   const recipeConfirmations=()=>rows.map(r=>({confirmed:r.confirm?.checked===true,...Object.fromEntries(declarations.map((key,i)=>[key,r.fields[i].value]))}));
-  const recipeReady=()=>!!recipe&&!coverageMode()&&!coverageConflict()&&largeMode()&&originalWithinScope()&&source&&original===pptx.files[0]&&source===xlsx.files[0]&&rows.length===recipe.count&&recipeScopes().every(Boolean);
+  const recipeReady=()=>!!recipe&&!coverageConflict()&&largeMode()&&originalWithinScope()&&source&&original===pptx.files[0]&&source===xlsx.files[0]&&rows.length===recipe.count&&recipeScopes().every(Boolean);
   const recipeCurrent=()=>recipeReady()&&recipeApplied&&same(recipeApplied.scopes,recipeScopes())&&same(recipeApplied.columns,recipeColumns());
   function updateRecipeSlots(){
    recipeSlots.replaceChildren();if(recipe)for(let i=0;i<recipe.count;i++){const li=document.createElement('li');li.textContent='Target '+(i+1)+': '+recipeSlot(i,'slideTitle')+' · '+recipeSlot(i,'seriesName')+' · '+recipeSlot(i,'worksheetName')+' · '+recipeSlot(i,'sourceKey')+' → '+recipeSlot(i,'sourceMetric');recipeSlots.append(li)}
@@ -127,10 +128,10 @@
   function ready(){return !coverageConflict()&&!recipePending&&(!recipe||recipeCurrent())&&originalWithinScope()&&!!source&&pptx.files[0]===original&&xlsx.files[0]===source&&rows.length>=minTargets()&&rows.length<=maxTargets()&&rows.every(r=>!r.planPending&&!r.sheetPending)&&currentTargets().every(Boolean)&&new Set(rows.map(r=>dashboardMode()?r.frame.value:r.slide.value)).size===rows.length&&(!dashboardMode()||!!dashCatalog&&!dashPending&&!!dashboard.value)}
   function buttons(){
    const files=originalWithinScope()&&!!source;
-   coveragePanel.hidden=!coverageAvailable||!largeMode();coverage.disabled=!coverageAvailable||!largeMode()||!!recipe||recipePending;
-   recipePanel.hidden=!largeMode()||!recipeAPI||coverageMode();recipeSave.hidden=!largeMode()||!recipeAPI||coverageMode();
-   recipeFile.disabled=coverageMode()||!files||!largeMode()||!recipeAPI||busy;recipeUse.disabled=coverageMode()||busy||recipePending||!recipeReady();recipeClear.disabled=coverageMode()||!recipe&&!recipePending;
-   recipeSave.disabled=coverageMode()||busy||!largeMode()||!recipeAPI||!ready()||!proposal||proposal.kind!==expectedKind()||selectedIds().length!==0||!!staged;
+   coveragePanel.hidden=!coverageAvailable||!largeMode();coverage.disabled=!coverageAvailable||!largeMode()||recipePending||!!recipe&&!recipeAPI?.withUnchanged;
+   recipePanel.hidden=!largeMode()||!recipeAPI||coverageMode()&&!recipeAPI.withUnchanged;recipeSave.hidden=!largeMode()||!currentRecipeAPI();
+   recipeFile.disabled=!currentRecipeAPI()||!files||!largeMode()||!recipeAPI||busy;recipeUse.disabled=busy||recipePending||!recipeReady();recipeClear.disabled=!recipe&&!recipePending;
+   recipeSave.disabled=busy||!largeMode()||!currentRecipeAPI()||!ready()||!proposal||proposal.kind!==expectedKind()||selectedIds().length!==0||selectedCoverageIds().length!==0||!!staged;
    dashboard.disabled=!files||dashPending||!dashChoices.some(s=>s.eligible);
    for(const row of rows){
     row.slide.disabled=recipePending||dashboardMode()||!files||!slideChoices.length;row.frame.disabled=!dashboardMode()||!files||!dashCatalog||dashPending;row.slide.closest('label').hidden=dashboardMode();row.frame.closest('label').hidden=!dashboardMode();row.series.disabled=!row.plan||row.planPending;
@@ -201,13 +202,12 @@
   for(const radio of [sameRadio,distinctRadio,largeRadio])radio.onchange=()=>{invalidate('Refresh scope changed. Choose fresh targets and approvals.');discardRecipe();coverage.checked=false;clearDashboard();updateMode();resetRows();if(!original&&pptx.files[0])pptx.onchange();else if(dashboardMode())scanDashboards()};
   coverage.onchange=()=>{
    if(coverageConflict()){
-    // A disabled checkbox cannot create a mixed manual/recipe scope, even
-    // if a stale or synthetic event reaches it. Retain the loaded recipe;
-    // discard any now-invalid pending recipe read and require fresh review.
-    const pendingRecipe=recipePending;coverage.checked=false;invalidate('Clear the loaded recipe before using unchanged-target coverage.');
+    // A pending recipe read or unavailable coverage cannot change scope.
+    // Reject stale/synthetic events and require a fresh preview.
+    const pendingRecipe=recipePending;coverage.checked=false;invalidate('Wait for the current recipe read or choose a supported larger-report scope.');
     if(pendingRecipe){discardRecipe();resetRows()}buttons();return;
    }
-   invalidate('Unchanged-target coverage changed. Preview again and acknowledge every target.');if(coverageMode())recipeFile.value='';buttons()
+   invalidate('Unchanged-target coverage changed. Preview again and acknowledge every target.');buttons()
   };
   dashboard.onchange=()=>{invalidate('Dashboard slide changed. Choose fresh chart frames and approvals.');dashCatalog=dashChoices.find(s=>s.eligible&&String(s.index)===dashboard.value)?.catalog||null;resetRows();frameOptions();dashboardStatus.textContent=dashCatalog?'Choose two or three different verified chart frames. Others remain unchanged.':'Choose a verified visible dashboard slide.';buttons()};
 
@@ -225,35 +225,35 @@
   };
   add.onclick=()=>{if(add.disabled)return;invalidate(largeMode()?'Choose all five targets and preview fresh mappings.':'Choose all three targets and preview fresh mappings.');const row=addRow();buttons();(dashboardMode()?row.frame:row.slide).focus()};
   recipeFile.onchange=async()=>{
-   if(coverageMode()||coverageConflict()){recipeFile.value='';return}if(recipeFile.disabled)return;const file=recipeFile.files[0];invalidate('Loading local mapping recipe…');recipe=null;recipeApplied=null;recipeStatus.textContent='';recipeSlots.replaceChildren();if(!file){buttons();return}
+   if(!currentRecipeAPI()){recipeFile.value='';return}if(recipeFile.disabled)return;const file=recipeFile.files[0];invalidate('Loading local mapping recipe…');recipe=null;recipeApplied=null;recipeStatus.textContent='';recipeSlots.replaceChildren();if(!file){buttons();return}
    // Keep the explicit selected File in this operation only. Selecting another
    // recipe, source or deck invalidates its epoch; no late hints can appear.
-   const ticket=epoch,previousOriginal=original,previousSource=source;recipePending=true;resetRows();buttons();
-   const current=()=>modal.open&&largeMode()&&!coverageMode()&&!coverageConflict()&&epoch===ticket&&original===previousOriginal&&source===previousSource&&pptx.files[0]===original&&xlsx.files[0]===source&&recipeFile.files[0]===file;
+   const ticket=epoch,previousOriginal=original,previousSource=source,previousCoverage=coverageMode();recipePending=true;resetRows();buttons();
+   const current=()=>modal.open&&largeMode()&&coverageMode()===previousCoverage&&epoch===ticket&&original===previousOriginal&&source===previousSource&&pptx.files[0]===original&&xlsx.files[0]===source&&recipeFile.files[0]===file;
    try{const loaded=await recipeAPI.readFile(file);if(!current())return;if(slideChoices.filter(v=>v.eligible).length<loaded.count)throw Error('Current original has too few visible chart slides for this recipe.');recipe=loaded;resetRows();while(rows.length<recipe.count)addRow();updateRecipeSlots();recipeStatus.textContent='Choose each exact current visible slide, series and worksheet shown in slot order. Nothing has been selected or approved.';feedback('Recipe loaded. Choose each current target explicitly.',true)}
    catch(error){if(current()){discardRecipe();resetRows();feedback('Recipe refused: '+msg(error),true)}}
    finally{if(current()){recipePending=false;buttons()}}
   };
-  recipeClear.onclick=()=>{if(recipeClear.disabled||coverageMode()||coverageConflict())return;invalidate('Recipe cleared. Choose fresh mappings.');discardRecipe();resetRows();buttons();recipeFile.focus()};
+  recipeClear.onclick=()=>{if(recipeClear.disabled)return;invalidate('Recipe cleared. Choose fresh mappings.');discardRecipe();resetRows();buttons();recipeFile.focus()};
   recipeUse.onclick=async()=>{
-   if(recipeUse.disabled||coverageMode()||coverageConflict())return;invalidate('Verifying current recipe mappings…');recipeApplied=null;for(const row of rows){row.key.value='';row.metric.value='';resetDeclarations(row)}
+   if(recipeUse.disabled||coverageConflict())return;invalidate('Verifying current recipe mappings…');recipeApplied=null;for(const row of rows){row.key.value='';row.metric.value='';resetDeclarations(row)}
    const ticket=epoch,r=recipe,o=original,x=source,scopes=structuredClone(recipeScopes());busy=true;buttons();
-   const current=()=>modal.open&&largeMode()&&!coverageMode()&&!coverageConflict()&&epoch===ticket&&recipe===r&&original===o&&source===x&&pptx.files[0]===o&&xlsx.files[0]===x&&recipeReady()&&same(scopes,recipeScopes());
+   const current=()=>modal.open&&largeMode()&&!coverageConflict()&&epoch===ticket&&recipe===r&&original===o&&source===x&&pptx.files[0]===o&&xlsx.files[0]===x&&recipeReady()&&same(scopes,recipeScopes());
    try{const out=await recipeAPI.suggest(o,x,scopes,r);if(!current())return;if(!Array.isArray(out.columns)||out.columns.length!==rows.length||out.columns.some((c,i)=>![[rows[i].key,c.sourceKey],[rows[i].metric,c.sourceMetric]].every(([sel,v])=>[...sel.options].some(opt=>opt.value===v&&!opt.disabled))))throw Error('Current column selections changed. Choose mappings again.');
     rows.forEach((row,i)=>{row.key.value=out.columns[i].sourceKey;row.metric.value=out.columns[i].sourceMetric;resetDeclarations(row)});recipeApplied={scopes,columns:structuredClone(out.columns)};recipeStatus.textContent='Mapping labels filled. Enter fresh units and periods and confirm each target before preview. No cells selected.';feedback('Current recipe mapping verified.',true)}
    catch(error){if(current())feedback('Recipe held: '+msg(error),true)}finally{if(current()){busy=false;buttons()}}
   };
   recipeSave.onclick=async()=>{
-   if(recipeSave.disabled||coverageMode()||coverageConflict())return;const snap=snapshot(),reviewed=proposal;busy=true;buttons();feedback('Verifying current unchecked recipe labels…',true);
-   const current=()=>!coverageMode()&&!coverageConflict()&&alive(snap)&&proposal===reviewed&&selectedIds().length===0&&!staged;
-   try{const out=await recipeAPI.create(snap.original,snap.source,snap.targets,reviewed);if(!current())return;const url=URL.createObjectURL(new Blob([recipeAPI.serialize(out)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='chartform-report-recipe.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);feedback('Local recipe saved. No values or approvals included.',true)}
+   if(recipeSave.disabled||coverageConflict())return;const snap=snapshot(),reviewed=proposal;busy=true;buttons();feedback('Verifying current unchecked recipe labels…',true);
+   const current=()=>!coverageConflict()&&alive(snap)&&proposal===reviewed&&selectedIds().length===0&&selectedCoverageIds().length===0&&!staged;
+   try{const out=await currentRecipeAPI().create(snap.original,snap.source,snap.targets,reviewed);if(!current())return;const url=URL.createObjectURL(new Blob([recipeAPI.serialize(out)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='chartform-report-recipe.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);feedback('Local recipe saved. No values or approvals included.',true)}
    catch(error){if(current())feedback('Recipe not saved: '+msg(error),true)}finally{if(current()){busy=false;buttons()}}
   };
   function snapshot(){return {epoch,original,source,frameMode:dashboardMode(),scope:scopeMode(),coverage:coverageMode(),dashboard:dashboard.value,targets:structuredClone(currentTargets()),recipe,recipeScopes:recipe?structuredClone(recipeScopes()):null,recipeConfirmations:recipe?structuredClone(recipeConfirmations()):null}}
   function alive(s){return modal.open&&s.epoch===epoch&&s.scope===scopeMode()&&s.coverage===coverageMode()&&s.frameMode===dashboardMode()&&s.dashboard===dashboard.value&&s.original===original&&s.source===source&&pptx.files[0]===original&&xlsx.files[0]===source&&ready()&&s.recipe===recipe&&same(s.targets,currentTargets())}
   preview.onclick=async()=>{
    if(preview.disabled||!ready())return;invalidate('Verifying all selected mappings locally…');const snap=snapshot();busy=true;buttons();
-   try{let out;if(snap.recipe){const next=await recipeAPI.preview(snap.original,snap.source,snap.recipeScopes,snap.recipe,snap.recipeConfirmations);if(!alive(snap))return;if(next.targets.length!==snap.targets.length||next.targets.some((t,i)=>!same(t.identity,snap.targets[i].identity)||!same(t.selection,snap.targets[i].selection)||!same(t.mapping,snap.targets[i].mapping)||t.declarationsConfirmed!==true))throw Error('Current recipe mappings changed. Choose and review again.');out=next.proposal}else out=await batchEngine().preview(snap.original,snap.source,snap.targets);if(!alive(snap))return;if(out.kind!==expectedKind())throw Error('Unexpected review scope. Choose fresh targets.');if(snap.coverage&&(!Array.isArray(out.unchangedTargets)||!out.candidates.length||snap.recipe))throw Error('The manual coverage review must include at least one actual change and no recipe.');
+   try{let out;if(snap.recipe){const next=await currentRecipeAPI().preview(snap.original,snap.source,snap.recipeScopes,snap.recipe,snap.recipeConfirmations);if(!alive(snap))return;if(next.targets.length!==snap.targets.length||next.targets.some((t,i)=>!same(t.identity,snap.targets[i].identity)||!same(t.selection,snap.targets[i].selection)||!same(t.mapping,snap.targets[i].mapping)||t.declarationsConfirmed!==true))throw Error('Current recipe mappings changed. Choose and review again.');out=next.proposal}else out=await batchEngine().preview(snap.original,snap.source,snap.targets);if(!alive(snap))return;if(out.kind!==expectedKind())throw Error('Unexpected review scope. Choose fresh targets.');if(snap.coverage&&(!Array.isArray(out.unchangedTargets)||!out.candidates.length))throw Error('The coverage review must include at least one actual change.');
     proposal=out;review.hidden=false;q('[data-pxb-review-intro]').textContent=snap.coverage?'Approve each changed cell and acknowledge every verified unchanged target. No partial batch can be staged.':'Approve each changed cell individually. Every chosen target needs a change. No partial batch can be staged.';
     for(const target of out.targets){
      const heading=document.createElement('h3');heading.textContent='Slide '+target.identity.slideNumber+(snap.frameMode?' · '+frameLabel({...target.frame,series:[]}):snap.scope==='large'?' · frame '+target.frame.identity.frameId+' · '+(target.frame.chartTitle||'Untitled chart'):'')+' · '+target.mapping.seriesName+' · '+target.selection.name;candidates.append(heading);
