@@ -464,10 +464,15 @@
  });
  // Read-only proof for a genuinely unchanged series in the separate larger
  // report coverage lane. Never constructs a draft, replacement or archive.
- async function verifyUnchangedSeriesMode(file,identity,binding,lexical=false){
-  if(!identity||Object.hasOwn(identity,'chartRelId')||identity.kind||!binding||Object.keys(binding).length!==3||!['seriesId','seriesName','formula'].every(k=>Object.hasOwn(binding,k)&&typeof binding[k]==='string'))fail('Choose one explicit ordinary native series for unchanged coverage');
-  const target=await inspectTarget(file,identity.slideNumber);
+ async function verifyUnchangedSeriesMode(file,identity,binding,lexical=false,scope=null){
+  if(!identity||Object.hasOwn(identity,'chartRelId')!==!!scope||identity.kind||!binding||Object.keys(binding).length!==3||!['seriesId','seriesName','formula'].every(k=>Object.hasOwn(binding,k)&&typeof binding[k]==='string'))fail('Choose one explicit ordinary native series for unchanged coverage');
+  const target=await inspectTarget(file,identity.slideNumber,scope?identity:undefined);
   if(!sameFields(identity,target.identity)||!importer.slideVisible(target.slideRoot)||!['bar','horizontal','line'].includes(target.slide.project.type))fail('Unchanged selected native chart identity or visibility changed');
+  if(scope){
+   const body=scope.body;if(!scope.geometry||!body||!sameFields(Object.keys(scope).sort(),['body','geometry'])||!sameFields(Object.keys(body).sort(),['identity','placement','target'])||body.identity?.slideNumber!==identity.slideNumber||body.identity?.slidePart!==identity.slidePart||body.identity?.sha256!==identity.sha256)fail('Unchanged frame coverage requires exact same-slide body scope.');
+   const snapshot=new File([target.bytes],file.name,{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}),checked=await chartBody.preview(snapshot,body.identity,{identity,geometry:scope.geometry});
+   if(checked.hidden||!sameFields(checked.identity,body.identity)||!sameFields(checked.placement,body.placement)||!sameFields(checked.body,body.target))fail('Unchanged frame coverage body identity, text or placement differs.');
+  }
   const series=one(target.series.filter(s=>s.id===binding.seriesId&&s.name===binding.seriesName&&s.formula===binding.formula),'Unchanged series identity changed');
   if(!series.values.length||series.values.length>200||series.values.some(v=>!validNativeNumber(v)))fail('Unchanged coverage requires 1–200 existing finite source values');
   const verified=(await annotateRawSources(target)).find(s=>s.id===series.id);
@@ -646,6 +651,8 @@
  }
  const verifyUnchangedSeries=(file,identity,binding)=>verifyUnchangedSeriesMode(file,identity,binding);
  const verifyUnchangedSeriesCells=(file,identity,binding)=>verifyUnchangedSeriesMode(file,identity,binding,true);
+ // Separate frame-bound proof, never relax the legacy ordinary-slide verifier.
+ const verifyUnchangedSeriesFrameCells=(file,identity,binding,scope)=>{if(!scope)fail('Explicit unchanged frame body scope is required.');return verifyUnchangedSeriesMode(file,structuredClone(identity),structuredClone(binding),true,structuredClone(scope))};
  async function revise(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
   if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');const identity=proposal?.identity,change=proposal?.change;
   if(!identity||!change||!['title','seriesValues'].includes(change.kind))fail('Choose exactly one previewed title or series-value revision');
@@ -707,5 +714,5 @@
   }
   return {identity:plan.identity,change,report};
  }
- const api={preview,previewFrame,listChartFrames,verifyUnchangedSeries,verifyUnchangedSeriesCells,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,chartBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
+ const api={preview,previewFrame,listChartFrames,verifyUnchangedSeries,verifyUnchangedSeriesCells,verifyUnchangedSeriesFrameCells,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,chartBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
 })();
