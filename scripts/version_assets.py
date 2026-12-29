@@ -59,6 +59,8 @@ VERSIONED_ASSETS = (
     "recipe-diagnostic-binding.js",
     "pptx-recipe-compatibility.js",
     "pptx-workbook-notes-review.js",
+    "pptx-workbook-notes-multi-review.js",
+    "pptx-workbook-notes-multi-ui.js",
     "paired-review-scale.js",
     "claim-audit.js",
     "claim-review-binding.js",

@@ -15,6 +15,7 @@
     "check:office-border-browser": "node tests/pptx-office-border-production-browser.cjs",
     "check:current-aggregate-browser": "node tests/current-aggregate-production-browser.cjs",
     "check:weighted-mean-browser": "node tests/weighted-mean-production-browser.cjs",
+    "check:multi-workbook-notes-browser": "node tests/pptx-workbook-notes-multi-production-browser.cjs",
     "check:screenshot-digitizer-browser": "node tests/screenshot-digitizer-browser.cjs",
     "check:explicit-filter-browser": "node tests/explicit-filter-production-browser.cjs",
     "check:explicit-sort-browser": "node tests/explicit-sort-production-browser.cjs",
