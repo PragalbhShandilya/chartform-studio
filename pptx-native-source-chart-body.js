@@ -1,5 +1,5 @@
 // Isolated deterministic local source adapter. One ordinary supported native
-// chart series + one simple body on a DIFFERENT visible chart-free slide.
+// chart series + one simple body on the same verified slide or a separate chart-free slide.
 // Existing strict source and mixed engines own physical proof and output.
 (function(root){
  'use strict';
@@ -45,17 +45,22 @@
   if(!keys(t,['chart','body','selection','mapping','declarationsConfirmed','narrative'])||!keys(t.chart,chartKeys)||!keys(t.body,bodyKeys)||!keys(t.mapping,mappingKeys)||!keys(t.narrative,['template','category','oldPeriod'])||t.narrative.template!==template||t.declarationsConfirmed!==true||!t.selection||t.selection.selectable!==true)fail('Explicitly choose one current chart, body, visible worksheet, source mapping and confirmed metric callout template.');
   const m=t.mapping,n=t.narrative;
   if(![m.seriesName,m.sourceMetric,n.category,m.chartUnit,m.sourceUnit,m.chartPeriod,m.sourcePeriod,n.oldPeriod].every(safeLabel)||m.chartUnit!==m.sourceUnit||m.chartPeriod!==m.sourcePeriod||n.oldPeriod===m.chartPeriod)fail('Fresh matching units and current new periods plus a different exact old period are required; ambiguous template labels are unsupported.');
-  if(!t.chart.identity||!t.chart.frameIdentity||!t.body.identity||!t.body.target||t.chart.identity.slideNumber===t.body.identity.slideNumber)fail('Choose a native chart and explicit body on a separate visible chart-free slide.');
+  if(!t.chart.identity||!t.chart.frameIdentity||!t.body.identity||!t.body.target)fail('Choose a native chart and explicit supported body.');
   return t;
  }
  async function prepare(p,x,input,check,JSZip){
   const t=inputFor(input),cur=await snapshots(p,x);check();
   if(t.chart.identity.sha256!==cur.originalSHA256||t.chart.frameIdentity.sha256!==cur.originalSHA256||t.body.identity.sha256!==cur.originalSHA256||t.selection.sourceSHA256!==cur.sourceSHA256)fail('Original or source identity changed; explicitly select current targets and source again.');
-  // Only the existing independently verified ordinary chart path, not a
-  // synthetic identity produced by stripping an otherwise unsupported frame.
-  const plan=await Revision.preview(cur.original,t.chart.identity.slideNumber),catalog=await Revision.listChartFrames(cur.original,t.chart.identity.slideNumber),frame=catalog.frames[0];
-  if(plan.hidden||catalog.hidden||plan.valueConstraint||!same(plan.identity,t.chart.identity)||catalog.frames.length!==1||!frame?.supported||frame.chartType||!frame.placement||!same(frame.identity,t.chart.frameIdentity)||!same(frame.geometry,t.chart.geometry))fail('Choose one verified ordinary visible native chart with its exact frame and geometry.');
-  const body=await Mixed.bodyTarget(cur.original,t.body.identity);
+  const sameSlide=t.chart.identity.slideNumber===t.body.identity.slideNumber,engine=sameSlide?Mixed.withSameSlide:Mixed;
+  if(!engine)fail('Current chart/body scope is unsupported.');
+  const catalog=await Revision.listChartFrames(cur.original,t.chart.identity.slideNumber),frame=catalog.frames[0];
+  if(catalog.hidden||catalog.frames.length!==1||!frame?.supported||frame.chartType||!frame.placement||!same(frame.identity,t.chart.frameIdentity)||!same(frame.geometry,t.chart.geometry))fail('Choose one verified ordinary visible native chart with its exact frame and geometry.');
+  // For same-slide scope, derive the source mapping from the explicitly proven
+  // frame, not slide-wide inference. The mixed engine proves every physical
+  // General cell, verifies the body and independently reopens both outputs.
+  let plan;if(sameSlide){const exact=await engine.chartSeries(cur.original,frame.identity,frame.geometry);if(!same(exact.identity,t.chart.identity)||!same(exact.frameIdentity,frame.identity))fail('Exact same-slide chart identity changed.');const scoped=await Revision.previewFrame(cur.original,frame.identity);if(!same(scoped.identity,frame.identity))fail('Exact frame changed.');plan={...scoped,identity:exact.identity};}else plan=await Revision.preview(cur.original,t.chart.identity.slideNumber);
+  if(plan.hidden||plan.valueConstraint||!same(plan.identity,t.chart.identity))fail('Choose one verified ordinary visible native chart and exact identity.');
+  const body=await (sameSlide?engine.bodyTarget(cur.original,t.body.identity,t.chart.frameIdentity,t.chart.geometry):engine.bodyTarget(cur.original,t.body.identity));
   if(!same(body,t.body))fail('Exact original body text or placement changed.');
   check();const table=await Workbook.readSelectedGeneral(cur.source,t.selection);
   if(!same(table.selection,t.selection)||table.rows.length>maxRows)fail('Select the current General worksheet with at most 200 matched rows.');
@@ -67,7 +72,7 @@
   if(before!==t.body.target.text)fail('Existing body does not exactly match the selected metric template and original value, unit and old period.');
   if(before===after)fail('The metric callout would be unchanged; no mixed copy is needed.');
   const mixedInput={chart:{...t.chart,seriesId:m.seriesId,seriesName:m.seriesName,formula:m.formula,edits:changes.map(c=>({rowIndex:c.rowIndex,expected:c.before,value:c.after}))},body:{...t.body,value:after}};
-  check();const mixedProposal=await Mixed.preview(cur.original,mixedInput,{JSZip});check();
+  check();const mixedProposal=await engine.preview(cur.original,mixedInput,{JSZip});check();
   if(mixedProposal.originalSHA256!==cur.originalSHA256||mixedProposal.candidates.length!==changes.length+1||mixedProposal.candidates.some(c=>c.checked!==false))fail('Mixed review scope or unchecked evidence changed.');
   const candidates=changes.map(c=>{const id='chart:'+t.chart.identity.slideNumber+':'+m.seriesId+':'+c.rowIndex,mixed=mixedProposal.candidates.find(v=>v.id===id);if(!mixed||mixed.kind!=='seriesValue'||mixed.category!==c.category||mixed.before!==c.before||mixed.after!==c.after||mixed.seriesName!==m.seriesName)fail('Source-bound chart candidate differs from independent native mixed proof.');return {...mixed,sourceRecord:c.sourceRecord,sourceColumn:c.sourceColumn,sourceHeader:c.sourceHeader,raw:c.raw}});
   const bodyId='body:'+t.body.identity.slideNumber+':'+t.body.identity.shapeId,bodyCandidate=mixedProposal.candidates.find(c=>c.id===bodyId);
@@ -77,14 +82,14 @@
    source:{selection:source.selection,mappingEvidence:Workbook.mappingEvidence(table,t.mapping,'general'),mapping:source.sourceProposal.mapping,planSHA256:source.sourceProposal.planSHA256,selectedTextSHA256:source.sourceProposal.sourceSHA256,summary:source.sourceProposal.summary},
    narrative:{template,category:n.category,metric:m.seriesName,unit:m.chartUnit,oldPeriod:n.oldPeriod,newPeriod:m.sourcePeriod,sourceRecord:cell.sourceRecord,sourceColumn:cell.sourceColumn,sourceHeader:cell.sourceHeader,raw:cell.raw,beforeValue:cell.before,afterValue:cell.after,beforeText:before,afterText:after},
    candidates,warnings:['Units and periods are user-confirmed labels, not independently verified. No conversion, rounding or AI judgment.','Only this exact neutral metric callout and selected series change; all other text and content stay unchanged.']});
-  check();return {...cur,mixedInput,mixedProposal,proposal};
+  check();return {...cur,mixedInput,mixedProposal,proposal,engine};
  }
  async function preview(p,x,input,{JSZip=root.JSZip}={}){const check=deadline(),c=await prepare(p,x,input,check,JSZip);await fresh(p,x,c,check);return c.proposal}
  function approvedIds(ids,wanted=null){return Workbook.validateApprovalIds(ids,wanted,{requireAll:wanted!==null,message:'Explicitly approve every source-bound chart value and the exact body change.'})}
  async function buildStage(c,reviewed,ids,check){
   if(!same(c.proposal,reviewed))fail('Original, source, mapping, template or reviewed proposal changed; preview again.');
   const wanted=c.proposal.candidates.map(v=>v.id);approvedIds(ids,wanted);check();
-  const mixedStage=await Mixed.stageSelection(c.original,c.mixedInput,c.mixedProposal,wanted);
+  const mixedStage=await c.engine.stageSelection(c.original,c.mixedInput,c.mixedProposal,wanted);
   return freeze({kind:kind+'Review',originalSHA256:c.originalSHA256,sourceSHA256:c.sourceSHA256,reviewedProposalSHA256:await fingerprint(c.proposal),selectedIds:wanted,mixedStage});
  }
  async function stageSelection(p,x,input,proposal,ids,{JSZip=root.JSZip}={}){
@@ -94,7 +99,7 @@
   if(approveAll!==true)fail('Explicitly approve the complete current source-bound chart and callout revision.');
   const selected=approvedIds(staged?.selectedIds),approved=clone(staged),reviewed=clone(proposal),check=deadline(),c=await prepare(p,x,input,check,JSZip),current=await buildStage(c,reviewed,selected,check);
   if(!same(current,approved))fail('Final source-bound review changed; preview, stage and approve again.');
-  check();const result=await Mixed.revise(c.original,c.mixedInput,c.mixedProposal,current.mixedStage,{approveAll:true,JSZip});
+  check();const result=await c.engine.revise(c.original,c.mixedInput,c.mixedProposal,current.mixedStage,{approveAll:true,JSZip});
   const parts=[c.mixedInput.chart.identity.chartPart,c.mixedInput.chart.identity.workbookPart,c.mixedInput.body.identity.slidePart];
   if(!same(result.changedParts,parts)||result.changedWorkbookParts?.length!==1||!result.file||result.file.size>maxOriginal||await rawSHA(await result.file.arrayBuffer())!==result.sha256)fail('Final source-bound native copy differs from independent mixed proof.');
   await fresh(p,x,c,check);return result;

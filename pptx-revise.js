@@ -375,21 +375,29 @@
   }
   return {ph:candidate.ph,proof:{placeholderType:'obj',rawPlaceholderType:attr(candidate.ph,'type'),placeholderIdx:candidate.idx,layoutRelId:layout.id,layoutPart:layout.path,layoutShapeId:layoutCandidate.id,masterRelId:master.id,masterPart:master.path}};
  }
- async function inspectSlideBodies(file,slideNumber){
+ async function inspectSlideBodies(file,slideNumber,chartScope=null){
   const x=await slideContext(file,slideNumber),pNS='http://schemas.openxmlformats.org/presentationml/2006/main',aNS='http://schemas.openxmlformats.org/drawingml/2006/main',rNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const exact=(node,name,ns)=>{const items=kids(node,name);if(items.length!==1||items[0].namespaceURI!==ns)fail('Missing or ambiguous native body structure: '+name);return items[0]};
   const strict=(node,allowed)=>{const seen=new Set();for(const n of kids(node)){if(n.namespaceURI!==aNS||!allowed.includes(n.localName)||seen.has(n.localName))fail('Complex native body text structure is unsupported');seen.add(n.localName)}};
   if(x.presentation.namespaceURI!==pNS||x.slideRoot.namespaceURI!==pNS||exact(exact(x.slideRoot,'cSld',pNS),'spTree',pNS)!==x.tree||x.slideRelationship?.type!==rNS+'/slide')fail('Unsupported native slide relationship or structure');
   const manifestId=kids(exact(x.presentation,'sldIdLst',pNS),'sldId')[x.slideNumber-1];
   if(manifestId?.namespaceURI!==pNS||Array.from(manifestId.attributes||[]).filter(a=>a.localName==='id'&&a.namespaceURI===rNS&&a.value===x.slideRelId).length!==1)fail('Unsupported native slide relationship identity');
-  if(all(x.slideRoot,'chart').length||all(x.slideRoot,'graphicData').some(n=>/chart/i.test(attr(n,'uri')||''))||[...x.slideRelations.values()].some(r=>['chart','chartex'].includes(r.type.split('/').at(-1).toLowerCase())))fail('Body-only revision requires a chart-free slide');
+  const charts=all(x.slideRoot,'chart'),chartData=all(x.slideRoot,'graphicData').filter(n=>/chart/i.test(attr(n,'uri')||'')),chartRels=[...x.slideRelations.entries()].filter(([,r])=>['chart','chartex'].includes(r.type.split('/').at(-1).toLowerCase()));
+  let chartGeometry=null;
+  if(!chartScope){if(charts.length||chartData.length||chartRels.length)fail('Body-only revision requires a chart-free slide')}
+  else {
+   const cat=(await frameCatalog(x)).map(v=>v.descriptor),f=cat[0],id=chartScope.identity,g=chartScope.geometry;
+   if(!id||!g||Object.keys(chartScope).length!==2||!importer.slideVisible(x.slideRoot)||cat.length!==1||!f?.supported||f.chartType||!f.geometry||!sameFields(f.identity,id)||!sameFields(f.geometry,g)||charts.length!==1||chartData.length!==1||chartRels.length!==1||chartRels[0][0]!==id.chartRelId||chartRels[0][1].type!==rNS+'/chart'||chartRels[0][1].external)fail('Callout requires the exact single visible ordinary native chart frame and physical geometry.');
+   chartGeometry=f.geometry;
+  }
   let placeholders=all(x.slideRoot,'ph').filter(n=>attr(n,'type')==='body'),stock=null;
   // Keep the existing explicit body path unchanged. Only otherwise try the
   // experimental stock layout path; no generic textbox fallback.
-  if(!placeholders.length&&all(x.slideRoot,'ph').some(n=>(attr(n,'type')==null||attr(n,'type')==='obj')&&attr(n,'idx')!=null)){
+  if(!chartScope&&!placeholders.length&&all(x.slideRoot,'ph').some(n=>(attr(n,'type')==null||attr(n,'type')==='obj')&&attr(n,'idx')!=null)){
    stock=await stockContentSlot(x);placeholders=[stock.ph];
   }
   if(!placeholders.length||placeholders.length>12)fail('Requires one to twelve explicit native body placeholders');
+  if(chartScope&&placeholders.length!==1)fail('Same-slide callout requires exactly one explicit native body placeholder.');
   const placeholderIds=placeholders.map(ph=>attr(ph,'idx'));if(placeholders.length>1&&(placeholderIds.some(id=>id==null||!/^\d+$/.test(id)||!Number.isSafeInteger(Number(id))||Number(id)>0xffffffff)||new Set(placeholderIds.map(Number)).size!==placeholders.length))fail('Multiple native body placeholders require distinct explicit placeholder indexes');
   const number=(node,key)=>{const raw=attr(node,key),v=Number(raw);return raw!=null&&Number.isSafeInteger(v)&&String(v)===raw?v:null};
   const position=shape=>{try{
@@ -408,6 +416,9 @@
     if(shape.namespaceURI!==pNS)fail('Unsupported native body shape namespace');
     if(!importer.objectVisible(shape))fail('Hidden or ambiguous visibility on native body; kept unchanged');
     const loc=position(shape);desc.placement=loc?.placement??null;if(loc)rects.set(desc.index,loc.edges);
+    if(chartGeometry){const g=chartGeometry,e=loc?.edges,overlap=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top);if(!e||overlap(e,{left:g.x,top:g.y,right:g.x+g.w,bottom:g.y+g.h}))fail('Same-slide callout must have its own verified non-overlapping physical position.');
+     for(const sibling of kids(x.tree,'sp').filter(n=>n!==shape)){const other=position(sibling)?.edges;if(!other||overlap(e,other))fail('Same-slide callout must not overlap another native text shape; every sibling needs verified physical placement.');}}
+
     const nv=exact(shape,'nvSpPr',pNS),nvpr=exact(nv,'nvPr',pNS),nvshape=exact(nv,'cNvPr',pNS),shapeId=attr(nvshape,'id'),shapeNumber=number(nvshape,'id');
     desc.shapeId=shapeId;desc.shapeName=(attr(nvshape,'name')||'').slice(0,180);
     if(exact(nvpr,'ph',pNS)!==ph||shapeNumber===null||shapeNumber<1||shapeNumber>0xffffffff||all(x.slideRoot,'cNvPr').filter(n=>attr(n,'id')===shapeId).length!==1||attr(nvshape,'hidden')!=null&&!['0','false'].includes(attr(nvshape,'hidden')))fail('Body placeholder or shape identity is ambiguous');
@@ -429,21 +440,28 @@
   return {...x,xml,bodies:results};
  }
  async function listSlideBodies(file,slideNumber){const x=await inspectSlideBodies(file,slideNumber);return {slideNumber,sha256:x.sha256,...(!importer.slideVisible(x.slideRoot)?{hidden:true}:{}),bodies:x.bodies.map(({target,...descriptor})=>descriptor)}}
- async function bodySelection(file,identity){if(identity?.kind!=='slideBody')fail('Choose an explicit native body identity');const x=await inspectSlideBodies(file,identity.slideNumber),descriptor=one(x.bodies.filter(b=>b.shapeId===identity.shapeId),'Selected body placeholder is missing or ambiguous');if(!descriptor.supported)fail(descriptor.reason);if(!sameFields(identity,descriptor.identity))fail('Selected body identity changed since preview');return {...x,descriptor}}
+ async function bodySelection(file,identity,chartScope=null){if(identity?.kind!=='slideBody')fail('Choose an explicit native body identity');const x=await inspectSlideBodies(file,identity.slideNumber,chartScope),descriptor=one(x.bodies.filter(b=>b.shapeId===identity.shapeId),'Selected body placeholder is missing or ambiguous');if(!descriptor.supported)fail(descriptor.reason);if(!sameFields(identity,descriptor.identity))fail('Selected body identity changed since preview');return {...x,descriptor}}
  async function previewSlideBody(file,identity){const {descriptor,slideRoot}=await bodySelection(file,identity);return {identity:descriptor.identity,body:descriptor.target,placement:descriptor.placement,series:[],...(!importer.slideVisible(slideRoot)?{hidden:true}:{})}}
- async function reviseSlideBody(file,proposal,{JSZip:Zip=globalThis.JSZip}={}){
+ async function reviseBodyMode(file,proposal,{JSZip:Zip=globalThis.JSZip}={},chartScope=null){
   if(!Zip||typeof Zip.loadAsync!=='function')fail('Local JSZip library is required');
   const identity=proposal?.identity,change=proposal?.change;if(change?.kind!=='body')fail('Choose exactly one previewed native body paragraph');
-  const target=await bodySelection(file,identity),body=target.descriptor.target;
+  const target=await bodySelection(file,identity,chartScope),body=target.descriptor.target;
   if(!importer.slideVisible(target.slideRoot))fail('Hidden or invalid-visibility slides cannot be revised');
   if(!sameFields(change.target,body)||!safeBodyText(change.value)||change.value===body.text)fail('Body is stale, unchanged or invalid');
   const patched=encoder.encode(patchTitleXML(target.xml,{...body,kind:'slide'},change.value)),changes=new Map([[identity.slidePart,patched]]);
   const updated=await rewriteArchive(target.bytes,changes,Zip),afterZip=archiveBound(updated,outerLimit),verified=await compareParts(target.zip,afterZip,new Set(changes.keys()),outerLimit);
   if(!identical(await afterZip.part(identity.slidePart,outerLimit),patched))fail('Selected slide XML changed unexpectedly');
-  const blob=new Blob([updated],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}),modified=new File([blob],file.name,{type:blob.type}),sha256=await digest(updated),after=await bodySelection(modified,{...identity,sha256});
+  const blob=new Blob([updated],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}),modified=new File([blob],file.name,{type:blob.type}),sha256=await digest(updated),after=await bodySelection(modified,{...identity,sha256},chartScope?{identity:{...chartScope.identity,sha256},geometry:chartScope.geometry}:null);
   if(after.descriptor.target.text!==change.value||!eq(after.descriptor.placement,target.descriptor.placement))fail('Revised body did not match expected identity and text');
   return {file:blob,sha256,changedParts:[identity.slidePart],changedWorkbookParts:[],verifiedUnchangedParts:verified,verifiedUnchangedWorkbookParts:0};
  }
+ const reviseSlideBody=(file,proposal,opts)=>reviseBodyMode(file,proposal,opts);
+ // A separate chart-bound body adapter; ordinary body-only revision remains chart-free.
+ const chartBody=Object.freeze({
+  list:async(file,slideNumber,chartScope)=>{if(!chartScope)fail('Explicit chart scope required');const x=await inspectSlideBodies(file,slideNumber,chartScope);return {slideNumber,sha256:x.sha256,...(!importer.slideVisible(x.slideRoot)?{hidden:true}:{}),bodies:x.bodies.map(({target,...descriptor})=>descriptor)}},
+  preview:async(file,identity,chartScope)=>{if(!chartScope)fail('Explicit chart scope required');const {descriptor,slideRoot}=await bodySelection(file,identity,chartScope);return {identity:descriptor.identity,body:descriptor.target,placement:descriptor.placement,series:[],...(!importer.slideVisible(slideRoot)?{hidden:true}:{})}},
+  revise:(file,proposal,chartScope,opts)=>{if(!chartScope)fail('Explicit chart scope required');return reviseBodyMode(file,proposal,opts,chartScope)}
+ });
  // Read-only proof for a genuinely unchanged series in the separate larger
  // report coverage lane. Never constructs a draft, replacement or archive.
  async function verifyUnchangedSeries(file,identity,binding){
@@ -680,5 +698,5 @@
   }
   return {identity:plan.identity,change,report};
  }
- const api={preview,previewFrame,listChartFrames,verifyUnchangedSeries,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
+ const api={preview,previewFrame,listChartFrames,verifyUnchangedSeries,revise,previewSlideTitle,reviseSlideTitle,listSlideBodies,previewSlideBody,reviseSlideBody,chartBody,stageNotes,parseNumericEdit,validNativeNumber};if(common)module.exports=api;else globalThis.PptxRevision=api;
 })();
