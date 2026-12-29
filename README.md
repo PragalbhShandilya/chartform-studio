@@ -16,9 +16,15 @@ Start from the intro page or open the [studio directly](https://pragalbhshandily
 
 - Create a chart from a supported prompt, CSV file or URL, or supported World Bank indicator.
 - Edit chart data and appearance, save reusable styles, and compare a revision with a pinned reference.
-- Trace points from an uploaded image to reconstruct an editable chart.
+- Manually trace a static PNG, JPEG or WebP linear-axis chart into reviewed, approximate editable line or vertical-bar values; no OCR or verified source claim.
 - Add draggable annotations and shapes, edit their line styles in floating menus, and animate individual bars or series.
 - Export PNG, SVG, animated SVG, HTML with a data table, CSV, or an editable Chartform project.
+
+## Review estimates from a screenshot
+
+In Studio, choose **Recreate from image** or use **Recreate editable chart** on a saved reference. Select a static PNG, JPEG or WebP image (up to 25 MiB; 100 million decoded pixels), describe the current ordinary chart, declare its unit and two visibly distinct linear Y-axis ticks, and mark the plot corners and those two tick levels. For vertical bars, the visible zero baseline and selected endpoint require explicit acknowledgement. Enter each category label and select its image point in left-to-right order. Only 1–500 unique labelled points inside the calibrated interval are accepted. No extrapolation, automatic sorting, or truncation.
+
+**Review estimates** shows all selected rows, image pixel coordinates and approximate value per image pixel. Values have at most five significant digits of display precision, not a measurement-accuracy guarantee. You must separately approve replacing the current chart and its data-linked formatting, annotations and source attribution. A new source, changed chart or route, or cancelled review requires a fresh review. Undo restores the original chart; a saved reference image is preserved. New uploaded image bytes remain in the local tracing session; if tracing a saved reference, the exact displayed reference raster is the input, not a claim about the original image file. No image or data is sent to any provider and the output is not verified source data. Logarithmic axes, horizontal bars, multiple series, panels, target slides with separate overlays, animated images and OCR are not supported by this manual workflow.
 
 ## Work with larger datasets
 

@@ -1923,7 +1923,8 @@ const recoveredProject=recoveredStudio?.project||(legacyReload?stored('chartform
 let selectedInfoBlocks=new Set(Array.isArray(recoveredStudio?.ui?.infographicSelection)?recoveredStudio.ui.infographicSelection.filter(id=>typeof id==='string').slice(0,InfographicStudio.maxBlocks):[]);
 const formulaDrafts=new Map(Object.entries(recoveredStudio?.ui?.formulaDrafts||{}).filter(([id,value])=>typeof value==='string'&&value.length<=1000));
 let editingInfoChart=recoveredStudio?.ui?.infographicEditing||null;
-let state=freshStudioProject(), templates=stored('chartform-templates',[]), points=[], imageUrl;
+let state=freshStudioProject(), templates=stored('chartform-templates',[]);
+let traceSession=null,traceEpoch=0,traceReview=null,traceObserver=null;
 let explicitSortStateVersion=0;
 let baseline=StudioRecovery.field(recoveredStudio,'baseline',legacyReload?stored('chartform-baseline',null):null);
 let persistedSheetDraft=StudioRecovery.field(recoveredStudio,'sheetDraft',legacyReload?stored('chartform-sheet-draft',null):null);
@@ -1950,6 +1951,7 @@ let slideDeck=[{}],activeSlide=0,removedSlide=null;
 let slideRange=null,rangeAnchor=null;
 function chosenSlides(){return slideRange||[activeSlide]}
 function chooseThumbnail(index,event){
+ if(traceSession)resetTraceSession();
  const extend=event.shiftKey,toggle=event.ctrlKey||event.metaKey;
  const anchor=rangeAnchor??activeSlide;
  const picked=new Set(toggle?chosenSlides():[]);
@@ -2115,6 +2117,7 @@ function identifyOverlays(overlays){
 // Install a complete snapshot. Undo and redo can return here with an existing history.
 // Changing the rows invalidates the playback cursor. A frame from the old table could point past the last row.
 function applyState(next,preserveRedo=false){
+ if(traceSession)resetTraceSession();
  explicitSortStateVersion++;
  if(next.overlays!==state.overlays&&Array.isArray(next.overlays))next={...next,overlays:identifyOverlays(next.overlays)};
  if(next.infographic)next={...next,infographic:InfographicStudio.normalize(next.infographic)};
@@ -3575,6 +3578,7 @@ function refreshMultipleSelection(){
 
 }
 function selectChartObject(node,additive=false){
+ if(traceSession)resetTraceSession();
  const key=chartObjectKey(node);
  if(!key)return;
  if(additive){
@@ -7447,6 +7451,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
 }
 const docks=[...document.querySelectorAll('[data-dock]')];
 function showDockPanel(select){
+ if(traceSession&&Array.from(select.options).some(option=>option.value==='trace')&&select.value!=='trace')resetTraceSession();
  select.dataset.activePanel=select.value;
  for(const option of select.options){
   if(!option.value.startsWith('#'))$(option.value).hidden=option.value!==select.value;
@@ -7466,6 +7471,7 @@ let wasWorkspace=false,aiHasResult=Boolean(recoveredStudio?.aiHasResult);
 // Switch between Home, Templates, Studio and AI. Handle leaving the workspace before showing another view.
 // The pages share one document. The hash identifies the destination, while JavaScript decides which view is visible.
 function showRoute(focus=false){
+ if(traceSession&&location.hash!=='#studio')resetTraceSession();
  const fullData=location.hash==='#data';
  const inStudio=location.hash==='#studio'||fullData;
  const inAI=location.hash==='#ai';
@@ -7620,8 +7626,7 @@ function clearSlideEditor(){
  formulaDrafts.clear();selectedInfoBlocks.clear();selectedChartObjects.clear();
  overlayIndex=-1;setOverlayPlacement('');
  sheetRows=null;
- if(imageUrl?.startsWith('blob:'))URL.revokeObjectURL(imageUrl);
- imageUrl=null;points=[];$('imageArea').replaceChildren();traceHint();
+ resetTraceSession();
 }
 function showSlide(index,indices=null,anchor=null){
  slideRange=indices;rangeAnchor=anchor;
@@ -7833,6 +7838,7 @@ function reorderThumbnails(indices,gap,source){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){e.stopImmediatePropagation();end(false)}},true);
 })();
 function toggleDeckSelection(all){
+ if(traceSession)resetTraceSession();
  slideRange=all?slideDeck.map((_,i)=>i):null;rangeAnchor=activeSlide;
  renderSlideStrip();
  $('slideList').children[activeSlide]?.focus({preventScroll:true});
@@ -9482,7 +9488,7 @@ $('viewReference').onclick=()=>$('referenceImageDialog').showModal();
 $('closeReference').onclick=()=>$('referenceImageDialog').close();
 $('removeReference').onclick=()=>{referenceRequest++;update({referenceImage:'',referenceName:''})};
 $('traceReference').onclick=()=>{
- if(displayedReference)loadTraceSource(displayedReference);
+ if(displayedReference)loadTraceReference(displayedReference);
 };
 
 function useCsv(text,source,link=''){update({...readCsv(text),source,link});selectStudioSection('preview');notice('Data applied.')}
@@ -9642,30 +9648,38 @@ $('imagePick').onclick=$('loadImage').onclick=()=>$('imageFile').click();
 $('templateImageUpload').onclick=()=>{location.hash='ai';showRoute();$('aiPrompt').value='Recreate this infographic as editable blocks, charts and text. Preserve the facts and layout, and flag any estimates.';$('aiUploadDialog').showModal();return;
  $('imageFile').click();
 };
-$('closeTrace').onclick=()=>selectStudioSection('data');
-function traceHint(){ $('traceHint').textContent=!imageUrl?'Choose an image to begin.':points.length===0?'Click the level of the top value.':points.length===1?'Click the level of the bottom value.':(points.length-2)+' data points selected.'}
-function loadTraceSource(source){
- if(imageUrl?.startsWith('blob:'))URL.revokeObjectURL(imageUrl);
- imageUrl=source;points=[];
- location.hash='studio';
- const image=new Image();image.src=imageUrl;image.alt='Uploaded chart reference';
- image.onclick=event=>{
-  const bounds=image.getBoundingClientRect(),x=(event.clientX-bounds.left)/bounds.width,y=(event.clientY-bounds.top)/bounds.height;
-  if(points.length===1&&y-points[0].y<.01){$('traceHint').textContent='Choose a bottom point below the top point.';return}
-  points.push({x,y});
-  const dot=document.createElement('span');dot.className='dot';dot.style.left=x*100+'%';dot.style.top=y*100+'%';
-  $('imageArea').append(dot);traceHint();
- };
- $('imageArea').replaceChildren(image);traceHint();selectStudioSection('trace');
+$('closeTrace').onclick=()=>{resetTraceSession();selectStudioSection('data')};
+const traceFields=['traceType','traceTitle','traceCategory','traceValue','traceUnit','upper','lower','traceLinear','traceBar'];
+function clearTraceReview(){traceReview=null;$('traceReview').hidden=true;$('traceReviewRows').replaceChildren();$('traceApprove').checked=false;$('confirmTrace').disabled=true;}
+function resetTraceSession(){
+ traceEpoch++;if(traceSession?.url)URL.revokeObjectURL(traceSession.url);traceSession=null;traceObserver?.disconnect();traceObserver=null;clearTraceReview();
+ $('imageArea').replaceChildren();$('traceLabels').replaceChildren();$('traceInputs').disabled=true;$('traceHint').textContent='Choose an image to begin.';
+ for(const id of traceFields){const el=$(id);if(el.type==='checkbox')el.checked=false;else el.value=id==='traceType'?'line':'';}$('traceLabel').value='';$('traceBarLabel').hidden=true;
 }
-$('imageFile').onchange=event=>{
- const file=event.target.files[0];
- if(file)loadTraceSource(URL.createObjectURL(file));
- event.target.value='';
-};
-
-$('clearTrace').onclick=()=>{points=[];$('imageArea').querySelectorAll('.dot').forEach(d=>d.remove());traceHint()};
-$('applyTrace').onclick=()=>{const upper=$('upper').valueAsNumber,lower=$('lower').valueAsNumber;if(points.length<3||!Number.isFinite(upper)||!Number.isFinite(lower)||upper<=lower){$('traceHint').textContent='Enter a valid scale and select at least one data point.';return}const [top,bottom,...values]=points;const rows=values.sort((a,b)=>a.x-b.x).slice(0,500).map(({y},i)=>['Point '+(i+1),Number((upper+(lower-upper)*(y-top.y)/(bottom.y-top.y)).toPrecision(5))]);update({type:'line',xTitle:'',yTitle:'',title:'Recreated chart',subtitle:'Estimated values from image',headers:['Category','Value'],rows,source:'Manually traced image · approximate values',link:''});selectStudioSection('data');notice('Chart recreated. Rename categories in the Data Editor.')};
+function traceTargetAllowed(){return location.hash==='#studio'&&!state.infographic&&!editingInfoChart&&(!state.overlays||!state.overlays.length)&&!state.skipPresentation&&state.locked!==true&&!assistantRequest&&!hasFormulaDrafts()&&!hasWorkingDataDraft()&&chosenSlides().length===1&&chosenSlides()[0]===activeSlide&&selectedChartObjects.size===0;}
+function traceCurrent(t){return traceSession===t&&t.epoch===traceEpoch&&traceTargetAllowed()&&state===t.state&&JSON.stringify(state)===t.snapshot&&explicitSortStateVersion===t.version&&slideDeck===t.deck&&activeSlide===t.index&&slideDeck[t.index]===t.entry&&t.deck.length===t.entries.length&&t.deck.every((entry,i)=>entry===t.entries[i])&&$('trace').hidden===false&&(!t.reference||displayedReference===t.reference)&&(!t.image||(t.element===$('imageArea').querySelector('img')&&t.element.src===t.url&&t.element.naturalWidth===t.image.width&&t.element.naturalHeight===t.image.height));}
+function traceScope(){if(!traceTargetAllowed())throw Error('Select one unlocked ordinary chart slide without overlays, and apply or discard drafts before tracing.');return {state,snapshot:JSON.stringify(state),version:explicitSortStateVersion,deck:slideDeck,entries:slideDeck.slice(),index:activeSlide,entry:slideDeck[activeSlide],slideId:'slide-'+activeSlide};}
+function traceMarkStatus(){const t=traceSession;if(!t?.image){$('traceHint').textContent='Choose an image to begin.';return;}const next=['Click one visible plot corner.','Click the opposite plot corner.','Click the level of the first declared tick.','Click the level of the second declared tick.'][t.marks.length];$('traceHint').textContent=next||t.points.length+' labelled data points. Enter the next label, then click its point.';}
+function redrawTraceMarks(){const t=traceSession;if(!t?.image)return;const box=$('imageArea'),w=box.clientWidth,h=box.clientHeight,scale=Math.min(w/t.image.width,h/t.image.height),iw=t.image.width*scale,ih=t.image.height*scale;box.querySelectorAll('.dot').forEach(el=>el.remove());[...t.marks,...t.points.map(q=>q.point)].forEach((p,i)=>{const dot=document.createElement('span');dot.className='dot'+(i<4?' calibration':'');dot.style.left=((w-iw)/2+p.x*iw)+'px';dot.style.top=((h-ih)/2+p.y*ih)+'px';dot.setAttribute('aria-hidden','true');box.append(dot)});$('traceLabels').replaceChildren(...t.points.map(q=>{const li=document.createElement('li');li.textContent=q.label;return li}));}
+function traceClick(event){const t=traceSession;try{if(!t?.image||!traceCurrent(t))throw Error('Current chart or source changed. Choose the image again.');const r=$('imageArea').getBoundingClientRect();const point=ChartformScreenshotDigitizer.imagePoint({imageWidth:t.image.width,imageHeight:t.image.height,box:{left:r.left,top:r.top,width:r.width,height:r.height},client:{x:event.clientX,y:event.clientY},fit:'centered-contain'});if(t.marks.length<4)t.marks.push(point);else{if(t.points.length>=500)throw Error('At most 500 labelled points; nothing is truncated.');const label=$('traceLabel').value;if(!label||label!==label.trim()||t.points.some(q=>q.label.normalize('NFKC').toLowerCase()===label.normalize('NFKC').toLowerCase()))throw Error('Enter a unique explicit category label before clicking.');const prior=t.points.at(-1);if(prior&&point.x-prior.point.x<1/t.image.width)throw Error('Choose distinct categories left to right. Undo the last mark to reorder.');t.points.push({label,point});$('traceLabel').value='';}clearTraceReview();redrawTraceMarks();traceMarkStatus();}catch(error){$('traceHint').textContent=error.message;}}
+// Restrict to static local raster representations; never fetch external URLs. PNG/WebP chunk boundaries prevent animated frames becoming ambiguous marks.
+function traceRasterType(bytes){const b=new Uint8Array(bytes),v=new DataView(bytes),match=(i,s)=>[...s].every((c,j)=>b[i+j]===c.charCodeAt(0));if(b.length<16)throw Error('Choose a static PNG, JPEG or WebP image.');if(b[0]===137&&match(1,'PNG')&&b[4]===13&&b[5]===10&&b[6]===26&&b[7]===10){let i=8,end=false;while(i+12<=b.length){const n=v.getUint32(i),j=i+12+n;if(j>b.length)break;if(match(i+4,'acTL')||match(i+4,'fcTL')||match(i+4,'fdAT'))throw Error('Animated images are not supported. Choose a static screenshot.');if(match(i+4,'IEND')){end=n===0&&j===b.length;break;}i=j;}if(end)return 'image/png';}else if(b[0]===255&&b[1]===216&&b.at(-2)===255&&b.at(-1)===217)return 'image/jpeg';else if(match(0,'RIFF')&&match(8,'WEBP')&&v.getUint32(4,true)+8===b.length){let i=12;while(i+8<=b.length){const n=v.getUint32(i+4,true),j=i+8+n+n%2;if(j>b.length)break;if(match(i,'ANIM')||match(i,'ANMF')||match(i,'VP8X')&&(b[i+8]&2))throw Error('Animated images are not supported. Choose a static screenshot.');i=j;}if(i===b.length)return 'image/webp';}throw Error('Choose a readable static PNG, JPEG or WebP image.');}
+// Check coded dimensions before asking the browser to allocate/decode a raster.
+function traceRasterDimensions(bytes,type){const b=new Uint8Array(bytes),v=new DataView(bytes),match=(i,s)=>[...s].every((c,j)=>b[i+j]===c.charCodeAt(0));let w=0,h=0;if(type==='image/png'&&b.length>=33&&v.getUint32(8)===13&&match(12,'IHDR')){w=v.getUint32(16);h=v.getUint32(20);}else if(type==='image/jpeg'){for(let i=2;i+3<b.length;){if(b[i++]!==255)break;while(b[i]===255)i++;const marker=b[i++];if(marker===217||marker===218||i+2>b.length)break;const n=v.getUint16(i);if(n<2||i+n>b.length)break;if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)&&n>=8){h=v.getUint16(i+3);w=v.getUint16(i+5);break;}i+=n;}}else if(type==='image/webp'){for(let i=12;i+8<=b.length;){const n=v.getUint32(i+4,true),j=i+8+n+n%2;if(j>b.length)break;const q=i+8;if(match(i,'VP8X')&&n===10){w=1+b[q+4]+256*b[q+5]+65536*b[q+6];h=1+b[q+7]+256*b[q+8]+65536*b[q+9];break;}if(match(i,'VP8 ')&&n>=10&&b[q+3]===157&&b[q+4]===1&&b[q+5]===42){w=v.getUint16(q+6,true)&16383;h=v.getUint16(q+8,true)&16383;break;}if(match(i,'VP8L')&&n>=5&&b[q]===47){const bits=v.getUint32(q+1,true);w=1+(bits&16383);h=1+((bits>>>14)&16383);break;}i=j;}}if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<1||h<1||w>32768||h>32768||w*h>100000000)throw Error('Static image dimensions exceed the supported bounds or are unavailable.');return {width:w,height:h};}
+async function loadTraceBytes(blob,reference=''){
+ resetTraceSession();if(location.hash!=='#studio'){location.hash='studio';showRoute();}if(!$('studioView').classList.contains('inspector-collapsed'))$('toggleInspector').click();selectStudioSection('trace');
+ let t;try{const scope=traceScope();if(!(blob instanceof Blob)||blob.size<16||blob.size>25*1024*1024)throw Error('Choose a static image smaller than 25 MiB.');t={...scope,epoch:traceEpoch,reference,marks:[],points:[],url:'',image:null};traceSession=t;$('traceHint').textContent='Reading image locally…';const bytes=await blob.arrayBuffer();if(!traceCurrent(t))throw Error('Chart or image changed. Choose again.');const type=traceRasterType(bytes),coded=traceRasterDimensions(bytes,type),digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');if(!traceCurrent(t))throw Error('Chart or image changed. Choose again.');t.url=URL.createObjectURL(new Blob([bytes],{type}));const img=new Image();img.alt='Static chart screenshot for manual tracing';img.src=t.url;await img.decode();if(!traceCurrent(t))throw Error('Chart or image changed. Choose again.');const width=img.naturalWidth,height=img.naturalHeight;if(!width||!height||width>32768||height>32768||width*height>100000000||!((width===coded.width&&height===coded.height)||(type==='image/jpeg'&&width===coded.height&&height===coded.width)))throw Error('Decoded image dimensions do not match the bounded static raster.');t.image={sha256:digest,epoch:t.epoch,width,height};t.element=img;img.onclick=traceClick;$('imageArea').replaceChildren(img);$('traceInputs').disabled=false;traceObserver=new ResizeObserver(redrawTraceMarks);traceObserver.observe($('imageArea'));traceMarkStatus();}catch(error){if(t&&traceSession!==t)return;resetTraceSession();$('traceHint').textContent=error.message;}
+}
+function loadTraceReference(source){try{const m=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(source);if(!m)throw Error('Use a static local raster reference.');const decoded=atob(m[2]),bytes=Uint8Array.from(decoded,c=>c.charCodeAt(0));loadTraceBytes(new Blob([bytes],{type:m[1]}),source);}catch(error){notice(error.message);}}
+$('imageFile').onchange=event=>{const file=event.target.files[0];event.target.value='';if(file)loadTraceBytes(file);};
+$('clearTrace').onclick=()=>{const t=traceSession;if(!t?.image)return;t.marks=[];t.points=[];clearTraceReview();redrawTraceMarks();traceMarkStatus();};
+$('undoTracePoint').onclick=()=>{const t=traceSession;if(!t?.image)return;if(t.points.length){$('traceLabel').value=t.points.pop().label;}else t.marks.pop();clearTraceReview();redrawTraceMarks();traceMarkStatus();};
+for(const id of traceFields)$(id).addEventListener('input',()=>{clearTraceReview();$('traceBarLabel').hidden=$('traceType').value!=='bar';});
+function currentTraceRequest(t){if(!t?.image||!traceCurrent(t))throw Error('Current chart or image changed. Choose the image again.');if(t.marks.length!==4)throw Error('Mark two plot corners and two visible axis ticks first.');const [a,b,u,v]=t.marks;return {image:t.image,scope:{slideId:t.slideId,projectRevision:t.version,requestEpoch:t.epoch,target:'ordinary-chart'},plot:{left:Math.min(a.x,b.x),right:Math.max(a.x,b.x),top:Math.min(a.y,b.y),bottom:Math.max(a.y,b.y)},axis:{linearConfirmed:$('traceLinear').checked,ticks:[{point:u,value:$('upper').valueAsNumber},{point:v,value:$('lower').valueAsNumber}],barEndpointConfirmed:$('traceBar').checked},chartType:$('traceType').value,title:$('traceTitle').value,categoryHeader:$('traceCategory').value,valueHeader:$('traceValue').value,axisUnit:$('traceUnit').value,points:t.points};}
+$('applyTrace').onclick=()=>{try{clearTraceReview();const t=traceSession,review=ChartformScreenshotDigitizer.preview(currentTraceRequest(t));traceReview=review;$('traceReviewNotice').textContent=review.warning+' Axis unit: '+review.request.axisUnit+'. The pixel sensitivity is not a confidence interval.';const r=$('traceReviewRows');r.replaceChildren(...review.witnesses.map(w=>{const tr=document.createElement('tr');for(const text of [w.category,String(w.estimate),Math.round(w.normalizedPoint.x*t.image.width)+', '+Math.round(w.normalizedPoint.y*t.image.height),String(Number(w.approximateValuePerImagePixel.toPrecision(5)))]){const td=document.createElement('td');td.textContent=text;tr.append(td)}return tr}));$('traceReview').hidden=false;$('traceReview').scrollIntoView({block:'nearest'});$('traceApprove').focus({preventScroll:true});$('traceHint').textContent='Review '+review.rows.length+' estimated values before replacing the chart.';}catch(error){$('traceHint').textContent=error.message;}};
+$('traceCancelReview').onclick=()=>{clearTraceReview();traceMarkStatus();$('applyTrace').focus();};
+$('traceApprove').onchange=()=>{$('confirmTrace').disabled=!$('traceApprove').checked||!traceReview;};
+$('confirmTrace').onclick=()=>{const t=traceSession;try{const review=traceReview,result=ChartformScreenshotDigitizer.confirm(currentTraceRequest(t),review,{approved:$('traceApprove').checked,current:()=>traceCurrent(t)});const resets=['readout','comparisonFrom','comparisonTo','comparisonScale','detachedLegends','queryAudit','dataBases','showBases','seriesColors','pointColors','colourRules','keepInk','labelColumn','fitMarks','signMarks','legendNames','hiddenLegends','legendPositions','legendStyles','elementPositions','comboSecondaryAxis','secondaryTitle','secondaryMin','secondaryMax','valueMin','valueMax','xMin','xMax','columnDepth','barWidth','motion','motionElements','motionElementOrder','markers','overlays','showXAxis','showYAxis','dataLabels'];const patch={...Object.fromEntries(resets.map(k=>[k,structuredClone(initial[k])])),...result.patch,categoryColorSlots:[],sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',sourceNote:'Manual pixel estimates; not verified source data.',webDataEdited:false,queryAudit:null};if(update(patch)===false)throw Error('Unlock the selected chart before replacing it.');resetTraceSession();selectStudioSection('data');notice('Editable estimated chart created. Undo restores the previous chart.');}catch(error){clearTraceReview();$('traceHint').textContent=error.message;}};
 // Start a browser download from generated content.
 function download(content,type,ext,title=state.title){const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=(title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 let videoBusy=false,videoExportController=null,videoPreviewUrl=null;
@@ -13406,6 +13420,7 @@ function refreshSheetPreview(dirty){
 
 }
 function saveSheetDraft(){
+ if(traceSession)resetTraceSession();
  pendingSheetCut=null;
  paintCellSelection();
  sheetDraftVersion++;

@@ -86,6 +86,7 @@ VERSIONED_ASSETS = (
     "category-layout.js",
     "source-refresh-ui.css",
     "source-refresh.js",
+    "screenshot-digitizer.js",
     "source-refresh-ui.js",
     "formula-units-ui.css",
     "formula-units-ui.js",

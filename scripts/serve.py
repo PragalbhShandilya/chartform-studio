@@ -38,6 +38,7 @@ ASSETS = {
             "app.js",
             "category-layout.js",
             "source-refresh.js",
+            "screenshot-digitizer.js",
             "source-refresh-ui.js",
             "formula-units-ui.js",
             "datasets-worker.js",
