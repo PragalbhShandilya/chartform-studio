@@ -4,7 +4,7 @@
 (function(root){
  'use strict';
  const common=typeof module!=='undefined'&&module.exports;
- const Import=common?require('./pptx-import.js'):root.PptxImport,Revision=common?require('./pptx-revise.js'):root.PptxRevision,Workbook=common?require('./pptx-native-workbook.js'):root.PptxNativeWorkbook,Mixed=common?require('./pptx-native-mixed.js'):root.PptxNativeMixed;
+ const Import=common?require('./pptx-import.js'):root.PptxImport,Revision=common?require('./pptx-revise.js'):root.PptxRevision,Workbook=common?require('./pptx-native-workbook.js'):root.PptxNativeWorkbook,Mixed=common?require('./pptx-native-mixed.js'):root.PptxNativeMixed,Two=common?require('./pptx-native-two-series-xlsx.js'):root.PptxNativeTwoSeriesXlsx;
  const MiB=1024*1024,maxOriginal=8*MiB,maxExpanded=24*MiB,maxSource=2*MiB,maxRows=200,template='metric-category-value-unit-period-v1',kind='nativeSourceBoundChartAndBody';
  const fail=m=>{throw Error(m)},keys=(v,k)=>v&&typeof v==='object'&&!Array.isArray(v)&&Reflect.ownKeys(v).length===k.length&&k.every(n=>Object.hasOwn(Object.getOwnPropertyDescriptor(v,n)||{},'value'));
  const ownDense=a=>Array.isArray(a)&&Reflect.ownKeys(a).length===a.length+1&&Array.from({length:a.length},(_,i)=>Object.getOwnPropertyDescriptor(a,String(i))).every(d=>d&&Object.hasOwn(d,'value'));
@@ -104,6 +104,59 @@
   if(!same(result.changedParts,parts)||result.changedWorkbookParts?.length!==1||!result.file||result.file.size>maxOriginal||await rawSHA(await result.file.arrayBuffer())!==result.sha256)fail('Final source-bound native copy differs from independent mixed proof.');
   await fresh(p,x,c,check);return result;
  }
- const api=Object.freeze({preview,stageSelection,revise});
+ // Two-series fixed-callout composition uses independently approved existing
+ // two-series and one-series/body engines, both against the unchanged original.
+ // It never combines partially reviewed outputs, or changes same-slide body scope.
+ const twoKind='nativeSourceBoundTwoSeriesAndBody';
+ async function prepareTwo(p,x,input,check,JSZip){
+  const t=clone(input);if(!Two||!keys(t,['chart','body','selection','mapping','secondMapping','declarationsConfirmed','narrative'])||!keys(t.secondMapping,mappingKeys))fail('Choose two explicit series and exact mappings plus a verified separate callout.');
+  const {secondMapping:second,...firstInput}=t,m=t.mapping;
+  if(!t.chart?.identity||!t.body?.identity||t.chart.identity.slideNumber===t.body.identity.slideNumber)fail('Two-series callout refresh requires a separate verified chart-free body slide.');
+  if(!keys(m,mappingKeys)||m.seriesId===second.seriesId||m.sourceMetric===second.sourceMetric||m.sourceKey!==second.sourceKey||![second.seriesName,second.sourceMetric].every(safeLabel)||['chartUnit','sourceUnit','chartPeriod','sourcePeriod'].some(k=>m[k]!==second[k]))fail('Choose a distinct second series and numeric source column, one category column, and matching units and current periods for both.');
+  const first=await prepare(p,x,firstInput,check,JSZip),twoInput={...t.chart,selection:t.selection,mappings:[m,second]};
+  check();const both=await Two.preview(first.original,first.source,twoInput);check();const f=first.proposal;
+  if(both.originalSHA256!==first.originalSHA256||both.sourceSHA256!==first.sourceSHA256||!same(both.identity,t.chart.identity)||!same(both.frame.geometry,t.chart.geometry)||!same(both.selection,t.selection)||both.targets.length!==2||both.candidates.length<2||both.candidates.some(c=>c.checked!==false)||!both.targets.every(e=>e.changed>0&&[m,second].some(v=>same(v,e.mapping))))fail('Two-series source identity, complete mappings or unchecked evidence changed.');
+  const primary=both.targets.find(e=>e.mapping.seriesId===m.seriesId),secondary=both.targets.find(e=>e.mapping.seriesId===second.seriesId);
+  if(!primary||!secondary||!same(primary.sourceMapping,f.source.mappingEvidence)||primary.matched!==f.source.summary.matched||primary.changed!==f.source.summary.changed||primary.unchanged!==f.source.summary.unchanged||primary.planSHA256!==f.source.planSHA256||primary.selectedTextSHA256!==f.source.selectedTextSHA256||secondary.matched!==primary.matched)fail('Independent proofs of the narrative series or source cohort differ.');
+  const originalCandidates=f.candidates.filter(c=>c.kind==='seriesValue'),primaryCandidates=both.candidates.filter(c=>c.seriesId===m.seriesId);
+  if(originalCandidates.length!==primaryCandidates.length||both.candidates.length!==primary.changed+secondary.changed)fail('Selected series review is incomplete.');
+  const candidates=both.candidates.map(c=>{
+   const mapping=c.seriesId===m.seriesId?m:c.seriesId===second.seriesId?second:null;if(!mapping||c.seriesName!==mapping.seriesName||!Number.isInteger(c.rowIndex)||c.rowIndex<0||c.rowIndex>=primary.matched||c.sourceHeader!==mapping.sourceMetric)fail('Unsupported independent two-series candidate evidence.');
+   const cell=Import.range(mapping.formula).cells[c.rowIndex];if(!cell)fail('Exact native source cell missing.');
+   if(mapping===m){const b=originalCandidates.find(v=>v.id==='chart:'+t.chart.identity.slideNumber+':'+m.seriesId+':'+c.rowIndex);if(!b||['category','seriesName','before','after','sourceRecord','sourceColumn','sourceHeader','raw'].some(k=>!same(b[k],c[k]))||b.cell!==cell)fail('Independent narrative series value or raw source evidence differs.');}
+   return {...c,kind:'seriesValue',slideNumber:t.chart.identity.slideNumber,cell};
+  });
+  const bodyCandidates=f.candidates.filter(c=>c.kind==='bodyText');if(bodyCandidates.length!==1||bodyCandidates[0].checked!==false)fail('Expected one exact unchecked fixed body candidate.');candidates.push(bodyCandidates[0]);approvedIds(candidates.map(c=>c.id));
+  const proposal=freeze({...f,kind:twoKind,source:{...f.source,secondMapping:second,seriesMappings:both.targets},candidates,warnings:['Both series require changed values from one current General worksheet, one compatible unit and period, and explicit approval.','The fixed callout comes only from the first selected series and one changed category; no other content changes.']});
+  return {...first,firstInput,both,twoInput,firstProposal:f,proposal};
+ }
+ async function twoPreview(p,x,input,{JSZip=root.JSZip}={}){const check=deadline(),c=await prepareTwo(p,x,input,check,JSZip);await fresh(p,x,c,check);return c.proposal}
+ async function twoBuildStage(c,reviewed,ids,check){
+  if(!same(c.proposal,reviewed))fail('Original, source, both mappings or reviewed callout changed; preview again.');const wanted=c.proposal.candidates.map(v=>v.id);approvedIds(ids,wanted);check();
+  const firstIds=c.firstProposal.candidates.map(v=>v.id),bothIds=c.both.candidates.map(v=>v.id),firstStage=await buildStage({...c,proposal:c.firstProposal},c.firstProposal,firstIds,check),twoStage=await Two.stageSelection(c.original,c.source,c.twoInput,c.both,bothIds);check();
+  return freeze({kind:twoKind+'Review',originalSHA256:c.originalSHA256,sourceSHA256:c.sourceSHA256,reviewedProposalSHA256:await fingerprint(c.proposal),selectedIds:wanted,firstStage,twoStage});
+ }
+ async function twoStageSelection(p,x,input,proposal,ids,{JSZip=root.JSZip}={}){const chosen=approvedIds(ids),reviewed=clone(proposal),check=deadline(),c=await prepareTwo(p,x,input,check,JSZip),proof=await twoBuildStage(c,reviewed,chosen,check);await fresh(p,x,c,check);return proof}
+ const sameBytes=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+ function checkedZip(bytes,cap=maxExpanded){const z=Import.archive(bytes,cap),names=[...z.entries.keys()];if(new Set(names.map(n=>n.toLowerCase())).size!==names.length||[...z.entries.values()].reduce((n,e)=>n+e.size,0)>cap)fail('Ambiguous or oversized combined package.');return z}
+ async function compareScope(a,b,changed,cap=maxExpanded){const names=[...a.entries.keys()].sort(),wanted=new Set(changed);if(wanted.size!==changed.length||!same(names,[...b.entries.keys()].sort())||changed.some(n=>!a.entries.has(n)))fail('Combined native part set changed.');let untouched=0;for(const n of names){const eq=sameBytes(await a.part(n,cap),await b.part(n,cap));if(wanted.has(n)?eq:!eq)fail('Unexpected native package change: '+n);if(eq)untouched++}return untouched}
+ async function verifiedOutput(result,parts){if(!result?.file||result.file.size>maxOriginal||!same(result.changedParts,parts)||result.changedWorkbookParts?.length!==1)fail('Independent output scope changed.');const bytes=new Uint8Array(await result.file.arrayBuffer());if(await rawSHA(bytes)!==result.sha256)fail('Independent native output identity changed.');return {bytes,zip:checkedZip(bytes),sheet:result.changedWorkbookParts[0]}}
+ async function twoRevise(p,x,input,proposal,staged,{approveAll=false,JSZip=root.JSZip}={}){
+  if(approveAll!==true)fail('Explicitly approve the complete two-series chart and callout revision.');if(!JSZip||typeof JSZip.loadAsync!=='function')fail('Local JSZip is required.');
+  const ids=approvedIds(staged?.selectedIds),approved=clone(staged),reviewed=clone(proposal),check=deadline(),c=await prepareTwo(p,x,input,check,JSZip),current=await twoBuildStage(c,reviewed,ids,check);if(!same(current,approved))fail('Final two-series callout review changed; preview, stage and approve again.');
+  const i=c.twoInput.identity,body=c.firstInput.body,parts=[i.chartPart,i.workbookPart,body.identity.slidePart],originalBytes=new Uint8Array(await c.original.arrayBuffer()),original=checkedZip(originalBytes);
+  if(new Set(parts.map(n=>n.toLowerCase())).size!==3||body.identity.slidePart===i.slidePart)fail('Combined output requires disjoint verified native target parts.');check();
+  const twoResult=await Two.reviseBatch(c.original,c.source,c.twoInput,c.both,current.twoStage,{approveAll:true,JSZip}),firstResult=await c.engine.revise(c.original,c.mixedInput,c.mixedProposal,current.firstStage.mixedStage,{approveAll:true,JSZip}),twoOut=await verifiedOutput(twoResult,parts.slice(0,2)),firstOut=await verifiedOutput(firstResult,parts);check();
+  if(twoOut.sheet!==firstOut.sheet)fail('Independent selected series worksheet differs.');await compareScope(original,twoOut.zip,parts.slice(0,2));await compareScope(original,firstOut.zip,parts);
+  const oldInner=checkedZip(await original.part(i.workbookPart,maxExpanded),8*MiB),twoInner=checkedZip(await twoOut.zip.part(i.workbookPart,maxExpanded),8*MiB),firstInner=checkedZip(await firstOut.zip.part(i.workbookPart,maxExpanded),8*MiB),inner=await compareScope(oldInner,twoInner,[twoOut.sheet],8*MiB);await compareScope(oldInner,firstInner,[firstOut.sheet],8*MiB);
+  const replacements=new Map([[parts[0],await twoOut.zip.part(parts[0],maxExpanded)],[parts[1],await twoOut.zip.part(parts[1],maxExpanded)],[parts[2],await firstOut.zip.part(parts[2],maxExpanded)]]),w=await JSZip.loadAsync(originalBytes);for(const [name,value] of replacements){if(!w.file(name)||w.file(name).dir)fail('Approved native target missing.');w.file(name,value,{createFolders:false})}const bytes=await w.generateAsync({type:'uint8array',compression:'DEFLATE'}),zip=checkedZip(bytes),untouched=await compareScope(original,zip,parts);check();
+  for(const [name,value] of replacements)if(!sameBytes(value,await zip.part(name,maxExpanded)))fail('Combined native copy differs from independently verified output.');
+  const innerFinal=checkedZip(await zip.part(parts[1],maxExpanded),8*MiB);if(await compareScope(oldInner,innerFinal,[twoOut.sheet],8*MiB)!==inner||!sameBytes(await innerFinal.part(twoOut.sheet,8*MiB),await twoInner.part(twoOut.sheet,8*MiB)))fail('Combined embedded worksheet differs from independent two-series proof.');
+  const file=new File([bytes],'combined.pptx'),sha256=await rawSHA(bytes),actual=await Revision.preview(file,i.slideNumber),numeric=await Revision.preview(new File([twoOut.bytes],'verified-two.pptx'),i.slideNumber),finalBody=await Revision.previewSlideBody(file,{...body.identity,sha256});
+  if(!same(actual.identity,{...i,sha256})||!same(actual.series,numeric.series)||!same(actual.axisBounds,numeric.axisBounds)||finalBody.body.text!==c.firstProposal.narrative.afterText||!same(finalBody.placement,body.placement)||bytes.length>maxOriginal)fail('Final combined native values, axes, body or placement differ.');
+  await fresh(p,x,c,check);return {file:new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}),sha256,changedParts:parts,changedWorkbookParts:[twoOut.sheet],verifiedUnchangedParts:untouched,verifiedUnchangedWorkbookParts:inner};
+ }
+ const withTwoSeries=Object.freeze({preview:twoPreview,stageSelection:twoStageSelection,revise:twoRevise});
+ const api=Object.freeze({preview,stageSelection,revise,withTwoSeries});
  if(common)module.exports=api;else root.PptxNativeSourceChartBody=api;
 })(globalThis);
