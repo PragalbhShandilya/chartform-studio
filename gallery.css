@@ -862,9 +862,9 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
    disclosure must let selection, taps and dragging reach the input. */
 .presenter-composer{max-width:620px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr)}
 #showCommandForm,#showVoicePanel{grid-area:1/1;align-self:start;margin:0;min-width:0}
-.show-command-row{display:flex;align-items:center;min-width:0;padding:5px;background:#242429;border:1px solid #ffffff24;border-radius:20px}
+.show-command-row{display:flex;align-items:flex-end;min-width:0;padding:5px;background:#242429;border:1px solid #ffffff24;border-radius:20px}.show-command-actions{display:flex;align-items:center;justify-content:flex-end;flex:none;gap:4px;min-width:0}
 .show-command-row:focus-within{border-color:#ffffff70}
-#showCommandInput{width:0;flex:1;min-width:0;height:44px;padding:0 0 0 10px;background:transparent;border:0;color:white;font:16px/1.4 system-ui;outline:none}
+#showCommandInput{display:block;box-sizing:border-box;width:0;flex:1;min-width:0;min-height:44px;height:44px;max-height:89.2px;padding:10px;background:transparent;border:0;color:white;font:16px/1.4 system-ui;outline:none;resize:none;overflow-x:hidden;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #showCommandInput::placeholder{color:#b8b8c0}
 #deckShow .show-command-row button[type=submit]{display:grid;place-items:center;margin-left:48px;width:44px;height:44px;color:#151517;background:#fafafa;border-radius:50%!important}
 #deckShow #showCommandReset{order:-1;height:44px;width:auto;padding:0 8px;font:500 12px system-ui;background:#ffffff10}
@@ -878,7 +878,7 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 #deckShow #showCommandToggle[data-temporary]{outline:1px solid #a0aafa;color:#d9dfff}
 #deckShow.rehearsing #showCommandToggle{display:none}
 #showVoicePanel{position:relative;pointer-events:none}
-#showVoiceHeading{pointer-events:auto;cursor:pointer;display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;margin:6px 54px 6px auto;padding:0;border-radius:50%;list-style:none}
+#showVoiceHeading{pointer-events:auto;cursor:pointer;display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;margin:var(--show-voice-offset,6px) 54px 6px auto;padding:0;border-radius:50%;list-style:none}
 #showVoiceHeading::-webkit-details-marker,#showVoiceHeading::after,.conversation-voice-shell summary::-webkit-details-marker{display:none}
 #showVoiceHeading:hover,#showVoicePanel[open] summary{background:#ffffff17}
 #showCommandPanel :is(summary,button,select,[data-pa=result]):focus-visible,.conversation-voice-popover :focus-visible{outline:2px solid #afcfff;outline-offset:2px}
@@ -1146,3 +1146,11 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 #homeView .home-composer-actions .conversation-voice-popover header button:not([hidden]){background:transparent;border:0}
 #homeView .home-composer-actions .conversation-voice-popover [data-cv=use]:not([hidden]),#homeView .home-composer-actions .conversation-voice-popover [data-cv=start]:not([hidden]){background:#fafafa;color:#151517}
 #homeView .home-composer-actions>.ai-submit-icon{margin:0}
+
+/* Mobile command text uses the whole row; explicit mic/Run stay reachable. */
+@media(max-width:520px){
+ .show-command-row{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+ #showCommandInput{width:100%;max-height:110px}
+ .show-command-actions{min-height:44px}
+ #deckShow #showCommandReset{margin-right:auto}
+}

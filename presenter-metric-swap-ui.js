@@ -141,7 +141,7 @@ async function show(event){
  renderCommandView(next);j.session.view=next;j.session.metricBase=next;j.session.metricBasis=result.basis;verifiedView=j.selectedPeriod?null:{session:j.session,base:next,witness:JSON.stringify(next),source:readSource(),hash:result.source.rawSHA256,metric:j.request.target,category:j.request.category,basis:result.basis};
  document.getElementById('showCommandToggle').setAttribute('data-temporary','');document.getElementById('showCommandToggle').title='Temporary '+d.title+' view (not saved)';document.getElementById('showCommandReset').disabled=false;
  document.getElementById('showCommandStatus').textContent='Temporary '+d.title+' from the selected local source. Not saved.';
- document.getElementById('showCommandInput').value='';clearPreview();details.open=false;panel.hidden=true;document.getElementById('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true});tell('Temporary source-backed view shown. Reset restores the original chart.');
+ document.getElementById('showCommandInput').value='';syncShowCommandComposer();clearPreview();details.open=false;panel.hidden=true;document.getElementById('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true});tell('Temporary source-backed view shown. Reset restores the original chart.');
  }catch(e){if(serial===token){clearPreview();tell('Could not safely show the target. Prior view remains.')}}
 }
 function clearVerifiedView(){verifiedView=null}

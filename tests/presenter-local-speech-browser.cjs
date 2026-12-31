@@ -62,7 +62,7 @@ const draft=q('showCommandInput');
 await draft.fill('switch');await open();await start();await final('to a line chart');
 await q('showVoiceUse').click();
 assert.equal(await draft.inputValue(),'switch to a line chart');
-assert.equal(await draft.evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd)),'to a line chart');
+assert.equal(await draft.evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd)),'to a line chart');assert.equal(await draft.evaluate(e=>e.tagName),'TEXTAREA');assert.equal(await draft.evaluate(e=>document.activeElement===e),true);assert(await draft.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).maxHeight)+1));
 assert.equal((await view()).view,'bar');
 await open();await start();await final('x'.repeat(100));
 assert(await q('showVoiceUse').isDisabled());
