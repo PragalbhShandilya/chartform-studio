@@ -1914,7 +1914,7 @@ const initial = {
 // Working state and demo library survive refresh only within that tab.
 function workspaceStorage(){
  const params=new URLSearchParams(location.search);
- return params.get('qa')==='isolated'||params.get('demo')==='meeting'||params.get('import')==='pptx'||['pptx','xlsx-notes-two-target','xlsx-native-table','xlsx-generated-percent','xlsx-native-calculated','xlsx-native-two-calculated','xlsx-native-quantity-price','xlsx-native-raw-ratio','xlsx-native-workbook-meeting-title','meeting-plan','meeting-copy'].includes(params.get('revise'))?sessionStorage:localStorage;
+ return params.get('qa')==='isolated'||params.get('demo')==='meeting'||params.get('import')==='pptx'||['pptx','xlsx-notes-two-target','xlsx-native-table','xlsx-native-chart-table','xlsx-generated-percent','xlsx-native-calculated','xlsx-native-two-calculated','xlsx-native-quantity-price','xlsx-native-raw-ratio','xlsx-native-workbook-meeting-title','meeting-plan','meeting-copy'].includes(params.get('revise'))?sessionStorage:localStorage;
 }
 function stored(key,fallback){try{return JSON.parse(workspaceStorage().getItem(key))??fallback}catch{return fallback}}
 // Read this tab’s session before installing the slide deck so a refresh keeps unsaved edits.
@@ -11284,10 +11284,12 @@ function showNeighbor(direction){return showOrder[showOrder.indexOf(showing)+dir
 function showProject(index){return showScopedProjects?showScopedProjects.get(index):slideDeck[index]?.project}
 // The typed command owns only this presenter's private rendering snapshot.
 let showCommandSession=null,showCommandFrame=0,showVoiceSession=null;
+// Locale preference is only for this open native presentation, never consent/readiness.
+let showVoiceLocale='',showVoiceClockStart=null,showVoiceClockFrame=0,showVoiceClockSeconds=-1;
 const showCommandPrompt='Temporary changes only · Try “Switch to a line chart”';
 function clearShowCommand(exit=false){
  if(exit)globalThis.ChartformPresenterAudienceUI?.retire();else globalThis.ChartformPresenterAudienceUI?.invalidate();
- clearShowVoice();globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();
+ clearShowVoice(true,exit);globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();
  if(exit)globalThis.ChartformPresenterMetricUI?.close();else globalThis.ChartformPresenterMetricUI?.retire();
  if(showCommandFrame)cancelAnimationFrame(showCommandFrame);showCommandFrame=0;showCommandSession=null;
  $('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');$('showCommandToggle').removeAttribute('data-temporary');$('showCommandToggle').title='Temporary chart command';
@@ -11346,12 +11348,31 @@ function replaceableCommand(session){
 }
 function showVoiceOwnerCurrent(owner){return showVoiceSession===owner&&showCommandSession===owner.command&&owner.draft===$('showCommandInput').value&&owner.language===$('showVoiceLanguage').value&&commandScopeCurrent(owner.command)&&!$('showCommandPanel').hidden&&$('showVoicePanel').open&&document.visibilityState==='visible'}
 function voiceDraftPrefix(draft){return draft+(/\S$/.test(draft)?' ':'')}
+const showVoiceLocaleAllowed=v=>['en-IN','en-US','en-GB','hi-IN'].includes(v);
+function stopShowVoiceClock(reset=true){
+ if(showVoiceClockFrame)cancelAnimationFrame(showVoiceClockFrame);showVoiceClockFrame=0;
+ if(reset){showVoiceClockStart=null;showVoiceClockSeconds=-1;$('showVoiceElapsed').textContent='0:00 / 0:12';}
+}
+function syncShowVoiceClock(status){
+ const listening=status==='listening',active=['starting','listening','stopping'].includes(status),output=$('showVoiceElapsed');output.hidden=!active;
+ if(!listening){stopShowVoiceClock(!active||status==='starting');return}
+ if(showVoiceClockStart===null)showVoiceClockStart=performance.now();
+ function tick(){
+  if(!showVoiceSession||!showVoiceOwnerCurrent(showVoiceSession)||$('showVoicePanel').dataset.phase!=='listening'){stopShowVoiceClock();output.hidden=true;return}
+  const second=Math.min(12,Math.floor(Math.max(0,performance.now()-showVoiceClockStart)/1000));
+  if(second!==showVoiceClockSeconds){showVoiceClockSeconds=second;output.textContent='0:'+String(second).padStart(2,'0')+' / 0:12';}
+  showVoiceClockFrame=requestAnimationFrame(tick);
+ }
+ if(!showVoiceClockFrame)tick();
+}
 function paintShowVoice(state){
  const focused=document.activeElement;
  const active=['starting','listening','stopping'].includes(state.status),ready=state.canStart===true,review=state.canReview===true,preparing=state.status==='preparing-language',prepare=state.canPrepare===true;
  $('showVoiceStatus').textContent=state.status==='language-pack-required'&&!prepare?'Local language is not ready, and browser preparation is unavailable. Use typing.':showVoiceMessages[state.status]||'Local speech unavailable. Use typing.';
  $('showVoicePrepare').hidden=!prepare;$('showVoicePrepare').disabled=!prepare;
- $('showVoicePanel').dataset.phase=state.status;
+ $('showVoicePanel').dataset.phase=state.status;syncShowVoiceClock(state.status);
+ if(state.status==='idle'&&showVoiceLocale&&$('showVoiceLanguage').value===showVoiceLocale)$('showVoiceStatus').textContent='Language remembered for this presentation. Check local speech before speaking.';
+ $('showVoiceCheck').textContent=ready?'Check again':'Check local speech';
  $('showVoiceSetup').hidden=active||review;
  $('showVoiceConsent').closest('label').hidden=!ready;
  $('showVoiceStart').hidden=!ready;
@@ -11372,9 +11393,10 @@ function paintShowVoice(state){
  // status. Never shift focus onto Run, Speak or Use automatically.
  if($('showVoicePanel').open&&$('showVoicePanel').contains(focused)&&focused.closest('[hidden]'))$('showVoiceStatus').focus();
 }
-function clearShowVoice(close=true){
- const old=showVoiceSession;showVoiceSession=null;old?.adapter.cancel();
- if(close){$('showVoicePanel').open=false;$('showVoiceLanguage').value='';}
+function clearShowVoice(close=true,forgetLanguage=false){
+ const old=showVoiceSession;showVoiceSession=null;old?.adapter.cancel();stopShowVoiceClock();
+ if(forgetLanguage)showVoiceLocale='';
+ if(close){$('showVoicePanel').open=false;$('showVoiceLanguage').value=showVoiceLocale;}
  $('showVoiceConsent').checked=false;paintShowVoice({status:'idle',canStart:false,canStop:false,canReview:false,transcript:''});
 }
 $('showVoicePanel').addEventListener('toggle',()=>{if(!$('showVoicePanel').open)clearShowVoice(false)});
@@ -11387,10 +11409,14 @@ $('showVoicePanel').addEventListener('keydown',event=>{
   event.preventDefault();event.stopPropagation();clearShowVoice();$('showVoiceHeading').focus({preventScroll:true});
  }
 });
-$('showVoiceLanguage').onchange=()=>clearShowVoice(false);
-$('showVoiceCheck').onclick=()=>{
+$('showVoiceLanguage').onchange=event=>{
+ if(event instanceof Event&&event.isTrusted===true&&deckDialog.open&&!rehearsal&&commandRoute()&&document.visibilityState==='visible')showVoiceLocale=showVoiceLocaleAllowed($('showVoiceLanguage').value)?$('showVoiceLanguage').value:'';
+ clearShowVoice(false);
+};
+$('showVoiceCheck').onclick=event=>{
+ if(!(event instanceof Event)||event.isTrusted!==true)return;
  const command=showCommandSession;if(!command||!commandScopeCurrent(command)||$('showCommandPanel').hidden||!$('showVoicePanel').open||document.visibilityState!=='visible')return;
- const language=$('showVoiceLanguage').value;clearShowVoice(false);
+ const language=$('showVoiceLanguage').value;showVoiceLocale=showVoiceLocaleAllowed(language)?language:'';clearShowVoice(false);
  const owner={command,language,replace:replaceableCommand(command),draft:$('showCommandInput').value,adapter:null,consent:false};showVoiceSession=owner;
  owner.adapter=ChartformPresenterLocalSpeech.create({SpeechRecognition:window.SpeechRecognition,secureContext:window.isSecureContext,current:()=>showVoiceOwnerCurrent(owner),userActivation:()=>navigator.userActivation?.isActive===true,onChange:state=>{if(showVoiceSession===owner)paintShowVoice(state)}});
  owner.adapter.probe(language);
@@ -11416,7 +11442,7 @@ $('showVoiceUse').onclick=event=>{const owner=showVoiceSession;if(!(event instan
  input.focus({preventScroll:true});input.setSelectionRange(prefix.length,input.value.length);
  $('showCommandStatus').textContent='Check your command, then press Enter to run it.';
 };
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')clearShowVoice()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')clearShowVoice(true,true)});
 function commandAllowed(project=showCommandMaster()){
  return !rehearsal&&commandRoute()&&!!project&&slideDeck[showing]?.project===project&&!slideDeck[showing].roomId&&!nativeSummaryProject(project)&&ChartformPresenterChartCommand.eligible(project);
 }
@@ -11577,7 +11603,7 @@ deckDialog.addEventListener('cancel',event=>{if(event.target===deckDialog){globa
 function leaveRehearsalPage(){if(!rehearsal)return;clearRehearsal();if(deckDialog.open)deckDialog.close()}
 window.addEventListener('pagehide',leaveRehearsalPage);
 window.addEventListener('hashchange',leaveRehearsalPage);
-window.addEventListener('hashchange',()=>{if(showCommandSession||globalThis.ChartformPresenterMetricUI?.hasAttachment()){clearShowCommand(true);if(deckDialog.open)deckDialog.close()}});
+window.addEventListener('hashchange',()=>{if(showCommandSession||globalThis.ChartformPresenterMetricUI?.hasAttachment()){clearShowCommand(true);if(deckDialog.open)deckDialog.close()}else clearShowVoice(true,true)});
 window.addEventListener('pagehide',()=>clearShowCommand(true));
 let showFullscreen=false;
 $('showFull').onclick=async()=>{
@@ -15176,7 +15202,7 @@ window.addEventListener('beforeunload',event=>{persistStudioRecovery();if(datase
 // The native event path retains the review dialog even if a target handler
 // synchronously retires the selected checkbox before document bubbling.
 const recoveryEventWithin=(event,selector)=>!!event.target?.closest?.(selector)||!!event.composedPath?.().some(node=>node.matches?.(selector));
-const longPivotReviewEvent=event=>recoveryEventWithin(event,'#longPivotDialog,#openLongPivot,#undoLongPivot,#longPivotRefreshDialog,#openLongPivotRefresh,#longPivotBatchDialog,#openLongPivotBatch,#undoLongPivotBatch,#wideReportDialog,#openWideReport,#wideRefreshDialog,#openWideRefresh,#snapshotCoverageDialog,#openSnapshotCoverage,#executiveSummaryDialog,#openExecutiveSummaryDraft,#calculatedSummaryDialog,#openCalculatedSummaryDraft,#calculatedSourceCoverageDialog,#openCalculatedSourceCoverage,#mixedSnapshotCoverageDialog,#openMixedSnapshotCoverage,#quantityPriceReviewDialog,#openQuantityPriceReview,#quantityPriceChartDialog,#openQuantityPriceChart,#sameUnitRatioReviewDialog,#openSameUnitRatioReview,#sameUnitRatioChartDialog,#openSameUnitRatioChart,#quantityPriceRefreshDialog,#openQuantityPriceRefresh,#sameUnitRatioRefreshDialog,#openSameUnitRatioRefresh,#nativeQuantityPriceSource,#refreshPptxNativeQuantityPrice,#nativeRawRatioSource,#refreshPptxNativeRawRatio,#nativeWorkbookMeetingTitle,#refreshPptxWorkbookMeetingTitle,#meetingRefreshReview,#reviewPptxMeetingPlan,#meetingNativeCopyReview,#copyPptxMeetingPlan,#pptxTwoNotesReview,#comparePptxTwoNotes,#pptxTwoWorkbookMeetingCopy,#copyPptxTwoWorkbookMeeting,#tracePrinted,#tracePrintedMode,.conversation-voice-shell,#studioChartTableReconcileDialog,#openChartTableReconcile,#studioChartTableRefreshDialog,#openChartTableRefresh,#studioChartTableXlsxRefreshDialog,#openChartTableXlsxRefresh,#undoChartTableRefresh,#redoChartTableRefresh,#findTool input,#findTool [data-ctr-finder],#presentationPreflight,#presentOptions');
+const longPivotReviewEvent=event=>recoveryEventWithin(event,'#longPivotDialog,#openLongPivot,#undoLongPivot,#longPivotRefreshDialog,#openLongPivotRefresh,#longPivotBatchDialog,#openLongPivotBatch,#undoLongPivotBatch,#wideReportDialog,#openWideReport,#wideRefreshDialog,#openWideRefresh,#snapshotCoverageDialog,#openSnapshotCoverage,#executiveSummaryDialog,#openExecutiveSummaryDraft,#calculatedSummaryDialog,#openCalculatedSummaryDraft,#calculatedSourceCoverageDialog,#openCalculatedSourceCoverage,#mixedSnapshotCoverageDialog,#openMixedSnapshotCoverage,#quantityPriceReviewDialog,#openQuantityPriceReview,#quantityPriceChartDialog,#openQuantityPriceChart,#sameUnitRatioReviewDialog,#openSameUnitRatioReview,#sameUnitRatioChartDialog,#openSameUnitRatioChart,#quantityPriceRefreshDialog,#openQuantityPriceRefresh,#sameUnitRatioRefreshDialog,#openSameUnitRatioRefresh,#nativeQuantityPriceSource,#refreshPptxNativeQuantityPrice,#nativeRawRatioSource,#refreshPptxNativeRawRatio,#nativeWorkbookMeetingTitle,#refreshPptxWorkbookMeetingTitle,#meetingRefreshReview,#reviewPptxMeetingPlan,#meetingNativeCopyReview,#copyPptxMeetingPlan,#pptxTwoNotesReview,#comparePptxTwoNotes,#pptxTwoWorkbookMeetingCopy,#copyPptxTwoWorkbookMeeting,#pptxNativeChartTablePair,#refreshPptxNativeChartTable,#pptxReportVariants,#createPptxReportVariants,#tracePrinted,#tracePrintedMode,.conversation-voice-shell,#studioChartTableReconcileDialog,#openChartTableReconcile,#studioChartTableRefreshDialog,#openChartTableRefresh,#studioChartTableXlsxRefreshDialog,#openChartTableXlsxRefresh,#undoChartTableRefresh,#redoChartTableRefresh,#findTool input,#findTool [data-ctr-finder],#presentationPreflight,#presentOptions');
 // Only a picker reached from the active printed-value workflow is read-only.
 const printedPickerRecoveryEvents=new WeakSet();
 for(const type of ['click','input','change'])document.addEventListener(type,event=>{if(traceSession?.printedActive&&recoveryEventWithin(event,'#loadImage,#imageFile'))printedPickerRecoveryEvents.add(event)},true);
