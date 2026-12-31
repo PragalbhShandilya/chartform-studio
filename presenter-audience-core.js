@@ -138,26 +138,62 @@ function plotGroupedBar(payload){try{const p=validateGroupedBar(payload);if(!p)r
  for(let i=0;i<ends.length;i++)for(let j=0;j<i;j++)if(values[i]!==values[j]&&Math.abs(ends[i]-ends[j])<1.5)return null;
  const bars=Object.freeze(ends.map((end,i)=>{const center=left+step*(i+.5),x=center-barWidth/2,y=Math.min(end,zero),h=Math.abs(end-zero);return Object.freeze({center,x,y,width:barWidth,height:h,zero:values[i]===0,sign:values[i]===0?'zero':values[i]>0?'positive':'negative'})}));if(bars.some(b=>b.x<left||b.x+b.width>right||b.y<top||b.y+b.height>bottom+1e-9))return null;
  return Object.freeze({width,height,left,right,top,bottom,zero,bars});}catch{return null}}
+// Separate default-off text projection for two explicitly reviewed original
+// workbooks. This validates exact arithmetic and proof shape, never authority.
+// The future host must separately bind the actual privately shown current receipt.
+const crossOwn=(o,k)=>data(own(o,k))&&own(o,k).enumerable===true;
+const crossFields=(o,fields)=>keys(o,fields)&&fields.every(k=>crossOwn(o,k));
+const crossKeys=['kind','operandA','operandB','unit','scale','basis','difference','percentage'],crossOperandKeys=['metric','geography','period','exactValue'];
+const crossLabel=v=>displayLabel(v)&&/[^\p{White_Space}\p{M}\u2800]/u.test(v)&&!/[\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}]/u.test(v);
+const crossOperand=o=>crossFields(o,crossOperandKeys)&&[o.metric,o.geography,o.period].every(crossLabel)&&decimal(o.exactValue);
+const crossName=(role,o)=>role+' · '+o.metric+' · '+o.geography+' · '+o.period;
+const crossCopy=o=>Object.freeze({metric:o.metric,geography:o.geography,period:o.period,exactValue:o.exactValue});
+function crossParts(raw){const [whole,fraction='']=raw.split('.');return {n:BigInt(whole+fraction),scale:fraction.length}}
+function crossDiff(a,b){const x=crossParts(a),y=crossParts(b),scale=Math.max(x.scale,y.scale);return {n:x.n*10n**BigInt(scale-x.scale)-y.n*10n**BigInt(scale-y.scale),scale}}
+function crossFormat(n,scale){if(n===0n)return '0';const sign=n<0n?'-':'',s=(n<0n?-n:n).toString().padStart(scale+1,'0');return sign+(scale?s.slice(0,-scale)+(s.slice(-scale).replace(/0+$/,'')?'.'+s.slice(-scale).replace(/0+$/,''):''):s)}
+function crossGcd(a,b){a=a<0n?-a:a;while(b){const x=a%b;a=b;b=x}return a}
+function crossPercentage(p,b,d){if(!crossFields(p,percentageKeys)||p.baseline!==crossName('B',b)||!advancedDecimal(p.displayValue)||!signedInteger(p.exactNumerator)||!positiveInteger(p.exactDenominator)||typeof p.approximate!=='boolean')return false;
+ const x=crossParts(b.exactValue);if(x.n<=0n)return false;
+ let n=d.n*100n*10n**BigInt(x.scale),den=x.n*10n**BigInt(d.scale);const gcd=crossGcd(n,den);n/=gcd;den/=gcd;
+ const abs=n<0n?-n:n,scaled=abs*1000000n,remainder=scaled%den;let rounded=scaled/den;if(remainder*2n>=den)rounded++;if(n<0n)rounded=-rounded;
+ return p.exactNumerator===String(n)&&p.exactDenominator===String(den)&&p.displayValue===crossFormat(rounded,6)&&p.approximate===(remainder!==0n)&&p.direction===(n<0n?'negative':n>0n?'positive':'zero');
+}
+function validateCrossWorkbook(p){try{if(!crossFields(p,crossKeys)||p.kind!=='cross-workbook-comparison'||!crossOperand(p.operandA)||!crossOperand(p.operandB)||!units.has(p.unit)||!scales.has(p.scale)||p.basis!=='mapped'||!advancedDecimal(p.difference))return null;
+ const d=crossDiff(p.operandA.exactValue,p.operandB.exactValue);if(p.difference!==crossFormat(d.n,d.scale)||p.percentage!==null&&!crossPercentage(p.percentage,p.operandB,d))return null;
+ const pct=p.percentage===null?null:Object.freeze(Object.fromEntries(percentageKeys.map(k=>[k,p.percentage[k]])));
+ return Object.freeze({kind:p.kind,operandA:crossCopy(p.operandA),operandB:crossCopy(p.operandB),unit:p.unit,scale:p.scale,basis:p.basis,difference:p.difference,percentage:pct});
+ }catch{return null}}
+function projectCrossWorkbookAnswer(r){try{
+ const expected=['status','canShow','canApply','canExport','session','physicalSlide','chartRevision','comparison','unit','scale','displayUnit','formula','operandA','operandB','difference','percentage','basis','limitations'];
+ if(!crossFields(r,expected)||r.status!=='temporary-presenter-cross-workbook-comparison'||r.canShow!==false||r.canApply!==false||r.canExport!==false||!text(r.session,80)||!Number.isSafeInteger(r.physicalSlide)||r.physicalSlide<1||r.physicalSlide>500||!Number.isSafeInteger(r.chartRevision)||r.chartRevision<1||!['difference','difference-and-percent'].includes(r.comparison)||r.formula!=='A − B'||!units.has(r.unit)||!scales.has(r.scale)||r.displayUnit!==r.unit+' × '+r.scale||!crossFields(r.basis,['unitScaleMapped','completeDeclared','comparableDeclared'])||!Object.values(r.basis).every(v=>v===true)||(!arr(r.limitations,4,4)||!r.limitations.every(x=>text(x,500))))return null;
+ const roles=['metricCell','geographyCell','periodCell','unitCell','scaleCell'],sha=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x);
+ const project=(o,role)=>{if(!crossFields(o,['label','measure','geography','period','displayValue','cell','source']))return null;const out={metric:o.measure,geography:o.geography,period:o.period,exactValue:o.displayValue};if(!crossOperand(out)||o.label!==crossName(role,out))return null;
+  const src=o.source,c=o.cell;if(!crossFields(src,['sha256','sheet','worksheetPart','worksheetRows','excludedOtherPeriod','excludedOtherGeography'])||!crossFields(c,['worksheetRow',...roles])||!sha(src.sha256)||!text(src.sheet,31)||!text(src.worksheetPart,160)||!Number.isSafeInteger(src.worksheetRows)||src.worksheetRows<1||src.worksheetRows>500||![src.excludedOtherPeriod,src.excludedOtherGeography].every(v=>Number.isSafeInteger(v)&&v>=0&&v<src.worksheetRows)||1+src.excludedOtherPeriod+src.excludedOtherGeography!==src.worksheetRows||!Number.isSafeInteger(c.worksheetRow)||c.worksheetRow<2||c.worksheetRow>src.worksheetRows+1)return null;
+  const addresses=roles.map(k=>c[k]);if(new Set(addresses).size!==roles.length||addresses.some(a=>typeof a!=='string'||!new RegExp('^(?:[A-Z]|A[A-F])'+c.worksheetRow+'$').test(a)))return null;return out};
+ const a=project(r.operandA,'A'),b=project(r.operandB,'B');if(!a||!b||r.operandA.source.sha256===r.operandB.source.sha256)return null;
+ let percentage=null;if(r.comparison==='difference-and-percent'){const p=r.percentage;if(!crossFields(p,[...percentageKeys,'formula','roundedToFractionalPlaces','rounding'])||p.formula!=='(A − B) / B × 100'||p.roundedToFractionalPlaces!==(p.approximate===true?6:null)||!text(p.rounding,200))return null;percentage=Object.fromEntries(percentageKeys.map(k=>[k,p[k]]))}else if(r.percentage!==null)return null;
+ return validateCrossWorkbook({kind:'cross-workbook-comparison',operandA:a,operandB:b,unit:r.unit,scale:r.scale,basis:'mapped',difference:r.difference,percentage});
+ }catch{return null}}
 const nonce=v=>typeof v==='string'&&/^[0-9a-f]{32,128}$/.test(v),time=v=>Number.isFinite(v)&&v>=0,origin=v=>{try{const u=new URL(v);return u.origin===v&&(u.protocol==='https:'||u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))}catch{return false}},peerOK=p=>!!p&&(typeof p==='object'||typeof p==='function');
 const event=(e,o,p)=>!!e&&e.origin===o&&e.source===p&&plain(e.data),message=(kind,child,token,seq,payload)=>Object.freeze({protocol,kind,child,token,seq,...(kind==='show'?{payload}: {})}),is=(d,kind,k)=>keys(d,k)&&d.protocol===protocol&&d.kind===kind;
 const helloKeys=['protocol','kind','child'],welcomeKeys=[...helloKeys,'token'],frameKeys=[...welcomeKeys,'seq'];
-function createOperator({origin:o,peer,token,current,now,advanced=false,scoped=false,series=false,groupedBar=false}={}){
- if(!origin(o)||!peerOK(peer)||!nonce(token)||typeof current!=='function'||!time(now)||(typeof advanced!=='boolean'||typeof scoped!=='boolean'||typeof series!=='boolean'||typeof groupedBar!=='boolean'))throw Error('Invalid audience operator binding');
+function createOperator({origin:o,peer,token,current,now,advanced=false,scoped=false,series=false,groupedBar=false,crossWorkbook=false}={}){
+ if(!origin(o)||!peerOK(peer)||!nonce(token)||typeof current!=='function'||!time(now)||(typeof advanced!=='boolean'||typeof scoped!=='boolean'||typeof series!=='boolean'||typeof groupedBar!=='boolean'||typeof crossWorkbook!=='boolean'))throw Error('Invalid audience operator binding');
  let state='waiting',child=null,seq=0,started=now,last=now,shown=null,preview=null;
  const clock=t=>time(t)&&t>=last&&(last=t,true),send=(k,p)=>message(k,child,token,++seq,p),live=w=>{try{return w!=null&&current()===w}catch{return false}},ready=t=>state==='ready'&&clock(t),blank=()=>{shown=null;preview=null;return send('clear')};
  function receive(e,t){if(!clock(t)||!event(e,o,peer)||state==='retired'||t-started>handshakeTTL&&state!=='ready')return null;const d=e.data;
   if(state==='waiting'&&is(d,'hello',helloKeys)&&nonce(d.child)&&d.child!==token){child=d.child;state='welcomed';return Object.freeze({protocol,kind:'welcome',child,token})}
   if(state==='welcomed'&&is(d,'ack',welcomeKeys)&&d.child===child&&d.token===token){state='ready';return null}return null;
  }
- function propose(payload,witness,t){if(!ready(t)||!live(witness)){preview=null;return null}const safe=validate(payload)||(advanced?validateAdvanced(payload):null)||(scoped?validateScoped(payload):null)||(series?validateSeries(payload):null)||(groupedBar?validateGroupedBar(payload):null);if(!safe){preview=null;return null}const ticket=Object.freeze({payload:safe});preview={ticket,witness};return ticket}
+ function propose(payload,witness,t){if(!ready(t)||!live(witness)){preview=null;return null}const safe=validate(payload)||(advanced?validateAdvanced(payload):null)||(scoped?validateScoped(payload):null)||(series?validateSeries(payload):null)||(groupedBar?validateGroupedBar(payload):null)||(crossWorkbook?validateCrossWorkbook(payload):null);if(!safe){preview=null;return null}const ticket=Object.freeze({payload:safe});preview={ticket,witness};return ticket}
  function publish(ticket,approval,t){if(!ready(t)||ticket!==preview?.ticket||!ticket||!keys(approval,['trusted','confirmed'])||approval.trusted!==true||approval.confirmed!==true||!live(preview.witness))return null;shown=preview.witness;preview=null;return send('show',ticket.payload)}
  function tick(t){if(!ready(t))return null;if(preview&&!live(preview.witness))preview=null;if(shown&&!live(shown))return blank();return send('heartbeat')}
  function clear(t){if(!ready(t)){shown=preview=null;return null}return blank()}
  function retire(t){if(!clock(t))return null;const out=state==='ready'?send('close'):null;state='retired';shown=preview=null;return out}
  return Object.freeze({receive,propose,publish,tick,clear,retire,status:()=>state});
 }
-function createAudience({origin:o,peer,child,now,advanced=false,scoped=false,series=false,groupedBar=false}={}){
- if(!origin(o)||!peerOK(peer)||!nonce(child)||!time(now)||(typeof advanced!=='boolean'||typeof scoped!=='boolean'||typeof series!=='boolean'||typeof groupedBar!=='boolean'))throw Error('Invalid audience receiver binding');
+function createAudience({origin:o,peer,child,now,advanced=false,scoped=false,series=false,groupedBar=false,crossWorkbook=false}={}){
+ if(!origin(o)||!peerOK(peer)||!nonce(child)||!time(now)||(typeof advanced!=='boolean'||typeof scoped!=='boolean'||typeof series!=='boolean'||typeof groupedBar!=='boolean'||typeof crossWorkbook!=='boolean'))throw Error('Invalid audience receiver binding');
  let state='waiting',token=null,seq=0,started=now,last=now,lease=0,display=null;
  const clock=t=>time(t)&&t>=last&&(last=t,true),expire=t=>{if(state==='ready'&&t>=lease||state==='waiting'&&t-started>handshakeTTL){state='retired';display=null;return true}return false};
  function hello(){return state==='waiting'?Object.freeze({protocol,kind:'hello',child}):null}
@@ -171,12 +207,12 @@ function createAudience({origin:o,peer,child,now,advanced=false,scoped=false,ser
   const broken=()=>{state='retired';display=null;return null};
   if(!data(ds)||!Number.isSafeInteger(ds.value)||ds.value!==seq+1)return broken();
   const dk=own(d,'kind');if(!data(dk))return broken();const kind=dk.value;
-  if(kind==='show'){if(!is(d,'show',[...frameKeys,'payload']))return broken();const safe=validate(d.payload)||(advanced?validateAdvanced(d.payload):null)||(scoped?validateScoped(d.payload):null)||(series?validateSeries(d.payload):null)||(groupedBar?validateGroupedBar(d.payload):null);if(!safe)return broken();display=safe}else if(['heartbeat','clear','close'].includes(kind)&&is(d,kind,frameKeys)){if(kind!=='heartbeat')display=null;if(kind==='close')state='retired'}else return broken();
+  if(kind==='show'){if(!is(d,'show',[...frameKeys,'payload']))return broken();const safe=validate(d.payload)||(advanced?validateAdvanced(d.payload):null)||(scoped?validateScoped(d.payload):null)||(series?validateSeries(d.payload):null)||(groupedBar?validateGroupedBar(d.payload):null)||(crossWorkbook?validateCrossWorkbook(d.payload):null);if(!safe)return broken();display=safe}else if(['heartbeat','clear','close'].includes(kind)&&is(d,kind,frameKeys)){if(kind!=='heartbeat')display=null;if(kind==='close')state='retired'}else return broken();
   seq=ds.value;lease=t+ttl;return null;
  }
  function tick(t){if(!clock(t))return null;expire(t);return display}
  function retire(){state='retired';display=null}
  return Object.freeze({hello,receive,tick,retire,status:()=>state,display:()=>display});
 }
-const api=Object.freeze({projectChart,projectAnswer,validate,projectAdvancedAnswer,validateAdvanced,projectScopedAnswer,validateScoped,projectSeriesAnswer,validateSeries,plotLiteralSeries,projectGroupedBarAnswer,validateGroupedBar,plotGroupedBar,createOperator,createAudience,protocol,ttl,handshakeTTL});if(common)module.exports=api;else root.ChartformPresenterAudienceCore=api;
+const api=Object.freeze({projectChart,projectAnswer,validate,projectAdvancedAnswer,validateAdvanced,projectScopedAnswer,validateScoped,projectSeriesAnswer,validateSeries,plotLiteralSeries,projectGroupedBarAnswer,validateGroupedBar,plotGroupedBar,projectCrossWorkbookAnswer,validateCrossWorkbook,createOperator,createAudience,protocol,ttl,handshakeTTL});if(common)module.exports=api;else root.ChartformPresenterAudienceCore=api;
 })(globalThis);

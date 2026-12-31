@@ -113,6 +113,8 @@ ASSETS = {
             "presenter-breakdown.js",
             "presenter-answer-ui.js",
             "presenter-source-registry.js",
+            "presenter-cross-workbook-comparison.js",
+            "presenter-cross-workbook-ui.js",
             "presenter-source-preflight.js",
             "presenter-prepared-schema.js",
             "presenter-permetric-schema.js",

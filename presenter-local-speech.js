@@ -1,9 +1,11 @@
-// Local-only single-utterance adapter. Inject browser capabilities; never auto-discover, install, stream or start speech.
+// Local-only single-utterance adapter. Inject browser capabilities; never auto-discover, auto-install, stream or start speech.
 (function(root){
 'use strict';
-const stateOf=(status,language='',text='')=>Object.freeze({status,language,transcript:status==='review'?text:'',canStart:status==='ready',canStop:status==='starting'||status==='listening',canReview:status==='review',typedFallback:true});
+const stateOf=(status,language='',text='',canPrepare=false)=>Object.freeze({status,language,transcript:status==='review'?text:'',canPrepare,canStart:status==='ready',canStop:status==='starting'||status==='listening',canReview:status==='review',typedFallback:true});
 const locale=x=>{if(typeof x!=='string'||x.length>35)return false;try{return Intl.getCanonicalLocales(x).length===1&&Intl.getCanonicalLocales(x)[0]===x}catch{return false}};
 function localInterface(C){try{const d=Object.getOwnPropertyDescriptor(C?.prototype,'processLocally');return typeof C==='function'&&typeof d?.get==='function'&&typeof d?.set==='function'&&typeof C.available==='function'}catch{return false}}
+function installSupported(C){try{return typeof C?.install==='function'}catch{return false}}
+const options=language=>({langs:[language],processLocally:true,quality:'command'});
 function currentText(e){try{if(e.resultIndex!==0||e.results?.length!==1)return null;const r=e.results[0];if(r?.isFinal!==true)return r?.isFinal===false?undefined:null;if(r.length!==1||typeof r[0]?.transcript!=='string')return null;const t=r[0].transcript.trim();return t.length>=1&&t.length<=400&&!/[\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}]/u.test(t)?t:null}catch{return null}}
 const errorStatus=code=>{const map={'not-allowed':'permission-blocked','service-not-allowed':'service-blocked','audio-capture':'microphone-unavailable','language-not-supported':'language-unavailable','no-speech':'no-result','aborted':'cancelled','network':'local-service-error'};return typeof code==='string'&&Object.hasOwn(map,code)?map[code]:'local-service-error'};
 function create({SpeechRecognition:C,secureContext=false,current=()=>false,userActivation=()=>false,onChange=()=>{},setTimer=setTimeout,clearTimer=clearTimeout}={}){
@@ -11,19 +13,42 @@ function create({SpeechRecognition:C,secureContext=false,current=()=>false,userA
  const live=()=>{try{return current()===true}catch{return false}},activated=()=>{try{return userActivation()===true}catch{return false}};
  function noTimer(){if(timer!==null){try{clearTimer(timer)}catch{}timer=null}}
  function retire(abort=true){const r=recognition;recognition=null;noTimer();pending='';ready=false;if(r){for(const k of ['onstart','onresult','onerror','onend','onnomatch'])try{r[k]=null}catch{}if(abort)try{r.abort()}catch{}}}
- function publish(status,text=''){state=stateOf(status,language,text);try{onChange(state);return true}catch{epoch++;retire();state=stateOf('display-error',language);return false}}
+ function publish(status,text=''){state=stateOf(status,language,text,status==='language-pack-required'&&installSupported(C));try{onChange(state);return true}catch{epoch++;retire();state=stateOf('display-error',language);return false}}
  function finish(status,text='',abort=true){epoch++;retire(abort);publish(status,text)}
  function cancel(){finish('cancelled');return state}
  async function probe(lang){
-  if(recognition)return state;epoch++;retire();language=locale(lang)?lang:'';const ticket=epoch;
+  if(recognition||state.status==='preparing-language')return state;epoch++;retire();language=locale(lang)?lang:'';const ticket=epoch;
   if(!live())return publish('inactive'),state;
   if(secureContext!==true||!localInterface(C))return publish('local-unsupported'),state;
   if(!language)return publish('language-required'),state;
-  if(!publish('checking'))return state;
-  let result;try{result=await C.available({langs:[language],processLocally:true,quality:'command'})}catch(e){if(ticket===epoch)publish(live()?(e?.name==='NotAllowedError'||e?.name==='SecurityError'?'policy-blocked':'local-service-error'):'inactive');return state}
+  return checkAvailability(ticket);
+ }
+ async function checkAvailability(ticket){
+  if(!publish('checking')||ticket!==epoch)return state;
+  if(!live())return finish('inactive'),state;
+  let result;try{result=await C.available(options(language))}catch(e){if(ticket===epoch)publish(live()?(e?.name==='NotAllowedError'||e?.name==='SecurityError'?'policy-blocked':'local-service-error'):'inactive');return state}
   if(ticket!==epoch)return state;if(!live())return finish('inactive'),state;
   const statuses={available:'ready',downloadable:'language-pack-required',downloading:'language-pack-downloading',unavailable:'language-unavailable'};
   ready=result==='available';publish(typeof result==='string'&&Object.hasOwn(statuses,result)?statuses[result]:'local-service-error');return state
+ }
+ // Installation is separate from microphone consent; the UI must supply
+ // a trusted user click and this adapter must still own the exact locale.
+ async function prepare({approved=false}={}){
+  if(state.status!=='language-pack-required'||state.canPrepare!==true||!installSupported(C)||!localInterface(C)||secureContext!==true)return state;
+  if(!live())return finish('inactive'),state;
+  if(approved!==true||!activated())return state;
+  const ticket=++epoch,chosen=language;ready=false;
+  if(!publish('preparing-language')||ticket!==epoch)return state;
+  if(!live())return finish('inactive'),state;
+  if(!activated())return finish('cancelled'),state;
+  let installed;
+  try{installed=await C.install(options(chosen))}catch(e){
+   if(ticket!==epoch)return state;if(!live()||language!==chosen)return finish('inactive'),state;
+   publish(e?.name==='NotAllowedError'||e?.name==='SecurityError'?'policy-blocked':'language-pack-prepare-failed');return state;
+  }
+  if(ticket!==epoch)return state;if(!live()||language!==chosen)return finish('inactive'),state;
+  if(installed!==true)return publish('language-pack-prepare-failed'),state;
+  return checkAvailability(ticket);
  }
  function start({consent=false}={}){
   // Must be called synchronously from the explicit user's activation after a separate read-only readiness probe.
@@ -56,7 +81,7 @@ function create({SpeechRecognition:C,secureContext=false,current=()=>false,userA
   if(state.status!=='review'||approved!==true||transcript!==state.transcript||!live()||!activated()){if(!live())finish('inactive');return null}
   const result=state.transcript;finish('consumed');return result
  }
- return Object.freeze({probe,start,stop:requestStop,cancel,snapshot:()=>state,takeTranscript});
+ return Object.freeze({probe,prepare,start,stop:requestStop,cancel,snapshot:()=>state,takeTranscript});
 }
 const api=Object.freeze({create});if(typeof module==='object'&&module.exports)module.exports=api;else root.ChartformPresenterLocalSpeech=api;
 })(globalThis);

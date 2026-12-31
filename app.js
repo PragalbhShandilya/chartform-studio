@@ -11306,8 +11306,10 @@ const showVoiceMessages={
  ready:'Browser reports local speech ready.',
  'local-unsupported':'Local-only speech is not supported here. Use typing.',
  'language-required':'Choose a speech language first.',
- 'language-pack-required':'The browser does not report a ready local language pack. No download was started. Use typing.',
- 'language-pack-downloading':'The browser reports a language pack is downloading. No download was started by Chartform. Use typing.',
+ 'language-pack-required':'Local language not ready. Preparing may download the selected browser language pack.',
+ 'preparing-language':'Preparing local language… No microphone is used. The browser may continue downloading after Cancel.',
+ 'language-pack-prepare-failed':'Language preparation did not complete. Check support again or type instead.',
+ 'language-pack-downloading':'The browser reports a language pack downloading. Check support again later or type instead.',
  'language-unavailable':'The selected language is not available locally. Use typing.',
  'policy-blocked':'Local speech is blocked by browser policy. Use typing.',
  starting:'Microphone request starting. Stop or Cancel at any time.',
@@ -11342,23 +11344,24 @@ function replaceableCommand(session){
  session.dictationTicket=null;
  return null;
 }
-function showVoiceOwnerCurrent(owner){return showVoiceSession===owner&&showCommandSession===owner.command&&owner.draft===$('showCommandInput').value&&commandScopeCurrent(owner.command)&&!$('showCommandPanel').hidden&&$('showVoicePanel').open&&document.visibilityState==='visible'}
+function showVoiceOwnerCurrent(owner){return showVoiceSession===owner&&showCommandSession===owner.command&&owner.draft===$('showCommandInput').value&&owner.language===$('showVoiceLanguage').value&&commandScopeCurrent(owner.command)&&!$('showCommandPanel').hidden&&$('showVoicePanel').open&&document.visibilityState==='visible'}
 function voiceDraftPrefix(draft){return draft+(/\S$/.test(draft)?' ':'')}
 function paintShowVoice(state){
  const focused=document.activeElement;
- const active=['starting','listening','stopping'].includes(state.status),ready=state.canStart===true,review=state.canReview===true;
- $('showVoiceStatus').textContent=showVoiceMessages[state.status]||'Local speech unavailable. Use typing.';
+ const active=['starting','listening','stopping'].includes(state.status),ready=state.canStart===true,review=state.canReview===true,preparing=state.status==='preparing-language',prepare=state.canPrepare===true;
+ $('showVoiceStatus').textContent=state.status==='language-pack-required'&&!prepare?'Local language is not ready, and browser preparation is unavailable. Use typing.':showVoiceMessages[state.status]||'Local speech unavailable. Use typing.';
+ $('showVoicePrepare').hidden=!prepare;$('showVoicePrepare').disabled=!prepare;
  $('showVoicePanel').dataset.phase=state.status;
  $('showVoiceSetup').hidden=active||review;
  $('showVoiceConsent').closest('label').hidden=!ready;
  $('showVoiceStart').hidden=!ready;
  $('showVoiceStop').hidden=!active;
- $('showVoiceCancel').hidden=!(active||ready||review||state.status==='checking');
+ $('showVoiceCancel').hidden=!(active||ready||review||preparing||state.status==='checking');
  $('showVoiceUse').hidden=!review;
  $('showVoiceLabel').textContent=active?({starting:'Voice input · Starting',listening:'Voice input · Listening locally',stopping:'Voice input · Stopping'})[state.status]:'Voice input (local)';
- $('showVoiceLanguage').disabled=active;$('showVoiceCheck').disabled=active||state.status==='checking';
+ $('showVoiceLanguage').disabled=active||preparing;$('showVoiceCheck').disabled=active||preparing||state.status==='checking';
  $('showVoiceConsent').disabled=!ready;if(!ready){$('showVoiceConsent').checked=false;if(showVoiceSession)showVoiceSession.consent=false;}
- $('showVoiceStart').disabled=!ready||!$('showVoiceConsent').checked||showVoiceSession?.consent!==true;$('showVoiceStop').disabled=!state.canStop;$('showVoiceCancel').disabled=!(active||ready||review||state.status==='checking');
+ $('showVoiceStart').disabled=!ready||!$('showVoiceConsent').checked||showVoiceSession?.consent!==true;$('showVoiceStop').disabled=!state.canStop;$('showVoiceCancel').disabled=!(active||ready||review||preparing||state.status==='checking');
  $('showVoiceReview').hidden=!review;$('showVoiceTranscript').textContent=review?state.transcript:'';
  const draft=showVoiceSession?.replace?'':$('showCommandInput').value;
  $('showVoiceUse').disabled=!review||voiceDraftPrefix(draft).length+state.transcript.length>$('showCommandInput').maxLength;
@@ -11388,10 +11391,11 @@ $('showVoiceLanguage').onchange=()=>clearShowVoice(false);
 $('showVoiceCheck').onclick=()=>{
  const command=showCommandSession;if(!command||!commandScopeCurrent(command)||$('showCommandPanel').hidden||!$('showVoicePanel').open||document.visibilityState!=='visible')return;
  const language=$('showVoiceLanguage').value;clearShowVoice(false);
- const owner={command,replace:replaceableCommand(command),draft:$('showCommandInput').value,adapter:null,consent:false};showVoiceSession=owner;
+ const owner={command,language,replace:replaceableCommand(command),draft:$('showCommandInput').value,adapter:null,consent:false};showVoiceSession=owner;
  owner.adapter=ChartformPresenterLocalSpeech.create({SpeechRecognition:window.SpeechRecognition,secureContext:window.isSecureContext,current:()=>showVoiceOwnerCurrent(owner),userActivation:()=>navigator.userActivation?.isActive===true,onChange:state=>{if(showVoiceSession===owner)paintShowVoice(state)}});
  owner.adapter.probe(language);
 };
+$('showVoicePrepare').onclick=event=>{const owner=showVoiceSession;if(event instanceof Event&&event.isTrusted===true&&owner&&showVoiceOwnerCurrent(owner))owner.adapter.prepare({approved:true})};
 // A programmatic click can inherit transient activation from an earlier genuine gesture.
 $('showVoiceConsent').onclick=event=>{const owner=showVoiceSession;if(owner){owner.consent=event instanceof Event&&event.isTrusted===true&&$('showVoiceConsent').checked&&owner.adapter.snapshot().canStart;if(!owner.consent)$('showVoiceConsent').checked=false;paintShowVoice(owner.adapter.snapshot())}};
 $('showVoiceConsent').onchange=()=>{const owner=showVoiceSession;if(owner){if(!$('showVoiceConsent').checked)owner.consent=false;if(!owner.consent)$('showVoiceConsent').checked=false;paintShowVoice(owner.adapter.snapshot())}};
