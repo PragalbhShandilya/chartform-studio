@@ -282,14 +282,14 @@
   }
 
   function table(source,b,frame,node) {
-   const rows = [source.headers,...source.rows],title=clean(b.title).trim();
+   const exact=b.tableNumberFormat==='exact-decimal'?globalThis.ChartformFollowUpExactTableFormat.describe(source,b):null;const rows=exact?[exact.headers,...exact.rows]:[source.headers,...source.rows],title=clean(b.title).trim();
    // The title is visible artwork in Studio, not merely the table's object
    // name. Reserve the renderer's heading band and keep the title editable.
    const headingHeight=title?Math.min(34,b.height*.2):0;
    const tableHeight=b.height-headingHeight;
    if(headingHeight){
     const labels=Array.from(node?.children||[]).filter(el=>el.localName==='text');
-    const label=labels.length?labels.map(el=>el.textContent).join('\n'):title;
+    const label=exact?exact.title:labels.length?labels.map(el=>el.textContent).join('\n'):title;
     const size=Number(labels[0]?.getAttribute('font-size'))||Math.min(18,headingHeight*.65);
     text(label,box(b.x,b.y,b.width,headingHeight),size,b.color,true,{
      margin:[pt(8),pt(8),0,0],valign:'mid',align:'left',wrap:false,italic:false,underline:undefined,
@@ -306,7 +306,7 @@
     const color=hex(InfographicStudio.tableInk(tint?'#'+hex(tint,paper):null,b.color),fg);
     return {text:clean(v),options:{fill:{color:hex(fill,paper)},color,bold:!i||total,align:b.tableCentered?'center':j?'right':'left'}};
    }));
-   put(frame,b.title||'Table',o=>page.addTable(values,{...o,autoPage:false,rowH:o.h/rows.length,
+   put(frame,b.title||'Table',o=>page.addTable(values,{...o,autoPage:false,rowH:o.h/rows.length,...(exact?{colW:[o.w/2,o.w/2]}:{}),
     fontFace:'Arial',fontSize:pt(Math.min(b.fontSize||14,tableHeight/rows.length*.52)),color:hex(b.color,fg),
     border:{pt:.6,color:hex(b.tableGridColor,'667080')},margin:[0,.1,0,.1],valign:'middle'}));
   }
@@ -782,8 +782,13 @@
  }
 
  function holdExecutiveSummary(slides){if(slides.some(s=>s.project&&Object.hasOwn(s.project,'portableExecutiveSummary')))throw Object.assign(Error('Executive summary slide export is not supported. Select other slides or present in Chartform.'),{code:'EXECUTIVE_SUMMARY_EXPORT'});}
+ function holdExactFollowUpTable(slides){
+  for(const slide of slides)for(const block of slide.project?.infographic?.blocks||[])if(block.tableNumberFormat==='exact-decimal'){
+   try{globalThis.ChartformFollowUpExactTableFormat.describe(slide.project,block)}catch{throw Object.assign(new Error('Exact follow-up table export held. Review the exact cell values and layout; no approximate table was exported.'),{code:'EXACT_TABLE_EXPORT'})}
+  }
+ }
  async function powerPoint(slides, title) {
-  holdExecutiveSummary(slides);
+  holdExecutiveSummary(slides);holdExactFollowUpTable(slides);
   if(slides.some(slide=>slide.project?.comparisonAnnotation!=null))throw Object.assign(new Error('PowerPoint export held: remove comparison annotations or choose unannotated slides. Use the Chartform presenter or SVG instead.'),{code:'COMPARISON_ANNOTATION_EXPORT'});
   const PptxGenJS = await loadLibrary(sources.pptxSrc, () => window.PptxGenJS);
   const deck = new PptxGenJS();
@@ -1139,7 +1144,7 @@
 
  // Paint each slide onto its corresponding PDF page.
  async function pdf(slides, title, renderPng) {
-  holdExecutiveSummary(slides);
+  holdExecutiveSummary(slides);holdExactFollowUpTable(slides);
   const JsPDF = await loadLibrary(sources.pdfSrc, () => window.jspdf?.jsPDF);
   const pageSize = slide => [slide.width * 0.75, slide.height * 0.75];
   const orientation = slide => slide.width >= slide.height ? 'landscape' : 'portrait';

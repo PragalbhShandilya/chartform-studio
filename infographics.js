@@ -540,7 +540,7 @@ const InfographicStudio=(()=>{
  }
  const tableRowLimit=48;
  const tableColumnLimit=9;
- const tableFormats=['number','indian','percent'];
+ const tableFormats=['number','indian','percent','exact-decimal'];
  function normalizeTableOptions(block){
   const widths=block.tableColumnWidths;
   return {
@@ -577,8 +577,9 @@ const InfographicStudio=(()=>{
  function tableMarkup(project,block){
   const {x,y,width,height,tableHeaderFill,tableAltFill,tableGridColor,tableTotalFill,tableNumberFormat,
    tableColumnWidths,tableLastRowTotal,tableHideFirstColumnText,body,color}=block;
-  const headers=project.headers.slice(0,tableColumnLimit);
-  const rows=project.rows.slice(0,tableRowLimit);
+  let exact=null;if(tableNumberFormat==='exact-decimal'){try{const F=globalThis.ChartformFollowUpExactTableFormat||(typeof require==='function'?require('./presenter-followup-table-format.js'):null);exact=F.describe(project,block)}catch{return text('Exact table held. Review the complete values and layout.',x+8,y+24,Math.max(24,width-16),14,color)}}
+  const headers=exact?exact.headers:project.headers.slice(0,tableColumnLimit);
+  const rows=exact?exact.rows:project.rows.slice(0,tableRowLimit);
   if(!headers.length)return text('Add columns in the data editor.',x+8,y+20,width-16,14,color);
   const title=block.title.trim();
   const headingHeight=title?Math.min(34,height*.2):0;
@@ -588,8 +589,8 @@ const InfographicStudio=(()=>{
   const totalWeight=weights.reduce((sum,weight)=>sum+weight,0);
   const columns=weights.map(weight=>width*(weight/totalWeight));
   const positions=columns.reduce((left,column)=>[...left,left.at(-1)+column],[x]);
-  let out=title?text(title,x+8,y+Math.min(22,headingHeight*.8),width-16,Math.min(18,headingHeight*.65),color,650,headingHeight):'';
-  out+='<g role="table" data-info-table="" aria-label="'+esc(title||body||'Data table')+'">';
+  let out=exact?'<text data-exact-table-title="" x="'+(x+8)+'" y="'+(y+Math.min(22,headingHeight*.8))+'" font-family="Arial,sans-serif" font-size="'+exact.headingSize+'" font-weight="700" fill="'+color+'">'+esc(exact.title)+'</text>':title?text(title,x+8,y+Math.min(22,headingHeight*.8),width-16,Math.min(18,headingHeight*.65),color,650,headingHeight):'';
+  out+='<g role="table" data-info-table=""'+(exact?' data-exact-followup-table=""':'')+' aria-label="'+esc(title||body||'Data table')+'">';
   for(const [row,values] of [headers,...rows].entries()){
    const header=row===0,last=tableLastRowTotal&&row>0&&row===project.rows.length;
    const fill=header?tableHeaderFill:last?tableTotalFill:row%2===(block.tableAltFirst?1:0)?tableAltFill:null;
@@ -598,8 +599,8 @@ const InfographicStudio=(()=>{
    out+='<g role="row"'+rowAttrs+'>';
    headers.forEach((name,column)=>{
     const value=values[column],isNumber=!header&&column>0;
-    const visible=isNumber?tableNumber(value,tableNumberFormat,project.decimals):String(value??'');
-    const full=isNumber?(Number.isFinite(value)?String(value):'Missing'):visible;
+    const visible=exact?String(value):isNumber?tableNumber(value,tableNumberFormat,project.decimals):String(value??'');
+    const full=exact?visible:isNumber?(Number.isFinite(value)?String(value):'Missing'):visible;
     const label=header?visible:String(values[0]??'')+' · '+name+': '+full;
     const position=positions[column];
     const colWidth=columns[column],padding=Math.min(7,colWidth*.08);
@@ -613,7 +614,7 @@ const InfographicStudio=(()=>{
      '<rect x="'+position+'" y="'+top+'" width="'+colWidth+'" height="'+rowHeight+'" fill="'+(cellFill||'transparent')+'" stroke="'+tableGridColor+'" stroke-width=".5"/>';
     if(header||column>0||!tableHideFirstColumnText||last){
      out+='<svg x="'+position+'" y="'+top+'" width="'+colWidth+'" height="'+rowHeight+'" overflow="hidden"><text x="'+textX+'" y="'+rowHeight/2+
-      '" text-anchor="'+align+'" dominant-baseline="middle" font-size="'+labelSize+'" font-weight="'+(header||last?700:block.tableCentered?600:400)+'" fill="'+ink+'">'+esc(visible)+glyph+'</text></svg>';
+      '"'+(exact?' font-family="Arial,sans-serif"':'')+' text-anchor="'+align+'" dominant-baseline="middle" font-size="'+labelSize+'" font-weight="'+(header||last?700:block.tableCentered?600:400)+'" fill="'+ink+'">'+esc(visible)+glyph+'</text></svg>';
     }
     out+='</g>';
    });
