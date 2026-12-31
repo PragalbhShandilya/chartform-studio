@@ -15,7 +15,7 @@ const context = vm.createContext({
   $: id => elements.get(id) || {},
   datasetRevisionAppearance: () => ({}),
   InfographicStudio,
-  crypto: {randomUUID: () => 'test-block-id'},
+  crypto: {randomUUID: () => 'test-block-id',getRandomValues: value=>require('node:crypto').webcrypto.getRandomValues(value)},
   recoveredStudio: null,
   explicitSortStateVersion: 0, // Match the initial production deck epoch.
   svg: (_, project) => project.title,
@@ -46,9 +46,18 @@ vm.runInContext(`
   ${section('function openSlideActions(', 'function renderSlideStrip()')}
   ${section('function storeCurrentSlide()', 'function clearSlideEditor()')}
   ${section('function openDeckProject(', 'function slideStartFields()')}
+  ${section('function annotationNewId(){','function annotationDeckWitness(){')}
+  ${section('function nativeSummaryProject(p){','function nativeSummarySources(){')}
   ${section("$('addSlidesForm').onsubmit=", "function reorderedSlides(")}
 `, context);
 const run = code => vm.runInContext(code, context);
+// The real slide-copy helper preserves ordinary slides and rekeys only valid
+// comparison owners. Conflicted or mismatched identities must not be healed.
+assert.equal(run("(()=>{const p={title:'Ordinary'};return comparisonNewSlide(p)===p})()"),true);
+assert.equal(run("(()=>{const p={comparisonChartId:'chart:old',comparisonAnnotation:{kind:'dataBoundComparison',version:1,chartId:'chart:old',note:'keep'}};const q=comparisonNewSlide(p);return q!==p&&/^chart:[a-f0-9]{32}$/.test(q.comparisonChartId)&&q.comparisonChartId!==p.comparisonChartId&&q.comparisonAnnotation.chartId===q.comparisonChartId&&q.comparisonAnnotation.note==='keep'&&p.comparisonAnnotation.chartId==='chart:old'})()"),true);
+assert.equal(run("(()=>{const p={comparisonChartId:'chart:old',comparisonAnnotation:{kind:'dataBoundComparison',version:1,chartId:'chart:other'}};return comparisonNewSlide(p)===p})()"),true);
+assert.equal(run("(()=>{const p={comparisonIdentityConflict:true,comparisonChartId:'chart:old',comparisonAnnotation:{kind:'dataBoundComparison',version:1,chartId:'chart:old'}};return comparisonNewSlide(p)===p})()"),true);
+
 
 const mode = {value: 'variants'};
 const count = {valueAsNumber: 1};
@@ -68,6 +77,12 @@ const slides = () => Array.from(context.window.ChartformDeck.getSlides(), slide 
 submit();
 assert.deepEqual(slides(), ['Revenue', 'Revenue · Column', 'Revenue · Donut']);
 assert.equal(run('activeSlide'), 1);
+// The production export discriminator must hold native summaries rather
+// than passing their stale numeric/text snapshot into generic exports.
+run("state={...state,portableExecutiveSummary:{kind:'unverified'}}");
+assert.throws(()=>context.window.ChartformDeck.getSlides(), e=>e.code==='EXECUTIVE_SUMMARY_EXPORT');
+run("delete state.portableExecutiveSummary;storeCurrentSlide()");
+
 run("state.rows[0][1]=99; state.title='Edited revenue'");
 assert.equal(run('slideDeck[0].project.rows[0][1]'), 24);
 assert.equal(run('slideDeck[2].project.rows[0][1]'), 24);
