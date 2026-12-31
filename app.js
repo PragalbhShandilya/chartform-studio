@@ -2513,7 +2513,7 @@ function render(){
   $(id).disabled=!redoStack.length;
   $(id).title=chartHistoryHint('Redo',redoStack.at(-1));
  }
- globalThis.ChartformLongDataPivotUI?.syncChartTableHistory?.();globalThis.ChartformPresenterFollowUpUI?.sync();globalThis.ChartformExcelMiniReportUI?.sync();
+ globalThis.ChartformLongDataPivotUI?.syncChartTableHistory?.();globalThis.ChartformPresenterFollowUpUI?.sync();globalThis.ChartformExcelMiniReportUI?.sync();globalThis.ChartformExcelMiniReportRefreshUI?.sync();
  const noBuild=state.motion==='build'&&!chartBuildPlan(state).steps;
  $('playMotion').disabled=state.motion==='none'||noBuild;
  $('exportMotion').disabled=state.motion==='none'||noBuild;
@@ -13251,7 +13251,7 @@ document.addEventListener('keydown',event=>{
  if(!['#ai','#studio','#data'].includes(route))return;
  const action=redoRequested?redo:undo;
  const stack=redoRequested?redoStack:undoStack;
- const followUp=globalThis.ChartformPresenterFollowUpUI?.historyState?.();if(!stack.length&&!followUp&&!globalThis.ChartformExcelMiniReportUI?.historyState?.())return;
+ const followUp=globalThis.ChartformPresenterFollowUpUI?.historyState?.();if(!stack.length&&!followUp&&!globalThis.ChartformExcelMiniReportUI?.historyState?.()&&!globalThis.ChartformExcelMiniReportRefreshUI?.historyState?.())return;
  event.preventDefault();
  const message=redoRequested?'Chart edit restored.':'Last chart edit undone.';
  if(route==='#ai')changeAIChartHistory(action,message);
@@ -13262,6 +13262,7 @@ function changeStudioChartHistory(action,message,event){
   notice('Apply or discard pending spreadsheet edits before changing chart history.');
   return;
  }
+ const refresh=globalThis.ChartformExcelMiniReportRefreshUI;if(refresh?.historyState()){refresh.historyAction(action===undo?'undo':'redo',event);return}
  const mini=globalThis.ChartformExcelMiniReportUI;if(mini?.historyState()){mini.historyAction(action===undo?'undo':'redo',event);return}
  const followUp=globalThis.ChartformPresenterFollowUpUI;if(followUp?.historyState()){followUp.historyAction(action===undo?'undo':'redo',event);return}
  if(action())notice(message);
@@ -15554,7 +15555,7 @@ window.addEventListener('beforeunload',event=>{persistStudioRecovery();if(datase
 // The native event path retains the review dialog even if a target handler
 // synchronously retires the selected checkbox before document bubbling.
 const recoveryEventWithin=(event,selector)=>!!event.target?.closest?.(selector)||!!event.composedPath?.().some(node=>node.matches?.(selector));
-const longPivotReviewEvent=event=>recoveryEventWithin(event,'#longPivotDialog,#openLongPivot,#undoLongPivot,#longPivotRefreshDialog,#openLongPivotRefresh,#longPivotBatchDialog,#openLongPivotBatch,#undoLongPivotBatch,#wideReportDialog,#openWideReport,#wideRefreshDialog,#openWideRefresh,#snapshotCoverageDialog,#openSnapshotCoverage,#executiveSummaryDialog,#openExecutiveSummaryDraft,#calculatedSummaryDialog,#openCalculatedSummaryDraft,#calculatedSourceCoverageDialog,#openCalculatedSourceCoverage,#mixedSnapshotCoverageDialog,#openMixedSnapshotCoverage,#quantityPriceReviewDialog,#openQuantityPriceReview,#quantityPriceChartDialog,#openQuantityPriceChart,#sameUnitRatioReviewDialog,#openSameUnitRatioReview,#sameUnitRatioChartDialog,#openSameUnitRatioChart,#quantityPriceRefreshDialog,#openQuantityPriceRefresh,#sameUnitRatioRefreshDialog,#openSameUnitRatioRefresh,#nativeQuantityPriceSource,#refreshPptxNativeQuantityPrice,#nativeRawRatioSource,#refreshPptxNativeRawRatio,#nativeWorkbookMeetingTitle,#refreshPptxWorkbookMeetingTitle,#meetingRefreshReview,#reviewPptxMeetingPlan,#meetingNativeCopyReview,#copyPptxMeetingPlan,#pptxTwoNotesReview,#comparePptxTwoNotes,#pptxTwoWorkbookMeetingCopy,#copyPptxTwoWorkbookMeeting,#pptxNativeChartTablePair,#refreshPptxNativeChartTable,#pptxReportVariants,#createPptxReportVariants,#pptxThreeTwoWorkbook,#refreshPptxThreeTwoWorkbook,#pptxVersionCompare,#comparePptxNativeVersions,#tracePrinted,#tracePrintedMode,.conversation-voice-shell,#introPrompt,#finishPrompt,#studioChartTableReconcileDialog,#openChartTableReconcile,#studioChartTableRefreshDialog,#openChartTableRefresh,#studioChartTableXlsxRefreshDialog,#openChartTableXlsxRefresh,#undoChartTableRefresh,#redoChartTableRefresh,#findTool input,#findTool [data-ctr-finder],#presentationPreflight,#presentOptions,#showAnswerKeep,#openPresenterFollowUp,#presenterFollowUpDialog,#undoPresenterFollowUp,#redoPresenterFollowUp,#excelMiniReportDialog,#openExcelMiniReport,#undoExcelMiniReport,#redoExcelMiniReport');
+const longPivotReviewEvent=event=>recoveryEventWithin(event,'#longPivotDialog,#openLongPivot,#undoLongPivot,#longPivotRefreshDialog,#openLongPivotRefresh,#longPivotBatchDialog,#openLongPivotBatch,#undoLongPivotBatch,#wideReportDialog,#openWideReport,#wideRefreshDialog,#openWideRefresh,#snapshotCoverageDialog,#openSnapshotCoverage,#executiveSummaryDialog,#openExecutiveSummaryDraft,#calculatedSummaryDialog,#openCalculatedSummaryDraft,#calculatedSourceCoverageDialog,#openCalculatedSourceCoverage,#mixedSnapshotCoverageDialog,#openMixedSnapshotCoverage,#quantityPriceReviewDialog,#openQuantityPriceReview,#quantityPriceChartDialog,#openQuantityPriceChart,#sameUnitRatioReviewDialog,#openSameUnitRatioReview,#sameUnitRatioChartDialog,#openSameUnitRatioChart,#quantityPriceRefreshDialog,#openQuantityPriceRefresh,#sameUnitRatioRefreshDialog,#openSameUnitRatioRefresh,#nativeQuantityPriceSource,#refreshPptxNativeQuantityPrice,#nativeRawRatioSource,#refreshPptxNativeRawRatio,#nativeWorkbookMeetingTitle,#refreshPptxWorkbookMeetingTitle,#meetingRefreshReview,#reviewPptxMeetingPlan,#meetingNativeCopyReview,#copyPptxMeetingPlan,#pptxTwoNotesReview,#comparePptxTwoNotes,#pptxTwoWorkbookMeetingCopy,#copyPptxTwoWorkbookMeeting,#pptxNativeChartTablePair,#refreshPptxNativeChartTable,#pptxReportVariants,#createPptxReportVariants,#pptxThreeTwoWorkbook,#refreshPptxThreeTwoWorkbook,#pptxVersionCompare,#comparePptxNativeVersions,#tracePrinted,#tracePrintedMode,.conversation-voice-shell,#introPrompt,#finishPrompt,#studioChartTableReconcileDialog,#openChartTableReconcile,#studioChartTableRefreshDialog,#openChartTableRefresh,#studioChartTableXlsxRefreshDialog,#openChartTableXlsxRefresh,#undoChartTableRefresh,#redoChartTableRefresh,#findTool input,#findTool [data-ctr-finder],#presentationPreflight,#presentOptions,#showAnswerKeep,#openPresenterFollowUp,#presenterFollowUpDialog,#undoPresenterFollowUp,#redoPresenterFollowUp,#excelMiniReportDialog,#openExcelMiniReport,#undoExcelMiniReport,#redoExcelMiniReport,#excelMiniReportRefreshDialog,#openExcelMiniReportRefresh,#undoExcelMiniReportRefresh,#redoExcelMiniReportRefresh');
 // Only a picker reached from the active printed-value workflow is read-only.
 const printedPickerRecoveryEvents=new WeakSet();
 for(const type of ['click','input','change'])document.addEventListener(type,event=>{if(traceSession?.printedActive&&recoveryEventWithin(event,'#loadImage,#imageFile'))printedPickerRecoveryEvents.add(event)},true);
@@ -15563,7 +15564,7 @@ document.addEventListener('change',event=>{if(!printedPickerRecoveryEvents.has(e
 // Mapped Apply/Undo owns its atomic local save; never schedule a second
 // generic recovery write after its transaction gate closes (including refusal).
 const mappedBrandRecoveryClicks=new WeakSet();
-document.addEventListener('click',event=>{if(event.target?.closest?.('[data-mapped-apply],[data-mapped-undo]')||event.target?.closest?.('#undo,#redo,#undoData,#redoData')&&(globalThis.ChartformLongDataPivotUI?.chartTableHistoryState?.()||globalThis.ChartformPresenterFollowUpUI?.historyState?.()||globalThis.ChartformExcelMiniReportUI?.historyState?.())||recoveryEventWithin(event,'#projectActionsButton')||printedPickerRecoveryEvents.has(event)||longPivotReviewEvent(event)||advisorReviewEvent(event))mappedBrandRecoveryClicks.add(event)},true);
+document.addEventListener('click',event=>{if(event.target?.closest?.('[data-mapped-apply],[data-mapped-undo]')||event.target?.closest?.('#undo,#redo,#undoData,#redoData')&&(globalThis.ChartformLongDataPivotUI?.chartTableHistoryState?.()||globalThis.ChartformPresenterFollowUpUI?.historyState?.()||globalThis.ChartformExcelMiniReportUI?.historyState?.()||globalThis.ChartformExcelMiniReportRefreshUI?.historyState?.())||recoveryEventWithin(event,'#projectActionsButton')||printedPickerRecoveryEvents.has(event)||longPivotReviewEvent(event)||advisorReviewEvent(event))mappedBrandRecoveryClicks.add(event)},true);
 document.addEventListener('click',event=>{if(!mappedBrandRecoveryClicks.has(event))queueMicrotask(persistStudioRecovery)});
 for(const dock of docks)showDockPanel(dock);
 render();drawTemplates();
