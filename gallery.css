@@ -1007,7 +1007,7 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 
 /* The local source selector stays one compact, accessible group. */
 #showMetricSetup label:has([data-pm=sources]),#showMetricSetup [data-pm=registryStatus]{grid-column:1/-1}
-#deckShow #showMetricSetup :is([data-pm=add],[data-pm=use],[data-pm=remove]){min-height:44px}
+#deckShow #showMetricSetup :is([data-pm=add],[data-pm=use],[data-pm=remove],[data-pm=recoverUpload]){min-height:44px}
 
 .show-breakdown-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:clamp(11px,1.2vw,13px);line-height:1.45}
 .show-breakdown-table caption{text-align:left;font-weight:600;margin:6px 0}
@@ -1116,3 +1116,6 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
   position:static;z-index:auto;right:auto;bottom:auto;width:100%;margin:0;border-radius:0;border-inline:0
  }
 }
+
+/* Read-only questions on a workbook-linked chart; keep source controls visible. */
+#showMetricSetup[data-data-only] label:has([data-pm="mode"], [data-pm="category"], [data-pm="current"], [data-pm="target"], [data-pm="unit"], [data-pm="scale"], [data-pm="period"], [data-pm="cadence"], [data-pm="basis"]),#showMetricSetup[data-data-only] [data-pm="mappedInfo"],#showMetricSetup[data-data-only] [data-pm="review"],#showMetricSetup[data-data-only] [data-pm="show"]{display:none}

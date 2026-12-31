@@ -11299,7 +11299,7 @@ function showCommandMaster(){return showProject(showing)}
 function showViewProject(){return showCommandSession?.view||showCommandMaster()}
 function commandRoute(){return location.hash==='#studio'||location.hash==='#ai'}
 function commandScopeCurrent(session){
- try{return deckDialog.open&&!rehearsal&&commandRoute()&&location.hash===session.route&&showing===session.index&&showOrder.includes(showing)&&showCommandMaster()===session.master&&slideDeck[showing]?.project===session.master&&(! (showing===activeSlide)||currentSlideProject()===session.master)&&!slideDeck[showing].roomId&&JSON.stringify(session.master)===session.witness&&ChartformPresenterChartCommand.eligible(session.master)}catch{return false}
+ try{return deckDialog.open&&!rehearsal&&commandRoute()&&location.hash===session.route&&showing===session.index&&showOrder.includes(showing)&&showCommandMaster()===session.master&&slideDeck[showing]?.project===session.master&&(! (showing===activeSlide)||currentSlideProject()===session.master)&&!slideDeck[showing].roomId&&JSON.stringify(session.master)===session.witness&&(session.dataOnly?ChartformPresenterChartCommand.dataOnly(session.master):ChartformPresenterChartCommand.eligible(session.master))}catch{return false}
 }
 // Voice is only an opt-in input to the existing temporary typed command. No automatic command submission.
 const showVoiceMessages={
@@ -11444,7 +11444,7 @@ $('showVoiceUse').onclick=event=>{const owner=showVoiceSession;if(!(event instan
 };
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')clearShowVoice(true,true)});
 function commandAllowed(project=showCommandMaster()){
- return !rehearsal&&commandRoute()&&!!project&&slideDeck[showing]?.project===project&&!slideDeck[showing].roomId&&!nativeSummaryProject(project)&&ChartformPresenterChartCommand.eligible(project);
+ return !rehearsal&&commandRoute()&&!!project&&slideDeck[showing]?.project===project&&!slideDeck[showing].roomId&&!nativeSummaryProject(project)&&(ChartformPresenterChartCommand.eligible(project)||ChartformPresenterChartCommand.dataOnly(project));
 }
 function watchShowCommand(session){
  if(showCommandSession!==session)return;
@@ -11462,8 +11462,8 @@ function renderCommandView(project){
 $('showCommandToggle').onclick=()=>{
  if(!deckDialog.open||!commandAllowed())return;
  if(!$('showCommandPanel').hidden){clearShowVoice();globalThis.ChartformPresenterMetricUI?.hide();$('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true});return}
- if(!showCommandSession){const master=showCommandMaster();showCommandSession={master,witness:JSON.stringify(master),index:showing,route:location.hash,view:null};watchShowCommand(showCommandSession)}
- $('showCommandPanel').hidden=false;$('showCommandToggle').setAttribute('aria-expanded','true');globalThis.ChartformPresenterMetricUI?.onOpen();$('showCommandInput').focus({preventScroll:true});
+ if(!showCommandSession){const master=showCommandMaster();showCommandSession={master,witness:JSON.stringify(master),index:showing,route:location.hash,view:null,dataOnly:ChartformPresenterChartCommand.dataOnly(master)};watchShowCommand(showCommandSession)}
+ $('showCommandPanel').hidden=false;$('showCommandToggle').setAttribute('aria-expanded','true');if(showCommandSession.dataOnly)$('showCommandStatus').textContent='Data questions only · This workbook-linked chart stays unchanged.';globalThis.ChartformPresenterMetricUI?.onOpen();$('showCommandInput').focus({preventScroll:true});
 };
 $('showCommandForm').onsubmit=event=>{
  event.preventDefault();event.stopPropagation();const session=showCommandSession;
@@ -11473,6 +11473,7 @@ $('showCommandForm').onsubmit=event=>{
  session.dictationTicket=null;
  const routed=ChartformPresenterCommandRouter.route(command,{current:{type:view.type,metricHeader:view.headers?.[1]},...metric?.routerContext?.()});
  if((routed.status==='intent'||routed.status==='fields-required')&&routed.intent==='answer'){metric?.hide();ask?.handleRoutedCommand?.(command,submittedCommand(session,command));return}
+ if(session.dataOnly){metric?.retire();$('showCommandStatus').textContent='Data questions only · This workbook-linked chart cannot change type or metric in presentation. Ask an exact local Excel question.';return}
  if((routed.status==='intent'||routed.status==='fields-required')&&routed.intent==='metric-switch'){metric?.handleRoutedCommand?.(command,submittedCommand(session,command));return}
  if(routed.status!=='intent'||routed.intent!=='chart-type'){
   metric?.retire();$('showCommandStatus').textContent=({'same-type':'The chart already has that type.','current-type-mismatch':'The named current type does not match this view.','current-metric-mismatch':'The named current metric does not match this view.','same-metric':'Choose a different literal local source metric.','compound-command':'Use one supported request at a time.'})[routed.reason]||'Use a direct column, line or horizontal bar change, a literal metric change, or an exact local Excel question.';return;
@@ -11491,7 +11492,7 @@ $('showCommandReset').onclick=()=>{
  if(showCommandSession)showCommandSession.dictationTicket=null;
  const session=showCommandSession;if(!session||!commandScopeCurrent(session))return;
  clearShowVoice();
- if(!session.view){if(globalThis.ChartformPresenterAnswerUI?.hasAnswer?.()){globalThis.ChartformPresenterAnswerUI.retire();$('showCommandReset').disabled=true;$('showCommandInput').value='';$('showCommandStatus').textContent='Temporary answer cleared. '+showCommandPrompt;}return}
+ if(!session.view){if(globalThis.ChartformPresenterAnswerUI?.hasAnswer?.()){globalThis.ChartformPresenterAnswerUI.retire();$('showCommandReset').disabled=true;$('showCommandInput').value='';$('showCommandStatus').textContent='Temporary answer cleared. '+(session.dataOnly?'Data questions only.':showCommandPrompt);}return}
  try{renderCommandView(session.master)}catch{$('showCommandStatus').textContent='The original chart could not render. End the presentation to reset.';return}
  session.view=null;session.metricBase=null;session.metricBasis=null;globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();globalThis.ChartformPresenterMetricUI?.retire();$('showCommandReset').disabled=true;$('showCommandToggle').removeAttribute('data-temporary');$('showCommandToggle').title='Temporary chart command';$('showCommandInput').value='';$('showCommandStatus').textContent='Original chart view restored. '+showCommandPrompt;
 };

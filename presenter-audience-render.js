@@ -66,13 +66,17 @@ function crossWorkbookText(fragment,p){
  if(p.percentage!==null){const v=p.percentage;fragment.append(node('p','Percentage relative to '+v.baseline),node('strong',(v.approximate?'≈ ':'')+v.displayValue+'%'),node('p','Exact percentage: '+v.exactNumerator+' / '+v.exactDenominator+'% · '+v.direction+' direction'))}
  fragment.append(node('p','Mapped worksheet unit and scale · comparability declared by the presenter. Source truth and freshness not independently verified.'))
 }
-function draw(container,payload){const core=root.ChartformPresenterAudienceCore,p=core?.validate(payload)||core?.validateAdvanced?.(payload)||core?.validateScoped?.(payload)||core?.validateSeries?.(payload)||core?.validateGroupedBar?.(payload)||core?.validateCrossWorkbook?.(payload);container.replaceChildren();if(!p){container.append(node('p','Audience is blank.'));return false}
+function crossWorkbookCategoryText(fragment,p){
+ fragment.append(node('h2','Complete category comparison'),node('p','A · '+p.operandA.metric+' · '+p.operandA.period),node('p','B · '+p.operandB.metric+' · '+p.operandB.period),node('p',p.unit+' × '+p.scale+' · A worksheet order'),textTable(['Category','A exact','B exact','A − B'],p.rows.map(r=>[r.category,r.exactA,r.exactB,r.difference])),node('p','Mapped worksheet unit and scale · comparability declared by the presenter. Source truth and freshness not independently verified.'))
+}
+function draw(container,payload){const core=root.ChartformPresenterAudienceCore,p=core?.validate(payload)||core?.validateAdvanced?.(payload)||core?.validateScoped?.(payload)||core?.validateSeries?.(payload)||core?.validateGroupedBar?.(payload)||core?.validateCrossWorkbook?.(payload)||core?.validateCrossWorkbookCategories?.(payload);container.replaceChildren();if(!p){container.append(node('p','Audience is blank.'));return false}
  try{const fragment=document.createDocumentFragment();if(p.kind==='answer'){fragment.append(node('h2',p.measure+' · '+p.geography+' · '+p.period),node('strong',p.exactValue),node('p',p.unit+' × '+p.scale),node('p',p.basis==='mapped'?'Mapped worksheet basis · source truth not independently verified':'User-declared basis · source truth not independently verified'));}
  else if(p.kind==='comparison'||p.kind==='table'){advancedText(fragment,p)}
  else if(p.kind==='two-filter'||p.kind==='extremum'){scopedText(fragment,p)}
  else if(p.kind==='literal-series'){literalSeriesText(fragment,p,core)}
  else if(p.kind==='grouped-bar'){groupedBarText(fragment,p,core)}
  else if(p.kind==='cross-workbook-comparison'){crossWorkbookText(fragment,p)}
+ else if(p.kind==='cross-workbook-category-comparison'){crossWorkbookCategoryText(fragment,p)}
  else{fragment.append(node('h2',p.title||p.measure));if(p.subtitle)fragment.append(node('p',p.subtitle));fragment.append(node('p',[p.categoryAxis||p.category,p.valueAxis||p.measure].join(' · ')));const plot=chart(p);if(plot)fragment.append(plot);else fragment.append(node('p','Exact table only · chart geometry would be unreliable.'));const table=node('table'),head=node('thead'),hr=node('tr');hr.append(node('th',p.category),node('th',p.measure));head.append(hr);table.append(head);const body=node('tbody');for(let i=0;i<p.labels.length;i++){const row=node('tr');row.append(node('td',p.labels[i]),node('td',String(p.values[i])));body.append(row)}table.append(body);fragment.append(table)}container.append(fragment);return true}catch{container.replaceChildren(node('p','Audience is blank.'));return false}
 }
 root.ChartformPresenterAudienceRender=Object.freeze({draw});
