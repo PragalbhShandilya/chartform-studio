@@ -11283,11 +11283,12 @@ function syncRehearsalSlide(){if(rehearsal)rehearsal.cue.value=rehearsal.cues.ge
 function showNeighbor(direction){return showOrder[showOrder.indexOf(showing)+direction]}
 function showProject(index){return showScopedProjects?showScopedProjects.get(index):slideDeck[index]?.project}
 // The typed command owns only this presenter's private rendering snapshot.
-let showCommandSession=null,showCommandFrame=0,showVoiceSession=null;
+let showCommandSession=null,showCommandFrame=0,showVoiceSession=null,showLinkedTypeDraft=null;
 // Locale preference is only for this open native presentation, never consent/readiness.
 let showVoiceLocale='',showVoiceClockStart=null,showVoiceClockFrame=0,showVoiceClockSeconds=-1;
 const showCommandPrompt='Temporary changes only · Try “Switch to a line chart”';
 function clearShowCommand(exit=false){
+ clearLinkedTypeReview();showCommandSession?.linkedType?.close();
  if(exit)globalThis.ChartformPresenterAudienceUI?.retire();else globalThis.ChartformPresenterAudienceUI?.invalidate();
  clearShowVoice(true,exit);globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();
  if(exit)globalThis.ChartformPresenterMetricUI?.close();else globalThis.ChartformPresenterMetricUI?.retire();
@@ -11449,9 +11450,31 @@ function commandAllowed(project=showCommandMaster()){
 function watchShowCommand(session){
  if(showCommandSession!==session)return;
  if(!commandScopeCurrent(session)){clearShowCommand(true);if(deckDialog.open)deckDialog.close();return}
- globalThis.ChartformPresenterMetricUI?.check();globalThis.ChartformPresenterAnswerUI?.sync?.();if(showCommandSession!==session||!deckDialog.open)return;
+ checkLinkedTypeReview();globalThis.ChartformPresenterMetricUI?.check();globalThis.ChartformPresenterAnswerUI?.sync?.();if(showCommandSession!==session||!deckDialog.open)return;
  showCommandFrame=requestAnimationFrame(()=>watchShowCommand(session));
 }
+// The existing materialized linked chart may temporarily change only its
+// vertical type. The exact original recipe remains attached and unchanged.
+function linkedTypeOwner(session){return {session:session.linkedTypeId,physicalSlide:session.index+1,route:session.route,revision:1,active:showCommandSession===session&&commandScopeCurrent(session)&&!$('showCommandPanel').hidden,visible:showOrder.includes(showing),master:session.master,current:showViewProject()}}
+function clearLinkedTypeReview(){const d=showLinkedTypeDraft;showLinkedTypeDraft=null;if(d){d.observer.disconnect();d.adapter.retire()}const box=$('showLinkedTypeReview');box.hidden=true;$('showLinkedTypeShow').disabled=true;$('showLinkedTypeDescription').textContent=''}
+function linkedTypeReviewCurrent(d){try{return d&&showLinkedTypeDraft===d&&showCommandSession===d.session&&commandScopeCurrent(d.session)&&!$('showCommandPanel').hidden&&$('showCommandInput').value===d.typed&&$('showLinkedTypeReview').isConnected&&!$('showLinkedTypeReview').hidden&&$('showLinkedTypeReview').outerHTML===d.markup&&d.observer.takeRecords().length===0}catch{return false}}
+function checkLinkedTypeReview(){if(showLinkedTypeDraft&&!linkedTypeReviewCurrent(showLinkedTypeDraft)){clearLinkedTypeReview();$('showCommandStatus').textContent='Type review retired. Request a fresh review.'}}
+function openLinkedTypeReview(session,command,typed){
+ const box=$('showLinkedTypeReview');if(!session.linkedType){session.linkedTypeId=crypto.randomUUID();session.linkedType=globalThis.ChartformPresenterLinkedTypeOnly.createSession(()=>linkedTypeOwner(session))}
+ const adapter=session.linkedType,draft=adapter.preview(command);if(draft.status!=='linked-type-review-required'){$('showCommandStatus').textContent='This linked chart cannot safely change to that type. Only reviewed vertical bar and line changes are supported.';return}
+ globalThis.ChartformPresenterAudienceUI?.invalidate();$('showLinkedTypeDescription').textContent=draft.from+' → '+draft.label+'. '+draft.changes.join(' ');box.hidden=false;$('showLinkedTypeShow').disabled=false;
+ const d={session,adapter,draft,typed,markup:box.outerHTML,observer:new MutationObserver(()=>{if(showLinkedTypeDraft===d){clearLinkedTypeReview();$('showCommandStatus').textContent='Type review retired. Request a fresh review.'}})};showLinkedTypeDraft=d;d.observer.observe(box,{attributes:true,childList:true,characterData:true,subtree:true});if(box.parentNode)d.observer.observe(box.parentNode,{childList:true});$('showCommandStatus').textContent='Review the temporary type change, then choose Show.';$('showLinkedTypeShow').focus({preventScroll:true});
+}
+function detachedLinkedTypeSVG(view){const stage=document.createElement('div');stage.innerHTML=svg(-1,view,false,null,false,null);const el=stage.firstElementChild,tag=view.type==='bar'?'rect':'circle';if(stage.children.length!==1||el?.localName!=='svg')throw Error('Invalid linked view');const marks=[...el.querySelectorAll('[data-chart-row]')];if(marks.length!==view.rows.length)throw Error('Incomplete linked view');let priorX=-Infinity;const values=[];
+ for(const [i,m] of marks.entries()){const row=view.rows[i],v=row[1],attrs=tag==='rect'?['x','y','width','height']:['cx','cy','r'],coordinates=attrs.map(k=>m.hasAttribute(k)?Number(m.getAttribute(k)):NaN),[x,y,w,h]=coordinates,magnitude=Math.abs(v),notation=magnitude>0&&(magnitude<.001||magnitude>=1e15)?'scientific':magnitude>=1000?'compact':'standard',title=row[0]+' · '+view.headers[1]+': '+chartNumber(v,view,notation);if(m.localName!==tag||m.getAttribute('data-chart-row')!==String(i)||m.getAttribute('data-chart-series')!=='0'||m.querySelector('title')?.textContent!==title||coordinates.some(n=>!Number.isFinite(n))||x<=priorX||w<=0||tag==='rect'&&(h<0||v!==0&&h===0||v===0&&h!==0))throw Error('Invalid linked chart mark');priorX=x;values.push({v,y,h});m.setAttribute('tabindex','0')}
+ if(view.type==='line'&&(!el.querySelector('.series-path')||values.some((a,i)=>values.slice(0,i).some(b=>a.v!==b.v&&a.y===b.y))))throw Error('Invalid linked line geometry');return el}
+$('showLinkedTypeShow').onclick=e=>{if(!(e instanceof Event)||!e.isTrusted)return;const d=showLinkedTypeDraft;if(!linkedTypeReviewCurrent(d)){clearLinkedTypeReview();return}const {session,adapter}=d,approval={trusted:true,confirmed:true},plan=adapter.confirm(d.draft,approval);if(plan.status!=='linked-type-render-required'){clearLinkedTypeReview();$('showCommandStatus').textContent='Held: review the linked chart again.';return}
+ let el;try{el=detachedLinkedTypeSVG(plan.view);if(!linkedTypeReviewCurrent(d)||!adapter.isCurrent(plan))throw Error('Stale linked type view')}catch{clearLinkedTypeReview();$('showCommandStatus').textContent='The linked chart could not render safely. The prior view remains.';return}
+ const taken=adapter.take(plan,{approval,rendered:true});if(taken.status!=='temporary-linked-type-view'){clearLinkedTypeReview();$('showCommandStatus').textContent='Held: the linked type review changed.';return}const prior=[...deckStage.childNodes];try{globalThis.ChartformPresenterAudienceUI?.invalidate();deckStage.replaceChildren(el);syncShowArrows()}catch{try{deckStage.replaceChildren(...prior)}catch{}adapter.close();clearLinkedTypeReview();$('showCommandStatus').textContent='The linked chart could not render safely. The prior view remains.';return}
+ session.view=taken.view;clearLinkedTypeReview();globalThis.ChartformPresenterMetricUI?.retire();$('showCommandReset').disabled=false;$('showCommandToggle').setAttribute('data-temporary','');$('showCommandToggle').title='Temporary '+taken.label+' view (not saved)';$('showCommandStatus').textContent='Temporary '+taken.label+' view. Stored chart data, order, axes and original recipe unchanged; not saved or source-verified.';$('showCommandInput').value='';deckStage.focus({preventScroll:true});
+};
+$('showLinkedTypeCancel').onclick=e=>{if(e instanceof Event&&e.isTrusted){clearLinkedTypeReview();$('showCommandStatus').textContent='Type review cancelled. The current view remains unchanged.';$('showCommandInput').focus({preventScroll:true})}};
+$('showCommandInput').addEventListener('input',()=>{if(showLinkedTypeDraft)checkLinkedTypeReview()});
 function renderCommandView(project){
  globalThis.ChartformPresenterAudienceUI?.invalidate();
  const markup=svg(-1,project,false,null,false,null);const stage=document.createElement('div');stage.innerHTML=markup;
@@ -11461,19 +11484,19 @@ function renderCommandView(project){
 }
 $('showCommandToggle').onclick=()=>{
  if(!deckDialog.open||!commandAllowed())return;
- if(!$('showCommandPanel').hidden){clearShowVoice();globalThis.ChartformPresenterMetricUI?.hide();$('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true});return}
+ if(!$('showCommandPanel').hidden){clearLinkedTypeReview();clearShowVoice();globalThis.ChartformPresenterMetricUI?.hide();$('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true});return}
  if(!showCommandSession){const master=showCommandMaster();showCommandSession={master,witness:JSON.stringify(master),index:showing,route:location.hash,view:null,dataOnly:ChartformPresenterChartCommand.dataOnly(master)};watchShowCommand(showCommandSession)}
- $('showCommandPanel').hidden=false;$('showCommandToggle').setAttribute('aria-expanded','true');if(showCommandSession.dataOnly)$('showCommandStatus').textContent='Data questions only · This workbook-linked chart stays unchanged.';globalThis.ChartformPresenterMetricUI?.onOpen();$('showCommandInput').focus({preventScroll:true});
+ $('showCommandPanel').hidden=false;$('showCommandToggle').setAttribute('aria-expanded','true');if(showCommandSession.dataOnly)$('showCommandStatus').textContent='Data questions and reviewed bar/line changes · Original workbook-linked chart stays unchanged.';globalThis.ChartformPresenterMetricUI?.onOpen();$('showCommandInput').focus({preventScroll:true});
 };
 $('showCommandForm').onsubmit=event=>{
  event.preventDefault();event.stopPropagation();const session=showCommandSession;
  if(!session||!commandScopeCurrent(session)||$('showCommandPanel').hidden)return;
- clearShowVoice();
+ clearLinkedTypeReview();clearShowVoice();
  const command=$('showCommandInput').value,ask=globalThis.ChartformPresenterAnswerUI,metric=globalThis.ChartformPresenterMetricUI,view=showViewProject();
  session.dictationTicket=null;
  const routed=ChartformPresenterCommandRouter.route(command,{current:{type:view.type,metricHeader:view.headers?.[1]},...metric?.routerContext?.()});
  if((routed.status==='intent'||routed.status==='fields-required')&&routed.intent==='answer'){metric?.hide();ask?.handleRoutedCommand?.(command,submittedCommand(session,command));return}
- if(session.dataOnly){metric?.retire();$('showCommandStatus').textContent='Data questions only · This workbook-linked chart cannot change type or metric in presentation. Ask an exact local Excel question.';return}
+ if(session.dataOnly){if(routed.status==='intent'&&routed.intent==='chart-type'&&event.isTrusted===true){metric?.hide();ask?.retire();openLinkedTypeReview(session,routed.exactCommand,command);return}metric?.retire();$('showCommandStatus').textContent='Data questions and reviewed bar/line changes only · This workbook-linked chart cannot change metric in presentation.';return}
  if((routed.status==='intent'||routed.status==='fields-required')&&routed.intent==='metric-switch'){metric?.handleRoutedCommand?.(command,submittedCommand(session,command));return}
  if(routed.status!=='intent'||routed.intent!=='chart-type'){
   metric?.retire();$('showCommandStatus').textContent=({'same-type':'The chart already has that type.','current-type-mismatch':'The named current type does not match this view.','current-metric-mismatch':'The named current metric does not match this view.','same-metric':'Choose a different literal local source metric.','compound-command':'Use one supported request at a time.'})[routed.reason]||'Use a direct column, line or horizontal bar change, a literal metric change, or an exact local Excel question.';return;
@@ -11491,10 +11514,10 @@ $('showCommandForm').onsubmit=event=>{
 $('showCommandReset').onclick=()=>{
  if(showCommandSession)showCommandSession.dictationTicket=null;
  const session=showCommandSession;if(!session||!commandScopeCurrent(session))return;
- clearShowVoice();
+ clearLinkedTypeReview();clearShowVoice();
  if(!session.view){if(globalThis.ChartformPresenterAnswerUI?.hasAnswer?.()){globalThis.ChartformPresenterAnswerUI.retire();$('showCommandReset').disabled=true;$('showCommandInput').value='';$('showCommandStatus').textContent='Temporary answer cleared. '+(session.dataOnly?'Data questions only.':showCommandPrompt);}return}
  try{renderCommandView(session.master)}catch{$('showCommandStatus').textContent='The original chart could not render. End the presentation to reset.';return}
- session.view=null;session.metricBase=null;session.metricBasis=null;globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();globalThis.ChartformPresenterMetricUI?.retire();$('showCommandReset').disabled=true;$('showCommandToggle').removeAttribute('data-temporary');$('showCommandToggle').title='Temporary chart command';$('showCommandInput').value='';$('showCommandStatus').textContent='Original chart view restored. '+showCommandPrompt;
+ session.view=null;session.linkedType?.reset();session.metricBase=null;session.metricBasis=null;globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();globalThis.ChartformPresenterMetricUI?.retire();$('showCommandReset').disabled=true;$('showCommandToggle').removeAttribute('data-temporary');$('showCommandToggle').title='Temporary chart command';$('showCommandInput').value='';$('showCommandStatus').textContent='Original chart view restored. '+showCommandPrompt;
 };
 function drawSlide(index,{completeBuild=false}={}){
  const direction=deckDialog.open&&index<showing?-1:1;

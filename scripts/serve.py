@@ -94,6 +94,7 @@ ASSETS = {
             "chart-advisor.js",
             "chart-advisor-ui.js",
             "presenter-chart-command.js",
+            "presenter-linked-type-only.js",
             "presenter-audience-core.js",
             "presenter-audience-render.js",
             "presenter-audience-ui.js",
