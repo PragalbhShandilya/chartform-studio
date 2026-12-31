@@ -14254,8 +14254,250 @@ function initHomeMotion(){
 // Scroll chapter sequence; compact layouts and reduced motion use the same controls manually.
 // One frame is a pure function of scroll position. Coordinates are in a
 // 960 × 500 design space, with the origin at the centre of the screen.
+// Carry the same four regions through the film. A single scroll position
+// determines every path, so scrubbing backwards restores the exact frame.
+function drawReportCinema(ctx,t,rows,inks,phone){
+ const mix=(a,b,u)=>a+(b-a)*u;
+ const step=(a,b)=>{
+  const s=Math.max(0,Math.min(1,(t-a)/(b-a)));
+  return s*s*(3-2*s);
+ };
+ const interval=(start,end,soft=.18)=>step(start-soft,start+soft)-step(end-soft,end+soft);
+ const white='#faf9ff',muted='#c7c4e4',lilac='#c7baff',ice='#99d9ff';
+ const font=phone?35:27;
+ const text=(value,x,y,size,ink=white,align='center',opacity=1)=>{
+  if(opacity<=0)return;
+  ctx.globalAlpha=opacity;ctx.fillStyle=ink;ctx.textAlign=align;
+  ctx.font='500 '+size+'px system-ui,sans-serif';ctx.fillText(value,x,y);
+ };
+ function slab(x,y,w,h,r,ink,a=1,stroke=0){
+  if(a<=0||w<=0||h<=0)return;
+  ctx.globalAlpha=a;ctx.beginPath();ctx.roundRect(x,y,w,h,r);
+  if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=ink;ctx.stroke()}
+  else{ctx.fillStyle=ink;ctx.fill()}
+ }
+ function line(x,y,endX,endY,ink,a,width=1.5){
+  ctx.globalAlpha=a;ctx.strokeStyle=ink;ctx.lineWidth=width;ctx.beginPath();
+  ctx.moveTo(x,y);ctx.lineTo(endX,endY);ctx.stroke();
+ }
+ function gradient(x,y,endX,endY,...stops){
+  const g=ctx.createLinearGradient(x,y,endX,endY);
+  stops.forEach((color,i)=>g.addColorStop(i/(stops.length-1),color));return g;
+ }
+ const spectrum=gradient(-380,0,380,0,'#79bbff','#b8a6ff','#ffacd9','#ffce98');
+ const surface=gradient(-460,-230,460,230,'#191c31','#0b0b16','#211829');
+ const dots=rows.map(([region,revenue,cost],i)=>({region,revenue,profit:revenue-cost,x:-303+202*i,ink:inks[i]}));
+ // Separate lettering from motion. Two headlines must never dissolve
+ // through each other if the reader stops at the chapter boundary.
+ const caption=n=>step(n+.015,n+.155)-step(n+.835,n+.985);
+ const enter=step(3.97,4.19),sheet=interval(5,6,.26),slide=interval(6,8,.22);
+ const question=interval(8,9,.24),audience=interval(10,11,.24);
+ const table=interval(11.2,12,.27),pack=step(11.84,12.55);
+ const focus=question+audience;
+ const labels=1-Math.min(1,focus*2.6);
+ const plot=enter*(1-focus)*(1-focus);
+ const pad=phone?42:0;
+ // The common light beneath the plot narrows into the answer spotlight.
+ const halo=ctx.createRadialGradient(0,60,4,0,60,425);
+ halo.addColorStop(0,'#957fff');halo.addColorStop(1,'#755eff00');
+ ctx.save();ctx.scale(1.22,.78);
+ slab(-430,-380,860,880,0,halo,enter*(.12+.13*focus));ctx.restore();
+
+ // The review copy and final export are the only physical slide surfaces.
+ // The sheet, trace and temporary plot have no surrounding UI panels.
+ if(plot>0){
+  ctx.save();
+  const zoom=1-.34*pack-.21*(1-enter)-.14*focus;
+  ctx.translate(0,-47*pack+26*(1-enter)+46*focus);
+  ctx.scale(zoom,zoom);
+  const paper=slide+pack;
+  if(paper>0){
+   for(let j=2;j>=1;j--){
+    ctx.save();ctx.rotate(.032*j*pack);
+    slab(-460+14*j*pack,-230-20*j*pack,920,460,24,j===2?'#e5b6b0':'#9382df',pack);
+    ctx.restore();
+   }
+   slab(-460,-230,920,460,24,surface,paper);
+   slab(-460,-230,920,460,24,'#ffffff60',paper,1.5);
+  }
+  const trace=1-step(4.67,4.82);
+  const basis=caption(5);
+  const refresh=caption(6);
+  const meeting=caption(7);
+  const remake=caption(9);
+  const kept=caption(11);
+  const titles=(left,right,amount)=>{
+   text(left,-407,-158-pad*(1-paper),phone?40:38,white,'left',amount*plot*labels);
+   text(right,407,-158-pad*(1-paper),font,muted,'right',amount*plot*labels);
+  };
+  titles('Manual trace','Approximate values',trace*step(4.07,4.2));
+  titles('Regional results.xlsx','FY2026',basis);
+  titles('Revenue','120 → 130',refresh);
+  titles('Editable chart','Exact table',kept);
+  titles('Profit by region','FY2026',step(12.05,12.28));
+  // Select the old title, replace the literal and leave a fine caret.
+  if(meeting>0){
+   const replace=step(7.18,7.43),alpha=meeting*plot*labels;
+   const title=t<7.31?'FY2025 results':'FY2026 results';
+   const width=phone?299:282;
+   slab(-415,-199,width*step(6.98,7.21),54,5,'#8982ff',.34*(1-replace)*alpha);
+   text(title,-405,-158,phone?40:38,white,'left',alpha);
+   const caret=-400+ctx.measureText(title).width;
+   line(caret,-192,caret,-150,lilac,alpha*(1-step(7.55,7.85)),3);
+   text('Slide 2',405,-158,font,muted,'right',alpha);
+   text('FY2025 results → FY2026 results',0,274,font,lilac,'center',alpha);
+  }
+  if(remake>0){
+   const a=plot*remake*labels;
+   text('Revenue',-402,-158-pad,39,white,'left',a*(1-step(9.19,9.33)));
+   text('Profit',-402,-158-pad,39,white,'left',a*step(9.33,9.46));
+   text('Temporary view',404,-158-pad,font,lilac,'right',a);
+  }
+  // Each column folds into its own worksheet row, then rises out of
+  // that same row. Labels switch anchors while the geometry is in flight.
+  const folded=Math.sin(Math.PI*sheet);
+  const flat=Math.max(0,1-1.6*folded);
+  const baseline=131+pad*(1-paper);
+  const span=222+pad*(1-paper);
+  const changed=step(6.13,6.48);
+  const guide=plot*(1-sheet)*(1-table)*flat;
+  for(let i=0;i<=3;i++){
+   const y=baseline-i*span/3;
+   line(-403,y,403,y,white,guide*(i?.105:.42));
+  }
+  if(basis>0){
+   const a=basis*flat*plot;
+   text('Region',-405,-89,font,muted,'left',a);
+   text('Revenue',-62,-89,font,muted,'right',a);
+   text('USD · millions',405,-89,font,lilac,'right',a);
+   const select=step(5.12,5.52);
+   slab(-218,-63,172,59,5,ice,a*.12*select);
+   slab(-218,-63,172,59,5,ice,a*select,2);
+   slab(-52,-10,11,11,1,ice,a*select);
+   text('Confirm source and basis',0,242,font,lilac,'center',a);
+  }
+  const sweep=step(4.06,4.7)*3.88-.18;
+  // Both visible displays use the same physical row. The proposed 130
+  // belongs to a separate copy, never to the original Presenter data.
+  dots.forEach(({region,revenue,profit,x,ink},i)=>{
+   const y=-34+i*63;
+   const moving=step(9.2+.02*i,9.43+.02*i);
+   const north=i===0?10*changed*(1-step(7.95,8.2)):0;
+   // Normalize each endpoint independently so the change of axis range
+   // cannot fling a column above the plot or imply intermediate data.
+   const amount=span*mix((revenue+north)/150,profit/60,moving);
+   const reveal=step(10.82+.028*i,11.15+.028*i);
+   const intro=t<10.5?1:reveal;
+   const xx=mix(mix(x,-340+i*93,table),-17+1.3*revenue,sheet);
+   const yy=mix(baseline-amount/2,y,sheet);
+   // The filament connects each old column to its new row. It is a
+   // registration guide, independent of the height encoding.
+   if(folded>.01){
+    const dest=-17+1.3*revenue,source=baseline-amount/2;
+    line(x,source,dest,y,ink,folded*.36,2);
+    line(-405,y,405,y,ink,folded*.11,1);
+    line(x,baseline,x,-95,ink,folded*.11,1);
+    slab(xx-24,yy-24,48,48,24,ink,folded*.13);
+    slab(xx-17,yy-17,34,34,17,ink,folded*.5,1.5);
+   }
+   const fold=1-(1-folded)*(1-folded);
+   const width=mix(mix(110-48*table,2.6*revenue,sheet),18,fold);
+   const height=mix(mix(amount,20,sheet),18,fold)*intro;
+   const left=xx-width/2;
+   const top=yy-height/2+(1-intro)*amount/2;
+   const traced=Math.max(0,Math.min(1,(sweep-i+.38)*2.7));
+   const a=plot*intro;
+   const color=gradient(left,top,left,top+height,ink,ink+'ce',ink+'74');
+   // Ghost geometry is deliberately unlabeled until a trace is placed.
+   slab(left,top,width,height,8,'#9ca1bb',a*trace*.19);
+   slab(left,top,width,height,8,'#c8c4de',a*trace*.55,1.5);
+   const fill=a*(1-trace*(1-traced));
+   slab(left,top+height*trace*(1-traced),width,height*(1-trace*(1-traced)),7,color,fill);
+   slab(left,top,width,Math.min(4,height),2,ink,fill);
+   const full=flat*labels*(sheet<.5?1:0)*step(4.07,4.2);
+   const value=moving===1?profit:revenue+(north===10?10:0);
+   const settled=moving===0||moving===1;
+   const showValue=settled&&(!north||north===10);
+   text(region,xx,baseline+51,mix(font,phone?29:25,table),ink,'center',a*full);
+   if(showValue)text(value,xx,top-15,phone?37:32,white,'center',fill*full);
+   if(sheet>.5){
+    line(-405,y-33,405,y-33,white,.21*sheet*flat);
+    text(region,-405,y+11,font,ink,'left',a*flat*sheet);
+    text(revenue,-62,y+11,font,white,'right',a*flat*sheet);
+   }
+   if(trace>0&&traced)slab(x-7,top-7,14,14,7,white,a*trace*traced);
+   if(table>0){
+    const x0=64+90*(1-table),a=Math.max(0,(table-.83)/(1-.83))*plot;
+    line(x0,y-33,404,y-33,white,.24*a);
+    text(region,x0,y+11,font,ink,'left',a);
+    text(profit,404,y+11,font,white,'right',a);
+   }
+  });
+  if(trace>0){
+   const idx=Math.min(2,Math.max(0,Math.floor(sweep))),u=Math.max(0,Math.min(1,sweep-idx));
+   const px=mix(dots[idx].x,dots[idx+1].x,u);
+   const py=baseline-mix(dots[idx].revenue,dots[idx+1].revenue,u)*span/150;
+   line(px,py,px,baseline,white,.42*trace*enter);
+   ctx.save();ctx.translate(px,py);ctx.fillStyle=white;ctx.strokeStyle='#141524';ctx.lineWidth=3;ctx.globalAlpha=trace*enter;
+   const pointer=new Path2D('M0 0 L2 48 L14 35 L36 34 Z');ctx.stroke(pointer);ctx.fill(pointer);ctx.restore();
+  }
+  if(refresh>0){
+   const y=baseline-120*span/150;
+   line(-372,y,-234,y,white,refresh*.7,2);
+   text('Separate copy',0,274,font,lilac,'center',refresh);
+  }
+  if(table>0){
+   const a=Math.max(0,(table-.8)/(1-.8))*plot;
+   slab(-412,-141,430,357+pad,3,lilac,a*.75,1.5);
+   for(const x of [-412,18])for(const y of [-141,216+pad])slab(x-5,y-5,10,10,2,white,a);
+   text('Keep  →  Reattach  →  Review',0,265+pad,font,lilac,'center',a);
+  }
+  ctx.restore();
+  text('PowerPoint     /     PDF',0,212,phone?39:32,white,'center',step(12.27,12.51));
+ }
+
+ // Reprise the same answer at two different points. The first is the
+ // presenter's worksheet review. The second reveals only the approved
+ // value, with the source and private question left off the display.
+ if(focus>0){
+  const shared=audience>0;
+  const ready=shared?step(10.3,10.48):step(8.12,8.42);
+  const words=Math.max(0,focus*2-1);
+  const a=words*ready,arc=shared?step(9.94,10.78):step(7.94,8.78);
+  const opening=shared?'Audience · after approval':'What is Profit in North for FY2026?';
+  const note=shared?'Same-device display':'Regional results.xlsx';
+  const y=shared?5:12;
+  ctx.save();ctx.translate(0,18*(1-ready));ctx.scale(.9+.1*focus,.9+.1*focus);
+  // Echo the two filament banks without blur passes or an animation loop.
+  // Open curves rather than a progress ring: 40 is an amount, not a share.
+  for(const side of [-1,1]){
+   for(let j=0;j<13;j++){
+    const f=j/12,theta=arc*3.4+f*1.4;
+    const edge=side*(250+f*147+28*Math.sin(theta));
+    ctx.beginPath();ctx.moveTo(side*166,-126);
+    ctx.bezierCurveTo(edge,-126+68*Math.sin(theta),edge,133+45*Math.cos(theta),side*220,135);
+    ctx.strokeStyle=spectrum;ctx.lineWidth=1.65;ctx.globalAlpha=focus*(.17+.52*(1-f));ctx.stroke();
+   }
+  }
+  if(shared){
+   const frame=step(10.1,10.44);
+   slab(-441,-147,882,315,16,'#a6b9e8',.72*audience*frame,2);
+   line(0,168,0,193,muted,frame*audience,4);
+   line(-84,194,84,194,muted,frame*audience,4);
+   text('Review  →  Show',0,8,42,lilac,'center',words*(1-step(10.2,10.3)));
+  }
+  text(opening,0,-183-pad*.5,phone?41:38,white,'center',shared?a:words);
+  text('North · Profit',0,-83,font,muted,'center',a);
+  text(dots[0].profit,0,y+54,158,spectrum,'center',a);
+  text('USD millions · FY2026',0,119,font,white,'center',a);
+  text(note,0,shared?246:208,font,muted,'center',a);
+  ctx.restore();
+ }
+ ctx.globalAlpha=1;
+}
 function createHomeCinema(stage,chapterCount){
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+ if(!ctx)return null;
  canvas.className='film-chart';canvas.setAttribute('aria-hidden','true');
  stage.append(canvas);
  const rows=[['North',120,80,1],['South',90,60,2],['West',150,95,0],['East',110,75,3]];
@@ -14313,10 +14555,9 @@ function createHomeCinema(stage,chapterCount){
   // Hold the original composition while inspecting values and building
   // a deck. Both tracks scrub backwards without their own timer.
   const chapter=Math.min(chapterCount-1,Math.floor(p*chapterCount));
-  // New review and Presenter cards use the same moving filament background.
-  if(chapter>=4&&chapter<chapterCount-1){ctx.globalAlpha=1;return}
-  const position=p*chapterCount-chapter;
-  const clock=chapter===chapterCount-1?6.5+position:chapter===2?1.5+position*2:chapter===3?3.5+position*2:p*chapterCount-.5;
+  const t=p*chapterCount,position=t-chapter;
+  // Finish folding the opening slides while the tracing guides appear.
+  const clock=chapter>=4?5.5+2*(t-4):chapter===2?1.5+position*2:chapter===3?3.5+position*2:t-.5;
   const time=clock-Math.min(1,Math.max(0,clock-2.3))-Math.min(1,Math.max(0,clock-4));
   function ramp(a,b){
    const t=Math.max(0,Math.min(1,(clock-a)/(b-a)));
@@ -14326,14 +14567,22 @@ function createHomeCinema(stage,chapterCount){
    const x=Math.max(0,Math.min(1,(time-a)/(b-a)));
    return x*x*(3-2*x);
   }
-  const plot=cue(1.04,1.53),sort=cue(1.62,2.28),deck=cue(2.32,3),clear=cue(3.08,4),share=cue(4,5);
-  const spread=deck-cue(3.08,3.68), paper=1-cue(3.68,4.08)+share;
+  const plot=cue(1.04,1.53),sort=cue(1.62,2.28),deck=cue(2.32,3),clear=cue(3.08,4);
+  const spread=deck-cue(3.08,3.68),paper=1-cue(3.68,4.08);
   const portrait=h>w*1.35;
   const size=Math.min(w*(portrait?.94:.78)/960,h*.58/500);
   const framing=portrait?1:Math.min(1,w/(size*1610));
   const zoom=mix(1,framing,spread);
-  ctx.translate(w/2,h*.575);ctx.scale(size*zoom,size*zoom);
-  let sceneOpacity=1;
+  ctx.translate(w/2,h*.575);
+  if(t>=3.97){
+   ctx.save();
+   const fit=Math.min(w*(w<760?.94:.78)/960,h*(w<=760?.42:.54)/560);
+   ctx.translate(0,w<=760?h*.031:0);ctx.scale(fit,fit);
+   drawReportCinema(ctx,t,rows,colors,w<760);ctx.restore();
+   if(t>=4.1)return;
+  }
+  ctx.scale(size*zoom,size*zoom);
+  let sceneOpacity=1-ramp(5.41,5.7);
   function box(x,y,width,height,r,color,alpha=1,stroke=false){
    if(alpha<=0||width<=0||height<=0)return;
    ctx.globalAlpha=alpha*sceneOpacity;ctx.beginPath();ctx.roundRect(x,y,width,height,r);
@@ -14359,7 +14608,7 @@ function createHomeCinema(stage,chapterCount){
    ctx.scale(1,.8+.2*table);
   }
   // The second and third slides fan out behind the original chart.
-  const scale=1-.39*spread-.13*clear-.26*share;
+  const scale=1-.39*spread-.13*clear;
   if(spread>0){
    for(const side of [-1,1]){
     ctx.save();ctx.translate((portrait?125:475)*side*spread,(portrait?302*side:-22)*spread);ctx.rotate(side*.105*spread);ctx.scale(.57,.57);
@@ -14380,12 +14629,7 @@ function createHomeCinema(stage,chapterCount){
     ctx.restore();
    }
   }
-  // Pull the transparent plot away from its background, then fold it
-  // into the cover of a three-slide export.
-  ctx.save();ctx.translate(0,-54*share+12*spread);ctx.scale(scale,scale);
-  for(let j=2;j>=1;j--){
-   box(-460+j*18*share,-230-j*19*share,920,460,24,j===2?'#e5b6b0':'#9382df',share);
-  }
+  ctx.save();ctx.translate(0,12*spread);ctx.scale(scale,scale);
   const surface=ctx.createLinearGradient(-460,-230,460,230);
   surface.addColorStop(0,'#191c31');surface.addColorStop(.55,'#0b0b16');surface.addColorStop(1,'#211829');
   box(-460,-230,920,460,24,surface,paper);
@@ -14462,7 +14706,6 @@ function createHomeCinema(stage,chapterCount){
    cursor('Reviewer',mix(portrait?22:394,74,together),mix(portrait?290:-46,50,together)-57*Math.sin(Math.PI*together)+30*ramp(5.04,5.32),'#ffadd4');
   }
   if(!portrait)label('01    /    03',0,216,22,'center','#c8baff',spread);
-  label('PowerPoint     /     PDF',0,212,32,'center','#fff',share);
   ctx.globalAlpha=1;
  };
 }
@@ -14473,7 +14716,38 @@ function initHomeScrollStory(){
 
  const description=$('homeScrollDescription');
  const titles=['Start with an idea','Bring your data','Edit and inspect','Build a report','Recreate a chart','Review source and basis','Refresh native PowerPoint','Review meeting changes','Answer live questions','Remake the live chart','Show an audience view','Keep a follow-up','Export the slides'];
- const descriptions=['Describe your comparison in the invited AI workspace · type or use optional local dictation on compatible browsers','Import a spreadsheet or review selected online sources to create editable charts','Reorder the bars with their values attached, then inspect linked chart labels','Arrange editable slides, reuse Studio templates and styles, and review in the invited shared workspace (hosted only; illustrative roles)','Manually trace a supported bar or line screenshot into approximate editable values','Reconcile selected source records; confirm units, scale and period before applying','Review selective changes to supported native charts, tables and callouts; keep the original','Review explicit local notes and approve supported individual changes for one separate copy','Use a reviewed local Excel worksheet to answer selected questions, differences and breakdowns','Review an eligible original linked chart, switch a literal metric or bar/line type temporarily','Separately review and show supported answers or charts on the same-device audience display','Keep a reviewed complete geography breakdown; reattach the workbook to add an eligible editable chart or exact table','Export PowerPoint or PDF, and PNG or SVG slide images; native chart support varies'];
+ const descriptions=[
+  'Describe your comparison in the invited AI workspace · type or use optional local dictation on compatible browsers',
+  'Import a spreadsheet or review selected online sources to create editable charts',
+  'Reorder the bars with their values attached, then inspect linked chart labels',
+  'Arrange editable slides, reuse Studio templates and styles, and review in the invited shared workspace (hosted only; illustrative roles)',
+  'Trace bars or lines by hand, then check the estimated values',
+  'Match each value to its worksheet, period and units before you apply it',
+  'Approve selected changes to a supported slide and keep the original file',
+  'Approve each title edit from your notes, then approve the separate copy',
+  'Check the answer against a reviewed local Excel worksheet before you show it',
+  'Switch a linked chart from revenue to profit without changing the original slide',
+  'Review and approve what appears on the same-device audience display',
+  'Keep a breakdown, reattach the workbook and review it for a new editable chart or table',
+  'Save a PowerPoint or PDF, or export a slide as PNG or SVG'
+ ];
+ // Canvas is decorative. Give each keyboard stop its own reading-order
+ // description, including facts that would otherwise exist only as pixels.
+ const alternatives=[
+  'Compare regional sales and costs',
+  'Revenue and cost by region. North 120 and 80, South 90 and 60, West 150 and 95, East 110 and 75.',
+  'West moves to the top with its original revenue of 150 and cost of 95.',
+  'Three slides, 470 total revenue and 310 total cost. Analyst and Reviewer are examples in a hosted workspace.',
+  'Manual trace of four bars. Values are approximate and need review.',
+  'Regional results.xlsx, FY2026. Confirm North revenue of 120 in USD millions.',
+  'Proposed North revenue change from 120 to 130 in a separate copy.',
+  'Slide 2 title, FY2025 results to FY2026 results. Approve each edit and the copy.',
+  'The original worksheet shows North profit of 40 million USD for FY2026.',
+  'Temporary profit by region in USD millions. North 40, South 30, West 55, East 35.',
+  'Only after separate approval, show North profit of 40 million USD. The worksheet stays private.',
+  'Keep, reattach and review. Chart or table in USD millions, North 40, South 30, West 55, East 35.',
+  'Export the slides as PowerPoint or PDF. Native chart support depends on the chart.'
+ ];
  const cinema=createHomeCinema(stage,titles.length);
  const title=$('scrollStoryHeading');
  const rail=document.createElement('div');
@@ -14485,8 +14759,9 @@ function initHomeScrollStory(){
  const stops=titles.map((label,index)=>{
   const button=document.createElement('button');
   button.type='button';button.setAttribute('aria-label',label);button.title=label;
+  button.setAttribute('aria-description',alternatives[index]);
   button.onclick=()=>{
-   if(compact.matches||reduced.matches){manual=index;render();return;}
+   if(!cinema||compact.matches||reduced.matches){manual=index;render();return;}
    const top=scrollY+sequence.getBoundingClientRect().top-parseFloat(getComputedStyle(stage).top);
    scrollTo({top:top+(sequence.offsetHeight-stage.offsetHeight)*(index+.58)/titles.length,behavior:'smooth'});
   };
@@ -14502,7 +14777,7 @@ function initHomeScrollStory(){
  const render=()=>{
   queued=false;
   if(!['','#intro'].includes(location.hash))return;
-  const still=reduced.matches||compact.matches;
+  const still=!cinema||reduced.matches||compact.matches;
   const paused=document.documentElement.classList.contains('home-motion-paused');
   if(still!==wasStill){
    wasStill=still;
@@ -14519,9 +14794,7 @@ function initHomeScrollStory(){
   // Avoid repainting hidden HTML scenes while the canvas is running.
   // The reduced-motion version still needs its active slide and controls.
   const next=still?manual:Math.min(scenes.length-1,Math.floor(progress*scenes.length));
-  const cardScene=!still&&scenes[next].classList.contains('scroll-feature-card');
-  sequence.toggleAttribute('data-feature-scene',cardScene);
-  cinema(progress,still);
+  cinema?.(progress,still);
   if(progress===previous)return;
   previous=progress;
   stage.style.setProperty('--story-progress',progress.toFixed(4));
@@ -14536,7 +14809,7 @@ function initHomeScrollStory(){
    stops.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===next)));
    scenes.forEach((scene,i)=>{scene.toggleAttribute('data-active',i===next);});
    preview.inert=scenes[next]!==preview;
-   if(!still&&title.animate)for(const el of cardScene?[title,description,scenes[next]]:[title,description])el.animate([{opacity:.25,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
+   if(!still&&title.animate)for(const el of [title,description])el.animate([{opacity:.25,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
    sequence.dataset.chapter=String(next);
   }
  };
