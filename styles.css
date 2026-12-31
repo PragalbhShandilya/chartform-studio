@@ -1689,6 +1689,16 @@ dialog::backdrop { background:#080a12b8; backdrop-filter:blur(6px); }
 #studioView .bottom-editor { padding:var(--window-padding); background:var(--surface); border-color:var(--border); }
 #studioView .bottom-editor .data-actions { gap:8px; margin-block:14px; }
 #studioView .bottom-editor button { min-height:36px; padding:8px 12px; }
+
+/* Keep the two reviewed Excel report actions adjacent, without changing the
+   surrounding data tools or their tab order. Wrap at narrow panel widths. */
+#studioView #data .excel-report-actions { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px 12px; max-width:100%; box-sizing:border-box; margin:4px 0; padding:6px 8px; border:1px solid var(--border); border-radius:var(--radius); background:var(--raised); vertical-align:middle; }
+#studioView #data .excel-report-actions-copy { display:flex; flex-direction:column; min-width:0; gap:2px; }
+#studioView #data .excel-report-actions-copy strong { font-size:12px; color:var(--text); }
+#studioView #data .excel-report-actions-copy span { font-size:11px; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }
+#studioView #data .excel-report-actions-buttons { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
+#studioView #data .excel-report-actions-buttons button { min-height:44px; min-width:44px; margin:0; }
+
 #studioView .bottom-editor .sheet-scroll { margin-top:14px; border:1px solid var(--border); border-radius:10px; }
 #studioView .bottom-editor td, #studioView .bottom-editor th { height:34px; padding:7px 10px; }
 #studioView .floating-prompt { border-color:var(--border); background:var(--surface); }
