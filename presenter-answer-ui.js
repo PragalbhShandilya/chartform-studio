@@ -48,7 +48,7 @@ function readSource(){try{const s=sourceReader?.();if(!s||!(s.file instanceof Fi
 function inputSignature(){return JSON.stringify([...controls.map(x=>x.type==='checkbox'?x.checked:x.value),document.getElementById('showCommandInput').value])}
 function captureScope(){
  const session=showCommandSession,view=showViewProject();
- if(!session||!view||!deckDialog.open||!commandScopeCurrent(session))throw Error('The current presentation slide changed.');
+ if(!session||session.miniReportAskOnly||!view||!deckDialog.open||!commandScopeCurrent(session))throw Error('The current presentation slide changed.');
  return {session,view,witness:JSON.stringify(view),controlSignature:inputSignature(),chart:{physicalSlide:session.index+1,visible:true,type:view.type}}
 }
 function liveScope(s){try{return !!s&&deckDialog.open&&showCommandSession===s.session&&commandScopeCurrent(s.session)&&showViewProject()===s.view&&JSON.stringify(s.view)===s.witness&&(!request||inputSignature()===s.controlSignature)&&(!request||q('operation').value!=='metric-compare'||pairReady())}catch{return false}}

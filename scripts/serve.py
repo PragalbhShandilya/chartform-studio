@@ -207,7 +207,7 @@ ASSETS = {
             "wide-report.js",
             "wide-report-ui.js",
             "excel-mini-report.js",
-            "excel-mini-report-ui.js", "excel-mini-report-refresh.js", "excel-mini-report-refresh-ui.js",
+            "excel-mini-report-ui.js", "excel-mini-report-refresh.js", "excel-mini-report-refresh-ui.js", "presenter-mini-report-ask.js", "presenter-mini-report-ask-ui.js",
             "wide-report-refresh.js",
             "wide-report-refresh-ui.js",
             "snapshot-coverage.js",

@@ -11,7 +11,7 @@ panel.append(details);
 const q=k=>details.querySelector('[data-px="'+k+'"]'),controls=[...details.querySelectorAll('select,input,textarea')],status=q('status'),result=q('result'),button=q('review'),show=q('show'),dismiss=q('dismiss'),text=(tag,v)=>{const e=document.createElement(tag);e.textContent=String(v);return e};
 let host=null,entries=[],scope=null,request=null,api=null,receipt=null,shown=null,lease=null,grant=null,approval=null,serial=0,chartRevision=0,selectionRevision=0,busy=false,mark=null,observer=null,intent=false,shownWitness=null;
 const trusted=e=>e instanceof Event&&e.isTrusted===true;
-function active(){try{return deckDialog.open&&!rehearsal&&commandRoute()&&showCommandSession&&commandScopeCurrent(showCommandSession)&&!panel.hidden&&details.open&&details.isConnected}catch{return false}}
+function active(){try{return deckDialog.open&&!rehearsal&&commandRoute()&&showCommandSession&&!showCommandSession.miniReportAskOnly&&commandScopeCurrent(showCommandSession)&&!panel.hidden&&details.open&&details.isConnected}catch{return false}}
 function signature(){return JSON.stringify(controls.map(e=>e.type==='checkbox'?e.checked:e.value))}
 function scopeCurrent(){try{return !!scope&&active()&&showCommandSession===scope.session&&showViewProject()===scope.view&&JSON.stringify(scope.view)===scope.viewJSON&&signature()===scope.signature&&entries.includes(scope.a)&&entries.includes(scope.b)&&host.list().includes(scope.a)&&host.list().includes(scope.b)}catch{return false}}
 function owner(session){if(!scopeCurrent())throw Error('Comparison scope changed');return {session,chartRevision:scope.revision,chart:scope.chart,selectionRevision:scope.selectionRevision,active:true}}

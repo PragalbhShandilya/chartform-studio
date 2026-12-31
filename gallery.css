@@ -1154,3 +1154,12 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
  .show-command-actions{min-height:44px}
  #deckShow #showCommandReset{margin-right:auto}
 }
+
+/* Exact mini-report question mode reuses existing private source controls. */
+#showCommandPanel[data-mini-report-ask] :is(#showAnswerSetup,#showCrossWorkbookSetup,#showVoicePanel,#showLinkedMetricReview){display:none!important}
+#showMiniReportAsk[hidden],#showMiniReportAskCard[hidden],#showMiniReportAsk [hidden]{display:none!important}
+#showMiniReportAsk{margin-top:10px;min-width:0;color:#f4f4f7}#showMiniReportAsk h3{font:600 14px system-ui;margin:4px 0 8px}#showMiniReportAsk p{font-size:12px;overflow-wrap:anywhere;margin:6px 0}
+#showMiniReportAsk select{width:100%;min-width:0;background:#20202a;color:#f4f4f7;border:1px solid #505061;border-radius:8px;padding:8px;min-height:44px}#showMiniReportAsk [data-mra=result]{padding:12px;background:#222229;border:1px solid #ffffff24;border-radius:12px;margin:8px 0}
+#deckShow #showMiniReportAsk button{width:auto;min-height:44px;padding:6px 12px;font-size:13px}#showMiniReportAsk label{font-size:12px}
+#showMiniReportAskCard{position:absolute;top:clamp(8px,2dvh,24px);right:clamp(8px,2vw,24px);width:min(316px,calc(100% - 16px));max-height:45dvh;overflow:auto;box-sizing:border-box;z-index:3;padding:12px 54px 12px 14px;background:#141419;border:1px solid #505061;border-radius:12px;color:#f4f4f7;overflow-wrap:anywhere}
+#showMiniReportAskCard p{margin:4px 0;font:13px system-ui}#showMiniReportAskCard strong{display:block;font-size:clamp(24px,4vw,38px);font-variant-numeric:tabular-nums}#deckShow #showMiniReportAskDismiss{position:absolute;right:6px;top:6px;width:44px;min-width:44px;height:44px;padding:0}
