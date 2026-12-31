@@ -5263,7 +5263,7 @@ function datasetRequest(action,payload){
 }
 function drawDatasetBin(){
  const list=$('datasetList');
- const focusPath=list.contains(document.activeElement)?document.activeElement.dataset.path:null;
+ const focused=list.contains(document.activeElement)?document.activeElement:null,focusPath=focused?.dataset.path||null,focusPrimary=!!focused?.matches('[data-dataset-create-primary]');
  list.replaceChildren();
  for(const [path,entry] of datasetFiles){
   const item=document.createElement('li'),title=document.createElement('strong'),status=document.createElement('span');
@@ -5306,7 +5306,9 @@ function drawDatasetBin(){
     view.type='button';view.textContent='View dataset';
     view.onclick=()=>{menu.open=false;openDatasetView(path,entry)};
     actions.append(view);
-    const create=document.createElement('button');create.type='button';create.textContent='Create chart';create.onclick=()=>{menu.open=false;openDatasetChart(path)};actions.append(create);
+    const openCurrentChart=()=>{if(datasetFiles.get(path)!==entry||entry.pending||!entry.tables?.length){notice('Choose a current loaded dataset.');return}openDatasetChart(path)};
+    if(!entry.importFailed){const primary=document.createElement('button');primary.type='button';primary.textContent='Create chart';primary.className='dataset-create-chart';primary.dataset.datasetCreatePrimary='true';primary.dataset.path=path;primary.title='Choose a source table and chart columns';primary.onclick=event=>{if(event.isTrusted&&!entry.importFailed)openCurrentChart()};item.append(primary)}
+    const create=document.createElement('button');create.type='button';create.textContent='Create chart';create.onclick=()=>{menu.open=false;openCurrentChart()};actions.append(create);
     const columns=document.createElement('button');
     columns.type='button';columns.textContent='Show columns';
     columns.onclick=()=>{
@@ -5341,7 +5343,7 @@ function drawDatasetBin(){
   if(entry.tables?.length||entry.report)item.append(info);
   list.append(item);
  }
- if(focusPath)Array.from(list.querySelectorAll('summary')).find(toggle=>toggle.dataset.path===focusPath)?.focus();
+ if(focusPath){const selected=Array.from(list.querySelectorAll(focusPrimary?'[data-dataset-create-primary]':'summary')).find(toggle=>toggle.dataset.path===focusPath);selected?.focus()}
 }
 function updateAIDatasetStatus(){
  const status=$('aiFileStatus');
@@ -9579,6 +9581,21 @@ function openRibbonDataEditor(smooth=false){
   $('sheet').scrollIntoView({block:'center'});
  }else $('sheet').scrollIntoView({block:'center',...(smooth?{behavior:'smooth'}:{})});
 }
+// Local navigation only: keep the numeric editor first and all existing
+// source/review actions in one accessible section, with no automatic action.
+function focusDataEditorHeading(id){
+ const heading=$(id),ribbon=$('slideRibbon'),prior=heading.style.scrollMarginTop;
+ // The full editor has no ribbon; within Studio it is sticky and its height
+ // varies with the toolbar, active commands and collapsed state.
+ if(ribbon?.getClientRects().length){
+  const style=getComputedStyle(ribbon),top=parseFloat(style.top),margin=parseFloat(getComputedStyle(heading).scrollMarginTop)||0;
+  if(style.position==='sticky'&&Number.isFinite(top))heading.style.scrollMarginTop=Math.max(margin,top+ribbon.offsetHeight+12)+'px';
+ }
+ try{heading.focus({preventScroll:true});heading.scrollIntoView({block:'start',behavior:'instant'})}
+ finally{heading.style.scrollMarginTop=prior}
+}
+$('jumpDataTools').onclick=()=>focusDataEditorHeading('dataToolsHeading');
+$('backToDataGrid').onclick=()=>focusDataEditorHeading('dataHeading');
 document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=>{
  const target=button.dataset.workspace;
  if(target==='data')closeCompactInspectorForData();
@@ -15645,7 +15662,7 @@ document.addEventListener('change',event=>{if(!printedPickerRecoveryEvents.has(e
 // Mapped Apply/Undo owns its atomic local save; never schedule a second
 // generic recovery write after its transaction gate closes (including refusal).
 const mappedBrandRecoveryClicks=new WeakSet();
-document.addEventListener('click',event=>{if(event.target?.closest?.('[data-mapped-apply],[data-mapped-undo]')||event.target?.closest?.('#undo,#redo,#undoData,#redoData')&&(globalThis.ChartformLongDataPivotUI?.chartTableHistoryState?.()||globalThis.ChartformPresenterFollowUpUI?.historyState?.()||globalThis.ChartformExcelMiniReportUI?.historyState?.()||globalThis.ChartformExcelMiniReportRefreshUI?.historyState?.())||recoveryEventWithin(event,'#projectActionsButton')||printedPickerRecoveryEvents.has(event)||longPivotReviewEvent(event)||advisorReviewEvent(event))mappedBrandRecoveryClicks.add(event)},true);
+document.addEventListener('click',event=>{if(event.target?.closest?.('[data-mapped-apply],[data-mapped-undo]')||event.target?.closest?.('#undo,#redo,#undoData,#redoData')&&(globalThis.ChartformLongDataPivotUI?.chartTableHistoryState?.()||globalThis.ChartformPresenterFollowUpUI?.historyState?.()||globalThis.ChartformExcelMiniReportUI?.historyState?.()||globalThis.ChartformExcelMiniReportRefreshUI?.historyState?.())||recoveryEventWithin(event,'#projectActionsButton,#jumpDataTools,#backToDataGrid,[data-dataset-create-primary]')||printedPickerRecoveryEvents.has(event)||longPivotReviewEvent(event)||advisorReviewEvent(event))mappedBrandRecoveryClicks.add(event)},true);
 document.addEventListener('click',event=>{if(!mappedBrandRecoveryClicks.has(event))queueMicrotask(persistStudioRecovery)});
 for(const dock of docks)showDockPanel(dock);
 render();drawTemplates();

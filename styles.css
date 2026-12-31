@@ -373,7 +373,9 @@ button:disabled{cursor:default}.marker-list{display:flex;gap:6px;flex-wrap:wrap;
 .dataset-list li:hover,.dataset-list li:focus-within{background:var(--control)}
 .dataset-file-label{display:grid;gap:2px;min-width:0}
 .dataset-file-label strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dataset-actions{position:relative;min-width:33px;text-align:right}
+.dataset-actions{position:relative;min-width:33px;text-align:right;grid-column:2;grid-row:1}
+.dataset-list .dataset-create-chart{grid-column:1;grid-row:2;justify-self:start;margin:1px 0 0;max-width:100%;min-width:0;white-space:normal;font-size:12px;padding:5px 9px;min-height:32px}
+@media(max-width:610px){.dataset-list .dataset-create-chart{min-height:44px}}
 .dataset-actions summary{display:grid;place-items:center;min-height:28px;padding:0 6px;border-radius:6px;font-size:20px;line-height:1;list-style:none;color:var(--text)}
 .dataset-actions summary::-webkit-details-marker{display:none}
 .dataset-actions summary:hover,.dataset-actions[open] summary{background:var(--raised)}
@@ -1690,8 +1692,34 @@ dialog::backdrop { background:#080a12b8; backdrop-filter:blur(6px); }
 #studioView .bottom-editor .data-actions { gap:8px; margin-block:14px; }
 #studioView .bottom-editor button { min-height:36px; padding:8px 12px; }
 
-/* Keep the two reviewed Excel report actions adjacent, without changing the
-   surrounding data tools or their tab order. Wrap at narrow panel widths. */
+/* Grid first. The advanced source/report actions remain individually reachable
+   below the spreadsheet in one compact, named area; no eligibility changes. */
+#studioView #data .sheet-action-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;margin:6px 0}
+#studioView #data .sheet-action-bar #sheetStructureButton,#studioView #data .sheet-action-bar button{margin:0;min-width:0;white-space:normal}
+#studioView #data .sheet-action-bar .sheet-commit-actions,#studioView #data .sheet-action-bar .data-actions{margin:0 0 0 auto;display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+#studioView #data .sheet-action-bar+ .sheet-scroll,#studioView #data .sheet-scroll{margin-top:6px}
+#studioView #data .data-workflows{margin-top:12px;padding-top:10px;border-top:1px solid var(--border);min-width:0}
+#studioView #data .data-workflows-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+#studioView #data .data-workflows-heading h3{font-size:14px;margin:0}
+/* Do not let the sticky Studio chrome cover anchor/focus destinations. */
+#studioView #data :is(#dataHeading,#dataToolsHeading),#studioView.full-data #data{scroll-margin-top:62px}
+@media(max-width:1100px){#studioView #data :is(#dataHeading,#dataToolsHeading),#studioView.full-data #data{scroll-margin-top:122px}}
+@media(max-width:680px){#studioView #data :is(#dataHeading,#dataToolsHeading),#studioView.full-data #data{scroll-margin-top:106px}}
+/* A narrow two-column worksheet can expose both category and value. Wider
+   datasets retain the normal horizontally scrollable sheet. */
+@media(max-width:650px){#studioView.full-data #data #sheet:has(thead tr>th:nth-child(3):last-child){width:100%;table-layout:fixed;min-width:235px}#studioView.full-data #data #sheet:has(thead tr>th:nth-child(3):last-child) td{min-width:0}}
+#studioView #data .data-workflows-heading button{margin:0}
+#studioView #data .data-workflow-groups{display:grid;gap:0;align-items:start;margin-top:6px}
+#studioView #data .data-workflow-group{display:grid;grid-template-columns:minmax(118px,156px) minmax(0,1fr);align-items:start;gap:6px 12px;min-width:0;border-top:1px solid var(--border);padding:8px 0}
+#studioView #data .data-workflow-group h4{font-size:12px;color:var(--muted);font-weight:600;line-height:1.4;margin:0;align-self:center}
+#studioView #data .data-tool-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+#studioView #data .data-tool-buttons button{margin:0;white-space:normal;min-width:0;max-width:100%;font-size:12px}
+#studioView #data .data-tool-buttons button[hidden]{display:none!important}
+#studioView #data .data-tool-pair{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid var(--border);padding-top:6px;margin-top:6px;max-width:430px;width:100%}
+#studioView #data .data-tool-pair>span{font-size:12px;color:var(--text);min-width:0}
+#studioView #data .sheet-chart-preview{margin-top:8px}
+@media(max-width:650px){#studioView #data .sheet-action-bar button,#studioView #data .data-workflows button{min-height:44px}#studioView #data .sheet-action-bar .data-actions{margin-left:0}#studioView #data .data-workflow-group{grid-template-columns:minmax(0,1fr)}#studioView #data .data-tool-pair{grid-column:1}}
+/* Keep the two reviewed Excel report actions adjacent and responsive. */
 #studioView #data .excel-report-actions { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px 12px; max-width:100%; box-sizing:border-box; margin:4px 0; padding:6px 8px; border:1px solid var(--border); border-radius:var(--radius); background:var(--raised); vertical-align:middle; }
 #studioView #data .excel-report-actions-copy { display:flex; flex-direction:column; min-width:0; gap:2px; }
 #studioView #data .excel-report-actions-copy strong { font-size:12px; color:var(--text); }
@@ -1699,7 +1727,7 @@ dialog::backdrop { background:#080a12b8; backdrop-filter:blur(6px); }
 #studioView #data .excel-report-actions-buttons { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
 #studioView #data .excel-report-actions-buttons button { min-height:44px; min-width:44px; margin:0; }
 
-#studioView .bottom-editor .sheet-scroll { margin-top:14px; border:1px solid var(--border); border-radius:10px; }
+#studioView .bottom-editor .sheet-scroll { margin-top:6px; border:1px solid var(--border); border-radius:10px; }
 #studioView .bottom-editor td, #studioView .bottom-editor th { height:34px; padding:7px 10px; }
 #studioView .floating-prompt { border-color:var(--border); background:var(--surface); }
 @media(max-width:650px) {
