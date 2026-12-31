@@ -1137,3 +1137,5 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 #showLinkedMetricReview [data-plm=scopeHint]{border-left:2px solid #9ea9c8;padding-left:8px;color:#d5dbea}
 #deckShow #showLinkedMetricReview [data-plm=sourceOpen]{min-height:44px;max-width:100%;white-space:normal}
 @media(max-width:520px){#showCommandToggle .show-command-wide{display:none}}
+
+#showLinkedMetricReview textarea[data-plm=periods]{width:100%;min-width:0;max-width:100%;box-sizing:border-box;border:1px solid #505061;border-radius:6px;padding:5px;font:12px system-ui;color:#f4f4f7;background:#20202a;resize:vertical}#showLinkedMetricReview [data-plm-all-periods]{grid-column:1/-1}

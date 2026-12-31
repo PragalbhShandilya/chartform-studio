@@ -121,6 +121,7 @@ ASSETS = {
             "presenter-answer-ui.js",
             "presenter-linked-metric-only.js",
             "presenter-linked-metric-sum.js",
+            "presenter-linked-metric-all-period.js",
             "presenter-linked-metric-ui.js",
             "presenter-source-registry.js",
             "presenter-cross-workbook-comparison.js",
