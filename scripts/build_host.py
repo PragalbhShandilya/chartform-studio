@@ -200,7 +200,7 @@ CLIENT_ASSETS = (
     "pptx-native-frame-xlsx-batch.js",
     "pptx-native-large-xlsx-batch.js",
     "pptx-native-large-report-recipe.js",
-    "pptx-native-xlsx-batch-ui.js", "pptx-native-two-workbook-report.js", "pptx-native-two-workbook-meeting-copy.js", "pptx-native-two-workbook-meeting-copy-ui.js", "pptx-native-report-variants.js", "pptx-native-report-variants-ui.js", "pptx-native-workbook-meeting-title.js", "pptx-native-two-workbook-ui.js", "pptx-native-three-chart-two-workbook-report.js", "pptx-native-three-chart-two-workbook-ui.js", "pptx-native-workbook-meeting-title-ui.js",
+    "pptx-native-xlsx-batch-ui.js", "pptx-native-two-workbook-report.js", "pptx-native-two-workbook-meeting-copy.js", "pptx-native-two-workbook-meeting-copy-ui.js", "pptx-native-report-variants.js", "pptx-native-report-variants-ui.js", "pptx-native-workbook-meeting-title.js", "pptx-native-two-workbook-ui.js", "pptx-native-version-comparison.js", "pptx-native-version-comparison-ui.js", "pptx-native-three-chart-two-workbook-report.js", "pptx-native-three-chart-two-workbook-ui.js", "pptx-native-workbook-meeting-title-ui.js",
     "deck-export.js",
     "vendor/pptxgen.bundle.js",
     "vendor/jspdf.umd.min.js",
