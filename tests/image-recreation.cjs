@@ -128,16 +128,21 @@ const node=id=>{
  return nodes.get(id);
 };
 node('pointCompare').open=true;
+node('chart').querySelector=selector=>{assert.equal(selector,'[data-comparison-footer]');assert.doesNotMatch(node('chart').innerHTML||'',/data-comparison-footer/);return null};
 // Exercise data-free posters through controls that normally expect rows.
 const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end));
 const timeline=vm.createContext({
- state:poster,$:node,document:{createElement:element},chartExplorer:node('chart'),
+ state:poster,activeSlide:0,$:node,document:{createElement:element},chartExplorer:node('chart'),
+ location:{hash:'#studio'},editingInfoChart:null,assistantRequest:null,hasWorkingDataDraft:()=>false,hasFormulaDrafts:()=>false,
+ chosenSlides:()=>[0],selectedChartObjects:new Set(),annotationUI:require('../comparison-annotation-ui.js'),
  lineTypes:[],overlayIndex:-1,previewProject:()=>timeline.state,
  showChartDataIssue(){},clearChartReadout(){},prepareChartKeyboardMarks(){},
  bindInfographicView(){},refreshInfoSelection(){},fitNewSurface(){},selectChartOverlay(){},
  refreshMultipleSelection(){},renderMarkers(){},
  svg:(_focus,project)=>project.infographic?InfographicStudio.render(project,()=>'<svg/>'):'<svg/>',
 });
+vm.runInContext(section('function nativeSummaryProject(p){','function svg('),timeline);
+vm.runInContext([section('function knownWBTargetAllowed(){','function knownWBCapture('),section('function annotationLive(){','function annotationNewId('),section('function annotationMessage(result){',"$('openComparisonAnnotation').onclick=")].join('\n'),timeline);
 vm.runInContext(section('let comparedProjectRows,','function displayedIssueRow('),timeline);
 vm.runInContext(section('function drawPlayhead(){','function seek(index){'),timeline);
 timeline.renderTimeline();
@@ -150,6 +155,16 @@ assert.equal(node('playhead').hidden,true);
 for(const id of ['scrub','back','forward','play','addMarker'])assert.equal(node(id).disabled,true);
 assert.equal(node('pointCompareHint').textContent,'Add data points to compare them.');
 assert.equal(node('compareFrom').disabled,true);
+// The actual new native-summary discriminator must not classify ordinary recreated
+// posters as summaries. A marked snapshot without native modules fails closed.
+assert.equal(vm.runInContext('nativeSummaryProject(state)',timeline),false);
+assert.equal(node('openComparisonAnnotation').disabled,true,'recreated infographic is not annotation eligible');
+assert.equal(node('removeComparisonAnnotation').hidden,true,'no comparison binding exists');
+timeline.state={...poster,portableExecutiveSummary:{kind:'unverified'}};
+assert.equal(vm.runInContext('nativeSummaryProject(state)',timeline),true);
+timeline.renderTimeline();
+assert.match(node('chart').innerHTML,/NEEDS REVIEW/);
+assert.doesNotMatch(node('chart').innerHTML,/\$12 M\+/);
 node('pointCompare').open=false;
 timeline.state={...chart,markers:[]};
 timeline.renderTimeline();
