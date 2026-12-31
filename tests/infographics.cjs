@@ -525,9 +525,16 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
    {kind:'metric',id:'calculation',title:'Balance',operation:'formula',formula:'SUM([Actual]) - SUM([Cost])'}
   ]})};
  const messages={},history=[{title:'Before the infographic'}],redo=[{title:'A later step'}];
+ const scopeHooks={annotation:0,advisor:0,bridge:0,waterfall:0,quantity:0,ratio:0,linked:0,calculated:0,undo:0};
  const context=vm.createContext({
   InfographicStudio:I,MetricFormulas:require('../metric-formulas.js'),...require('../category-layout.js'),state:fixture,
   knownWorldBankReview:null,traceSession:null,explicitSortStateVersion:0, // Match unmounted UI and initial version state.
+  linkedMetricScopeEpoch:0,mappedBrandLocalTransaction:false,
+  invalidateComparisonAnnotation(){scopeHooks.annotation++},invalidateChartAdvisor(){scopeHooks.advisor++},
+  ChartformVarianceBridgeUI:{invalidate(){scopeHooks.bridge++}},ChartformVarianceWaterfallUI:{invalidate(){scopeHooks.waterfall++}},
+  ChartformQuantityPriceRefreshUI:{invalidate(){scopeHooks.quantity++}},ChartformSameUnitRatioRefreshUI:{invalidate(){scopeHooks.ratio++}},
+  linkedMetricReview:{onScopeChange(){scopeHooks.linked++}},calculatedXlsxReview:{onScopeChange(){scopeHooks.calculated++}},
+  ChartformLongDataPivotUI:{invalidateUndo(){scopeHooks.undo++}},
   undoStack:[...history],redoStack:[...redo],editingInfoChart:null,selectedInfoBlocks:new Set(),
   $:id=>messages[id]??={textContent:''},
   stopPlayback(){},render(){},persistStudioRecovery(){},localStorage:{setItem(){}},crypto:require('node:crypto').webcrypto,
@@ -537,6 +544,7 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
   notice(text){messages.notice=text},sheetNotice(text){messages.sheet=text}
  });
  vm.runInContext([
+  read('function invalidateLinkedMetricScope(){','let state=freshStudioProject()'),
   read('function parseSeriesValue(', 'const summaryColumns='),
   read('function sheetData(', "let baseRows="),
   'const sheetAddress=(row,column)=>String.fromCharCode(65+column)+(row+1);',
@@ -544,7 +552,8 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
  ].join('\n'),context);
  const plain=value=>JSON.parse(JSON.stringify(value));
  const run=code=>vm.runInContext(code,context);
- const open=()=>run("editInfoChart('edit')");
+ const scoped=()=>{const epoch=context.linkedMetricScopeEpoch;assert.ok(epoch>0);assert.ok(Object.values(scopeHooks).every(v=>v===epoch),'every real scope invalidation hook follows applyState epoch');return epoch};
+ const open=()=>{const prior=context.linkedMetricScopeEpoch;const result=run("editInfoChart('edit')");assert.equal(scoped(),prior+1,'opening an infographic panel invalidates linked scope');return result};
  open();
  assert.deepEqual(plain(context.state.headers),['Quarter','Plan','Actual']);
  assert.equal(run('undo()'),false,'embedded undo cannot leave the panel editor');
@@ -552,7 +561,9 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
  context.sheetDraft=[['Quarter','Plan','Actual'],['Q1','28','25'],['Q2','32',''],['Q3','','35']];
  const recovered=plain({state:context.state,editingInfoChart:context.editingInfoChart,sheetDraft:context.sheetDraft});
  Object.assign(context,recovered);
+ const beforeFinish=context.linkedMetricScopeEpoch;
  assert.equal(run('finishInfoChartEdit()'),true);
+ assert.equal(scoped(),beforeFinish+1,'committing panel invalidates linked scope');
  assert.equal(context.editingInfoChart,null);
  assert.equal(context.sheetDraft,null);
  assert.deepEqual(plain(context.state.rows),[['Q1',8,25,28],['Q2',9,null,32],['Q3',11,35,null]]);
@@ -572,16 +583,16 @@ assert.equal(actualTargetLayout.blocks.filter(b=>b.kind==='chart').length,1);
   assert.deepEqual(plain(panel.chartOptions[key]),fixture.infographic.blocks[1].chartOptions[key]);
  }
  assert.equal(context.undoStack.length,2);
- assert.equal(run('undo()'),true);
+ const beforeUndo=context.linkedMetricScopeEpoch;assert.equal(run('undo()'),true);assert.equal(scoped(),beforeUndo+1,'undo invalidates linked scope');
  assert.deepEqual(plain(context.state),fixture);
- assert.equal(run('redo()'),true);
+ const beforeRedo=context.linkedMetricScopeEpoch;assert.equal(run('redo()'),true);assert.equal(scoped(),beforeRedo+1,'redo invalidates linked scope');
  assert.equal(context.state.infographic.blocks[1].title,'Revised panel');
  run('undo()');
 
  open();
  const draft=context.state;
  context.sheetDraft=[['Quarter','Plan','Actual'],['Q1','28','invalid'],['Q2','32',''],['Q3','','35']];
- assert.equal(run('finishInfoChartEdit()'),false);
+ const beforeRefusal=context.linkedMetricScopeEpoch;assert.equal(run('finishInfoChartEdit()'),false);assert.equal(scoped(),beforeRefusal,'refused edit preserves linked scope');
  assert.equal(context.state,draft);
  assert.ok(context.sheetDraft);
  assert.match(messages.infoSaveChartStatus.textContent,/C2.*numbers or blank/);
