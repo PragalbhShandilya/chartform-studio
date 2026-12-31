@@ -581,3 +581,58 @@
 
 /* Keep the revenue example below the local links on smaller screens. */
 @media(max-width:800px){#homeView .home-hero #signal{inset:59% 0 0}}
+
+/* Reviewed workflow chapters use actual visible illustrative cards over the
+   existing scroll-scrubbed background. Reduced-motion uses the same cards. */
+#homeView #homeScrollSequence.scroll-animated{height:600svh}
+#homeView #homeScrollSequence.scroll-animated[data-feature-scene] .scroll-product-wrap{
+ display:grid;position:absolute;left:50%;top:29%;bottom:15%;transform:translateX(-50%);
+ width:min(90%,720px);max-width:none;height:auto;min-height:0;overflow:visible;z-index:1;pointer-events:none
+}
+#homeView #homeScrollSequence.scroll-animated[data-feature-scene] .scroll-scene{display:none}
+#homeView #homeScrollSequence.scroll-animated[data-feature-scene] .scroll-feature-card[data-active]{
+ display:block;visibility:visible;opacity:1;transform:none;will-change:auto;text-align:left
+}
+#homeView #homeScrollSequence .scroll-feature-card{
+ color:#f3effc;background:linear-gradient(145deg,#1a1a2c,#11121c 75%);
+ font:clamp(12px,1.35vw,16px)/1.35 system-ui,sans-serif;text-align:left
+}
+#homeView #homeScrollSequence .scroll-feature-card .scroll-demo-header{
+ padding:clamp(10px,1.8vw,19px) clamp(12px,2vw,24px);gap:8px;flex-wrap:wrap
+}
+#homeView #homeScrollSequence .scroll-feature-card .scroll-demo-header>span{color:#bcb5d3;font-size:.84em;text-align:right}
+#homeView #homeScrollSequence .feature-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px clamp(10px,2vw,20px)}
+#homeView #homeScrollSequence .feature-panel{border:1px solid #57516a;border-radius:10px;background:#131521;min-width:0;padding:9px;display:grid;gap:5px;align-content:start}
+#homeView #homeScrollSequence .feature-kicker{font-size:.82em;color:#c3c4e1}
+#homeView #homeScrollSequence .feature-bars{height:clamp(62px,14svh,130px);display:flex;align-items:end;justify-content:center;gap:4%;padding:18px 6px 0;border-bottom:1px solid #5c536c}
+#homeView #homeScrollSequence .feature-bars i{position:relative;display:block;width:20%;height:var(--value);border-radius:3px 3px 0 0;background:linear-gradient(180deg,#8eabf9,#7561b0)}
+#homeView #homeScrollSequence .feature-bars i b{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);color:#faf6ff;font:600 .85em/1.2 system-ui;white-space:nowrap}
+#homeView #homeScrollSequence .feature-reference{opacity:.65;filter:saturate(.65)}
+#homeView #homeScrollSequence .feature-reference i{background:#adb3c6}
+#homeView #homeScrollSequence .feature-profit i{background:linear-gradient(180deg,#95dfd0,#397f83)}
+#homeView #homeScrollSequence .feature-caption{font-size:.8em;color:#b6bbcc}
+#homeView #homeScrollSequence .feature-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:8px clamp(10px,2vw,20px)}
+#homeView #homeScrollSequence .feature-fields>div{display:grid;gap:3px;min-width:0;padding:7px 9px;background:#191b2b;border:1px solid #49455e;border-radius:7px;overflow-wrap:anywhere}
+#homeView #homeScrollSequence .feature-fields span{color:#bfb7d6;font-size:.8em}
+#homeView #homeScrollSequence .feature-line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;padding:6px clamp(9px,1.8vw,18px);margin:4px clamp(10px,2vw,20px);border:1px solid #514761;border-radius:7px;overflow-wrap:anywhere}
+#homeView #homeScrollSequence .feature-panel .feature-line{padding:5px;margin:0;font-size:.82em}
+#homeView #homeScrollSequence .feature-line small{font-size:.75em;color:#93dac5}
+#homeView #homeScrollSequence .feature-note{margin:8px clamp(10px,2vw,20px);padding:10px;border:1px solid #7b72a5;border-radius:10px;background:#24243a;overflow-wrap:anywhere}
+#homeView #homeScrollSequence .feature-answer{display:grid;justify-items:center;gap:3px;margin:6px 0;padding:8px 6px;text-align:center}
+#homeView #homeScrollSequence .feature-answer strong{font-size:clamp(28px,4vw,54px);font-variant-numeric:tabular-nums;color:#abeddb;line-height:1}
+#homeView #homeScrollSequence .feature-answer small{font-size:.8em;color:#c6bedc}
+#homeView #homeScrollSequence .feature-foot{margin:4px clamp(10px,2vw,20px) 10px;font-size:.79em;color:#c1c1d6;line-height:1.3;text-wrap:pretty;overflow-wrap:anywhere}
+#homeView #homeScrollSequence .feature-audience{border-color:#4c8d80}
+#homeView #homeScrollSequence .story-rail{width:min(100%,440px)}
+@media(max-width:760px){
+ #homeView #homeScrollSequence.scroll-animated[data-feature-scene] .scroll-product-wrap{top:40%;bottom:18%;width:92%}
+ #homeView #homeScrollSequence .story-rail{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px 6px;width:min(100%,300px)}
+ #homeView #homeScrollSequence .story-rail button{height:30px}
+ #homeView #homeScrollSequence.scroll-animated .story-rail{bottom:3%;width:min(90%,300px)}
+ #homeView #homeScrollSequence .feature-bars{height:clamp(50px,12svh,98px)}
+ #homeView #homeScrollSequence .scroll-feature-card .scroll-demo-header{padding:9px 12px}
+ #homeView #homeScrollSequence .feature-panel{padding:7px}
+ #homeView #homeScrollSequence .feature-note{padding:7px}
+}
+
+@media(max-width:760px){#homeView #homeScrollSequence .feature-followup .feature-panel{gap:3px}#homeView #homeScrollSequence .feature-followup .feature-panel .feature-line{padding:3px 5px}}

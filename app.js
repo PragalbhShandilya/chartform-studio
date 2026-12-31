@@ -14228,10 +14228,10 @@ function initHomeMotion(){
  }
  refresh();
 }
-// Map scroll distance to six scenes. Compact layouts and reduced motion use the same controls manually.
+// Scroll chapter sequence; compact layouts and reduced motion use the same controls manually.
 // One frame is a pure function of scroll position. Coordinates are in a
 // 960 × 500 design space, with the origin at the centre of the screen.
-function createHomeCinema(stage){
+function createHomeCinema(stage,chapterCount){
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
  canvas.className='film-chart';canvas.setAttribute('aria-hidden','true');
  stage.append(canvas);
@@ -14287,9 +14287,13 @@ function createHomeCinema(stage){
   ctx.restore();
   // Each chapter is centred at an integer. Overlap the end of one
   // movement with the beginning of the next so there are no cuts.
-  // Hold the original composition for a hover demonstration and again
-  // for shared editing. Both tracks scrub backwards without their own timer.
-  const clock=p*8-.5;
+  // Hold the original composition while inspecting values and building
+  // a deck. Both tracks scrub backwards without their own timer.
+  const chapter=Math.min(chapterCount-1,Math.floor(p*chapterCount));
+  // New review and Presenter cards use the same moving filament background.
+  if(chapter>=4&&chapter<chapterCount-1){ctx.globalAlpha=1;return}
+  const position=p*chapterCount-chapter;
+  const clock=chapter===chapterCount-1?6.5+position:chapter===2?1.5+position*2:chapter===3?3.5+position*2:p*chapterCount-.5;
   const time=clock-Math.min(1,Math.max(0,clock-2.3))-Math.min(1,Math.max(0,clock-4));
   function ramp(a,b){
    const t=Math.max(0,Math.min(1,(clock-a)/(b-a)));
@@ -14364,7 +14368,7 @@ function createHomeCinema(stage){
   box(-460,-230,920,460,24,surface,paper);
   box(-460,-230,920,460,24,'#ffffff50',paper,true);
   label('Regional sales',-400,-155,38);
-  label('Web results',-400,-127,19,'left','#beaaff',1-plot);
+  label('Excel · CSV · web review',-400,-127,19,'left','#beaaff',1-plot);
   label('Revenue',36+plot*214,-155,22,'right','#c9ccff');
   label('Cost',390,-155,22,'right','#ddd8ef');
   colors.forEach((color,i)=>box(125+i*6,-171,6,16,1,color,plot));
@@ -14415,8 +14419,8 @@ function createHomeCinema(stage){
    ctx.stroke(arrow);ctx.fill(arrow);ctx.restore();
   }
   ctx.restore();
-  // Both pointers follow the scroll clock so reversing the story retraces
-  // the same gestures. Name tags stay beside each pointer as in Studio.
+  // Illustrative example roles in the invited shared report review.
+  // Both decorative pointers follow scroll, not a live collaboration session.
   const team=ramp(4.30,4.59)-ramp(5.29,5.58);
   if(team>0){
    const together=ramp(4.60,5.04),reach=ramp(4.35,5.29);
@@ -14425,9 +14429,10 @@ function createHomeCinema(stage){
     ctx.lineWidth=3;ctx.strokeStyle='#10101c';ctx.fillStyle=ink;
     const arrow=new Path2D('M0 0 L3 44 L15 32 L32 31 Z');
     ctx.stroke(arrow);ctx.fill(arrow);
+    const badge=name+' (example)';
     ctx.font='500 '+(portrait?28:24)+'px system-ui,sans-serif';
-    box(18,31,ctx.measureText(name).width+28,46,12,ink,team);
-    label(name,32,62,24,'left','#121323',team);
+    box(18,31,ctx.measureText(badge).width+28,46,12,ink,team);
+    label(badge,32,62,24,'left','#121323',team);
     ctx.restore();
    };
    cursor('Analyst',-290+90*reach+32*Math.sin(Math.PI*reach),-128+88*reach,'#8cdbff');
@@ -14443,10 +14448,10 @@ function initHomeScrollStory(){
  if(!sequence)return;
  const stage=sequence.querySelector('.home-scroll-stage');
 
- const cinema=createHomeCinema(stage);
  const description=$('homeScrollDescription');
- const titles=['Start with an idea','Collect web data','Drag the bars','Hover for details','Build a deck','Edit together','Go transparent','Export the slides'];
- const descriptions=['Describe a comparison in the invited AI workspace','Review selected online sources before using the data','Move West to the top with its values attached','Move between bars to update a live text box','Arrange editable Studio slides into a reusable report','Illustrative cursors in the invited shared workspace','Keep the chart and drop the background in PNG or SVG','Export PowerPoint or PDF; native chart support varies'];
+ const titles=['Start with an idea','Bring your data','Edit and inspect','Build a report','Recreate a chart','Review source and basis','Refresh native PowerPoint','Review meeting changes','Answer live questions','Remake the live chart','Show an audience view','Keep a follow-up','Export the slides'];
+ const descriptions=['Describe your comparison in the invited AI workspace · type or use optional local dictation on compatible browsers','Import a spreadsheet or review selected online sources to create editable charts','Reorder the bars with their values attached, then inspect linked chart labels','Arrange editable slides, reuse Studio templates and styles, and review in the invited shared workspace (hosted only; illustrative roles)','Manually trace a supported bar or line screenshot into approximate editable values','Reconcile selected source records; confirm units, scale and period before applying','Review selective changes to supported native charts, tables and callouts; keep the original','Review explicit local notes and approve supported individual changes for one separate copy','Use a reviewed local Excel worksheet to answer selected questions, differences and breakdowns','Review an eligible original linked chart, switch a literal metric or bar/line type temporarily','Separately review and show supported answers or charts on the same-device audience display','Keep a reviewed complete geography breakdown; reattach the workbook to add an eligible editable chart or exact table','Export PowerPoint or PDF, and PNG or SVG slide images; native chart support varies'];
+ const cinema=createHomeCinema(stage,titles.length);
  const title=$('scrollStoryHeading');
  const rail=document.createElement('div');
  rail.className='story-rail';rail.setAttribute('role','group');rail.setAttribute('aria-label','Presentation walkthrough');
@@ -14490,10 +14495,12 @@ function initHomeScrollStory(){
   const progress=still?(manual+.5)/scenes.length:clamp((stickyTop-sequence.getBoundingClientRect().top)/distance);
   // Avoid repainting hidden HTML scenes while the canvas is running.
   // The reduced-motion version still needs its active slide and controls.
+  const next=still?manual:Math.min(scenes.length-1,Math.floor(progress*scenes.length));
+  const cardScene=!still&&scenes[next].classList.contains('scroll-feature-card');
+  sequence.toggleAttribute('data-feature-scene',cardScene);
   cinema(progress,still);
   if(progress===previous)return;
   previous=progress;
-  const next=still?manual:Math.min(scenes.length-1,Math.floor(progress*scenes.length));
   stage.style.setProperty('--story-progress',progress.toFixed(4));
   if(next!==chapter){
    chapter=next;
@@ -14502,11 +14509,11 @@ function initHomeScrollStory(){
    em.textContent=words.pop();
    title.replaceChildren(words.join(' ')+' ',em);
    description.textContent=descriptions[next];
-   counter.textContent='0'+(next+1)+' / '+String(titles.length).padStart(2,'0')+'    ·    Idea to slides';
+   counter.textContent=String(next+1).padStart(2,'0')+' / '+String(titles.length).padStart(2,'0')+'    ·    Idea to presentation';
    stops.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===next)));
    scenes.forEach((scene,i)=>{scene.toggleAttribute('data-active',i===next);});
    preview.inert=scenes[next]!==preview;
-   if(!still&&title.animate)for(const el of [title,description])el.animate([{opacity:.25,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
+   if(!still&&title.animate)for(const el of cardScene?[title,description,scenes[next]]:[title,description])el.animate([{opacity:.25,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
    sequence.dataset.chapter=String(next);
   }
  };
