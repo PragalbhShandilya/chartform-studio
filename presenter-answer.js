@@ -177,15 +177,15 @@ function createSession(owner){
 // Separate experimental batch receipt. The ordinary createSession above is
 // untouched. A strictly decoded, freshly hashed table exists only within a
 // single attach/preview/confirm call; no caller may supply or receive it.
-function createBatchSession(owner){
+function makeBatchSession(owner,additive=false){
  check(typeof owner==='function','presentation-owner-required');
  let generation=0,attachment=null,receipt=null,answer=null,high=null;
  function data(request){
   check(fields(request,['requests','complete','confirmed'])&&request.complete===true&&request.confirmed===true&&Array.isArray(request.requests)&&request.requests.length>=2&&request.requests.length<=10&&dense(request.requests),'explicit-batch-required');
-  const rows=request.requests.map(requestData);check(rows.every(r=>r.operation==='single'),'single-batch-only');
+  const rows=request.requests.map(requestData);check(rows.every(r=>additive?r.operation==='sum'&&r.unitHeader!==null&&r.scaleHeader!==null:r.operation==='single'),additive?'explicit-uniform-sum-batch-required':'single-batch-only');
   const base=rows[0],common=requestFields.filter(k=>k!=='geography'&&k!=='period');check(rows.every(r=>common.every(k=>r[k]===base[k])),'common-batch-basis-required');
   const sameGeo=rows.every(r=>r.geography===base.geography),samePeriod=rows.every(r=>r.period===base.period),uniqueGeos=new Set(rows.map(r=>near(r.geography))).size===rows.length,uniquePeriods=new Set(rows.map(r=>near(r.period))).size===rows.length;
-  check(sameGeo&&uniquePeriods||samePeriod&&uniqueGeos,'one-batch-dimension-required');return freeze(rows);
+  check(additive?samePeriod&&uniqueGeos:sameGeo&&uniquePeriods||samePeriod&&uniqueGeos,'one-batch-dimension-required');return freeze(rows);
  }
  function monotonic(o){if(high&&high.session===o.session){check(o.attachmentRevision>=high.attachmentRevision&&o.chartRevision>=high.chartRevision,'presentation-revision-moved-backward');if(o.attachmentRevision===high.attachmentRevision)check(sameSource(high,o),'attachment-revision-required');if(o.chartRevision===high.chartRevision)check(o.chart===high.chart&&o.chartSignature===high.chartSignature&&o.request===high.request&&o.requestSignature===high.requestSignature,'chart-question-revision-required')}high=o}
  function stopProof(){generation++;receipt=answer=null}
@@ -193,18 +193,20 @@ function createBatchSession(owner){
  function live(o,token,req){check(token===generation,'stale-presentation-batch');const now=captureBatch(req);monotonic(now);check(token===generation&&sameOwner(o,now,false)&&(!req||equal(o.batch,now.batch)),'stale-presentation-batch')}
  function attached(o,catalog){check(attachment&&attachment.catalog===catalog&&sameSource(attachment.owner,o),'stale-source-attachment')}
  async function phaseTable(o,guard,catalog){guard();const t=freeze(await table(o,guard));guard();if(catalog)check(t.hash===catalog.rawSHA256&&t.size===catalog.size&&equal(t.headers,catalog.columns.map(c=>c.header))&&t.rows.length===catalog.rowCount,'source-attachment-changed');return t}
- function batchResult(t,requests,guard){const rows=[];for(const r of requests){guard();rows.push(result(t,r));guard()}check(rows.length===requests.length&&new Set(rows.map(r=>r.source.cells[0].worksheetRow)).size===rows.length,'distinct-physical-batch-rows-required');return freeze(rows)}
+ function batchResult(t,requests,guard){const rows=[];for(const r of requests){guard();rows.push(result(t,r));guard()}if(additive){const keyIndex=t.headers.indexOf(requests[0].keyHeader);check(keyIndex>=0&&t.rows.every((row,i)=>t.types[i][keyIndex]==='text'&&label(row[keyIndex]))&&new Set(t.rows.map(row=>near(row[keyIndex]))).size===t.rows.length,'unique-disjoint-record-keys-required');const physical=rows.flatMap(r=>r.source.cells.map(c=>c.worksheetRow));check(rows.length===requests.length&&rows.every(r=>r.excludedOtherPeriod===0&&r.worksheetRows===t.rows.length&&r.matchedRows===r.source.cells.length&&r.excludedOtherGeography+r.matchedRows===t.rows.length)&&physical.length===t.rows.length&&new Set(physical).size===t.rows.length,'complete-disjoint-sum-partition-required')}else check(rows.length===requests.length&&new Set(rows.map(r=>r.source.cells[0].worksheetRow)).size===rows.length,'distinct-physical-batch-rows-required');return freeze(rows)}
  async function attach(){stopProof();attachment=null;const token=generation;
   try{const o=captureBatch(false);monotonic(o);const guard=()=>live(o,token,false),t=await phaseTable(o,guard,null);const columns=t.headers.map((header,i)=>({columnOrdinal:i+1,header,text:t.types.every(row=>row[i]==='text'),metric:t.types.every(row=>row[i]==='numeric')}));guard();const catalog=freeze({status:'attached-source',canShow:false,canApply:false,canExport:false,kind:'xlsx',rawSHA256:t.hash,size:t.size,sheet:t.selection.name,rowCount:t.rows.length,columns,rowBasis:'Physical General worksheet row, header = 1'});attachment={owner:{session:o.session,attachmentRevision:o.attachmentRevision,file:o.file,sheet:o.sheet},catalog};return catalog}catch(e){if(token===generation)attachment=null;return held(e.message)}}
  async function preview(catalog){stopProof();const token=generation;
-  try{const o=captureBatch(true);monotonic(o);attached(o,catalog);const guard=()=>{live(o,token,true);attached(o,catalog)},t=await phaseTable(o,guard,catalog),rows=batchResult(t,o.batch,guard);guard();const draft=freeze({status:'review-required-batch',canShow:false,canApply:false,canExport:false,rows,limited:'Explicit rows only; no claim of complete cohort or source freshness.'});receipt={owner:o,catalog,draft,rows};return draft}catch(e){return held(e.message)}}
+  try{const o=captureBatch(true);monotonic(o);attached(o,catalog);const guard=()=>{live(o,token,true);attached(o,catalog)},t=await phaseTable(o,guard,catalog),rows=batchResult(t,o.batch,guard);guard();const draft=freeze({status:additive?'review-required-additive-batch':'review-required-batch',canShow:false,canApply:false,canExport:false,rows,limited:'Explicit rows only; no claim of complete cohort or source freshness.'});receipt={owner:o,catalog,draft,rows};return draft}catch(e){return held(e.message)}}
  async function confirm(draft,approval){const saved=receipt;stopProof();const token=generation;
-  try{check(saved&&saved.draft===draft&&fields(approval,['showTemporary'])&&approval.showTemporary===true,'fresh-explicit-batch-approval-required');const guard=()=>{live(saved.owner,token,true);attached(saved.owner,saved.catalog);check(fields(approval,['showTemporary'])&&approval.showTemporary===true,'batch-approval-withdrawn')};const t=await phaseTable(saved.owner,guard,saved.catalog),fresh=batchResult(t,saved.owner.batch,guard);check(equal(fresh,saved.rows),'fresh-batch-proof-differs');guard();const plan=freeze({status:'temporary-presenter-batch',canShow:true,canApply:false,canExport:false,session:saved.owner.session,physicalSlide:saved.owner.chart.physicalSlide,chartRevision:saved.owner.chartRevision,rows:fresh,limited:'Explicit rows only; no claim of complete cohort or source freshness.'});answer={owner:saved.owner,token,plan};return plan}catch(e){return held(e.message)}}
+  try{check(saved&&saved.draft===draft&&fields(approval,['showTemporary'])&&approval.showTemporary===true,'fresh-explicit-batch-approval-required');const guard=()=>{live(saved.owner,token,true);attached(saved.owner,saved.catalog);check(fields(approval,['showTemporary'])&&approval.showTemporary===true,'batch-approval-withdrawn')};const t=await phaseTable(saved.owner,guard,saved.catalog),fresh=batchResult(t,saved.owner.batch,guard);check(equal(fresh,saved.rows),'fresh-batch-proof-differs');guard();const plan=freeze({status:additive?'private-additive-batch-proof':'temporary-presenter-batch',canShow:!additive,canApply:false,canExport:false,session:saved.owner.session,physicalSlide:saved.owner.chart.physicalSlide,chartRevision:saved.owner.chartRevision,rows:fresh,limited:'Explicit rows only; no claim of complete cohort or source freshness.'});answer={owner:saved.owner,token,plan};return plan}catch(e){return held(e.message)}}
  function isCurrent(plan){try{check(answer&&answer.plan===plan,'unknown-batch');live(answer.owner,answer.token,true);return true}catch{if(answer?.plan===plan)stopProof();return false}}
  function retire(){stopProof()}
  function detach(){stopProof();attachment=high=null}
  return freeze({attach,preview,confirm,isCurrent,retire,detach,close:detach});
 }
+function createBatchSession(owner){return makeBatchSession(owner,false)}
+function createAdditiveBatchSession(owner){return makeBatchSession(owner,true)}
 // Separate opt-in exact two-category answer. Uses the original strict local
 // source reader and lexical decimal proof; neither ordinary nor batch/SUM
 // request schemas or result paths are changed.
@@ -266,5 +268,5 @@ function createTwoFilterSession(owner){
  function detach(){stop();attachment=high=null}
  return freeze({attach,preview,confirm,isCurrent,retire,detach,close:detach})
 }
-const api=Object.freeze({createSession,createBatchSession,createTwoFilterSession});if(common)module.exports=api;else root.ChartformPresenterAnswer=api;
+const api=Object.freeze({createSession,createBatchSession,createAdditiveBatchSession,createTwoFilterSession});if(common)module.exports=api;else root.ChartformPresenterAnswer=api;
 })(globalThis);

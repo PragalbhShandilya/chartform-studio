@@ -6,7 +6,7 @@ import re
 import shutil
 from pathlib import Path
 
-from version_assets import ROOT, versioned_assets, versioned_metric_worker, versioned_formula_review, versioned_audience_html
+from version_assets import ROOT, versioned_assets, versioned_metric_worker, versioned_formula_review, versioned_audience_html, versioned_linked_metric
 
 CLIENT_ASSETS = (
     "index.html",
@@ -81,6 +81,7 @@ CLIENT_ASSETS = (
     "presenter-followup-ui.js",
     "presenter-answer-ui.js",
     "presenter-linked-metric-only.js",
+    "presenter-linked-metric-sum.js",
     "presenter-linked-metric-ui.js",
     "presenter-source-registry.js",
     "presenter-cross-workbook-comparison.js",
@@ -278,6 +279,8 @@ def build(root: Path, output_dir: Path) -> Path:
         "app.js": app.decode("utf-8"),
         "metric-dependencies-worker.js": versioned_metric_worker(root).decode("utf-8"),
         "xlsx-formula-review.js": versioned_formula_review(root).decode("utf-8"),
+        "presenter-linked-metric-only.js": versioned_linked_metric(root).decode("utf-8"),
+        "presenter-linked-metric-sum.js": versioned_linked_metric(root, name="presenter-linked-metric-sum.js").decode("utf-8"),
     }
     assets = {
         "/" + name: {
