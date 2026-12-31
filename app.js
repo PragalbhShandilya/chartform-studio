@@ -14451,7 +14451,7 @@ function drawReportCinema(ctx,t,rows,inks,phone){
   if(refresh>0){
    const y=baseline-120*span/150;
    line(-372,y,-234,y,white,refresh*.7,2);
-   text('Separate copy',0,274,font,lilac,'center',refresh);
+   text(t<6.72?'Separate copy':'Compare versions · Reuse mapping',0,274,font,lilac,'center',refresh);
   }
   if(table>0){
    const a=Math.max(0,(table-.8)/(1-.8))*plot;
@@ -14727,10 +14727,10 @@ function initHomeScrollStory(){
   'Describe your comparison in the invited AI workspace · type or use optional local dictation on compatible browsers',
   'Import a spreadsheet or review selected online sources to create editable charts',
   'Reorder the bars with their values attached, then inspect linked chart labels',
-  'Arrange editable slides, reuse Studio templates and styles, and review in the invited shared workspace (hosted only; illustrative roles)',
+  'Build or refresh two reviewed Excel charts and their exact table together; invited shared workspace (hosted only; illustrative roles).',
   'Trace bars or lines by hand, then check the estimated values',
   'Match each value to its worksheet, period and units before you apply it',
-  'Approve selected changes to a supported slide and keep the original file',
+  'Approve a separate copy. Compare stored values read-only; reuse mapping labels with fresh review.',
   'Approve each title edit from your notes, then approve the separate copy',
   'Check the answer against a reviewed local Excel worksheet before you show it',
   'Switch a linked chart from revenue to profit without changing the original slide',
@@ -14744,10 +14744,10 @@ function initHomeScrollStory(){
   'Compare regional sales and costs',
   'Revenue and cost by region. North 120 and 80, South 90 and 60, West 150 and 95, East 110 and 75.',
   'West moves to the top with its original revenue of 150 and cost of 95.',
-  'Three slides, 470 total revenue and 310 total cost. Analyst and Reviewer are examples in a hosted workspace.',
+  'Three slides, 470 total revenue and 310 total cost. Build or atomically refresh two reviewed Excel charts and their exact table. Analyst and Reviewer are illustrative hosted roles.',
   'Manual trace of four bars. Values are approximate and need review.',
   'Regional results.xlsx, FY2026. Confirm North revenue of 120 in USD millions.',
-  'Proposed North revenue change from 120 to 130 in a separate copy.',
+  'Proposed North revenue change from 120 to 130 in a separate copy. Compare native versions read-only using stored values; reuse mapping labels only, with fresh review.',
   'Slide 2 title, FY2025 results to FY2026 results. Approve each edit and the copy.',
   'The original worksheet shows North profit of 40 million USD for FY2026.',
   'Temporary profit by region in USD millions. North 40, South 30, West 55, East 35.',

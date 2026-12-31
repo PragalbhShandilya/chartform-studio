@@ -57,6 +57,7 @@ for(const [width,height] of [[320,568],[390,844],[400,300],[768,600],[1440,900],
   const before=draws;at(i+.58);assert.equal(draws,before);
   return JSON.stringify(trace);
  });
+ assert(at(6.58).includes('Separate copy'));const settled=at(6.78);assert(settled.includes('Compare versions · Reuse mapping')&&!settled.includes('Separate copy'));assert(at(6.58).includes('Separate copy'));
  const review=at(3.75);
  assert(review.includes('Analyst (example)')&&review.includes('Reviewer (example)'));
  assert(at(7.21).includes('FY2025 results'));
