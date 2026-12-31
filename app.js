@@ -11291,7 +11291,7 @@ let showCommandSession=null,showCommandFrame=0,showVoiceSession=null,showLinkedT
 let showVoiceClockStart=null,showVoiceClockFrame=0,showVoiceClockSeconds=-1;
 const showCommandPrompt='Temporary changes only · Try “Switch to a line chart”';
 function clearShowCommand(exit=false){
- globalThis.ChartformMiniReportAskUI?.retire(); $('showCommandPanel').removeAttribute('data-mini-report-ask');
+ globalThis.ChartformMiniReportViewUI?.discard();globalThis.ChartformMiniReportAskUI?.retire(); $('showCommandPanel').removeAttribute('data-mini-report-ask');
  clearLinkedTypeReview();clearLinkedTypeAudience();showCommandSession?.linkedType?.close();globalThis.ChartformPresenterLinkedMetricUI?.clear();
  if(exit)globalThis.ChartformPresenterAudienceUI?.retire();else globalThis.ChartformPresenterAudienceUI?.invalidate();
  clearShowVoice(true);globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();
@@ -11478,7 +11478,7 @@ function watchShowCommand(session){
  if(showCommandSession!==session)return;
  if(!commandScopeCurrent(session)){clearShowCommand(true);if(deckDialog.open)deckDialog.close();return}
  if(showVoiceSession&&showVoiceSession.language!==showVoicePreferredLanguage())clearChangedShowVoiceLanguage();
- checkLinkedTypeReview();globalThis.ChartformPresenterMetricUI?.check();globalThis.ChartformPresenterLinkedMetricUI?.check();globalThis.ChartformPresenterAnswerUI?.sync?.();globalThis.ChartformMiniReportAskUI?.sync();if(showCommandSession!==session||!deckDialog.open)return;
+ checkLinkedTypeReview();globalThis.ChartformPresenterMetricUI?.check();globalThis.ChartformPresenterLinkedMetricUI?.check();globalThis.ChartformPresenterAnswerUI?.sync?.();globalThis.ChartformMiniReportAskUI?.sync();globalThis.ChartformMiniReportViewUI?.sync();if(showCommandSession!==session||!deckDialog.open)return;
  showCommandFrame=requestAnimationFrame(()=>watchShowCommand(session));
 }
 // The existing materialized linked chart may temporarily change only its
@@ -11526,14 +11526,14 @@ function renderCommandView(project){
 }
 $('showCommandToggle').onclick=()=>{
  if(!deckDialog.open||!commandAllowed())return;
- if(!$('showCommandPanel').hidden){globalThis.ChartformMiniReportAskUI?.retire();clearLinkedTypeReview();globalThis.ChartformPresenterLinkedMetricUI?.hide();clearShowVoice();globalThis.ChartformPresenterMetricUI?.hide();$('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true});return}
+ if(!$('showCommandPanel').hidden){globalThis.ChartformMiniReportViewUI?.hidePending();globalThis.ChartformMiniReportAskUI?.retire();clearLinkedTypeReview();globalThis.ChartformPresenterLinkedMetricUI?.hide();clearShowVoice();globalThis.ChartformPresenterMetricUI?.hide();$('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true});return}
  if(!showCommandSession){const master=showCommandMaster();showCommandSession={master,witness:JSON.stringify(master),index:showing,route:location.hash,view:null,dataOnly:ChartformPresenterChartCommand.dataOnly(master),miniReportAskOnly:!!globalThis.ChartformMiniReportAskUI?.eligible(master)};watchShowCommand(showCommandSession)}
- $('showCommandPanel').toggleAttribute('data-mini-report-ask',showCommandSession.miniReportAskOnly===true);$('showCommandPanel').hidden=false;syncShowCommandComposer();$('showCommandToggle').setAttribute('aria-expanded','true');if(showCommandSession.dataOnly)$('showCommandStatus').textContent='Data questions and reviewed temporary chart changes · Original workbook-linked chart stays unchanged.';globalThis.ChartformPresenterMetricUI?.onOpen();if(showCommandSession.miniReportAskOnly){globalThis.ChartformMiniReportAskUI?.open();return}$('showCommandInput').focus({preventScroll:true});
+ $('showCommandPanel').toggleAttribute('data-mini-report-ask',showCommandSession.miniReportAskOnly===true);$('showCommandPanel').hidden=false;syncShowCommandComposer();$('showCommandToggle').setAttribute('aria-expanded','true');if(showCommandSession.dataOnly)$('showCommandStatus').textContent='Data questions and reviewed temporary chart changes · Original workbook-linked chart stays unchanged.';globalThis.ChartformPresenterMetricUI?.onOpen();if(showCommandSession.miniReportAskOnly){if(!globalThis.ChartformMiniReportViewUI?.hasView())globalThis.ChartformMiniReportAskUI?.open();globalThis.ChartformMiniReportViewUI?.open();return}$('showCommandInput').focus({preventScroll:true});
 };
 $('showCommandForm').onsubmit=event=>{
  event.preventDefault();event.stopPropagation();const session=showCommandSession;
  if(!session||!commandScopeCurrent(session)||$('showCommandPanel').hidden)return;
- if(session.miniReportAskOnly){globalThis.ChartformMiniReportAskUI?.submit(event,$('showCommandInput').value);return}
+ if(session.miniReportAskOnly){const text=$('showCommandInput').value;if(!globalThis.ChartformMiniReportViewUI?.submit(event,text))globalThis.ChartformMiniReportAskUI?.submit(event,text);return}
  if(session.dataOnly){globalThis.ChartformPresenterAudienceUI?.invalidate();clearLinkedTypeAudience();globalThis.ChartformPresenterLinkedMetricUI?.holdAudience?.()}
  clearLinkedTypeReview();globalThis.ChartformPresenterLinkedMetricUI?.hide();clearShowVoice();
  const command=$('showCommandInput').value,ask=globalThis.ChartformPresenterAnswerUI,metric=globalThis.ChartformPresenterMetricUI,view=showViewProject();
@@ -11563,7 +11563,7 @@ $('showCommandReset').onclick=()=>{
  if(showCommandSession)showCommandSession.dictationTicket=null;
  const session=showCommandSession;if(!session||!commandScopeCurrent(session))return;
  clearLinkedTypeReview();clearLinkedTypeAudience();globalThis.ChartformPresenterLinkedMetricUI?.clear();clearShowVoice();
- if(session.miniReportAskOnly){globalThis.ChartformMiniReportAskUI?.retire();$('showCommandReset').disabled=true;return}
+ if(session.miniReportAskOnly){globalThis.ChartformMiniReportAskUI?.retire();if(globalThis.ChartformMiniReportViewUI?.reset())return;$('showCommandReset').disabled=true;return}
  if(!session.view){if(globalThis.ChartformPresenterAnswerUI?.hasAnswer?.()){globalThis.ChartformPresenterAnswerUI.retire();$('showCommandReset').disabled=true;$('showCommandInput').value='';syncShowCommandComposer();$('showCommandStatus').textContent='Temporary answer cleared. '+(session.dataOnly?'Data questions only.':showCommandPrompt);}return}
  try{renderCommandView(session.master)}catch{$('showCommandStatus').textContent='The original chart could not render. End the presentation to reset.';return}
  session.view=null;session.linkedType?.reset();session.metricBase=null;session.metricBasis=null;globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();globalThis.ChartformPresenterMetricUI?.retire();$('showCommandReset').disabled=true;$('showCommandToggle').removeAttribute('data-temporary');$('showCommandToggle').title='Temporary chart command';$('showCommandInput').value='';syncShowCommandComposer();$('showCommandStatus').textContent='Original chart view restored. '+showCommandPrompt;
@@ -11698,7 +11698,7 @@ deckDialog.addEventListener('keydown',event=>{
  if(event.altKey||event.ctrlKey||event.metaKey)return;
  if(event.target.closest('.rehearsal-cue textarea'))return;
  if(event.target.closest('#showAudiencePanel')){if(event.key==='Escape'){event.preventDefault();$('showAudiencePanel').hidden=true;$('showAudienceToggle').setAttribute('aria-expanded','false');$('showAudienceToggle').focus({preventScroll:true})}return;}
- if(event.target.closest('#showCommandPanel')){if(event.key==='Escape') {event.preventDefault();globalThis.ChartformMiniReportAskUI?.retire();clearShowVoice();globalThis.ChartformPresenterMetricUI?.hide();$('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true})}return;}
+ if(event.target.closest('#showCommandPanel')){if(event.key==='Escape') {event.preventDefault();globalThis.ChartformMiniReportViewUI?.hidePending();globalThis.ChartformMiniReportAskUI?.retire();clearShowVoice();globalThis.ChartformPresenterMetricUI?.hide();$('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true})}return;}
  if(event.key===' '&&event.target.closest('button'))return;
  switch(event.key){
   case 'ArrowRight':case 'PageDown':case ' ':stepShow(1);break;
