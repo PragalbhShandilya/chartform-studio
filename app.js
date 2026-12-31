@@ -11284,7 +11284,7 @@ function showNeighbor(direction){return showOrder[showOrder.indexOf(showing)+dir
 function showProject(index){return showScopedProjects?showScopedProjects.get(index):slideDeck[index]?.project}
 // The typed command owns only this presenter's private rendering snapshot.
 let showCommandSession=null,showCommandFrame=0,showVoiceSession=null;
-const showCommandPrompt='Change chart type or metric, or ask an exact question from attached Excel. Never saved.';
+const showCommandPrompt='Temporary changes only · Try “Switch to a line chart”';
 function clearShowCommand(exit=false){
  if(exit)globalThis.ChartformPresenterAudienceUI?.retire();else globalThis.ChartformPresenterAudienceUI?.invalidate();
  clearShowVoice();globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();
@@ -11301,9 +11301,9 @@ function commandScopeCurrent(session){
 }
 // Voice is only an opt-in input to the existing temporary typed command. No automatic command submission.
 const showVoiceMessages={
- idle:'Choose a language to check local speech support.',
+ idle:'On-device speech only. Check support before speaking.',
  checking:'Checking local recognition support only…',
- ready:'Local recognition reports ready. Allow one short session and press to speak.',
+ ready:'Browser reports local speech ready.',
  'local-unsupported':'Local-only speech is not supported here. Use typing.',
  'language-required':'Choose a speech language first.',
  'language-pack-required':'The browser does not report a ready local language pack. No download was started. Use typing.',
@@ -11311,7 +11311,7 @@ const showVoiceMessages={
  'language-unavailable':'The selected language is not available locally. Use typing.',
  'policy-blocked':'Local speech is blocked by browser policy. Use typing.',
  starting:'Microphone request starting. Stop or Cancel at any time.',
- listening:'Listening locally for one short command. Stop or Cancel at any time.',
+ listening:'Listening locally…',
  stopping:'Stopping microphone and waiting for a final transcript…',
  'permission-blocked':'Microphone permission was blocked. Use typing.',
  'service-blocked':'Local recognition service was blocked. Use typing.',
@@ -11323,20 +11323,51 @@ const showVoiceMessages={
  cancelled:'Speech input cancelled. No transcript was retained.',
  inactive:'The presentation changed. Speech input was cancelled.',
  'display-error':'Voice controls could not display safely. Use typing.',
- review:'Review the transcript before using it.',
+ review:'Check your words before adding them.',
  consumed:'Transcript placed in the typed command. Review and submit separately.'
 };
-function showVoiceOwnerCurrent(owner){return showVoiceSession===owner&&showCommandSession===owner.command&&commandScopeCurrent(owner.command)&&!$('showCommandPanel').hidden&&$('showVoicePanel').open&&document.visibilityState==='visible'}
+// This one-shot ticket affects dictation only. It is never part of the
+// command signature, project, answer proof or audience approval.
+function submittedCommand(session,text){
+ const ticket={text,current:null};
+ session.dictationTicket=ticket;
+ return current=>{
+  if(session===showCommandSession&&session.dictationTicket===ticket&&$('showCommandInput').value===text&&commandScopeCurrent(session))ticket.current=current;
+ };
+}
+function replaceableCommand(session){
+ const ticket=session?.dictationTicket;
+ if(!ticket?.current)return null;
+ try{if(ticket.text===$('showCommandInput').value&&ticket.current())return ticket}catch{}
+ session.dictationTicket=null;
+ return null;
+}
+function showVoiceOwnerCurrent(owner){return showVoiceSession===owner&&showCommandSession===owner.command&&owner.draft===$('showCommandInput').value&&commandScopeCurrent(owner.command)&&!$('showCommandPanel').hidden&&$('showVoicePanel').open&&document.visibilityState==='visible'}
+function voiceDraftPrefix(draft){return draft+(/\S$/.test(draft)?' ':'')}
 function paintShowVoice(state){
+ const focused=document.activeElement;
  const active=['starting','listening','stopping'].includes(state.status),ready=state.canStart===true,review=state.canReview===true;
  $('showVoiceStatus').textContent=showVoiceMessages[state.status]||'Local speech unavailable. Use typing.';
- $('showVoiceHeading').textContent=active?({starting:'Voice input · Starting',listening:'Voice input · Listening locally',stopping:'Voice input · Stopping'})[state.status]:'Voice input (local)';
+ $('showVoicePanel').dataset.phase=state.status;
+ $('showVoiceSetup').hidden=active||review;
+ $('showVoiceConsent').closest('label').hidden=!ready;
+ $('showVoiceStart').hidden=!ready;
+ $('showVoiceStop').hidden=!active;
+ $('showVoiceCancel').hidden=!(active||ready||review||state.status==='checking');
+ $('showVoiceUse').hidden=!review;
+ $('showVoiceLabel').textContent=active?({starting:'Voice input · Starting',listening:'Voice input · Listening locally',stopping:'Voice input · Stopping'})[state.status]:'Voice input (local)';
  $('showVoiceLanguage').disabled=active;$('showVoiceCheck').disabled=active||state.status==='checking';
  $('showVoiceConsent').disabled=!ready;if(!ready){$('showVoiceConsent').checked=false;if(showVoiceSession)showVoiceSession.consent=false;}
  $('showVoiceStart').disabled=!ready||!$('showVoiceConsent').checked||showVoiceSession?.consent!==true;$('showVoiceStop').disabled=!state.canStop;$('showVoiceCancel').disabled=!(active||ready||review||state.status==='checking');
  $('showVoiceReview').hidden=!review;$('showVoiceTranscript').textContent=review?state.transcript:'';
- $('showVoiceUse').disabled=!review||state.transcript.length>$('showCommandInput').maxLength;
+ const draft=showVoiceSession?.replace?'':$('showCommandInput').value;
+ $('showVoiceUse').disabled=!review||voiceDraftPrefix(draft).length+state.transcript.length>$('showCommandInput').maxLength;
+ if(review&&showVoiceSession?.replace)$('showVoiceStatus').textContent='Use replaces the previous command. Cancel keeps it.';
+ if(review&&draft)$('showVoiceStatus').textContent='Add to your draft and edit before running.';
  if(review&&$('showVoiceUse').disabled)$('showVoiceStatus').textContent='Transcript is too long for a chart command. Type a shorter command; nothing was submitted.';
+ // If the focused action disappeared, return keyboard navigation to the
+ // status. Never shift focus onto Run, Speak or Use automatically.
+ if($('showVoicePanel').open&&$('showVoicePanel').contains(focused)&&focused.closest('[hidden]'))$('showVoiceStatus').focus();
 }
 function clearShowVoice(close=true){
  const old=showVoiceSession;showVoiceSession=null;old?.adapter.cancel();
@@ -11344,11 +11375,20 @@ function clearShowVoice(close=true){
  $('showVoiceConsent').checked=false;paintShowVoice({status:'idle',canStart:false,canStop:false,canReview:false,transcript:''});
 }
 $('showVoicePanel').addEventListener('toggle',()=>{if(!$('showVoicePanel').open)clearShowVoice(false)});
+$('showCommandInput').addEventListener('input',()=>{
+ if(showCommandSession)showCommandSession.dictationTicket=null;
+ if(showVoiceSession)clearShowVoice();
+});
+$('showVoicePanel').addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&$('showVoicePanel').open){
+  event.preventDefault();event.stopPropagation();clearShowVoice();$('showVoiceHeading').focus({preventScroll:true});
+ }
+});
 $('showVoiceLanguage').onchange=()=>clearShowVoice(false);
 $('showVoiceCheck').onclick=()=>{
  const command=showCommandSession;if(!command||!commandScopeCurrent(command)||$('showCommandPanel').hidden||!$('showVoicePanel').open||document.visibilityState!=='visible')return;
  const language=$('showVoiceLanguage').value;clearShowVoice(false);
- const owner={command,adapter:null,consent:false};showVoiceSession=owner;
+ const owner={command,replace:replaceableCommand(command),draft:$('showCommandInput').value,adapter:null,consent:false};showVoiceSession=owner;
  owner.adapter=ChartformPresenterLocalSpeech.create({SpeechRecognition:window.SpeechRecognition,secureContext:window.isSecureContext,current:()=>showVoiceOwnerCurrent(owner),userActivation:()=>navigator.userActivation?.isActive===true,onChange:state=>{if(showVoiceSession===owner)paintShowVoice(state)}});
  owner.adapter.probe(language);
 };
@@ -11359,8 +11399,18 @@ $('showVoiceStart').onclick=event=>{const owner=showVoiceSession;if(event instan
 $('showVoiceStop').onclick=()=>{const owner=showVoiceSession;if(owner)owner.adapter.stop()};
 $('showVoiceCancel').onclick=()=>{const owner=showVoiceSession;if(owner)owner.adapter.cancel()};
 $('showVoiceUse').onclick=event=>{const owner=showVoiceSession;if(!(event instanceof Event)||event.isTrusted!==true||!owner||!showVoiceOwnerCurrent(owner))return;const transcript=owner.adapter.snapshot().transcript;
- if(transcript.length>$('showCommandInput').maxLength)return;const text=owner.adapter.takeTranscript({approved:true,transcript});if(text===null)return;
- $('showCommandInput').value=text;$('showCommandInput').focus({preventScroll:true});
+ // Never upgrade an append to a replacement after a late review.
+ if(owner.replace&&owner.replace!==replaceableCommand(owner.command)){
+  clearShowVoice();$('showCommandStatus').textContent='The review changed. Your draft was kept.';return;
+ }
+ const input=$('showCommandInput'),prefix=owner.replace?'':voiceDraftPrefix(owner.draft);
+ if(prefix.length+transcript.length>input.maxLength)return;const text=owner.adapter.takeTranscript({approved:true,transcript});if(text===null)return;
+ // Keep approval of speech separate from running the command. Select only
+ // the new words, so a correction never overwrites an earlier typed draft.
+ clearShowVoice();
+ input.value=prefix+text;input.dispatchEvent(new Event('input',{bubbles:true}));
+ input.focus({preventScroll:true});input.setSelectionRange(prefix.length,input.value.length);
+ $('showCommandStatus').textContent='Check your command, then press Enter to run it.';
 };
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')clearShowVoice()});
 function commandAllowed(project=showCommandMaster()){
@@ -11390,9 +11440,10 @@ $('showCommandForm').onsubmit=event=>{
  if(!session||!commandScopeCurrent(session)||$('showCommandPanel').hidden)return;
  clearShowVoice();
  const command=$('showCommandInput').value,ask=globalThis.ChartformPresenterAnswerUI,metric=globalThis.ChartformPresenterMetricUI,view=showViewProject();
+ session.dictationTicket=null;
  const routed=ChartformPresenterCommandRouter.route(command,{current:{type:view.type,metricHeader:view.headers?.[1]},...metric?.routerContext?.()});
- if((routed.status==='intent'||routed.status==='fields-required')&&routed.intent==='answer'){metric?.hide();ask?.handleRoutedCommand?.(command);return}
- if((routed.status==='intent'||routed.status==='fields-required')&&routed.intent==='metric-switch'){metric?.handleRoutedCommand?.(command);return}
+ if((routed.status==='intent'||routed.status==='fields-required')&&routed.intent==='answer'){metric?.hide();ask?.handleRoutedCommand?.(command,submittedCommand(session,command));return}
+ if((routed.status==='intent'||routed.status==='fields-required')&&routed.intent==='metric-switch'){metric?.handleRoutedCommand?.(command,submittedCommand(session,command));return}
  if(routed.status!=='intent'||routed.intent!=='chart-type'){
   metric?.retire();$('showCommandStatus').textContent=({'same-type':'The chart already has that type.','current-type-mismatch':'The named current type does not match this view.','current-metric-mismatch':'The named current metric does not match this view.','same-metric':'Choose a different literal local source metric.','compound-command':'Use one supported request at a time.'})[routed.reason]||'Use a direct column, line or horizontal bar change, a literal metric change, or an exact local Excel question.';return;
  }
@@ -11407,6 +11458,7 @@ $('showCommandForm').onsubmit=event=>{
  $('showCommandInput').value='';
 };
 $('showCommandReset').onclick=()=>{
+ if(showCommandSession)showCommandSession.dictationTicket=null;
  const session=showCommandSession;if(!session||!commandScopeCurrent(session))return;
  clearShowVoice();
  if(!session.view){if(globalThis.ChartformPresenterAnswerUI?.hasAnswer?.()){globalThis.ChartformPresenterAnswerUI.retire();$('showCommandReset').disabled=true;$('showCommandInput').value='';$('showCommandStatus').textContent='Temporary answer cleared. '+showCommandPrompt;}return}

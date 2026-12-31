@@ -85,17 +85,20 @@ function metricCompare(input,c){
 // two-literal same-row metric comparison. No formula inference or named profit.
 function metricSubtract(input,c){
  const tidy=input.replace(/[.!?]$/,'').trim(),lead=/^calculate /i.exec(tidy);if(!lead)return null;
- const body=tidy.slice(lead[0].length),mask=maskQuotes(body);if(mask===null)return hold('explicit-metric-comparison-fields-required');
+ let body=tidy.slice(lead[0].length),mask=maskQuotes(body);if(mask===null)return hold('explicit-metric-comparison-fields-required');
+ const suffix=delimiters(mask,/\s+with percentage relative to\s+/gi);if(suffix.length>1||!suffix.length&&/\b(?:with percentage|relative to)\b/i.test(mask))return hold('explicit-metric-comparison-fields-required');const baselineRaw=suffix.length?body.slice(suffix[0].to).trim():null;if(suffix.length){body=body.slice(0,suffix[0].from);mask=mask.slice(0,suffix[0].from)}
  const sep=delimiters(mask,/\s+minus\s+/gi),geo=delimiters(mask,/\s+in\s+/gi),periods=delimiters(mask,/\s+for\s+/gi);
  if(sep.length!==1||geo.length!==1||periods.length!==1||sep[0].to>=geo[0].from||geo[0].to>=periods[0].from)return hold('explicit-metric-comparison-fields-required');
  const raw=[body.slice(0,sep[0].from),body.slice(sep[0].to,geo[0].from),body.slice(geo[0].to,periods[0].from),body.slice(periods[0].to)].map(x=>x.trim());
  // Unquoted labels must be uncomplicated literal words; grammar words,
  // relative periods, other arithmetic or compound requests require quotes
  // or are held. Quoting establishes a label, never a calculation instruction.
- if(raw.some(x=>!/^["“]/.test(x)&&(!/^[\p{L}\p{N}]+(?: +[\p{L}\p{N}]+)*$/u.test(x)||/\b(?:minus|plus|times|divided|divide|multiply|subtract|add|and|or|then|also|versus|vs|equals|as|calculate|show|change|save|export|send|delete|ignore|sum)\b/i.test(x)))||!/^[“"]/.test(raw[3])&&/^(?:last|previous|prior|next|current|this)\s+(?:year|quarter|month|period)$/i.test(raw[3]))return hold('explicit-metric-comparison-fields-required');
+ if([...raw,...(baselineRaw===null?[]:[baselineRaw])].some(x=>!/^["“]/.test(x)&&(!/^[\p{L}\p{N}]+(?: +[\p{L}\p{N}]+)*$/u.test(x)||/\b(?:minus|plus|times|divided|divide|multiply|subtract|add|and|or|then|also|versus|vs|equals|as|calculate|show|change|save|export|send|delete|ignore|sum)\b/i.test(x)))||!/^[“"]/.test(raw[3])&&/^(?:last|previous|prior|next|current|this)\s+(?:year|quarter|month|period)$/i.test(raw[3]))return hold('explicit-metric-comparison-fields-required');
  const labels=raw.map(x=>label(x));if(labels.some(x=>!x))return hold('explicit-metric-comparison-fields-required');
  const [a,b,g,p]=labels.map(x=>JSON.stringify(x));
- return metricCompare('Compare '+a+' vs '+b+' in '+g+' for '+p,c)||hold('explicit-metric-comparison-fields-required');
+ const r=metricCompare('Compare '+a+' vs '+b+' in '+g+' for '+p,c)||hold('explicit-metric-comparison-fields-required');
+ if(baselineRaw===null||r.status==='held')return r;const baseline=label(baselineRaw);if(baseline!==labels[1])return hold('explicit-named-b-baseline-required');
+ return freeze({...r,requested:{...r.requested,comparison:'difference-and-percent',baseline},suggested:{...r.suggested,comparison:'difference-and-percent',baseline}});
 }
 // A comparison is a suggestion only: both literal geographies and period
 // must be entered or confirmed, never inferred from current view or alias.

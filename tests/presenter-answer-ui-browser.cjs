@@ -25,7 +25,7 @@ const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',p
  async function source(k='base',sheet='All'){await open();if(!await id('showMetricSetup').evaluate(e=>e.open))await id('showMetricSetup').locator('summary').click();const key=k+'|'+sheet;if(!sourceIds.has(key)){await m('file').setInputFiles(supplied&&['base','duplicateUS','signed'].includes(k)?path.join(supplied,k+'.xlsx'):payload('local-'+k+'.xlsx',files[k]));await m('sheet').locator('option[value="'+sheet+'"]').waitFor({state:'attached'});await m('sheet').selectOption(sheet);await m('add').click();await p.waitForFunction(()=>document.querySelector('[data-pm=status]').textContent.startsWith('Worksheet added'));A.equal(await p.evaluate(()=>ChartformPresenterMetricUI.sourceStatus().selected),false);sourceIds.set(key,await m('sources').inputValue())}else{await m('sources').selectOption(sourceIds.get(key))}await m('use').click();await p.waitForFunction(()=>ChartformPresenterMetricUI.sourceStatus().selected&&!document.querySelector('[data-pm=status]').textContent.includes('Checking exact local source'))}
  async function ask(text){await open();await id('showCommandInput').fill(text);await id('showCommandInput').press('Enter');await id('showAnswerSetup').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#showAnswerSetup').open);await p.waitForFunction(()=>document.querySelector('[data-pa=sourceStatus]').textContent.includes('Local Excel'));await p.waitForFunction(()=>!document.querySelector('[data-pa=status]').textContent.includes('Checking the exact local'))}
  async function mapping(){for(const [k,v] of [['geoColumn','2'],['periodColumn','1'],['basisMode','declared'],['unit','USD'],['scale','1000000']])await q(k).selectOption(v);await q('confirmed').check()}
- async function review(value,cell){await q('review').click();await q('result').waitFor({state:'visible'});A((await q('result').innerText()).includes(value+' USD × 1000000'));A((await q('result').textContent()).includes('metric '+cell));A((await q('result').innerText()).includes('not present/verified in worksheet'));A(await q('show').isEnabled());A(await card.isHidden());await unchanged()}
+ async function review(value,cell){await q('review').click();await q('result').waitFor({state:'visible'});A(await q('result').evaluate(e=>document.activeElement===e));A((await q('result').innerText()).includes(value+' USD × 1000000'));A((await q('result').textContent()).includes('metric '+cell));A((await q('result').innerText()).includes('not present/verified in worksheet'));A(await q('show').isEnabled());A(await card.isHidden());await unchanged()}
  async function show(value,cell){await q('show').click();await card.waitFor({state:'visible'});A.equal(await card.locator('.show-answer-value').innerText(),value);A((await card.textContent()).includes(cell));A((await card.innerText()).includes('not worksheet verified'));A((await card.innerText()).includes('Source truth not independently verified'));A(!(await card.textContent()).includes('local-base.xlsx'));A(await id('showCommandPanel').isHidden());await unchanged();const b=await card.boundingBox();A(b.x>=0&&b.x+b.width<=width+1);A(await card.evaluate(e=>e.scrollWidth<=e.clientWidth+1))}
  await source();
  // A renamed same-byte worksheet cannot create a duplicate, and does not auto-select.
@@ -40,10 +40,46 @@ const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',p
  stop(){answerVoiceTrace.push(['stop'])}
  abort(){answerVoiceTrace.push(['abort'])}
  }Object.defineProperty(window,'SpeechRecognition',{value:FakeAnswerSpeech,configurable:true})});
+ const draft=id('showCommandInput'),first='Ask "Revenue" in "US" for "2026"',next='Ask "Profit" in "US" for "2026"';
+ async function dictate(words){
  if(!await id('showVoicePanel').evaluate(e=>e.open))await id('showVoicePanel').locator('summary').click();await id('showVoiceLanguage').selectOption('en-IN');await id('showVoiceCheck').click();await id('showVoiceConsent').waitFor({state:'visible'});await p.waitForFunction(()=>!document.getElementById('showVoiceConsent').disabled);await id('showVoiceConsent').check();await id('showVoiceStart').click();
- await p.evaluate(()=>{const r=answerVoiceInstance;r.onresult({resultIndex:0,results:[Object.assign([{transcript:'Ask "Revenue" in "US" for "2026"',confidence:.9}],{isFinal:true})]});r.onend()});
+ await p.evaluate(transcript=>{const r=answerVoiceInstance;r.onresult({resultIndex:0,results:[Object.assign([{transcript,confidence:.9}],{isFinal:true})]});r.onend()},words);
+ await id('showVoiceReview').waitFor({state:'visible'});
+ }
+ // The first submission was refused. Choosing a worksheet later must
+ // never retroactively authorize replacement of this unsubmitted draft.
+ A.equal(await draft.inputValue(),first);
+ await dictate(first);await id('showVoiceUse').click();
+ A.equal(await draft.inputValue(),first+' '+first);
+ A.equal(await draft.evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd)),first);
+ A(await q('result').isHidden());A(await card.isHidden());await unchanged();
+ await draft.selectText();await draft.press('Backspace');A.equal(await draft.inputValue(),'');
+ await dictate(first);
  await id('showVoiceReview').waitFor({state:'visible'});await id('showVoiceUse').click();A.equal(await id('showCommandInput').inputValue(),'Ask "Revenue" in "US" for "2026"');A(await card.isHidden());A(await q('result').isHidden());A.equal(await svg(),beforeSvg);await unchanged();
- await id('showCommandInput').press('Enter');await p.waitForFunction(()=>document.querySelector('#showAnswerSetup').open&&document.querySelector('[data-pa=metric]').value==='3');A(await id('showVoiceReview').isHidden());A(await card.isHidden());A.equal(await svg(),beforeSvg);await unchanged();A.equal(await p.evaluate(()=>answerVoiceTrace.filter(x=>x[0]==='start').length),1);
+ await id('showCommandInput').press('Enter');await p.waitForFunction(()=>document.querySelector('#showAnswerSetup').open&&document.querySelector('[data-pa=metric]').value==='3');A(await id('showVoiceReview').isHidden());A(await card.isHidden());A.equal(await svg(),beforeSvg);await unchanged();A.equal(await p.evaluate(()=>answerVoiceTrace.filter(x=>x[0]==='start').length),2);
+ await mapping();await review('120','C4');
+ await dictate(next);await id('showVoiceCancel').click();
+ A.equal(await draft.inputValue(),first);A(await q('result').isVisible());A(await q('show').isEnabled());
+ await dictate(next);await id('showVoiceUse').click();
+ A.equal(await draft.inputValue(),next);A(await q('result').isHidden());A(await card.isHidden());
+ A.equal(await q('metric').inputValue(),'3');await unchanged();
+ await ask(first);await mapping();await review('120','C4');
+ await draft.fill(first+'?');await draft.fill(first);
+ A.equal(await draft.inputValue(),first);
+ await dictate(next);await id('showVoiceUse').click();
+ A.equal(await draft.inputValue(),first+' '+next);A(await q('result').isHidden());A(await card.isHidden());await unchanged();
+ const natural='What is Revenue in US for 2026?';await ask(natural);await mapping();await review('120','C4');
+ await dictate(next);await id('showVoiceCancel').click();A.equal(await draft.inputValue(),natural);A(await q('result').isVisible());
+ await dictate(next);await id('showVoiceUse').click();A.equal(await draft.inputValue(),next);A(await q('result').isHidden());A(await card.isHidden());await unchanged();
+ // A manual remap of the original explicit geography is not consumed.
+ await ask(natural);await mapping();await q('geography').fill('UK');await q('confirmed').check();await review('90','C5');await dictate(next);await id('showVoiceUse').click();A.equal(await draft.inputValue(),natural+' '+next);A(await q('result').isHidden());await unchanged();
+ // Edited then reverted input cannot resurrect submitted ownership.
+ await ask(natural);await mapping();await review('120','C4');await draft.fill(natural+' ');await draft.fill(natural);await dictate(next);await id('showVoiceUse').click();A.equal(await draft.inputValue(),natural+' '+next);A(await q('result').isHidden());await unchanged();
+ // Natural held review cannot consume the question, nor can a manual review
+ // without a linked routed submission token.
+ const heldNatural='What is Revenue in US for 1990?';await ask(heldNatural);await mapping();await q('review').click();await p.waitForFunction(()=>document.querySelector('[data-pa=status]').textContent.startsWith('Held:'));await dictate(next);await id('showVoiceUse').click();A.equal(await draft.inputValue(),heldNatural+' '+next);A(await card.isHidden());await unchanged();
+ await draft.fill(natural);await q('metric').selectOption('3');await q('geography').fill('US');await q('period').fill('2026');await mapping();await review('120','C4');await dictate(next);await id('showVoiceUse').click();A.equal(await draft.inputValue(),natural+' '+next);A(await q('result').isHidden());await unchanged();
+
  await ask('Ask "Revenue" in "US" for "2026"');A.equal(await q('metric').inputValue(),'3');A.equal(await q('geography').inputValue(),'US');A.equal(await q('period').inputValue(),'2026');await mapping();await review('120','C4');A((await q('result').textContent()).includes('2 other period, 1 other geography'));if(process.env.PRESENTER_ANSWER_SCREENSHOTS)await p.screenshot({path:path.join(process.env.PRESENTER_ANSWER_SCREENSHOTS,'review-'+width+'.png')});await show('120','C4');if(process.env.PRESENTER_ANSWER_SCREENSHOTS)await p.screenshot({path:path.join(process.env.PRESENTER_ANSWER_SCREENSHOTS,'answer-'+width+'.png')});A.equal(await svg(),beforeSvg);A.equal(await id('showCount').textContent(),'1 / 2');await open();await id('showCommandToggle').click();A(await card.isVisible());await id('showAnswerDismiss').focus();await p.keyboard.press('Escape');A(await card.isHidden());A.equal(await svg(),beforeSvg);
  await ask('What is this number specifically in U.S. geography?');A.equal(await q('metric').inputValue(),'');A.equal(await q('geography').inputValue(),'');A.equal(await q('period').inputValue(),'');A(await q('review').isDisabled());await ask('Ask "Profit" in "US" for "2026"');await mapping();await review('24','D4');await show('24','D4');A.equal(await svg(),beforeSvg);await open();await id('showCommandReset').click();A(await card.isHidden());A.equal(await svg(),beforeSvg);await ask('Ask "Profit" in "US" for "2026"');await mapping();await review('24','D4');await show('24','D4');await id('showForward').click();A(await card.isHidden());A.equal(await id('showCount').textContent(),'2 / 2');await id('showBack').click();await ask('Ask "Revenue" in "US" for "2026"');await mapping();await review('120','C4');await show('120','C4');
  // Silent FileList replacement with identical bytes and a different File must clear the visible answer.

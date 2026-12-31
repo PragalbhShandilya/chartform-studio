@@ -68,26 +68,96 @@ function projectAdvancedAnswer(r){try{
  const safe=validateAdvanced({kind:'table',mode:grouped?'grouped':'geography',measure:value(r,'measure'),period:value(r,'period'),unit,scale,basis,rows:projected});
  if(!safe||grouped&&(!Number.isSafeInteger(value(r,'eligibleRows'))||safe.rows.reduce((n,row)=>n+row.contributingRows,0)!==r.eligibleRows))return null;return safe;
  }catch{return null}}
+// Separate explicit scoped scalar/extremum extension. No host is enabled here.
+const twoFilterKeys=['kind','measure','geography','secondField','secondLabel','period','exactValue','unit','scale','basis'];
+const extremumKeys=['kind','mode','measure','period','exactValue','unit','scale','basis','winners'];
+function compareExact(a,b){const parts=s=>{const [x,y='']=s.split('.');return {n:BigInt(x+y),scale:y.length}},x=parts(a),y=parts(b),scale=Math.max(x.scale,y.scale),d=x.n*10n**BigInt(scale-x.scale)-y.n*10n**BigInt(scale-y.scale);return d<0n?-1:d>0n?1:0}
+function validateScoped(p){try{if(!plain(p))return null;const kind=value(p,'kind');if(kind==='two-filter'){
+ if(!keys(p,twoFilterKeys)||![p.measure,p.geography,p.secondField,p.secondLabel,p.period].every(displayLabel)||!advancedDecimal(p.exactValue)||!units.has(p.unit)||!scales.has(p.scale)||p.basis!=='mapped')return null;
+ return Object.freeze({kind,measure:p.measure,geography:p.geography,secondField:p.secondField,secondLabel:p.secondLabel,period:p.period,exactValue:p.exactValue,unit:p.unit,scale:p.scale,basis:p.basis});
+ }if(kind==='extremum'){
+ if(!keys(p,extremumKeys)||!['highest','lowest'].includes(p.mode)||!displayLabel(p.measure)||!displayLabel(p.period)||!advancedDecimal(p.exactValue)||!units.has(p.unit)||!scales.has(p.scale)||!basisValue(p.basis)||!arr(p.winners,1,10)||!p.winners.every(o=>validOperand(o)&&o.exactValue===p.exactValue)||new Set(p.winners.map(o=>norm(o.label))).size!==p.winners.length)return null;
+ return Object.freeze({kind,mode:p.mode,measure:p.measure,period:p.period,exactValue:p.exactValue,unit:p.unit,scale:p.scale,basis:p.basis,winners:Object.freeze(p.winners.map(copyOperand))});
+ }return null}catch{return null}}
+function projectScopedAnswer(r){try{
+ if(!allData(r)||value(r,'canShow')!==true||value(r,'canApply')!==false||value(r,'canExport')!==false||!allData(value(r,'basis'))||value(r.basis,'completeDeclared')!==true||typeof value(r.basis,'unitScaleMapped')!=='boolean')return null;
+ const status=value(r,'status'),unit=value(r,'unit'),scale=value(r,'scale'),basis=r.basis.unitScaleMapped?'mapped':'declared',measure=value(r,'measure'),period=value(r,'period'),exactValue=value(r,'displayValue');if(!units.has(unit)||!scales.has(scale)||value(r,'displayUnit')!==unit+' × '+scale||!advancedDecimal(exactValue))return null;
+ if(status==='temporary-presenter-two-filter'){
+  const total=value(r,'worksheetRows'),counts=['excludedOtherPeriod','excludedOtherGeography','excludedOtherSecond'].map(k=>value(r,k));
+  if(value(r,'operation')!=='two-filter-single'||value(r,'periodMode')!=='exact-filter'||basis!=='mapped'||value(r,'matchedRows')!==1||!Number.isSafeInteger(total)||total<1||total>500||counts.some(n=>!Number.isSafeInteger(n)||n<0||n>=total)||counts.reduce((a,b)=>a+b,1)!==total)return null;
+  const source=value(r,'source'),cells=value(source,'cells'),excluded=value(source,'excluded');if(!allData(source)||!arr(cells,1,1)||!cells.every(allData)||!arr(excluded,total-1,total-1)||!excluded.every(allData))return null;
+  const physicalRow=o=>value(o,'worksheetRow'),matched=physicalRow(cells[0]),seen=new Set([matched]),actual=[0,0,0],reasons=['other-period','other-geography','other-second-filter'];if(!Number.isSafeInteger(matched)||matched<2||matched>total+1)return null;for(const e of excluded){const n=physicalRow(e),i=reasons.indexOf(value(e,'reason'));if(!Number.isSafeInteger(n)||n<2||n>total+1||seen.has(n)||i<0)return null;seen.add(n);actual[i]++}if(seen.size!==total||actual.some((n,i)=>n!==counts[i]))return null;
+  const header=value(r,'secondFilterHeader');if(![measure,value(r,'geographyHeader'),header,value(r,'periodHeader')].every(displayLabel)||new Set([measure,value(r,'geographyHeader'),header,value(r,'periodHeader')].map(norm)).size!==4||value(source,'metricHeader')!==measure)return null;
+  return validateScoped({kind:'two-filter',measure,geography:value(r,'geography'),secondField:header,secondLabel:value(r,'secondFilter'),period,exactValue,unit,scale,basis});
+ }
+ if(status!=='temporary-presenter-extremum'||value(r,'scope')!=='all-eligible')return null;
+ const mode=value(r,'extremum'),observations=value(r,'observations'),winners=value(r,'winners'),categoryCount=value(r,'categoryCount'),tieCount=value(r,'tieCount');if(!['highest','lowest'].includes(mode)||!arr(observations,2,10)||!observations.every(allData)||categoryCount!==observations.length||!arr(winners,1,10)||!winners.every(allData)||tieCount!==winners.length||value(r,'allEqual')!==(tieCount===categoryCount))return null;
+ const row=o=>({label:value(o,'geography'),exactValue:value(o,'displayValue')}),all=observations.map(row),tied=winners.map(row);if(!all.every(validOperand)||new Set(all.map(o=>norm(o.label))).size!==all.length||!tied.every(validOperand))return null;
+ const source=value(r,'source');if(!allData(source)||value(source,'metricHeader')!==measure)return null;const total=value(source,'worksheetRows'),excluded=value(source,'excludedOtherPeriod');if(!Number.isSafeInteger(total)||total<categoryCount||total>500||!Number.isSafeInteger(excluded)||excluded!==total-categoryCount)return null;
+ const cellRow=o=>{const c=value(o,'cell');if(!allData(c))throw Error('physical observation required');return value(c,'worksheetRow')};let previous=1;for(const o of observations){const n=cellRow(o);if(!Number.isSafeInteger(n)||n<=previous||n>total+1)return null;previous=n}
+ let best=all[0].exactValue;for(const o of all.slice(1)){const c=compareExact(o.exactValue,best);if(mode==='highest'?c>0:c<0)best=o.exactValue}if(best!==exactValue)return null;
+ const complete=all.filter(o=>compareExact(o.exactValue,best)===0);if(complete.length!==tied.length||complete.some((o,i)=>o.label!==tied[i].label||o.exactValue!==tied[i].exactValue||cellRow(winners[i])!==cellRow(observations[all.indexOf(o)])))return null;
+ return validateScoped({kind:'extremum',mode,measure,period,exactValue,unit,scale,basis,winners:tied});
+ }catch{return null}}
+// Separate literal-period display: only approved visible text, never the source proof.
+// Geometry is derived locally, never sent. Valid but unplotable decimals remain exact table rows.
+const seriesKeys=['kind','measure','geography','unit','scale','basis','rows'];
+function validateSeries(p){try{
+ if(!keys(p,seriesKeys)||p.kind!=='literal-series'||!displayLabel(p.measure)||!displayLabel(p.geography)||!units.has(p.unit)||!scales.has(p.scale)||!basisValue(p.basis)||!arr(p.rows,2,10)||!p.rows.every(validOperand)||new Set(p.rows.map(o=>norm(o.label))).size!==p.rows.length)return null;
+ return Object.freeze({kind:p.kind,measure:p.measure,geography:p.geography,unit:p.unit,scale:p.scale,basis:p.basis,rows:Object.freeze(p.rows.map(copyOperand))});
+ }catch{return null}}
+function projectSeriesAnswer(r){try{
+ if(!allData(r)||value(r,'status')!=='temporary-presenter-literal-series'||value(r,'canShow')!==true||value(r,'canApply')!==false||value(r,'canExport')!==false||value(r,'scope')!=='all-eligible'||value(r,'order')!=='physical-source'||value(r,'periodMode')!=='exact-filter'||!allData(value(r,'basis'))||value(r.basis,'completeDeclared')!==true||typeof value(r.basis,'unitScaleMapped')!=='boolean')return null;
+ const unit=value(r,'unit'),scale=value(r,'scale'),measure=value(r,'measure'),geography=value(r,'geography'),basis=r.basis.unitScaleMapped?'mapped':'declared',source=value(r,'source'),observations=value(r,'observations'),count=value(r,'categoryCount');
+ if(!units.has(unit)||!scales.has(scale)||value(r,'displayUnit')!==unit+' × '+scale||!allData(source)||value(source,'metricHeader')!==measure||!arr(observations,2,10)||count!==observations.length||!observations.every(allData))return null;
+ if(![measure,value(r,'geographyHeader'),value(r,'periodHeader')].every(displayLabel)||new Set([measure,value(r,'geographyHeader'),value(r,'periodHeader')].map(norm)).size!==3)return null;
+ const total=value(source,'worksheetRows'),excluded=value(source,'excludedOtherGeography');if(!Number.isSafeInteger(total)||total<count||total>500||!Number.isSafeInteger(excluded)||excluded!==total-count)return null;
+ let previous=1;for(const o of observations){const c=value(o,'cell'),n=value(c,'worksheetRow'),otherPeriod=value(o,'excludedOtherPeriod'),otherGeo=value(o,'excludedOtherGeography');if(!allData(c)||!Number.isSafeInteger(n)||n<=previous||n>total+1||!Number.isSafeInteger(otherPeriod)||otherPeriod<0||!Number.isSafeInteger(otherGeo)||otherGeo<0||otherGeo>excluded||otherPeriod+otherGeo+1!==total)return null;previous=n}
+ // Each other-geography row belongs to at most one of the listed literal periods.
+ if(observations.reduce((n,o)=>n+value(o,'excludedOtherGeography'),0)>excluded)return null;
+ return validateSeries({kind:'literal-series',measure,geography,unit,scale,basis,rows:observations.map(o=>({label:value(o,'period'),exactValue:value(o,'displayValue')}))});
+ }catch{return null}}
+// Compare exact decimal rational with a Number's canonical display string even if scientific notation.
+function exactPlotNumber(raw){const n=Number(raw);if(!number(n))return null;const m=/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(String(n));if(!m)return null;const a=raw.split('.'),f=m[3]||'',rawInt=BigInt(a.join('')),rawScale=(a[1]||'').length,v=BigInt(m[1]+m[2]+f),vScale=f.length-Number(m[4]||0),scale=Math.max(rawScale,vScale,0);return rawInt*10n**BigInt(scale-rawScale)===v*10n**BigInt(scale-vScale)?n:null}
+function plotLiteralSeries(payload){try{
+ const p=validateSeries(payload);if(!p)return null;const values=p.rows.map(o=>exactPlotNumber(o.exactValue));if(values.some(v=>v===null))return null;
+ const width=640,height=330,left=105,right=615,top=26,bottom=278,span=bottom-top,lo=Math.min(0,...values),hi=Math.max(0,...values),range=hi-lo,step=(right-left)/values.length;
+ if(!Number.isFinite(range)||range<0||p.rows.some(r=>Array.from(r.label).length*12>step-4))return null;
+ const position=v=>range===0?bottom:bottom-(v-lo)/range*span,zero=position(0),ys=values.map(position);
+ if(!Number.isFinite(zero)||zero<top||zero>bottom||ys.some((y,i)=>!Number.isFinite(y)||y<top||y>bottom||values[i]!==0&&Math.abs(y-zero)<1.5))return null;
+ for(let i=0;i<ys.length;i++)for(let j=0;j<i;j++)if(values[i]!==values[j]&&Math.abs(ys[i]-ys[j])<1.5)return null;
+ const points=Object.freeze(ys.map((y,i)=>Object.freeze({x:left+step*(i+.5),y})));
+ return Object.freeze({width,height,left,right,top,bottom,zero,points});
+ }catch{return null}}
+// Deliberately opted-in grouped-bar display shape; no source data or geometry is transmitted.
+function validateGroupedBar(p){try{if(!keys(p,tableKeys.filter(k=>k!=='mode'))||p.kind!=='grouped-bar')return null;const safe=validateAdvanced({kind:'table',mode:'grouped',measure:p.measure,period:p.period,unit:p.unit,scale:p.scale,basis:p.basis,rows:p.rows});if(!safe)return null;return Object.freeze({kind:'grouped-bar',measure:safe.measure,period:safe.period,unit:safe.unit,scale:safe.scale,basis:safe.basis,rows:safe.rows})}catch{return null}}
+function projectGroupedBarAnswer(r){try{const p=projectAdvancedAnswer(r);if(!p||p.kind!=='table'||p.mode!=='grouped')return null;return validateGroupedBar({kind:'grouped-bar',measure:p.measure,period:p.period,unit:p.unit,scale:p.scale,basis:p.basis,rows:p.rows})}catch{return null}}
+function plotGroupedBar(payload){try{const p=validateGroupedBar(payload);if(!p)return null;const values=p.rows.map(r=>exactPlotNumber(r.exactValue));if(values.some(v=>v===null))return null;const width=640,height=330,left=105,right=615,top=26,bottom=278,span=bottom-top,lo=Math.min(0,...values),hi=Math.max(0,...values),range=hi-lo,step=(right-left)/values.length,barWidth=Math.min(step*.56,42);
+ if(!Number.isFinite(range)||range<0||!Number.isFinite(barWidth)||barWidth<=0||p.rows.some(r=>Array.from(r.label).length*12>step-4))return null;
+ const position=v=>range===0?bottom:bottom-(v-lo)/range*span,zero=position(0),ends=values.map(position);if(!Number.isFinite(zero)||zero<top||zero>bottom||ends.some((y,i)=>!Number.isFinite(y)||y<top||y>bottom||values[i]!==0&&(Math.abs(y-zero)<1.5||values[i]>0&&y>=zero||values[i]<0&&y<=zero)))return null;
+ for(let i=0;i<ends.length;i++)for(let j=0;j<i;j++)if(values[i]!==values[j]&&Math.abs(ends[i]-ends[j])<1.5)return null;
+ const bars=Object.freeze(ends.map((end,i)=>{const center=left+step*(i+.5),x=center-barWidth/2,y=Math.min(end,zero),h=Math.abs(end-zero);return Object.freeze({center,x,y,width:barWidth,height:h,zero:values[i]===0,sign:values[i]===0?'zero':values[i]>0?'positive':'negative'})}));if(bars.some(b=>b.x<left||b.x+b.width>right||b.y<top||b.y+b.height>bottom+1e-9))return null;
+ return Object.freeze({width,height,left,right,top,bottom,zero,bars});}catch{return null}}
 const nonce=v=>typeof v==='string'&&/^[0-9a-f]{32,128}$/.test(v),time=v=>Number.isFinite(v)&&v>=0,origin=v=>{try{const u=new URL(v);return u.origin===v&&(u.protocol==='https:'||u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))}catch{return false}},peerOK=p=>!!p&&(typeof p==='object'||typeof p==='function');
 const event=(e,o,p)=>!!e&&e.origin===o&&e.source===p&&plain(e.data),message=(kind,child,token,seq,payload)=>Object.freeze({protocol,kind,child,token,seq,...(kind==='show'?{payload}: {})}),is=(d,kind,k)=>keys(d,k)&&d.protocol===protocol&&d.kind===kind;
 const helloKeys=['protocol','kind','child'],welcomeKeys=[...helloKeys,'token'],frameKeys=[...welcomeKeys,'seq'];
-function createOperator({origin:o,peer,token,current,now,advanced=false}={}){
- if(!origin(o)||!peerOK(peer)||!nonce(token)||typeof current!=='function'||!time(now)||typeof advanced!=='boolean')throw Error('Invalid audience operator binding');
+function createOperator({origin:o,peer,token,current,now,advanced=false,scoped=false,series=false,groupedBar=false}={}){
+ if(!origin(o)||!peerOK(peer)||!nonce(token)||typeof current!=='function'||!time(now)||(typeof advanced!=='boolean'||typeof scoped!=='boolean'||typeof series!=='boolean'||typeof groupedBar!=='boolean'))throw Error('Invalid audience operator binding');
  let state='waiting',child=null,seq=0,started=now,last=now,shown=null,preview=null;
  const clock=t=>time(t)&&t>=last&&(last=t,true),send=(k,p)=>message(k,child,token,++seq,p),live=w=>{try{return w!=null&&current()===w}catch{return false}},ready=t=>state==='ready'&&clock(t),blank=()=>{shown=null;preview=null;return send('clear')};
  function receive(e,t){if(!clock(t)||!event(e,o,peer)||state==='retired'||t-started>handshakeTTL&&state!=='ready')return null;const d=e.data;
   if(state==='waiting'&&is(d,'hello',helloKeys)&&nonce(d.child)&&d.child!==token){child=d.child;state='welcomed';return Object.freeze({protocol,kind:'welcome',child,token})}
   if(state==='welcomed'&&is(d,'ack',welcomeKeys)&&d.child===child&&d.token===token){state='ready';return null}return null;
  }
- function propose(payload,witness,t){if(!ready(t)||!live(witness)){preview=null;return null}const safe=validate(payload)||(advanced?validateAdvanced(payload):null);if(!safe){preview=null;return null}const ticket=Object.freeze({payload:safe});preview={ticket,witness};return ticket}
+ function propose(payload,witness,t){if(!ready(t)||!live(witness)){preview=null;return null}const safe=validate(payload)||(advanced?validateAdvanced(payload):null)||(scoped?validateScoped(payload):null)||(series?validateSeries(payload):null)||(groupedBar?validateGroupedBar(payload):null);if(!safe){preview=null;return null}const ticket=Object.freeze({payload:safe});preview={ticket,witness};return ticket}
  function publish(ticket,approval,t){if(!ready(t)||ticket!==preview?.ticket||!ticket||!keys(approval,['trusted','confirmed'])||approval.trusted!==true||approval.confirmed!==true||!live(preview.witness))return null;shown=preview.witness;preview=null;return send('show',ticket.payload)}
  function tick(t){if(!ready(t))return null;if(preview&&!live(preview.witness))preview=null;if(shown&&!live(shown))return blank();return send('heartbeat')}
  function clear(t){if(!ready(t)){shown=preview=null;return null}return blank()}
  function retire(t){if(!clock(t))return null;const out=state==='ready'?send('close'):null;state='retired';shown=preview=null;return out}
  return Object.freeze({receive,propose,publish,tick,clear,retire,status:()=>state});
 }
-function createAudience({origin:o,peer,child,now,advanced=false}={}){
- if(!origin(o)||!peerOK(peer)||!nonce(child)||!time(now)||typeof advanced!=='boolean')throw Error('Invalid audience receiver binding');
+function createAudience({origin:o,peer,child,now,advanced=false,scoped=false,series=false,groupedBar=false}={}){
+ if(!origin(o)||!peerOK(peer)||!nonce(child)||!time(now)||(typeof advanced!=='boolean'||typeof scoped!=='boolean'||typeof series!=='boolean'||typeof groupedBar!=='boolean'))throw Error('Invalid audience receiver binding');
  let state='waiting',token=null,seq=0,started=now,last=now,lease=0,display=null;
  const clock=t=>time(t)&&t>=last&&(last=t,true),expire=t=>{if(state==='ready'&&t>=lease||state==='waiting'&&t-started>handshakeTTL){state='retired';display=null;return true}return false};
  function hello(){return state==='waiting'?Object.freeze({protocol,kind:'hello',child}):null}
@@ -101,12 +171,12 @@ function createAudience({origin:o,peer,child,now,advanced=false}={}){
   const broken=()=>{state='retired';display=null;return null};
   if(!data(ds)||!Number.isSafeInteger(ds.value)||ds.value!==seq+1)return broken();
   const dk=own(d,'kind');if(!data(dk))return broken();const kind=dk.value;
-  if(kind==='show'){if(!is(d,'show',[...frameKeys,'payload']))return broken();const safe=validate(d.payload)||(advanced?validateAdvanced(d.payload):null);if(!safe)return broken();display=safe}else if(['heartbeat','clear','close'].includes(kind)&&is(d,kind,frameKeys)){if(kind!=='heartbeat')display=null;if(kind==='close')state='retired'}else return broken();
+  if(kind==='show'){if(!is(d,'show',[...frameKeys,'payload']))return broken();const safe=validate(d.payload)||(advanced?validateAdvanced(d.payload):null)||(scoped?validateScoped(d.payload):null)||(series?validateSeries(d.payload):null)||(groupedBar?validateGroupedBar(d.payload):null);if(!safe)return broken();display=safe}else if(['heartbeat','clear','close'].includes(kind)&&is(d,kind,frameKeys)){if(kind!=='heartbeat')display=null;if(kind==='close')state='retired'}else return broken();
   seq=ds.value;lease=t+ttl;return null;
  }
  function tick(t){if(!clock(t))return null;expire(t);return display}
  function retire(){state='retired';display=null}
  return Object.freeze({hello,receive,tick,retire,status:()=>state,display:()=>display});
 }
-const api=Object.freeze({projectChart,projectAnswer,validate,projectAdvancedAnswer,validateAdvanced,createOperator,createAudience,protocol,ttl,handshakeTTL});if(common)module.exports=api;else root.ChartformPresenterAudienceCore=api;
+const api=Object.freeze({projectChart,projectAnswer,validate,projectAdvancedAnswer,validateAdvanced,projectScopedAnswer,validateScoped,projectSeriesAnswer,validateSeries,plotLiteralSeries,projectGroupedBarAnswer,validateGroupedBar,plotGroupedBar,createOperator,createAudience,protocol,ttl,handshakeTTL});if(common)module.exports=api;else root.ChartformPresenterAudienceCore=api;
 })(globalThis);

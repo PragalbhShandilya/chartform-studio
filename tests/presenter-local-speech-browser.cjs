@@ -26,6 +26,25 @@ await open();assert.deepEqual(await calls(),[]);for(const [status,word] of [['do
 await p.evaluate(()=>Object.defineProperty(window,'SpeechRecognition',{value:undefined,configurable:true}));await probe();assert.match(await st(),/not supported/);assert(await q('showCommandInput').isVisible());await p.evaluate(()=>Object.defineProperty(window,'SpeechRecognition',{value:fakeVoiceClass,configurable:true}));
 await start();assert.deepEqual((await calls()).at(-1),['start',true,'en-IN',false,false,1]);await p.evaluate(()=>fakeVoiceInstances.at(-1).onresult(fakeVoiceResult('interim',false)));assert(await q('showVoiceReview').isHidden());await final('switch to a line chart');assert.equal(await q('showVoiceTranscript').innerText(),'switch to a line chart');assert.equal(await q('showCommandInput').inputValue(),'');assert.equal((await view()).view,'bar');assert(await p.evaluate(()=>navigator.userActivation.isActive));await q('showVoiceUse').evaluate(e=>{e.click();e.onclick({isTrusted:true})});assert.equal(await q('showCommandInput').inputValue(),'');assert(await q('showVoiceReview').isVisible());if(width===320){await q('showVoiceUse').focus();await q('showVoiceUse').press('Enter')}else await q('showVoiceUse').click();assert.equal(await q('showCommandInput').inputValue(),'switch to a line chart');assert.equal((await view()).view,'bar');assert(await q('showVoiceReview').isHidden());await q('showCommandInput').press('Enter');assert.equal((await view()).view,'line');assert.equal((await view()).master,'bar');assert.deepEqual(await snap(),before);
 await open();await start();await q('showVoiceStop').click();assert.match(await st(),/Stopping/);await final('Hey Chartform, switch to a horizontal bar chart');await q('showVoiceUse').click();assert.equal(await q('showCommandInput').inputValue(),'Hey Chartform, switch to a horizontal bar chart');assert.equal((await view()).view,'line');await q('showCommandInput').fill('switch to a horizontal bar chart');await q('showCommandInput').press('Enter');assert.equal((await view()).view,'horizontal');await q('showCommandReset').click();assert.equal((await view()).view,'bar');
+// The mic must respect a partially typed draft and never submit it.
+const draft=q('showCommandInput');
+await draft.fill('switch');await open();await start();await final('to a line chart');
+await q('showVoiceUse').click();
+assert.equal(await draft.inputValue(),'switch to a line chart');
+assert.equal(await draft.evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd)),'to a line chart');
+assert.equal((await view()).view,'bar');
+await open();await start();await final('x'.repeat(100));
+assert(await q('showVoiceUse').isDisabled());
+await q('showVoiceCancel').press('Escape');
+assert(!await q('showVoicePanel').evaluate(e=>e.open));
+assert(await q('showCommandPanel').isVisible());
+assert.equal(await draft.inputValue(),'switch to a line chart');
+await open();await start();
+await p.evaluate(()=>{const r=fakeVoiceInstances.at(-1);window.voiceLate=r.onresult;window.voiceEnd=r.onend});
+await draft.fill('new text');
+await p.evaluate(()=>{voiceLate(fakeVoiceResult('late'));voiceEnd()});
+assert(await q('showVoiceReview').isHidden());assert.equal(await draft.inputValue(),'new text');
+assert.deepEqual(await snap(),before);await draft.fill('');
 await open();await start();await final('x'.repeat(121));assert(await q('showVoiceUse').isDisabled());assert.match(await st(),/too long/);assert.equal(await q('showCommandInput').inputValue(),'');await q('showVoiceCancel').click();
 await start();await p.evaluate(()=>{const r=fakeVoiceInstances.at(-1);window.voiceLate=r.onresult;window.voiceEnd=r.onend});await q('showVoiceCancel').click();await p.evaluate(()=>{voiceLate(fakeVoiceResult('switch to a line chart'));voiceEnd()});assert(await q('showVoiceReview').isHidden());assert.match(await st(),/cancelled/);
 await start();await p.evaluate(()=>fakeVoiceInstances.at(-1).onerror({error:'not-allowed'}));assert.match(await st(),/permission was blocked/);assert(await q('showVoiceStart').isDisabled());assert(await q('showCommandInput').isVisible());
