@@ -222,8 +222,8 @@
   fail('Unsupported workbook precision mode');
  }
  async function selectedTable(x,selection,mode='strict',metricHeader=null,headerInspection=false){
-  const sheet=assertSelection(x,selection),doc=await x.zip.xml(sheet.part);rootCheck(doc,'worksheet',S);
-  if(doc.getElementsByTagNameNS('*','f').length)fail('Formula cells are unsupported, even when cached');
+  const sheet=assertSelection(x,selection),doc=await x.zip.xml(sheet.part),linkedDifference=mode==='linked-subtract-general';rootCheck(doc,'worksheet',S);
+  if(!linkedDifference&&doc.getElementsByTagNameNS('*','f').length)fail('Formula cells are unsupported, even when cached');
   if(doc.getElementsByTagNameNS('*','mergeCells').length)fail('Merged worksheet cells are unsupported');
   checkedChildren(doc,['dimension','sheetViews','sheetFormatPr','cols','sheetData','pageMargins','pageSetup','printOptions','headerFooter','sheetPr']);
   const dimensionsDefault=direct(doc,'sheetFormatPr',S,true),sheetProps=direct(doc,'sheetPr',S,true);
@@ -237,16 +237,18 @@
   const style=await styles(x,mode),sharedPart=relationPart(x,stringType),shared=sharedPart?await x.zip.xml(sharedPart):null;
   if(shared)rootCheck(shared,'sst',S);
   const strings=kids(shared),unique=attr(shared,'uniqueCount'),count=attr(shared,'count');if(strings.length>16000||strings.some(n=>n.localName!=='si'||n.namespaceURI!==S)||unique!=null&&unique!==String(strings.length)||count!=null&&(!unsigned(count)||Number(count)<strings.length))fail('Unsupported or oversized shared string table');
-  const data=[],types=[],equivalent=[],formatEvidence=[];
+  const data=[],types=[],equivalent=[],formatEvidence=[],formulaEvidence=[];
   for(const [r,row] of rows.entries()){
    rootCheck(row,'row',S);const rowOutline=attr(row,'outlineLevel');if(attr(row,'r')!==String(r+1)||hidden(row)||!absentOrFalse(attr(row,'collapsed'))||attr(row,'ht')!==null&&!positive(attr(row,'ht'))||attr(row,'s')!==null&&attr(row,'s')!=='0'||!absentOrFalse(attr(row,'customFormat'))||!attrsOnly(row,['r','spans','s','customFormat','ht','hidden','customHeight','outlineLevel','collapsed','thickTop','thickBot','ph'],descent)||childText(row).trim()||rowOutline!==null&&(!unsigned(rowOutline)||Number(rowOutline)>7)||['customHeight','thickTop','thickBot','ph'].some(k=>attr(row,k)!==null&&!bool(attr(row,k))))fail('Missing, hidden, malformed or custom-styled worksheet row');
    const cells=kids(row),values=[],kind=[];
-   if(cells.length<2||cells.length>maxColumns||r>0&&cells.length!==data[0].length)fail('Worksheet must be a contiguous rectangular A1 table of 2–32 columns');
+   if(cells.length<2||cells.length>maxColumns||linkedDifference&&cells.length!==7||r>0&&cells.length!==data[0].length)fail('Worksheet must be a contiguous rectangular A1 table of 2–32 columns');
    for(const [c,cell] of cells.entries()){
     rootCheck(cell,'c',S);const column=c<26?String.fromCharCode(65+c):'A'+String.fromCharCode(65+c-26);
     if(attr(cell,'r')!==column+(r+1)||attr(cell,'cm')!==null||attr(cell,'vm')!==null||attr(cell,'ph')!==null||!attrsOnly(cell,['r','s','t'])||childText(cell).trim())fail('Missing, duplicate or unsupported worksheet cell identity');
     const cellType=attr(cell,'t'),t=cellType===null?'n':cellType;let value;
-    if(t==='n'){if(!x.numericPrecision)fail('Precision-as-displayed or ambiguous workbook calculation precision is unsupported for numeric data');const fmt=verifiedStyle(cell,'numeric',style,mode);if(mode==='frame-general'&&fmt!==undefined&&fmt!=='0')fail('Same-slide frame refresh requires General numeric worksheet cells only');const v=direct(cell,'v');if(kids(cell).length!==1||!leaf(v))fail('Ambiguous raw numeric cell');value=v.textContent;
+    if(t==='n'){if(!x.numericPrecision)fail('Precision-as-displayed or ambiguous workbook calculation precision is unsupported for numeric data');const fmt=verifiedStyle(cell,'numeric',style,mode);if((mode==='frame-general'||linkedDifference)&&fmt!==undefined&&fmt!=='0')fail(linkedDifference?'General linked formula numeric cells only':'Same-slide frame refresh requires General numeric worksheet cells only');const v=direct(cell,'v');
+     if(linkedDifference&&r>0&&c===4){const f=direct(cell,'f'),parts=kids(cell),formula='C'+(r+1)+'-D'+(r+1);if(parts.length!==2||parts[0]!==f||parts[1]!==v||!leaf(f)||!leaf(v)||f.textContent!==formula||!v.textContent.length)fail('Only the explicit same-row linked subtraction formula with saved cache is supported');value=v.textContent;Revision.parseNumericEdit(value);kind.push('formula-cache');formulaEvidence.push({worksheetRow:r+1,address:column+(r+1),formula,rawCache:value});values.push(value);continue}
+     if(kids(cell).length!==1||!leaf(v))fail('Ambiguous raw numeric cell');value=v.textContent;
      try{Revision.parseNumericEdit(value)}catch(error){
       if(mode!==binary64Mode||r===0||(!headerInspection&&data[0][c]!==metricHeader)||!['2','4'].includes(fmt))throw error;
       const canonical=equivalentFormattedFraction(value,fmt);
@@ -261,7 +263,9 @@
    }
    data.push(values);types.push(kind);
   }
+  if(linkedDifference&&(formulaEvidence.length!==data.length-1||doc.getElementsByTagNameNS('*','f').length!==formulaEvidence.length))fail('Complete exact linked target formula column required');
   const dimensions=direct(doc,'dimension',S,true),last=data[0].length-1,lastColumn=last<26?String.fromCharCode(65+last):'A'+String.fromCharCode(65+last-26);
+  if(linkedDifference&&!dimensions)fail('Exact linked formula worksheet dimensions required');
   if(dimensions&&(!leaf(dimensions,['ref'])||dimensions.textContent.trim()||attr(dimensions,'ref')!=='A1:'+lastColumn+data.length))fail('Worksheet dimension does not match the contiguous source table');
   const headers=data[0],keys=new Set();
   for(const [i,h] of headers.entries()){if(types[0][i]!=='text'||!plainLabel(h)||keys.has(near(h)))fail('Worksheet headers must be unique plain text without ambiguous or invisible characters');keys.add(near(h))}
@@ -271,7 +275,7 @@
   if(!eq(Source.parseCSV(csv),data))fail('Worksheet lexical table cannot be represented exactly');
   // Keep the source lexical table intact. Only explicitly opted-in mapped
   // metric cells are represented canonically for the existing strict CSV engine.
-  if(!equivalent.length)return {data,types,csv,equivalent,...(['plain-number-display-1-4','percent-fraction-9-10'].includes(mode)?{formatEvidence}:{}),selection:{...sheet,sourceSHA256:x.sourceSHA256}};
+  if(!equivalent.length)return {data,types,csv,equivalent,...(linkedDifference?{formulaEvidence}:{}),...(['plain-number-display-1-4','percent-fraction-9-10'].includes(mode)?{formatEvidence}:{}),selection:{...sheet,sourceSHA256:x.sourceSHA256}};
   const canonicalData=data.map(row=>row.slice());
   for(const item of equivalent)canonicalData[item.sourceRecord-1][headers.indexOf(item.sourceColumn)]=item.canonical;
   const canonicalCSV=canonicalData.map(row=>row.map(value=>'"'+value.replace(/"/g,'""')+'"').join(',')).join('\n');
@@ -281,6 +285,13 @@
  async function readSelected(file,selection){const x=await context(file),table=await selectedTable(x,structuredClone(selection));return freeze({selection:table.selection,headers:table.data[0],rows:table.data.slice(1),types:table.types.slice(1)})}
  // Dedicated same-slide prototype source reader: no formatted-fraction opt-in.
  async function readSelectedGeneral(file,selection){const x=await context(file),table=await selectedTable(x,structuredClone(selection),'frame-general');return freeze({selection:table.selection,headers:table.data[0],rows:table.data.slice(1),types:table.types.slice(1)})}
+ // Dedicated neutral profile only. The returned E cells are explicitly
+ // formula-cache evidence, NEVER ordinary numeric rows or computed authority.
+ async function readSelectedLinkedDifference(file,selection){const x=await context(file);if(x.sheets.length!==1||x.sheets[0].selectable!==true)fail('One visible linked formula worksheet required');const selected=assertSelection(x,selection),parts=['[Content_Types].xml','_rels/.rels','xl/workbook.xml','xl/_rels/workbook.xml.rels',selected.part],dirs=['_rels/','xl/','xl/_rels/','xl/worksheets/'];if(parts.some(p=>!x.zip.entries.has(p))||[...x.zip.entries].some(([p,e])=>!parts.includes(p)&&(!dirs.includes(p)||e.size)))fail('Only neutral linked formula package supported');
+  for(const p of parts){const raw=new TextDecoder('utf-8',{fatal:true}).decode(await x.zip.part(p,maxBytes)),body=raw.replace(/^<\?xml version="1\.0"(?: encoding="UTF-8")?(?: standalone="yes")?\?>/i,'');if(/<[!?]/.test(body))fail('Unsupported linked formula XML')}
+  const book=await x.zip.xml(workbookPart);checkedChildren(book,['workbookPr','sheets','calcPr']);const calc=direct(book,'calcPr',S,true),props=direct(book,'workbookPr',S,true);if(calc&&(!leaf(calc,['calcId','fullPrecision','calcMode'])||calc.textContent.trim()||![null,'auto'].includes(attr(calc,'calcMode')))||props&&(!leaf(props,['date1904'])||props.textContent.trim()))fail('Unsupported linked formula calculation settings');
+  const table=await selectedTable(x,structuredClone(selection),'linked-subtract-general');return freeze({selection:table.selection,headers:table.data[0],rows:table.data.slice(1),types:table.types.slice(1),formulaEvidence:table.formulaEvidence})}
+
  // Dedicated raw source number-format witness. Same strict actual direct XF
  // verification and raw lexical values as the existing single-series reader;
  // no binary64 relaxation, display conversion, formula or cached value.
@@ -329,5 +340,5 @@
   if(key<0||metric<0||key===metric||table.types.some(row=>row[key]!=='text'||row[metric]!=='numeric'))fail('Verified worksheet mapping differs from declared columns');
   return freeze({category:{label:mapping.sourceKey,columnIndex:key+1,type:'text'},metric:{label:mapping.sourceMetric,columnIndex:metric+1,type:'numeric',numericMode}});
  }
- const api=Object.freeze({inspect,readSelected,readSelectedGeneral,readSelectedPlainNumberEvidence,readSelectedPercentFractionEvidence,inspectPercentFraction,inspectPrecisionColumns,preview,stageSelection,reviewFingerprint,mappingEvidence,validateApprovalIds:Source.validateApprovalIds});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
+ const api=Object.freeze({inspect,readSelected,readSelectedGeneral,readSelectedLinkedDifference,readSelectedPlainNumberEvidence,readSelectedPercentFractionEvidence,inspectPercentFraction,inspectPrecisionColumns,preview,stageSelection,reviewFingerprint,mappingEvidence,validateApprovalIds:Source.validateApprovalIds});if(common)module.exports=api;else root.PptxNativeWorkbook=api;
 })(globalThis);

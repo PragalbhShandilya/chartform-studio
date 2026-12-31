@@ -38,6 +38,11 @@ function multiReplayFactory(testFactory){
  check(testFactory===undefined&&typeof root.Worker==='function','isolated-dataset-worker-required');
  return ()=>new root.Worker('./datasets-worker.js?v=b4c32e3a654e')
 }
+async function replayStoredCurrent(o,sha,request,guard,selectedName,stored){
+ const recipe=o.m.queryAudit.recipe,t=recipe.tableSources[0],query={...recipe,tableSources:[{path:replayPath,table:t.table,fingerprint:sha}]},result=await request('query',{request:query});guard();
+ check(fields(result,['headers','rows','sources','sourceTables','unmatched','omitted','audit'])&&eq(result.headers,o.m.headers)&&eq(result.rows,o.m.rows)&&eq(result.sources,[selectedName])&&eq(result.sourceTables,[{path:replayPath,table:t.table}])&&result.unmatched===0&&result.omitted===0&&fields(result.audit,['countRows','inputRows','usedRows','missingMeasure','missingGroup','unmatched','operation','measure','group','join','compare','columns','groups','sources'])&&eq(result.audit.sources,[selectedName]),'original-worker-replay-mismatch');
+ const restored={...result.audit,sources:[stored],displayedGroups:result.rows.length,omittedGroups:result.omitted,recipe};check(eq(restored,o.m.queryAudit),'original-worker-replay-audit-mismatch')
+}
 async function exactMultiOriginal(o,guard,runReplay){
  guard();const raw=await nativeRead.call(o.file);guard();check(raw.byteLength===o.size&&root.crypto?.subtle,'original-source-required');
  const sha=[...new Uint8Array(await root.crypto.subtle.digest('SHA-256',raw))].map(v=>v.toString(16).padStart(2,'0')).join('');guard();check(sha===o.expectedSHA,'original-source-bytes-mismatch');
@@ -55,9 +60,7 @@ async function exactMultiOriginal(o,guard,runReplay){
   check(fields(loaded,['tables','skipped'])&&Array.isArray(loaded.tables)&&loaded.tables.length===sheets.length&&Array.isArray(loaded.skipped)&&loaded.skipped.length===0,'original-replay-roster-mismatch');
   const seen=new Set();for(const table of loaded.tables){check(fields(table,['name','columns','count','notices','dateCount'])&&strict.has(table.name)&&!seen.has(table.name)&&eq(table.columns,strict.get(table.name).headers)&&table.count===strict.get(table.name).count&&Array.isArray(table.notices)&&table.notices.length===0&&table.dateCount===0,'original-replay-roster-mismatch');seen.add(table.name)}
   check(seen.size===strict.size&&loaded.tables[t.table].name===selectedName,'original-replay-index-sheet-mismatch');
-  const query={...recipe,tableSources:[{path:replayPath,table:t.table,fingerprint:sha}]},result=await request('query',{request:query});guard();
-  check(fields(result,['headers','rows','sources','sourceTables','unmatched','omitted','audit'])&&eq(result.headers,o.m.headers)&&eq(result.rows,o.m.rows)&&eq(result.sources,[selectedName])&&eq(result.sourceTables,[{path:replayPath,table:t.table}])&&result.unmatched===0&&result.omitted===0&&fields(result.audit,['countRows','inputRows','usedRows','missingMeasure','missingGroup','unmatched','operation','measure','group','join','compare','columns','groups','sources'])&&eq(result.audit.sources,[selectedName]),'original-worker-replay-mismatch');
-  const restored={...result.audit,sources:[stored],displayedGroups:result.rows.length,omittedGroups:result.omitted,recipe};check(eq(restored,o.m.queryAudit),'original-worker-replay-audit-mismatch')
+  await replayStoredCurrent(o,sha,request,guard,selectedName,stored)
  });guard();
  return freeze({sha256:sha,size:o.size,sheet:selected.name,worksheetPart:selected.part,sheetId:selected.sheetId,relationshipId:selected.relationshipId,tableIndex:t.table,visibleSheetCount:sheets.length,replayedOriginal:true})
 }
@@ -84,7 +87,51 @@ function makeSession(readOwner,multi,factory){check(typeof readOwner==='function
  function take(plan,grant){const saved=answer;try{check(saved&&saved.plan===plan&&fields(grant,['approval','rendered'])&&grant.approval===saved.approval&&approvalOK(grant.approval)&&grant.rendered===true&&isCurrent(plan),'fresh-linked-metric-render-required');retire();return freeze({status:'temporary-linked-metric-view',canShow:false,canApply:false,canExport:false,view:plan.view,proof:plan.proof})}catch(e){retire();return held(e?.message)}}
  return Object.freeze({attach,preview,confirm,isCurrent,take,retire,close})
 }
+// Explicit formula-target mode. No ordinary source registry/Answer access;
+// the current literal chart is replayed, the target is independently computed.
+const formulaRoles=['category','periodColumn','current','other','target','unitColumn','scaleColumn'];
+function captureFormula(read){const o=read();check(fields(o,ownerFields),'linked-formula-owner-required');const r=snapshot(o.request),req=r.copy;check(fields(req,[...requestFields,'other','operation'])&&req.operation==='subtract','explicit-linked-subtraction-required');
+ for(const [i,k] of formulaRoles.entries())check(fields(req[k],['header','columnOrdinal'])&&label(req[k].header)&&req[k].columnOrdinal===i+1,'exact-linked-formula-physical-roles-required');check(new Set(formulaRoles.map(k=>near(req[k].header))).size===7,'exact-linked-formula-physical-roles-required');
+ const base=Object.fromEntries(requestFields.map(k=>[k,req[k]])),v=capture(()=>({...o,request:base}),false);
+ return {...v,request:o.request,r:req,requestSignature:r.signature}
+}
+function formulaVerifier(){return common?require('./xlsx-formula-review.js'):root.ChartformCalculatedWorksheetReview}
+async function proveFormula(o,guard,runReplay){guard();const raw=await nativeRead.call(o.file);guard();check(raw.byteLength===o.size&&root.crypto?.subtle,'original-source-required');const sha=[...new Uint8Array(await root.crypto.subtle.digest('SHA-256',raw))].map(v=>v.toString(16).padStart(2,'0')).join('');guard();check(sha===o.expectedSHA,'original-source-bytes-mismatch');
+ const native=new File([raw],replayPath),inventory=await W.inspect(native);guard();const selected=inventory.sheets[0],recipe=o.m.queryAudit.recipe,t=recipe.tableSources[0],stored=t.path+' · '+o.sheet,selectedName=replayPath+' · '+o.sheet;
+ check(inventory.sourceSHA256===sha&&inventory.sheets.length===1&&selected.selectable===true&&selected.name===o.sheet&&t.table===0&&o.m.queryAudit.sources[0]===stored,'original-literal-formula-sheet-required');
+ const table=await W.readSelectedLinkedDifference(native,selected);guard();const req=o.r,n=o.m.rows.length,headers=formulaRoles.map(k=>req[k].header);
+ check(eq(table.selection,selected)&&eq(table.headers,headers)&&table.rows.length===n&&table.types.length===n&&table.formulaEvidence.length===n,'complete-original-formula-cohort-required');
+ const byCategory=new Map(),seen=new Set();let periodKind=null;
+ for(let i=0;i<n;i++){guard();const row=table.rows[i],kind=table.types[i],cell=table.formulaEvidence[i],rowNumber=i+2;
+ check(row.length===7&&kind.length===7&&kind[0]==='text'&&label(row[0])&&kind[2]==='numeric'&&kind[3]==='numeric'&&kind[4]==='formula-cache'&&kind[5]==='text'&&kind[6]==='numeric','typed-linked-formula-roles-required');
+ if(periodKind===null)periodKind=kind[1];check(kind[1]===periodKind&&(periodKind==='text'&&label(row[1])||periodKind==='numeric'&&/^[1-9]\d{3}$/.test(row[1]))&&row[1]===req.period&&row[5]===req.unit&&row[6]===String(req.scale),'linked-formula-mapped-basis-mismatch');const key=near(row[0]);check(!seen.has(key),'ambiguous-linked-formula-category');seen.add(key);
+ check(cell.worksheetRow===rowNumber&&cell.address==='E'+rowNumber&&cell.rawCache===row[4]&&cell.formula==='C'+rowNumber+'-D'+rowNumber,'linked-formula-cell-identity-mismatch');
+ const v=formulaVerifier()?.verifyLinkedDifference(row[2],row[3],cell.rawCache,cell.formula,rowNumber);check(v?.status==='verified-linked-subtraction',v?.reason||'linked-formula-arithmetic-held');
+ byCategory.set(row[0],{category:row[0],currentValue:v.currentValue,targetValue:v.computedValue,currentNumber:v.currentNumber,targetNumber:v.targetNumber,worksheetRow:rowNumber,categoryCell:'A'+rowNumber,periodCell:'B'+rowNumber,currentCell:'C'+rowNumber,otherCell:'D'+rowNumber,targetCell:'E'+rowNumber,unitCell:'F'+rowNumber,scaleCell:'G'+rowNumber})
+ }
+ const rows=[];let changed=0;for(const [category,old] of o.m.rows){const x=byCategory.get(category);check(x&&Object.is(x.currentNumber,old),'current-chart-does-not-match-source');if(!Object.is(old,x.targetNumber))changed++;const {currentNumber,...visible}=x;rows.push(visible)}check(rows.length===byCategory.size&&changed>0,'no-linked-formula-change');
+ // This query is deliberately the original current literal measure. Never query
+ // or trust the target cache through the permissive dataset worker.
+ await runReplay(async request=>{const loaded=await request('load',{path:replayPath,file:native});guard();check(fields(loaded,['tables','skipped'])&&Array.isArray(loaded.tables)&&loaded.tables.length===1&&Array.isArray(loaded.skipped)&&loaded.skipped.length===0,'original-formula-replay-roster-mismatch');const q=loaded.tables[0];check(fields(q,['name','columns','count','notices','dateCount'])&&q.name===selectedName&&eq(q.columns,headers)&&q.count===n&&Array.isArray(q.notices)&&q.notices.length===0&&q.dateCount===0,'original-formula-replay-roster-mismatch');await replayStoredCurrent(o,sha,request,guard,selectedName,stored)});guard();
+ return freeze({source:{sha256:sha,size:o.size,sheet:selected.name,worksheetPart:selected.part,sheetId:selected.sheetId,relationshipId:selected.relationshipId,tableIndex:0,formulaProfile:'same-row-subtract-general',replayedOriginal:true},rows,changed,basis:{unit:req.unit,scale:req.scale,period:req.period,unitScaleMapped:true,completeDeclared:true},currentMetric:req.current.header,targetMetric:req.target.header,otherMetric:req.other.header,categoryHeader:req.category.header,operation:'subtract'})
+}
+function formulaView(o,proof){return freeze({...o.m,headers:[proof.categoryHeader,proof.targetMetric],rows:proof.rows.map(x=>[x.category,x.targetNumber]),title:proof.targetMetric+' by '+proof.categoryHeader,subtitle:proof.basis.period,xTitle:proof.categoryHeader,yTitle:basisText(proof.basis.unit,proof.basis.scale)[1],source:'Temporary locally computed Excel view',sourceNote:'Explicit formula subtraction independently checked against stored cache. Original chart and recipe unchanged.',queryAudit:{temporaryLinkedFormulaMetric:true},link:''})}
+function createLinkedFormulaSession(readOwner,testFactory){check(typeof readOwner==='function','linked-formula-owner-required');const factory=multiReplayFactory(testFactory);let generation=0,bound=null,context=null,attached=null,receipt=null,answer=null,replay=null,closed=false;
+ function retire(){generation++;replay?.close();replay=null;context=receipt=answer=null}
+ function close(){retire();closed=true;bound=attached=null}
+ function guard(c){check(!closed&&context===c&&c.token===generation,'stale-linked-formula');const o=captureFormula(readOwner);check(same(c.owner,o)&&context===c&&c.token===generation,'stale-linked-formula');if(c.approval)check(approvalOK(c.approval),'linked-formula-approval-withdrawn');return o}
+ function install(o,approval=null){check(!closed&&(!bound||same(bound,o)),'stale-linked-formula');if(!bound)bound=o;const c={owner:o,token:generation,approval};context=c;guard(c);return c}
+ async function runReplay(fn){check(!replay,'dataset-replay-already-running');const w=newReplay(factory);replay=w;try{return await fn(w.request)}finally{w.close();if(replay===w)replay=null}}
+ const prove=c=>proveFormula(c.owner,()=>guard(c),runReplay);
+ function fail(t,e){if(t===generation)retire();return held(e?.message)}
+ async function attach(){retire();attached=null;const t=generation;try{const o=captureFormula(readOwner),c=install(o),proof=await prove(c);guard(c);const cat=freeze({status:'linked-formula-source',canShow:false,canApply:false,canExport:false,source:proof.source,rowCount:proof.rows.length,headers:formulaRoles.map(k=>o.r[k].header)});attached={cat,proof};return cat}catch(e){if(t===generation)attached=null;return fail(t,e)}}
+ async function preview(cat){retire();const t=generation;try{check(attached?.cat===cat,'stale-linked-formula-attachment');const o=captureFormula(readOwner),c=install(o),proof=await prove(c);guard(c);check(eq(proof,attached.proof),'fresh-linked-formula-proof-differs');const draft=freeze({status:'linked-formula-review-required',canShow:false,canApply:false,canExport:false,proof,limitations:['Exact original raw bytes, selected physical worksheet and stored current chart replay agree. Every target is independently computed from the explicit same-row subtraction and checked against its saved cache.','Explicit mapped period, unit and scale. Not accounting inference, independent source truth/freshness or evidence of Excel recalculation. Private temporary view only; no export or sharing.']});receipt={o,cat,proof,draft};return draft}catch(e){return fail(t,e)}}
+ async function confirm(draft,approval){const saved=receipt;retire();const t=generation;try{check(saved?.draft===draft&&attached?.cat===saved.cat&&approvalOK(approval),'fresh-linked-formula-approval-required');const c=install(saved.o,approval),proof=await prove(c);guard(c);check(eq(proof,saved.proof),'fresh-linked-formula-proof-differs');const plan=freeze({status:'linked-formula-render-required',canShow:false,canApply:false,canExport:false,view:formulaView(saved.o,proof),proof});answer={plan,c,approval};return plan}catch(e){return fail(t,e)}}
+ function isCurrent(plan){try{check(answer?.plan===plan,'unknown-linked-formula-plan');guard(answer.c);return true}catch{if(answer?.plan===plan)retire();return false}}
+ function take(plan,grant){const saved=answer;try{check(saved?.plan===plan&&fields(grant,['approval','rendered'])&&grant.approval===saved.approval&&approvalOK(grant.approval)&&grant.rendered===true&&isCurrent(plan),'fresh-linked-formula-render-required');retire();return freeze({status:'temporary-linked-formula-view',canShow:false,canApply:false,canExport:false,view:plan.view,proof:plan.proof})}catch(e){retire();return held(e?.message)}}
+ return Object.freeze({attach,preview,confirm,isCurrent,take,retire,close})
+}
 function createSession(readOwner){return makeSession(readOwner,false,null)}
 function createMultiSheetSession(readOwner,testFactory){return makeSession(readOwner,true,multiReplayFactory(testFactory))}
-const api=Object.freeze({createSession,createMultiSheetSession});if(common)module.exports=api;else root.ChartformPresenterLinkedMetricOnly=api;
+const api=Object.freeze({createSession,createMultiSheetSession,createLinkedFormulaSession});if(common)module.exports=api;else root.ChartformPresenterLinkedMetricOnly=api;
 })(globalThis);

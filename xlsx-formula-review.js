@@ -183,8 +183,10 @@ function plainText(value) {
 function number(v, address, decimalProfile) {
   check(v, 'missing-number');
   node(v,'v',[],true);
-  const raw = v.textContent;
-  check(/^-?(?:0|[1-9]\d{0,14})(?:\.\d{1,6})?$/.test(raw),'numeric-lexeme');
+  return numberLexeme(v.textContent,address,decimalProfile);
+}
+function numberLexeme(raw,address,decimalProfile){
+  check(typeof raw==='string'&&/^-?(?:0|[1-9]\d{0,14})(?:\.\d{1,6})?$/.test(raw),'numeric-lexeme');
   const [whole,frac=''] = raw.split('.');
   const micros = BigInt(whole + frac.padEnd(6,'0'));
   check(!(micros === 0n && raw.startsWith('-')), 'negative-zero');
@@ -224,14 +226,27 @@ function checkRow(cells, r, operation, decimalProfile, label) {
     check(decimalProfile && c.micros !== 0n,'zero-denominator');
     check((b.micros*1000000n) % c.micros === 0n,'inexact-ratio-micros');
   }
-  const micros = multiply ? product/1000000n : divide ? b.micros*1000000n/c.micros : sub ? b.micros-c.micros : b.micros+c.micros;
-  const computed = multiply ? b.evidence.value*c.evidence.value : divide ? b.evidence.value/c.evidence.value : sub ? b.evidence.value-c.evidence.value : b.evidence.value+c.evidence.value;
+  const linear=multiply||divide?null:linearArithmetic(b,c,sub);
+  const micros = multiply ? product/1000000n : divide ? b.micros*1000000n/c.micros : linear.micros;
+  const computed = multiply ? b.evidence.value*c.evidence.value : divide ? b.evidence.value/c.evidence.value : linear.computed;
   if (multiply || divide) check(Number.isFinite(computed) && !Object.is(computed,-0) &&
     (computed !== 0 || micros === 0n), divide ? 'ratio-range' : 'product-range');
   check(cache.micros === micros,'stale-cache');
   check(Object.is(computed,cache.evidence.value),'binary64-disagreement');
   return { label, labelAddress:'A'+r, address, formula, precedents:[b.evidence,c.evidence],
     cache:cache.evidence, recomputed:computed, ...(decimalProfile ? {decimalMicros:String(micros)} : {ticks64:String(micros / 15625n)}) };
+}
+
+function linearArithmetic(b,c,subtract){return {micros:subtract?b.micros-c.micros:b.micros+c.micros,computed:subtract?b.evidence.value-c.evidence.value:b.evidence.value+c.evidence.value}}
+// Same exact bounded lexical/decimal/binary64 arithmetic as the established
+// worksheet review, with no XML parsing, file access or formula execution.
+// The caller must independently prove every original physical formula cell.
+function verifyLinkedDifference(currentRaw,otherRaw,cacheRaw,formula,row){
+ try{check(Number.isSafeInteger(row)&&row>=2&&row<=11&&formula==='C'+row+'-D'+row,'unexpected-formula');
+ const b=numberLexeme(currentRaw,'C'+row,true),c=numberLexeme(otherRaw,'D'+row,true),cache=numberLexeme(cacheRaw,'E'+row,true),{micros,computed}=linearArithmetic(b,c,true);
+ check(cache.micros===micros,'stale-cache');check(Object.is(computed,cache.evidence.value),'binary64-disagreement');
+ return freeze({status:'verified-linked-subtraction',canApply:false,currentValue:String(b.evidence.value),computedValue:String(computed),currentNumber:b.evidence.value,targetNumber:computed});
+ }catch(error){return Object.freeze({status:'held',canApply:false,reason:safeReason(error)})}
 }
 
 function worksheet(root, request, sheetjs) {
@@ -510,6 +525,6 @@ async function browserResidual(source, request) {
     return receipt.audit;
   } finally { worker.terminate(); }
 }
-const api = Object.freeze({inspectReview,review,reviewMultiplication,reviewRatio});
+const api = Object.freeze({inspectReview,review,reviewMultiplication,reviewRatio,verifyLinkedDifference});
 if (common) module.exports = api; else root.ChartformCalculatedWorksheetReview = api;
 })(globalThis);
