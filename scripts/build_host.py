@@ -168,6 +168,8 @@ CLIENT_ASSETS = (
     "long-data-pivot-ui.js",
     "wide-report.js",
     "wide-report-ui.js",
+    "excel-mini-report.js",
+    "excel-mini-report-ui.js",
     "wide-report-refresh.js",
     "wide-report-refresh-ui.js",
     "snapshot-coverage.js",
