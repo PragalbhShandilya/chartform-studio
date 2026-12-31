@@ -6950,7 +6950,7 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
   const answer=localCagr(prompt,newSlide,state);
   if(answer)return answer;
  }
- if(ChartformTwoSourceReconcile.requested(prompt))return 'Use Reconcile two local files to choose both raw CSV or General XLSX sources and verify exact rows locally. No data was sent to AI.';
+ if(ChartformTwoSourceReconcile.requested(prompt))return 'Local file reconciliation is no longer available. No data was sent to AI.';
  if(ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other')return explicitFilterAssistant(prompt,signal,newSlide);
  if(ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other')return explicitAggregateAssistant(prompt,signal,newSlide);
  if(ChartformExplicitSort.intent(prompt,state.headers).kind!=='other')return explicitSortAssistant(prompt,signal,newSlide);
@@ -7702,7 +7702,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   const answer=localCagr(prompt,newSlide,before);
   if(answer)return answer;
  }
- if(ChartformTwoSourceReconcile.requested(prompt))return 'Use Reconcile two local files for a verified local comparison. No data was sent to AI.';
+ if(ChartformTwoSourceReconcile.requested(prompt))return 'Local file reconciliation is no longer available. No data was sent to AI.';
  if(ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other')return explicitFilterAssistant(prompt,signal,newSlide,before);
  if(ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other')return explicitAggregateAssistant(prompt,signal,newSlide,before);
  if(ChartformExplicitSort.intent(prompt,state.headers).kind!=='other')return explicitSortAssistant(prompt,signal,newSlide,before);
@@ -9301,7 +9301,7 @@ $('aiForm').onsubmit=async event=>{
   setAITaskProgress(label,sources,task);
  };
  try{
-  const reply=attachment&&typeof chartCagrAnswer==='function'&&chartCagrAnswer(prompt,null)?'Remove the image attachment and choose the exact current chart for a local CAGR. No CAGR was calculated.':attachment&&ChartformTwoSourceReconcile.requested(prompt)?'Choose two local CSV or General XLSX files in Reconcile two local files. No data was sent to AI.':attachment&&ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local unit scale. No chart changes were made.':attachment&&ChartformRatioIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local ratio. No chart changes were made.':attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
+  const reply=attachment&&typeof chartCagrAnswer==='function'&&chartCagrAnswer(prompt,null)?'Remove the image attachment and choose the exact current chart for a local CAGR. No CAGR was calculated.':attachment&&ChartformTwoSourceReconcile.requested(prompt)?'Local file reconciliation is no longer available. No data was sent to AI.':attachment&&ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local unit scale. No chart changes were made.':attachment&&ChartformRatioIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local ratio. No chart changes were made.':attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
   if(state!==before){aiHasResult=true;aiChartDismissed=false;}
   chatMessage('assistant',reply,true,research,checks);
   if(attachment&&aiImage===attachment&&state!==before)setAIImage(null);
@@ -9353,6 +9353,10 @@ $('floatingPromptForm').onsubmit=event=>{
   $('promptForm').requestSubmit();
  }
 };
+$('floatingPrompt').addEventListener('keydown',event=>{
+ if(!event.isTrusted||event.key!=='Enter'||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey||event.isComposing||event.keyCode===229)return;
+ event.preventDefault();if(!event.repeat&&!assistantRequest&&event.currentTarget.value.trim())$('floatingPromptForm').requestSubmit();
+});
 let introSubmission=false,assistantRequest=null;
 $('cancelRequest').onclick=()=>assistantRequest?.abort();
 // Both homepage composers submit through the same AI form. Keep the
@@ -9498,8 +9502,15 @@ window.visualViewport?.addEventListener('resize',updateStudioChatViewport);
 window.visualViewport?.addEventListener('scroll',updateStudioChatViewport);
 const chatTriggers=[$('openChat'),$('mobileChat')];
 let lastChatTrigger,chatOpen=false,chatAnimation=null;
+function placeStudioVoiceHost(open){
+ const host=$('studioConversationVoiceHost'),send=$(open?'generate':'floatingSend');
+ if(host&&send&&host.nextElementSibling!==send){
+  globalThis.ChartformConversationLocalSpeech?.cancel('studio');
+  send.before(host);
+ }
+}
 function setChatOpen(open,restoreFocus=false){
- if(!open)globalThis.ChartformConversationLocalSpeech?.cancel('studio');
+ if(chatOpen!==open||!open)globalThis.ChartformConversationLocalSpeech?.cancel('studio');
  if(chatOpen===open)return;
  const panel=$('chatPanel');
  const composer=$('floatingPromptForm');
@@ -9507,6 +9518,7 @@ function setChatOpen(open,restoreFocus=false){
  const starting=interrupted?{opacity:interrupted.opacity,transform:interrupted.transform}:null;
  if(chatAnimation){chatAnimation.cancel();chatAnimation=null}
  chatOpen=open;
+ placeStudioVoiceHost(open);
  for(const button of chatTriggers)button.setAttribute('aria-expanded',open);
  panel.inert=!open;
  const animate=typeof panel.animate==='function'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -18952,7 +18964,8 @@ document.addEventListener('DOMContentLoaded',()=>{
  const speech=globalThis.ChartformConversationLocalSpeech;if(!speech)return;
  const scope=()=>[location.hash,aiChatId,activeSlide,state];
  speech.mount({key:'ai',host:$('aiConversationVoiceHost'),input:$('aiPrompt'),scope,current:()=>location.hash==='#ai'&&!$('aiView').hidden&&!assistantRequest&&!$('deckShow').open});
- speech.mount({key:'studio',host:$('studioConversationVoiceHost'),input:$('prompt'),scope,current:()=>location.hash==='#studio'&&chatOpen&&!$('chatPanel').hidden&&!$('chatPanel').inert&&!assistantRequest&&!$('deckShow').open});
+ placeStudioVoiceHost(chatOpen);
+ speech.mount({key:'studio',host:$('studioConversationVoiceHost'),input:$('prompt'),alternateInput:$('floatingPrompt'),scope:()=>[...scope(),chatOpen],current:()=>location.hash==='#studio'&&!$('studioView').hidden&&!assistantRequest&&!$('deckShow').open&&(chatOpen?!$('chatPanel').hidden&&!$('chatPanel').inert:!$('floatingPromptForm').inert&&$('floatingPromptForm').getClientRects().length>0)});
  // Homepage dictation is the same private draft-only component. The existing
  // submit handlers still own explicit navigation and any hosted AI request.
  for(const key of ['intro','finish']){

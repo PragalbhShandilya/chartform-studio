@@ -10,8 +10,11 @@ const message={
  starting:'Starting microphone. Stop or Cancel at any time.',listening:'Listening locally for one short utterance. Stop or Cancel at any time.',stopping:'Stopping microphone and waiting for final transcript…',
  'permission-blocked':'Microphone permission was blocked. Type instead.','service-blocked':'Local speech service was blocked. Type instead.','microphone-unavailable':'Microphone is unavailable. Type instead.','local-service-error':'Local recognition failed. No remote fallback is used. Type instead.','no-result':'No final speech result. Check support again or type.','ambiguous-result':'Ambiguous speech result. Check support again or type.',timeout:'Speech timed out. No transcript was retained.',cancelled:'Speech input cancelled. No transcript retained.',inactive:'The conversation or draft changed. Speech was cancelled.','display-error':'Voice controls could not display safely. Type instead.',review:'Add the transcript, then edit the selected words before sending.',consumed:'Transcript added to the typed draft, not sent.'
 };
-function mount({key,host,input,current,scope}){
+function mount({key,host,input,alternateInput,current,scope}){
  if(controllers.has(key)||!(host instanceof HTMLElement)||!(input instanceof HTMLTextAreaElement)||typeof current!=='function'||typeof scope!=='function')return;
+ const inputs=[input];
+ if(alternateInput instanceof HTMLTextAreaElement&&alternateInput!==input)inputs.push(alternateInput);
+ const draft=()=>inputs.find(field=>field.form===host.closest('form'))||input;
  const prefix=key+'ConversationVoice';host.classList.add('conversation-voice-shell');
  host.innerHTML='<details><summary id="'+prefix+'Heading" aria-label="Dictate locally" title="Dictate locally"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/></svg><span class="cv-accessible-label">Dictate locally</span></summary><div class="conversation-voice-popover" aria-label="Local voice input"><header><strong>Dictate locally</strong><button type="button" data-cv="close" aria-label="Close voice input" title="Close voice input">×</button></header><p class="cv-privacy">Review your words before sending.</p><div class="conversation-voice-row cv-setup" data-cv="setup"><span data-cv="language" class="voice-browser-language"></span><button type="button" data-cv="check">Check support</button></div><p data-cv="status" tabindex="-1" role="status" aria-live="polite"></p><div class="cv-listening" data-cv="live" hidden><span class="local-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>Listening locally</span><output data-cv="elapsed" aria-label="Elapsed listening time" aria-live="off">0:00</output></div><button data-cv="prepare" type="button" hidden disabled>Prepare local language</button><label class="conversation-voice-consent" data-cv="consentRow" hidden><input data-cv="consent" type="checkbox" disabled>Allow one short microphone session</label><div data-cv="review" hidden><p data-cv="transcript" aria-label="Recognized transcript"></p></div><div class="conversation-voice-row cv-actions"><button data-cv="back" type="button" hidden>Back to draft</button><button data-cv="start" type="button" disabled hidden>Speak</button><button data-cv="stop" type="button" disabled hidden>Stop</button><button data-cv="cancel" type="button" disabled hidden>Cancel</button><button data-cv="use" hidden type="button"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg> Use transcript</button></div></div></details>';
  const details=host.querySelector('details'),heading=host.querySelector('summary'),headingLabel=heading.querySelector('.cv-accessible-label'),popover=host.querySelector('.conversation-voice-popover'),q=name=>host.querySelector('[data-cv="'+name+'"]');details.id=prefix;
@@ -22,7 +25,7 @@ function mount({key,host,input,current,scope}){
  // visible viewport. In very little space the sheet can cover the input.
  function place(){
   if(!details.open||!topLayer)return;
-  const r=heading.getBoundingClientRect(),form=input.closest('form')?.getBoundingClientRect()||r;
+  const r=heading.getBoundingClientRect(),form=draft().closest('form')?.getBoundingClientRect()||r;
   const v=window.visualViewport,x=v?.offsetLeft||0,y=v?.offsetTop||0;
   const width=v?.width||innerWidth,height=v?.height||innerHeight;
   const w=Math.min(340,Math.max(0,width-24)),above=form.top-y-20,below=y+height-form.bottom-20;
@@ -42,9 +45,9 @@ function mount({key,host,input,current,scope}){
  function openPopover(){if(topLayer&&!popover.matches(':popover-open'))try{popover.showPopover()}catch{}place()}
  function closePopover(){if(topLayer&&popover.matches(':popover-open'))try{popover.hidePopover()}catch{}}
  function elapsed(){if(started===null)return;const n=Math.floor(Math.max(0,performance.now()-started)/1000);if(n===seconds)return;seconds=n;q('elapsed').textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
- function allowed(){try{return current()===true&&document.visibilityState==='visible'&&details.open&&input.isConnected&&!input.disabled&&input.getClientRects().length>0}catch{return false}}
- function match(o){try{const now=scope();return owner===o&&allowed()&&input.value===o.draft&&preferred()===o.language&&now.length===o.scope.length&&now.every((x,i)=>x===o.scope[i])}catch{return false}}
- function append(text){return input.value+(input.value?'\n':'')+text}
+ function allowed(){try{return current()===true&&document.visibilityState==='visible'&&details.open&&draft().isConnected&&!draft().disabled&&draft().getClientRects().length>0&&draft().form===host.closest('form')}catch{return false}}
+ function match(o){try{const now=scope();return owner===o&&allowed()&&draft()===o.input&&draft().value===o.draft&&preferred()===o.language&&now.length===o.scope.length&&now.every((x,i)=>x===o.scope[i])}catch{return false}}
+ function append(text){const field=draft();return field.value+(field.value?'\n':'')+text}
  function paint(s){
   const focused=document.activeElement;
   if(s.status==='idle'&&details.open&&!root.ChartformPresenterLocalSpeech?.supportsLocal({SpeechRecognition:root.SpeechRecognition,secureContext:root.isSecureContext}))s={...s,status:'local-unsupported'};
@@ -61,7 +64,7 @@ function mount({key,host,input,current,scope}){
   q('check').disabled=!language||active||preparing||s.status==='checking';q('consent').disabled=!ready;if(!ready){q('consent').checked=false;if(owner)owner.consent=false;}
   q('start').disabled=!ready||!q('consent').checked||owner?.consent!==true;q('stop').disabled=!s.canStop;q('cancel').disabled=!(active||ready||review||preparing||s.status==='checking');
   q('use').hidden=!review;q('review').hidden=!review;q('transcript').textContent=review?s.transcript:'';
-  q('use').disabled=!review||input.maxLength<0||append(s.transcript).length>input.maxLength;
+  q('use').disabled=!review||draft().maxLength<0||append(s.transcript).length>draft().maxLength;
   if(review&&q('use').disabled)q('status').textContent='The full transcript would exceed the draft limit. Nothing was added; type or shorten it manually.';
   if(details.open&&popover.contains(focused)&&focused.closest('[hidden]'))q('status').focus();
  }
@@ -72,7 +75,7 @@ function mount({key,host,input,current,scope}){
  }
  function watch(o){if(owner!==o)return;if(!match(o)){clear(false,preferred()!==o.language?'language-changed':'inactive');return}elapsed();frame=requestAnimationFrame(()=>watch(o))}
  details.addEventListener('toggle',()=>{if(details.open){paint({status:'idle',canStart:false,canStop:false,canReview:false,transcript:''});openPopover()}else{closePopover();clear(false)}});
- q('back').onclick=event=>{if(!(event instanceof Event)||event.isTrusted!==true||!allowed()||host.dataset.phase!=='local-unsupported')return;clear(true);input.focus({preventScroll:true})};
+ q('back').onclick=event=>{if(!(event instanceof Event)||event.isTrusted!==true||!allowed()||host.dataset.phase!=='local-unsupported')return;clear(true);draft().focus({preventScroll:true})};
  q('close').onclick=()=>{clear(true);heading.focus({preventScroll:true})};
  document.addEventListener('pointerdown',e=>{if(details.open&&!host.contains(e.target))clear(true)});
  window.addEventListener('resize',queuePlace);
@@ -83,7 +86,7 @@ function mount({key,host,input,current,scope}){
  root.addEventListener('languagechange',()=>{if(details.open)clear(false,'language-changed')});
  q('check').onclick=event=>{
   if(!(event instanceof Event)||event.isTrusted!==true||!allowed())return;const language=preferred();if(!language)return;clear(false);
-  const o={language,draft:input.value,scope:scope().slice(),adapter:null,consent:false};owner=o;
+  const field=draft(),o={language,input:field,draft:field.value,scope:scope().slice(),adapter:null,consent:false};owner=o;
   o.adapter=root.ChartformPresenterLocalSpeech.create({SpeechRecognition:root.SpeechRecognition,secureContext:root.isSecureContext,current:()=>match(o),userActivation:()=>navigator.userActivation?.isActive===true,onChange:s=>{if(owner===o)paint(s)}});
   o.adapter.probe(language);watch(o);
  };
@@ -95,14 +98,16 @@ function mount({key,host,input,current,scope}){
  q('stop').onclick=()=>owner?.adapter.stop();
  q('cancel').onclick=()=>clear(false,'cancelled');
  q('use').onclick=event=>{
-  const o=owner;if(!(event instanceof Event)||event.isTrusted!==true||!o||!match(o))return;const text=o.adapter.snapshot().transcript,combined=append(text);
-  if(input.maxLength<0||combined.length>input.maxLength)return;
+  const o=owner;if(!(event instanceof Event)||event.isTrusted!==true||!o||!match(o))return;const field=draft(),text=o.adapter.snapshot().transcript,combined=append(text);
+  if(field.maxLength<0||combined.length>field.maxLength)return;
   const transcript=o.adapter.takeTranscript({approved:true,transcript:text});if(transcript===null)return;
-  clear(true,'consumed');input.value=combined;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus({preventScroll:true});
-  input.setSelectionRange(combined.length-transcript.length,combined.length);
+  clear(true,'consumed');field.value=combined;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus({preventScroll:true});
+  field.setSelectionRange(combined.length-transcript.length,combined.length);
  };
- input.addEventListener('input',()=>{if(owner)clear(false,'inactive')});
- input.closest('form')?.addEventListener('submit',()=>clear(true),true);
+ for(const field of inputs){
+  field.addEventListener('input',()=>{if(owner)clear(false,'inactive')});
+  field.form?.addEventListener('submit',()=>clear(true),true);
+ }
  controllers.set(key,()=>clear(true));clear(true);
 }
 function cancel(key){controllers.get(key)?.()}

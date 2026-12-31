@@ -947,7 +947,6 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 #aiView .ai-workspace:has(.ai-result[hidden]){grid-template-columns:minmax(0,760px);justify-content:center}
 #aiView .ai-workspace-tools,#aiView.ai-empty .ai-workspace-tools{position:static;inset:auto;width:100%;max-width:760px;height:auto;flex-direction:row;align-items:center;gap:8px;margin:0 auto 14px;padding:0;background:transparent;z-index:1;border-radius:0}
 #aiView .ai-workspace-tools #aiOpenChats{width:44px;min-width:44px;height:44px}
-#aiView #openTwoSourceAI{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin-inline-start:auto;padding:0 11px;font-size:13px;white-space:nowrap;color:var(--text)}
 #aiView #aiShowResult:not([hidden]){min-height:44px;padding:0 12px}
 #aiView.ai-empty .ai-conversation{position:relative;justify-content:center;padding:58px 0 clamp(30px,8vh,90px)}
 #aiView.ai-empty .ai-workspace-tools{position:absolute;top:0;left:0;right:0}
@@ -994,7 +993,7 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 .cv-listening output{margin-left:auto;font-variant-numeric:tabular-nums}
 .conversation-voice-shell [data-cv="use"]{font-weight:600}
 .conversation-voice-shell [hidden]{display:none!important}
-@media(max-width:560px){#aiView.ai-empty .ai-workspace{padding:12px 16px 14px}#aiView.ai-empty .ai-conversation{padding:54px 0 20px}#aiView .ai-workspace-tools,#aiView.ai-empty .ai-workspace-tools{gap:6px}#aiView #openTwoSourceAI{font-size:12px;padding:0 8px}#aiView .ai-chat-card #aiForm{padding:8px 10px;border-radius:18px}#aiView #aiForm #aiOutputMode{font-size:12px;max-width:100%;padding-left:4px!important}#chatPanel #promptForm{margin-inline:8px}}
+@media(max-width:560px){#aiView.ai-empty .ai-workspace{padding:12px 16px 14px}#aiView.ai-empty .ai-conversation{padding:54px 0 20px}#aiView .ai-workspace-tools,#aiView.ai-empty .ai-workspace-tools{gap:6px}#aiView .ai-chat-card #aiForm{padding:8px 10px;border-radius:18px}#aiView #aiForm #aiOutputMode{font-size:12px;max-width:100%;padding-left:4px!important}#chatPanel #promptForm{margin-inline:8px}}
 @media(max-height:550px){#aiView.ai-empty .ai-workspace{overflow:auto}#aiView.ai-empty .ai-conversation{justify-content:flex-start;padding-top:60px;padding-bottom:12px;min-height:260px}}
 
 /* Keep the draft visible below the anchored voice panel; no clipped language label. */
@@ -1172,3 +1171,35 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 /* Two exact report chart actions, with the old literal controls on demand. */
 #showMiniReportView .mini-report-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}#deckShow #showMiniReportView .mini-report-quick-actions button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;min-height:58px;min-width:0;width:100%;padding:7px 10px;gap:3px}#showMiniReportView .mini-report-quick-actions span{font-weight:600;overflow-wrap:anywhere}#showMiniReportView .mini-report-quick-actions small{font-size:11px;color:#c7c7d0;overflow-wrap:anywhere}#showMiniReportView .mini-report-selected{padding:8px 10px;border:1px solid #ffffff24;border-radius:8px;color:#e0e3ff;background:#222229}#showMiniReportView [data-mrv=edit]>summary{padding:6px 0;font-size:12px;color:#c7c7d0}
 @media(max-width:430px){#showMiniReportView .mini-report-quick-actions{grid-template-columns:1fr}}
+
+/* AI conversation stays readable with a tall draft and a visible result.
+   Phones and short tablets scroll the two complete panes, rather than
+   allowing the composer to overlap the chart in two fixed-height tracks. */
+#aiView .ai-chat-card #aiForm{min-width:0}
+#aiView #aiForm #aiPrompt:focus-visible{outline:none}
+#aiView .ai-chat-card #aiForm:focus-within{outline:2px solid var(--ui-focus,#d5eaff);outline-offset:2px}
+#aiView .ai-workspace:has(.ai-result:not([hidden])) .ai-chat-card{max-width:none}
+@media(max-width:850px){
+ #aiView .ai-workspace:has(.ai-result:not([hidden])){overflow-y:auto;overscroll-behavior:contain;grid-template-rows:minmax(380px,1fr) minmax(280px,1fr);align-content:start}
+ #aiView .ai-workspace:has(.ai-result:not([hidden])) .ai-chat-box{min-height:76px}
+ #aiView .ai-workspace:has(.ai-result:not([hidden])) .ai-conversation{height:auto}
+}
+@media(max-width:440px){
+ #aiView .ai-workspace:has(.ai-result:not([hidden])){grid-template-rows:minmax(430px,1fr) minmax(280px,1fr)}
+}
+
+/* One Studio mic host follows the active composer, beside its actual Send.
+   The stage retains the original compact textbox when the drawer is closed. */
+#studioView #floatingPromptForm{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;align-items:center;gap:6px;padding:6px 8px}
+#studioView #floatingPromptForm #openChat{grid-column:1;grid-row:1;width:44px;min-width:44px;height:44px;min-height:44px;padding:0}
+#studioView #floatingPromptForm #floatingPrompt{grid-column:2;grid-row:1;min-width:0;width:100%;min-height:44px;height:44px;line-height:22px;padding:10px 4px;resize:none;overflow-y:auto;margin:0;background:transparent;border:0;font-size:14px;scrollbar-width:thin}
+#studioView #floatingPromptForm #studioConversationVoiceHost{grid-column:3;grid-row:1}
+#studioView #floatingPromptForm #floatingSend{grid-column:4;grid-row:1;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border-radius:12px;font:500 24px/1 system-ui;color:#110f17;background:linear-gradient(120deg,#bbd8ff,#e2caff 55%,#ffceb1)}
+#studioView #floatingPromptForm:focus-within{border-color:var(--ui-focus,#d5eaff)}
+#studioView #floatingPromptForm #floatingPrompt:focus-visible{outline:2px solid var(--ui-focus,#d5eaff);outline-offset:-2px}
+#studioView:not(.studio-chat-open):not(.full-data) .stage{padding-bottom:82px}
+@media(max-width:560px){
+ #studioView:not(.studio-chat-open):not(.full-data) .stage{padding-bottom:124px}
+ #studioView #floatingPromptForm #floatingPrompt{grid-column:1/-1;grid-row:1}
+ #studioView #floatingPromptForm :is(#openChat,#studioConversationVoiceHost,#floatingSend){grid-row:2}
+}
