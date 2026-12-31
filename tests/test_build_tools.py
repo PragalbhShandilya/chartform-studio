@@ -2,6 +2,7 @@
 """Regression checks for asset versioning and the self-contained hosting Worker."""
 
 import hashlib
+import json
 import subprocess
 import sys
 import tempfile
@@ -11,8 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from build_host import build, bundle_ai
-from version_assets import VERSIONED_ASSETS
+from build_host import CLIENT_ASSETS, build, bundle_ai
+from version_assets import VERSIONED_ASSETS, AUDIENCE_ASSETS
 
 
 class VersionAssetsTests(unittest.TestCase):
@@ -33,6 +34,11 @@ class VersionAssetsTests(unittest.TestCase):
             for name in VERSIONED_ASSETS:
                 (root / name).parent.mkdir(exist_ok=True)
                 (root / name).write_bytes(b"// Bytes to hash\r\n")
+            for name in AUDIENCE_ASSETS:
+                (root / name).write_bytes(b"// Audience bytes\r\n")
+            audience_path = root / "presenter-audience.html"
+            audience_html = b'<script src="./presenter-audience-window.js?v=old"></script>\r\n'
+            audience_path.write_bytes(audience_html)
             (root / "studio-recovery.js").write_bytes(recovery)
             linked_worker = b"importScripts('./aggregate-arithmetic.js', './metric-formulas.js', './metric-dependencies.js');\r\n"
             (root / "metric-dependencies-worker.js").write_bytes(linked_worker)
@@ -40,10 +46,21 @@ class VersionAssetsTests(unittest.TestCase):
             (root / "metric-dependencies.js").write_bytes(dependency)
 
 
-            html = b'<script src="./app.js?v=old"></script>\r\n<script src="./statistics.js"></script>\r\n'
+            formula_path = root / "xlsx-formula-review.js"
+            formula = (
+                b"const browserWorkerUrl = './metric-dependencies-worker.js?v=old';\r\n"
+                b"const example = './metric-dependencies-worker.js?v=untouched';\r\n"
+            )
+            formula_path.write_bytes(formula)
+            html = (
+                b'<script src="./app.js?v=old"></script>\r\n'
+                b'<script src="./statistics.js"></script>\r\n'
+                b'<script src="./xlsx-formula-review.js?v=old"></script>\r\n'
+            )
             app = (
                 b"new Worker('./datasets-worker.js?v=old');\r\n"
-                b"new Worker('./metric-dependencies-worker.js?v=old');\r\n"
+                b" workerUrl:'./metric-dependencies-worker.js?v=old'});\r\n"
+                b"const example = './metric-dependencies-worker.js?v=untouched';\r\n"
                 b"// BEGIN INFOGRAPHIC ENGINE\nold infographic\n// END INFOGRAPHIC ENGINE\r\n"
                 b"// BEGIN RECOVERY FALLBACK\nold recovery\n// END RECOVERY FALLBACK\r\n"
             )
@@ -58,8 +75,12 @@ class VersionAssetsTests(unittest.TestCase):
             self.assertEqual(html_path.read_bytes(), html)
             self.assertEqual(app_path.read_bytes(), app)
             self.assertEqual((root / "metric-dependencies-worker.js").read_bytes(), linked_worker)
+            self.assertEqual(formula_path.read_bytes(), formula)
+            self.assertEqual(audience_path.read_bytes(), audience_html)
 
             subprocess.run(command, check=True, capture_output=True)
+            audience_version = hashlib.sha256((root / "presenter-audience-window.js").read_bytes()).hexdigest()[:12].encode()
+            self.assertEqual(audience_path.read_bytes(), audience_html.replace(b"v=old", b"v="+audience_version))
             worker_version = hashlib.sha256(worker).hexdigest()[:12].encode()
             expected_linked = linked_worker
             for name in ("aggregate-arithmetic.js", "metric-formulas.js", "metric-dependencies.js"):
@@ -69,7 +90,8 @@ class VersionAssetsTests(unittest.TestCase):
             self.assertEqual((root / "metric-dependencies-worker.js").read_bytes(), expected_linked)
             expected_app = (
                 b"new Worker('./datasets-worker.js?v=" + worker_version + b"');\r\n"
-                b"new Worker('./metric-dependencies-worker.js?v=" + linked_version + b"');\r\n"
+                b" workerUrl:'./metric-dependencies-worker.js?v=" + linked_version + b"'});\r\n"
+                b"const example = './metric-dependencies-worker.js?v=untouched';\r\n"
                 b"// BEGIN INFOGRAPHIC ENGINE\n" + formulas + b"\n" + infographics
                 + b"\n// END INFOGRAPHIC ENGINE\r\n"
                 b"// BEGIN RECOVERY FALLBACK\n{\nconst recoveryAPI=()=>{};\r\n"
@@ -80,6 +102,12 @@ class VersionAssetsTests(unittest.TestCase):
             stats_version = hashlib.sha256(b"// Bytes to hash\r\n").hexdigest()[:12].encode()
             expected_html = html.replace(b"app.js?v=old", b"app.js?v=" + app_version)
             expected_html = expected_html.replace(b"statistics.js", b"statistics.js?v=" + stats_version)
+            expected_formula = formula.replace(b"worker.js?v=old", b"worker.js?v=" + linked_version)
+            expected_html = expected_html.replace(
+                b"xlsx-formula-review.js?v=old",
+                b"xlsx-formula-review.js?v=" + hashlib.sha256(expected_formula).hexdigest()[:12].encode(),
+            )
+            self.assertEqual(formula_path.read_bytes(), expected_formula)
 
             self.assertEqual(app_path.read_bytes(), expected_app)
             self.assertEqual(html_path.read_bytes(), expected_html)
@@ -87,6 +115,43 @@ class VersionAssetsTests(unittest.TestCase):
             subprocess.run(command, check=True, capture_output=True)
             self.assertEqual(app_path.read_bytes(), expected_app)
             self.assertEqual(html_path.read_bytes(), expected_html)
+
+            # A real Worker byte change in this disposable fixture must stale
+            # both known callers and their containing index fingerprints.
+            changed_worker = expected_linked + b"// ordinary worker version change\r\n"
+            worker_path = root / "metric-dependencies-worker.js"
+            worker_path.write_bytes(changed_worker)
+            stale = subprocess.run(command + ["--check"], capture_output=True)
+            self.assertEqual(stale.returncode, 1)
+            self.assertEqual(app_path.read_bytes(), expected_app)
+            self.assertEqual(formula_path.read_bytes(), expected_formula)
+            self.assertEqual(html_path.read_bytes(), expected_html)
+            self.assertEqual(worker_path.read_bytes(), changed_worker)
+            subprocess.run(command, check=True, capture_output=True)
+            changed_version = hashlib.sha256(changed_worker).hexdigest()[:12].encode()
+            changed_app = expected_app.replace(b"worker.js?v=" + linked_version, b"worker.js?v=" + changed_version)
+            changed_formula = expected_formula.replace(b"worker.js?v=" + linked_version, b"worker.js?v=" + changed_version)
+            changed_html = expected_html.replace(
+                app_version, hashlib.sha256(changed_app).hexdigest()[:12].encode()
+            ).replace(
+                hashlib.sha256(expected_formula).hexdigest()[:12].encode(),
+                hashlib.sha256(changed_formula).hexdigest()[:12].encode(),
+            )
+            self.assertEqual(app_path.read_bytes(), changed_app)
+            self.assertEqual(formula_path.read_bytes(), changed_formula)
+            self.assertEqual(html_path.read_bytes(), changed_html)
+            self.assertEqual(worker_path.read_bytes(), changed_worker)
+            subprocess.run(command + ["--check"], check=True, capture_output=True)
+
+            # Restore the Worker and regenerate, yielding the original exact
+            # canonical bytes without touching the real checkout.
+            worker_path.write_bytes(expected_linked)
+            self.assertEqual(subprocess.run(command + ["--check"], capture_output=True).returncode, 1)
+            subprocess.run(command, check=True, capture_output=True)
+            self.assertEqual(app_path.read_bytes(), expected_app)
+            self.assertEqual(formula_path.read_bytes(), expected_formula)
+            self.assertEqual(html_path.read_bytes(), expected_html)
+            subprocess.run(command + ["--check"], check=True, capture_output=True)
 
 
 # Build the hosted bundle offline and reject unrecognised dependencies.
@@ -97,6 +162,38 @@ class BuildHostTests(unittest.TestCase):
             bundle_ai(ai.replace("from '../statistics.js'", "from './unknown.mjs'"))
         with self.assertRaisesRegex(ValueError, "self-contained"):
             bundle_ai(ai + "\nimport {unknown} from './unknown.mjs';\n")
+
+    def test_stale_metric_worker_build_versions_both_callers_in_memory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            temporary = Path(directory)
+            source = temporary / "source"
+            extra = (
+                "scripts/chart-design-guide.mjs", "scripts/chart-capabilities.mjs",
+                "scripts/chart-ai.mjs", "hosting/native-meeting.js", "hosting/worker.mjs",
+                "metric-formulas.js", "metric-dependencies.js", "infographics.js",
+            )
+            for name in set(CLIENT_ASSETS) | set(VERSIONED_ASSETS) | set(extra):
+                target = source / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((ROOT / name).read_bytes())
+            worker_path = source / "metric-dependencies-worker.js"
+            worker_before = worker_path.read_bytes()
+            old_version = hashlib.sha256(worker_before).hexdigest()[:12].encode()
+            worker_path.write_bytes(worker_before + b"\n// disposable Worker version change\n")
+            names = ("index.html", "app.js", "xlsx-formula-review.js", "metric-dependencies-worker.js")
+            original = {name: (source / name).read_bytes() for name in names}
+            built = build(source, temporary / "output").read_text()
+            asset_line = next(line for line in built.splitlines() if line.startswith("const assets = "))
+            assets = json.loads(asset_line[len("const assets = "):-1])
+            new_version = hashlib.sha256(original["metric-dependencies-worker.js"]).hexdigest()[:12].encode()
+            for name in ("app.js", "xlsx-formula-review.js"):
+                expected = original[name].replace(b"metric-dependencies-worker.js?v=" + old_version, b"metric-dependencies-worker.js?v=" + new_version)
+                self.assertNotEqual(expected, original[name])
+                self.assertEqual(assets["/" + name]["content"].encode(), expected)
+                fingerprint = hashlib.sha256(expected).hexdigest()[:12]
+                self.assertIn("./" + name + "?v=" + fingerprint, assets["/index.html"]["content"])
+            self.assertEqual(assets["/metric-dependencies-worker.js"]["content"].encode(), original["metric-dependencies-worker.js"])
+            self.assertEqual({name: (source / name).read_bytes() for name in names}, original)
 
     def test_bundle_is_reproducible_and_runs_offline(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -190,6 +287,13 @@ for (const asset of ['metric-dependencies-worker.js','metric-dependencies.js','l
 // Verify the exact versioned Worker request, then every actual importScripts
 // dependency through the packaged hosting router, not merely the source tree.
 const workerPath = /\.\/(metric-dependencies-worker\.js\?v=[0-9a-f]{12})/.exec(app)[1];
+const formulaResponse = await request('/xlsx-formula-review.js');
+assert.equal(formulaResponse.status, 200);
+const formulaSource = await formulaResponse.text();
+const formulaWorkerPath = /^const browserWorkerUrl = '\.\/(metric-dependencies-worker\.js\?v=[0-9a-f]{12})';$/m.exec(formulaSource);
+assert.ok(formulaWorkerPath, 'Expected one static formula review Worker caller');
+assert.equal(formulaWorkerPath[1], workerPath, 'Both known callers must identify the same packaged Worker');
+
 const workerResponse = await request('/' + workerPath);
 assert.equal(workerResponse.status, 200, workerPath);
 assert.match(workerResponse.headers.get('Content-Type'), /^text\/javascript/);

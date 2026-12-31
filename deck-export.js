@@ -781,7 +781,10 @@
   workbook.file(typesName,types.replace(tableOverride,''));workbook.remove(tableName);workbook.remove(sheetRels);
  }
 
+ function holdExecutiveSummary(slides){if(slides.some(s=>s.project&&Object.hasOwn(s.project,'portableExecutiveSummary')))throw Object.assign(Error('Executive summary slide export is not supported. Select other slides or present in Chartform.'),{code:'EXECUTIVE_SUMMARY_EXPORT'});}
  async function powerPoint(slides, title) {
+  holdExecutiveSummary(slides);
+  if(slides.some(slide=>slide.project?.comparisonAnnotation!=null))throw Object.assign(new Error('PowerPoint export held: remove comparison annotations or choose unannotated slides. Use the Chartform presenter or SVG instead.'),{code:'COMPARISON_ANNOTATION_EXPORT'});
   const PptxGenJS = await loadLibrary(sources.pptxSrc, () => window.PptxGenJS);
   const deck = new PptxGenJS();
   deck.defineLayout({name: 'Chartform widescreen', ...powerPointSize});
@@ -937,6 +940,7 @@
  // regular powerPoint path is unchanged. Only our own fresh output of one
  // bounded ordinary chart can enter this postprocessor, never uploaded PPTX.
  async function powerPointPercentFraction(slide,title,request){
+  holdExecutiveSummary([slide]);
   const refuse=()=>{throw Error('Choose explicit fraction storage and one eligible ordinary chart with complete finite literal data, visible axes and labels off.')};
   const exact=(o,ks)=>o&&Object.getPrototypeOf(o)===Object.prototype&&Reflect.ownKeys(o).length===ks.length&&ks.every(k=>{const d=Object.getOwnPropertyDescriptor(o,k);return d?.enumerable&&Object.hasOwn(d,'value')});
   const safe=v=>typeof v==='string'&&v.length>0&&v.length<=120&&v===v.trim()&&!/[<>\x00-\x1f\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]/u.test(v);
@@ -944,7 +948,7 @@
   const admitted={...request},req=()=>{if(!exact(request,Object.keys(admitted))||Object.keys(admitted).some(k=>request[k]!==admitted[k]))refuse()};
   function snapshot(v,depth=0,b={left:100000}){if(--b.left<0||depth>30)refuse();if(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)&&!Object.is(v,-0)||typeof v==='string'&&v.length<=2*1024*1024)return v;if(Array.isArray(v)){if(v.length>10000||Reflect.ownKeys(v).length!==v.length+1)refuse();return Array.from({length:v.length},(_,i)=>{const d=Object.getOwnPropertyDescriptor(v,String(i));if(!d?.enumerable||!Object.hasOwn(d,'value'))refuse();return snapshot(d.value,depth+1,b)})}if(v&&Object.getPrototypeOf(v)===Object.prototype&&Reflect.ownKeys(v).length===Object.keys(v).length){const pairs=Object.keys(v).map(k=>{const d=Object.getOwnPropertyDescriptor(v,k);if(!d?.enumerable||!Object.hasOwn(d,'value')||k==='__proto__')refuse();return [k,snapshot(d.value,depth+1,b)]});return Object.fromEntries(pairs)}refuse()}
   if(!safe(title))refuse();const admittedSlide=snapshot(slide),slideSnapshot=JSON.stringify(admittedSlide),slideRef=Object.getOwnPropertyDescriptor(slide,'project')?.value,live=()=>{req();if(Object.getOwnPropertyDescriptor(slide,'project')?.value!==slideRef||JSON.stringify(snapshot(slide))!==slideSnapshot)refuse()};
-  const p=admittedSlide.project;if(!p||!safe(p.title)||p.type!=='bar'||admittedSlide.hidden||p.infographic||p.dataLabels!==false||p.legend===true||p.showXAxis===false||p.showYAxis===false||p.overlays?.length||p.markers?.length||p.divergingProfile||!Array.isArray(p.headers)||p.headers.length!==2||p.headers[1]!==admitted.metric||!p.headers.every(safe)||p.headers[0]===p.headers[1]||!Array.isArray(p.rows)||p.rows.length<1||p.rows.length>100||!Number.isFinite(p.valueMin)||!Number.isFinite(p.valueMax)||p.valueMin>=p.valueMax)refuse();
+  const p=admittedSlide.project;if(!p||p.comparisonAnnotation!=null||!safe(p.title)||p.type!=='bar'||admittedSlide.hidden||p.infographic||p.dataLabels!==false||p.legend===true||p.showXAxis===false||p.showYAxis===false||p.overlays?.length||p.markers?.length||p.divergingProfile||!Array.isArray(p.headers)||p.headers.length!==2||p.headers[1]!==admitted.metric||!p.headers.every(safe)||p.headers[0]===p.headers[1]||!Array.isArray(p.rows)||p.rows.length<1||p.rows.length>100||!Number.isFinite(p.valueMin)||!Number.isFinite(p.valueMax)||p.valueMin>=p.valueMax)refuse();
   const rows=p.rows.map(r=>{if(!Array.isArray(r)||r.length!==2||!safe(r[0])||typeof r[1]!=='number'||!Number.isFinite(r[1])||Object.is(r[1],-0)||r[1]<p.valueMin||r[1]>p.valueMax||Number(r[1].toPrecision(15))!==r[1]||Math.abs(r[1])>1e100||r[1]!==0&&Math.abs(r[1])<2.2250738585072014e-308)refuse();return r.slice()});
   if(new Set(rows.map(r=>r[0].normalize('NFKC').toLowerCase())).size!==rows.length)refuse();
   const expected={headers:p.headers.slice(),rows,kind:p.type,axis:{min:p.valueMin,max:p.valueMax},format:admitted.format};
@@ -1112,6 +1116,7 @@
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:'+excelColumn(max)+Math.max(1,sheet.rows.length)+'"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+cols+'</cols><sheetData>'+xmlRows.join('')+'</sheetData></worksheet>';
  }
  async function metricAuditWorkbook(slides,title){
+  holdExecutiveSummary(slides);
   const records=formulaRecords(slides),sheets=[],overview=[['Formula metric audit',title],['PowerPoint limitation','Calculated numbers are editable text snapshots. This workbook is separate and not linked to slides.'],['Calculation policy','Verified Studio values are cached. Excel formulas are provided where supported; audit-only entries retain original expression and inputs without pretending to recalculate.'],[],['Slide','Metric','PowerPoint display','Verified Studio numeric value','Complete rows','Calculation policy','Original Chartform formula','Source','Source note','Source links','Workbook sheet','Excel recalculation']];
   let cells=0,textUnits=0;
   for(const [i,record] of records.entries()){
@@ -1134,6 +1139,7 @@
 
  // Paint each slide onto its corresponding PDF page.
  async function pdf(slides, title, renderPng) {
+  holdExecutiveSummary(slides);
   const JsPDF = await loadLibrary(sources.pdfSrc, () => window.jspdf?.jsPDF);
   const pageSize = slide => [slide.width * 0.75, slide.height * 0.75];
   const orientation = slide => slide.width >= slide.height ? 'landscape' : 'portrait';

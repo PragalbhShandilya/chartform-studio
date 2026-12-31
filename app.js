@@ -39,6 +39,7 @@ const recoveryAPI=(()=>{
   writeSession(value){try{sessionStorage.setItem(snapshotKey,JSON.stringify({...value,version:1}));return true}catch{return false}},
   saveFile(path,file){return transaction('readwrite',store=>store.put({key:session+'\0'+path,session,path,name:file.name,type:file.type,lastModified:file.lastModified,blob:file}))},
   removeFile(path){return transaction('readwrite',store=>store.delete(session+'\0'+path))},
+  async file(path){if(typeof path!=='string'||!path)return null;const key=session+'\0'+path,record=await transaction('readonly',store=>store.get(key));return record?.key===key&&record.session===session&&record.path===path?record:null},
   async files(){return (await transaction('readonly',store=>store.index('session').getAll(session)))}
  };
 })();
@@ -1900,7 +1901,7 @@ function chartNumber(value,project,notation='standard'){
 }
 // Base project fields for imports, AI and resets. The Studio welcome chart overrides these in freshStudioProject.
 const initial = {
- readout:null,
+ readout:null,comparisonAnnotation:null,comparisonChartId:null,comparisonAnnotationSource:null,comparisonFiltered:false,comparisonIdentityConflict:false,
  infographic:null,comparisonFrom:null,comparisonTo:null,comparisonScale:'values',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,detachedLegends:{},queryAudit:null,referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
  histogramMin:'',histogramMax:'',histogramBinCount:'',histogramPercent:false,scatterTrendline:false,scatterResiduals:false,heatmapLimit:'',waterfallTotal:false,waterfallOpening:'',dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'auto',dataLabelDensity:'auto',dataLabelRotation:'none',roundStartAngle:'',donutHoleRatio:'',donutCenterLabel:'total',columnDepth:false,barWidth:'',axisLabelSize:'',chartHeight:'',decimals:2,showBases:false,baseCaption:'Base (n)',dataBases:[],
  textStyles:{},legendStyles:{},elementPositions:{},legendPosition:'top',legendPositions:{},legendNames:{},hiddenLegends:[],showXAxis:true,showYAxis:true,
@@ -1913,7 +1914,7 @@ const initial = {
 // Working state and demo library survive refresh only within that tab.
 function workspaceStorage(){
  const params=new URLSearchParams(location.search);
- return params.get('qa')==='isolated'||params.get('demo')==='meeting'||params.get('import')==='pptx'||['pptx','xlsx-notes-two-target','xlsx-native-table'].includes(params.get('revise'))?sessionStorage:localStorage;
+ return params.get('qa')==='isolated'||params.get('demo')==='meeting'||params.get('import')==='pptx'||['pptx','xlsx-notes-two-target','xlsx-native-table','xlsx-generated-percent','xlsx-native-calculated','xlsx-native-two-calculated','xlsx-native-quantity-price','xlsx-native-raw-ratio','xlsx-native-workbook-meeting-title','meeting-plan','meeting-copy'].includes(params.get('revise'))?sessionStorage:localStorage;
 }
 function stored(key,fallback){try{return JSON.parse(workspaceStorage().getItem(key))??fallback}catch{return fallback}}
 // Read this tab’s session before installing the slide deck so a refresh keeps unsaved edits.
@@ -1925,8 +1926,8 @@ const formulaDrafts=new Map(Object.entries(recoveredStudio?.ui?.formulaDrafts||{
 let editingInfoChart=recoveredStudio?.ui?.infographicEditing||null;
 let knownWorldBankReview=null;
 let linkedMetricReview=null,calculatedXlsxReview=null,linkedMetricScopeEpoch=1;
-function invalidateLinkedMetricScope(){linkedMetricScopeEpoch++;linkedMetricReview?.onScopeChange();calculatedXlsxReview?.onScopeChange();globalThis.ChartformLongDataPivotUI?.invalidateUndo?.();}
-let state=freshStudioProject(), templates=stored('chartform-templates',[]);
+let invalidateComparisonAnnotation=()=>{},invalidateChartAdvisor=()=>{};
+function invalidateLinkedMetricScope(){linkedMetricScopeEpoch++;invalidateComparisonAnnotation();invalidateChartAdvisor();globalThis.ChartformVarianceBridgeUI?.invalidate?.();if(!mappedBrandLocalTransaction){globalThis.ChartformVarianceWaterfallUI?.invalidate?.();globalThis.ChartformQuantityPriceRefreshUI?.invalidate?.();globalThis.ChartformSameUnitRatioRefreshUI?.invalidate?.();}linkedMetricReview?.onScopeChange();calculatedXlsxReview?.onScopeChange();globalThis.ChartformLongDataPivotUI?.invalidateUndo?.();}let state=freshStudioProject(), templates=stored('chartform-templates',[]);
 let traceSession=null,traceEpoch=0,traceReview=null,traceObserver=null;
 let explicitSortStateVersion=0;
 // Scoped local transactions defer normal publication/persistence until verified.
@@ -2020,6 +2021,7 @@ window.ChartformDeck=Object.freeze({
   return slideDeck.flatMap((slide,index)=>{
    if(chosen&&!chosen.has(index))return [];
    const current=index===activeSlide?currentSlideProject():slide.project;
+   if(nativeSummaryProject(current))throw Object.assign(Error('Executive summary slide export is not supported. Select other slides or present in Chartform.'),{code:'EXECUTIVE_SUMMARY_EXPORT'});
    const project=copyProjects?structuredClone(current):current;
    const appearance=transparent?{...project,transparentBackground:true}:project;
    return {name:String(project.title??'').trim()||'Slide '+(index+1),project:appearance,svg:svg(-1,appearance),width:820,height:chartHeight(project),background:project.background,hidden:project.skipPresentation===true};
@@ -2124,6 +2126,7 @@ function identifyOverlays(overlays){
 // Install a complete snapshot. Undo and redo can return here with an existing history.
 // Changing the rows invalidates the playback cursor. A frame from the old table could point past the last row.
 function applyState(next,preserveRedo=false){
+ if($('deckShow')?.open&&$('deckStage')?.querySelector('[data-native-summary-status]'))$('deckStage').innerHTML=globalThis.ChartformExecutiveSummaryNative.held();
  invalidateLinkedMetricScope();
  knownWorldBankReview?.onStateChange();
  if(traceSession)resetTraceSession();
@@ -2151,6 +2154,7 @@ function editedSourceDetails(){
 // Spread is shallow. Copy a row before editing it or undo may inherit the new value too.
 // Changing categories can detach bases and colours from their rows. Reorders must supply the remapped metadata.
 function update(changes){
+ if(Object.hasOwn(state,'portableExecutiveSummary')&&Object.keys(changes).some(k=>!['skipPresentation','speakerNotes','projectName'].includes(k))){notice('This source-bound summary is read-only. Review the sources and add a new summary if needed.');return false;}
  if(globalThis.StudioArrange?.blocked(state,changes)){notice('Unlock the selected objects in Arrange before editing');return false;}
  const next={...state,...changes};
  const dataChanged=!sameTableEntries(next.rows,state.rows)||!sameTableEntries(next.headers,state.headers);
@@ -2172,6 +2176,44 @@ function update(changes){
   else if(dataChanged&&!Object.hasOwn(changes,'sourceNote'))next.sourceNote='';
  }
  if(dataChanged&&!Object.hasOwn(changes,'queryAudit'))next.queryAudit=null;
+ // A calculation snapshot is historical evidence, never a live formula
+ // binding. Manual row/header edits cannot keep its source assertion.
+ if(dataChanged&&state.queryAudit?.calculatedWorksheet){
+  if(next.queryAudit?.calculatedWorksheet)next.queryAudit=null;
+  if(next.source===state.source||next.source==='Edited chart data'){
+   next.source='Edited local calculation snapshot';
+   next.sourceNote='Edited after local review; original calculation evidence no longer applies.';
+  }
+ }
+ // Separate quantity-price evidence is historical selected D data only.
+ // Any change to the relevant chart data/title/basis invalidates that marker.
+ if(state.queryAudit?.quantityPriceChart&&(dataChanged||['title','subtitle','xTitle','yTitle','type','source','sourceNote','link','sourceRetrievedAt','webDataEdited'].some(k=>next[k]!==state[k])||JSON.stringify(next.sourceLinks)!==JSON.stringify(state.sourceLinks)||JSON.stringify(next.sourceRows)!==JSON.stringify(state.sourceRows)||JSON.stringify(next.queryAudit)!==JSON.stringify(state.queryAudit))){
+  if(next.queryAudit?.quantityPriceChart)next.queryAudit=null;
+  const retainedSource=next.source===state.source||next.source==='Edited chart data';
+  if(retainedSource)next.source='Edited local quantity-price chart';
+  if(retainedSource||next.sourceNote===state.sourceNote)next.sourceNote='Edited after local review; original calculation evidence no longer applies.';
+ }
+ // A waterfall's review is historical arithmetic, not a live source. Relevant
+ // numeric, basis, order or representation edits remove the evidence marker.
+ if(state.queryAudit?.varianceWaterfall&&(dataChanged||['title','subtitle','xTitle','yTitle','type','waterfallOpening','waterfallTotal','decimals','source','sourceNote','link','sourceRetrievedAt','webDataEdited','comparisonFiltered','comparisonFrom','comparisonTo','comparisonScale','infographic','readout','dataLabelContent'].some(k=>next[k]!==state[k])||['sourceLinks','sourceRows','categoryOrder','queryAudit'].some(k=>JSON.stringify(next[k])!==JSON.stringify(state[k])))){
+  if(next.queryAudit?.varianceWaterfall)next.queryAudit=null;
+  const retainedSource=next.source===state.source||next.source==='Edited chart data';
+  if(retainedSource)next.source='Edited local change waterfall';
+  if(retainedSource||next.sourceNote===state.sourceNote)next.sourceNote='Edited after local review; original category change evidence no longer applies.';
+ }
+ if(state.queryAudit?.sameUnitRatioChart&&(dataChanged||['title','subtitle','xTitle','yTitle','type','source','sourceNote','link','sourceRetrievedAt','webDataEdited','decimals','dataLabelContent','valueMin','valueMax','xMin','xMax','showXAxis','showYAxis','comboSecondaryAxis','secondaryTitle','secondaryMin','secondaryMax','motion'].some(k=>next[k]!==state[k])||JSON.stringify(next.sourceLinks)!==JSON.stringify(state.sourceLinks)||JSON.stringify(next.sourceRows)!==JSON.stringify(state.sourceRows)||JSON.stringify(next.queryAudit)!==JSON.stringify(state.queryAudit))){
+  if(next.queryAudit?.sameUnitRatioChart)next.queryAudit=null;
+  const retainedSource=next.source===state.source||next.source==='Edited chart data';
+  if(retainedSource)next.source='Edited local raw ratio chart';
+  if(retainedSource||next.sourceNote===state.sourceNote)next.sourceNote='Edited after local review; original calculation evidence no longer applies.';
+ }
+ if(dataChanged&&state.queryAudit?.wideReport){
+  if(next.queryAudit?.wideReport)next.queryAudit=null;
+  if(next.source===state.source||next.source==='Edited chart data'){
+   next.source='Edited local report snapshot';
+   next.sourceNote='Edited after local report review; original metric evidence no longer applies.';
+  }
+ }
  if(changes.rows && changes.rows!==state.rows && !Object.hasOwn(changes,'markers'))next.markers=[];
  if(Object.keys(next).every(key=>next[key]===state[key]))return;
  undoStack.push(state);
@@ -2184,6 +2226,7 @@ function chartHistoryHint(action,project){
  return action+' ('+shortcut+')'+(title?' · Restore “'+title+'”':'');
 }
 function undo(){
+ const pair=globalThis.ChartformLongDataPivotUI?.chartTableHistory?.('undo');if(pair!==null&&pair!==undefined)return pair;
  const previous=undoStack.pop();
  if(!previous)return false;
  redoStack.push(state);
@@ -2191,6 +2234,7 @@ function undo(){
  return true;
 }
 function redo(){
+ const pair=globalThis.ChartformLongDataPivotUI?.chartTableHistory?.('redo');if(pair!==null&&pair!==undefined)return pair;
  const next=redoStack.pop();
  if(!next)return false;
  undoStack.push(state);
@@ -2253,7 +2297,87 @@ function analysisCoverage(audit){
   ' source rows contributed before top-group filtering.'+
   (exclusions.length?' Excluded: '+exclusions.join('; ')+'.':'')+groupScope;
 }
+function renderCalculatedChartSnapshot(){
+ const a=state.queryAudit?.calculatedWorksheet,section=$('calculatedChartSnapshot');
+ if(!section)return;
+ const valid=a&&a.kind==='reviewed-recomputed-d-column'&&['minimal','sheetjs-0.20.3','excel-native-general'].includes(a.profile)&&['add','subtract','sum'].includes(a.operation)&&['USD','EUR','GBP','INR'].includes(a.unit)&&[1,1000,1000000,1000000000].includes(a.scale)&&typeof a.period==='string'&&/^(?:FY)?[1-9]\d{3}(?:-Q[1-4])?$/.test(a.period)&&typeof a.sheet==='string'&&a.sheet.length>0&&a.sheet.length<=120&&typeof a.sourceSHA256==='string'&&/^[a-f0-9]{64}$/.test(a.sourceSHA256)&&Number.isSafeInteger(a.sourceBytes)&&a.sourceBytes>0&&a.sourceBytes<=2*1024*1024&&Number.isSafeInteger(a.rowCount)&&a.rowCount>0&&a.rowCount<=100&&a.rowCount===state.rows?.length&&state.headers?.length===2&&state.headers[0]===a.categoryHeader&&state.headers[1]===a.metricHeader&&a.firstResultCell==='D2'&&a.lastResultCell==='D'+(a.rowCount+1)&&state.rows.every(r=>typeof r[0]==='string'&&Number.isFinite(r[1]));
+ section.hidden=!valid;if(!valid){$('calculatedChartBasis').textContent='';$('calculatedChartHash').textContent='';return}
+ $('calculatedChartBasis').textContent=a.rowCount+' recomputed values · worksheet '+a.sheet+' · '+a.firstResultCell+':'+a.lastResultCell+' · '+a.operation+' · '+a.unit+' × '+a.scale+' stored units · '+a.period+'.';
+ $('calculatedChartHash').textContent='Recorded source SHA-256 '+a.sourceSHA256;
+}
+let quantityPriceSnapshotRender=0,quantityPriceSnapshotProof=null;
+// Finder/ribbon discovery is historical digest eligibility only. The refresh
+// dialog still independently verifies the exact prior/fresh raw workbooks.
+function quantityPriceSnapshotSignature(p){return JSON.stringify(['type','title','subtitle','xTitle','yTitle','headers','rows','source','sourceNote','link','sourceLinks','sourceRows','sourceRetrievedAt','webDataEdited','queryAudit'].map(k=>p[k]))}
+function quantityPriceRefreshAdvertisable(){
+ try{return globalThis.ChartformLongDataPivotUI?.canRefreshQuantityPrice()===true&&quantityPriceSnapshotProof?.project===state&&quantityPriceSnapshotProof.version===explicitSortStateVersion&&quantityPriceSnapshotProof.signature===quantityPriceSnapshotSignature(state)}catch{return false}
+}
+function syncQuantityPriceRefreshCommand(){const b=$('openQuantityPriceRefresh');if(b)b.hidden=!quantityPriceRefreshAdvertisable()}
+
+function renderQuantityPriceChartSnapshot(){
+ const section=$('quantityPriceChartSnapshot');if(!section)return;
+ const basis=$('quantityPriceChartBasis'),hash=$('quantityPriceChartHash'),marker=state.queryAudit?.quantityPriceChart,project=state,version=explicitSortStateVersion,ticket=++quantityPriceSnapshotRender;
+ section.hidden=!marker;basis.textContent='';hash.textContent='';
+ if(quantityPriceSnapshotProof?.project!==project||quantityPriceSnapshotProof?.version!==version||quantityPriceSnapshotProof?.signature!==quantityPriceSnapshotSignature(project))quantityPriceSnapshotProof=null;
+ syncQuantityPriceRefreshCommand();
+ if(!marker||!globalThis.ChartformQuantityPriceChart)return;
+ basis.textContent='Checking retained chart content…';
+ const current=()=>ticket===quantityPriceSnapshotRender&&state===project&&explicitSortStateVersion===version&&state.queryAudit?.quantityPriceChart===marker&&section.isConnected;
+ globalThis.ChartformQuantityPriceChart.verifyRetained(project,current).then(proof=>{
+  if(!current())return;
+  if(proof.status!=='retained-consistent'){quantityPriceSnapshotProof=null;syncQuantityPriceRefreshCommand();basis.textContent='Needs review: retained chart content no longer matches. No source verification is claimed.';hash.textContent='';return}
+  quantityPriceSnapshotProof={project,version,signature:quantityPriceSnapshotSignature(project)};syncQuantityPriceRefreshCommand();
+  basis.textContent=marker.rowCount+' selected D values · '+marker.firstResultCell+':'+marker.lastResultCell+' · '+marker.unit+' × '+marker.scale+' stored units · '+marker.period+'. Historical retained content matches; original source is not reverified.';
+  hash.textContent='Recorded source SHA-256 '+marker.sourceSHA256;
+ }).catch(()=>{if(current()){quantityPriceSnapshotProof=null;syncQuantityPriceRefreshCommand();basis.textContent='Needs review: retained chart content unavailable.';hash.textContent=''}})
+}
+let varianceWaterfallRender=0;
+function renderVarianceWaterfallSnapshot(){
+ const section=$('varianceWaterfallSnapshot');if(!section)return;
+ const basis=$('varianceWaterfallBasis'),marker=state.queryAudit?.varianceWaterfall,project=state,version=explicitSortStateVersion,ticket=++varianceWaterfallRender;
+ section.hidden=!marker;basis.textContent='';if(!marker||!globalThis.ChartformVarianceWaterfall)return;
+ basis.textContent='Checking retained waterfall content…';
+ const current=()=>ticket===varianceWaterfallRender&&state===project&&explicitSortStateVersion===version&&state.queryAudit?.varianceWaterfall===marker&&section.isConnected;
+ globalThis.ChartformVarianceWaterfall.verifyRetained(project,current).then(proof=>{
+  if(!current())return;
+  basis.textContent=proof.status==='retained-consistent'?marker.fromPeriod+' → '+marker.toPeriod+' · '+marker.measure+' · '+marker.unit+' × '+marker.scale+' · '+marker.rowCount+' stored categories. Historical retained content matches; original source is not reverified. PowerPoint is drawing-only.':'Needs review: retained waterfall no longer matches. No source verification is claimed.';
+ }).catch(()=>{if(current())basis.textContent='Needs review: retained waterfall content unavailable.'})
+}
+let sameUnitRatioSnapshotRender=0,sameUnitRatioSnapshotProof=null;
+// Finder/ribbon discovery is historical digest eligibility only. The refresh
+// dialog still independently verifies the exact prior/fresh raw workbooks.
+function sameUnitRatioSnapshotSignature(p){return JSON.stringify(['type','title','subtitle','xTitle','yTitle','headers','rows','source','sourceNote','link','sourceLinks','sourceRows','sourceRetrievedAt','webDataEdited','queryAudit','decimals','dataLabelContent','valueMin','valueMax','xMin','xMax','showXAxis','showYAxis','comboSecondaryAxis','secondaryTitle','secondaryMin','secondaryMax','motion'].map(k=>p[k]))}
+function sameUnitRatioRefreshAdvertisable(){
+ try{return globalThis.ChartformLongDataPivotUI?.canRefreshSameUnitRatio()===true&&sameUnitRatioSnapshotProof?.project===state&&sameUnitRatioSnapshotProof.version===explicitSortStateVersion&&sameUnitRatioSnapshotProof.signature===sameUnitRatioSnapshotSignature(state)}catch{return false}
+}
+function syncSameUnitRatioRefreshCommand(){const b=$('openSameUnitRatioRefresh');if(b)b.hidden=!sameUnitRatioRefreshAdvertisable()}
+
+function renderSameUnitRatioChartSnapshot(){
+ const section=$('sameUnitRatioChartSnapshot');if(!section)return;
+ const basis=$('sameUnitRatioChartBasis'),hash=$('sameUnitRatioChartHash'),marker=state.queryAudit?.sameUnitRatioChart,project=state,version=explicitSortStateVersion,ticket=++sameUnitRatioSnapshotRender,signature=sameUnitRatioSnapshotSignature(project);
+ section.hidden=!marker;basis.textContent='';hash.textContent='';
+ if(sameUnitRatioSnapshotProof?.project!==project||sameUnitRatioSnapshotProof?.version!==version||sameUnitRatioSnapshotProof?.signature!==signature)sameUnitRatioSnapshotProof=null;
+ syncSameUnitRatioRefreshCommand();
+ if(!marker||!globalThis.ChartformSameUnitRatioChart)return;
+ basis.textContent='Checking retained chart content…';
+ const active=()=>ticket===sameUnitRatioSnapshotRender&&state===project&&explicitSortStateVersion===version&&state.queryAudit?.sameUnitRatioChart===marker&&section.isConnected, current=()=>active()&&sameUnitRatioSnapshotSignature(project)===signature;
+ globalThis.ChartformSameUnitRatioChart.verifyRetained(project,current).then(proof=>{
+  if(!active())return;
+  if(!current()||proof.status!=='retained-consistent'){sameUnitRatioSnapshotProof=null;syncSameUnitRatioRefreshCommand();basis.textContent='Needs review: retained chart content no longer matches. No source verification is claimed.';hash.textContent='';return}
+  sameUnitRatioSnapshotProof={project,version,signature};syncSameUnitRatioRefreshCommand();
+  basis.textContent=marker.rowCount+' selected D values · '+marker.firstResultCell+':'+marker.lastResultCell+' · '+'raw ratio × 1 · shared B/C '+marker.operandUnit+' × '+marker.operandScale+' · '+marker.period+'. Historical retained content matches; original source is not reverified.';
+  hash.textContent='Recorded source SHA-256 '+marker.sourceSHA256;
+ }).catch(()=>{if(active()){sameUnitRatioSnapshotProof=null;syncSameUnitRatioRefreshCommand();basis.textContent='Needs review: retained chart content unavailable.';hash.textContent=''}})
+}
+function renderWideReportSnapshot(){
+ const a=state.queryAudit?.wideReport,section=$('wideReportSnapshot');if(!section)return;
+ const m=a?.mapping,c=a?.coverage,s=a?.source,rows=state.rows,valid=a?.kind==='reviewed-wide-csv-metric'&&m&&c&&s&&typeof s.name==='string'&&s.name.length>0&&s.name.length<=160&&/^[a-f0-9]{64}$/.test(s.sha256)&&Number.isSafeInteger(s.size)&&s.size>0&&s.size<=1048576&&s.rowCount===rows?.length&&rows.length>=2&&rows.length<=100&&state.headers?.length===2&&m.category?.header===state.headers[0]&&m.metric?.header===state.headers[1]&&Number.isSafeInteger(m.category.columnOrdinal)&&Number.isSafeInteger(m.metric.columnOrdinal)&&m.category.columnOrdinal>0&&m.metric.columnOrdinal>0&&m.category.columnOrdinal!==m.metric.columnOrdinal&&m.category.index+1===m.category.columnOrdinal&&m.metric.index+1===m.metric.columnOrdinal&&Number.isSafeInteger(s.columnCount)&&s.columnCount>=3&&s.columnCount<=32&&s.columnCount>=Math.max(m.category.columnOrdinal,m.metric.columnOrdinal)&&typeof s.bom==='boolean'&&s.recordOrdinalBasis==='Decoded rectangular CSV records; header = 1, not physical text lines.'&&typeof m.period==='string'&&m.period.length<=120&&typeof m.snapshot==='string'&&m.snapshot.length<=120&&typeof m.metric.unit==='string'&&m.metric.unit.length<=24&&[1,1000,1000000,1000000000].includes(m.metric.scale)&&Array.isArray(c.recordOrdinals)&&c.recordOrdinals.length===rows.length&&c.recordOrdinals.every((v,i)=>v===i+2)&&c.observed===rows.filter(r=>Number.isFinite(r[1])).length&&c.missing===rows.filter(r=>r[1]===null).length&&c.zero===rows.filter(r=>r[1]===0).length&&c.observed+c.missing===rows.length;
+ section.hidden=!valid;if(!valid){$('wideReportBasis').textContent='';$('wideReportHash').textContent='';return;}
+ $('wideReportBasis').textContent=m.snapshot+' · '+m.period+' · '+m.metric.unit+' × '+m.metric.scale+' stored units. Category column '+m.category.columnOrdinal+', metric column '+m.metric.columnOrdinal+' · decoded records 2–'+(rows.length+1)+' · '+c.observed+' observed / '+c.missing+' missing / '+c.zero+' zero.';
+ $('wideReportHash').textContent='Recorded source '+s.name+' · SHA-256 '+s.sha256;
+}
 function renderAnalysisDetails(){
+ renderCalculatedChartSnapshot();renderWideReportSnapshot();renderQuantityPriceChartSnapshot();renderVarianceWaterfallSnapshot();renderSameUnitRatioChartSnapshot();
  const audit=state.queryAudit;
  const valid=audit&&Array.isArray(audit.columns)&&Array.isArray(audit.groups)&&['inputRows','usedRows','missingMeasure','missingGroup','unmatched'].every(key=>Number.isSafeInteger(audit[key])&&audit[key]>=0);
  $('analysisDetails').hidden=!valid;
@@ -2331,6 +2455,7 @@ readoutPanel.addEventListener('change',event=>{
  update({readout:{...readoutDefaults,...state.readout,[key]:value}});
 });
 function render(){
+ if($('deckShow')?.open&&$('deckStage')?.querySelector('[data-native-summary-status]'))$('deckStage').innerHTML=globalThis.ChartformExecutiveSummaryNative.held();
  syncReadout();
  renderSlideStrip();
  syncInfographicControls();
@@ -2385,6 +2510,7 @@ function render(){
   $(id).disabled=!redoStack.length;
   $(id).title=chartHistoryHint('Redo',redoStack.at(-1));
  }
+ globalThis.ChartformLongDataPivotUI?.syncChartTableHistory?.();
  const noBuild=state.motion==='build'&&!chartBuildPlan(state).steps;
  $('playMotion').disabled=state.motion==='none'||noBuild;
  $('exportMotion').disabled=state.motion==='none'||noBuild;
@@ -3108,7 +3234,7 @@ function openNoteContext(group,event){
  input.focus({preventScroll:true});
 }
 
-function chartHeight(project){return project.infographic?InfographicStudio.formats[InfographicStudio.normalize(project.infographic)?.format]||1060:chartCanvasHeight(project)+(project.showBases?72:0)}
+function chartHeight(project){return (project.infographic?InfographicStudio.formats[InfographicStudio.normalize(project.infographic)?.format]||1060:chartCanvasHeight(project)+(project.showBases?72:0))+(project.comparisonAnnotation!=null?ChartformComparisonAnnotationUI.bandHeight:0)}
 function overlayUnitY(project=state){return project.infographic?chartHeight(project)/100:chartCanvasHeight(project)/100}
 function proportionSetting(value,min,max){
  if(typeof value!=='number'&&(typeof value!=='string'||!value.trim()))return undefined;
@@ -4086,9 +4212,29 @@ function chartValueScale(values,range,excludeZero=false,tickSteps=[1,2,2.5,5,10]
 // Main chart renderer. Build axes, marks, labels and overlays from the supplied project for preview and export.
 // Render the supplied snapshot. An export or thumbnail may represent a different slide from the active one.
 // For an infographic the callback draws a child chart. Its mini project must clear infographic to end the recursion.
-function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null){
- const output=renderSlideSvg(focusIndex,stateSnapshot,animated,progress,editable,preparedBuildPlan);
- return stateSnapshot.partEdits||stateSnapshot.slideOrder?.length?paintParts(output,stateSnapshot):output;
+function nativeSummaryProject(p){return p!=null&&Object.hasOwn(p,'portableExecutiveSummary')}
+function nativeSummarySources(){return deckExportProjects().map(p=>({name:p.title||'Untitled',hidden:p.skipPresentation===true,project:p}))}
+function nativeSummaryMarkup(project,index){
+ const native=globalThis.ChartformExecutiveSummaryNative,portable=globalThis.ChartformExecutiveSummaryPortable;
+ if(!native||!portable)return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 480"><text x="20" y="40">NEEDS REVIEW</text></svg>';
+ try{
+  const deck=slideDeck,projects=deckExportProjects(),p=projects[index];
+  if(!p||!nativeSummaryProject(p)||JSON.stringify(project.portableExecutiveSummary)!==JSON.stringify(p.portableExecutiveSummary)||p.skipPresentation||deck.some(e=>e.roomId)||editingInfoChart||hasWorkingDataDraft()||hasFormulaDrafts())return native.held();
+  const sources=nativeSummarySources(),valid=()=>slideDeck===deck&&deckExportProjects().every((q,i)=>q===projects[i])&&deck.length===projects.length&&!editingInfoChart&&!hasWorkingDataDraft()&&!hasFormulaDrafts();
+  return native.render(portable.resolveSync(sources,p.portableExecutiveSummary,valid))
+ }catch{return native.held()}
+}
+function svg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null,onComparisonEvaluation=null){
+ if(nativeSummaryProject(stateSnapshot))return globalThis.ChartformExecutiveSummaryNative?.preview()||'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 480"><text x="20" y="40">NEEDS REVIEW</text></svg>';
+ // Fresh immutable result for this exact snapshot and this render only. The
+ // bracket, footer and current editor status may read it; never cache it.
+ const comparison=stateSnapshot.comparisonAnnotation!=null?Object.freeze(ChartformComparisonAnnotationUI.evaluation(stateSnapshot)):null;
+ const output=renderSlideSvg(focusIndex,stateSnapshot,animated,progress,editable,preparedBuildPlan,comparison);
+ const painted=stateSnapshot.partEdits||stateSnapshot.slideOrder?.length?paintParts(output,stateSnapshot):output;
+ if(comparison===null)return painted;
+ const decorated=ChartformComparisonAnnotationUI.footer(painted,stateSnapshot,comparison);
+ if(onComparisonEvaluation)onComparisonEvaluation(comparison);
+ return decorated;
 }
 // Chart artwork has its own coordinate space. Keep overlays and the slide
 // background outside this group, including during export and playback.
@@ -4100,7 +4246,7 @@ function chartFrameOf(project,height){
  return {x:pos(f.x,820),y:pos(f.y,height),scale};
 }
 function frameTransform(f){return 'translate('+f.x+' '+f.y+') scale('+f.scale+')'}
-function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null){
+function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null,annotation=null){
  if(stateSnapshot.colourRules?.length&&!stateSnapshot.activeRules)stateSnapshot=colourSnapshot(stateSnapshot);
  const animating=stateSnapshot.motion==='build'&&(animated||progress!==null);
  const extrasPlan=animating?indexChartBuildPlanForRender(preparedBuildPlan||stateSnapshot._globalBuildPlan||chartBuildPlan(stateSnapshot)):null;
@@ -4126,6 +4272,9 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
  const canvasHeight=chartCanvasHeight(state),tickSize=chartTickSize(state);
  const series=headers.length-1,width=820,height=canvasHeight+(state.showBases?72:0);
  const legend=chartLegendLayout(state),plot=chartPlotBounds(state,legend,xTitle,yTitle);
+ const annotationGeometry=annotation?.status==='available'&&plot.bottom-plot.top>=140&&plot.right-plot.left>=310;
+ const annotationMarks=annotationGeometry?new Map():null,annotationEndpoints=annotationGeometry?annotation.renderEvidence:null;
+ if(annotationGeometry)plot.top+=44;
  // Reserve headroom before constructing the y scale so a badge cannot cover a tall column.
  const badges=type==='bar'&&series===2&&Array.isArray(state.changeBadges)?state.changeBadges:[];
  if(badges.length&&plot.bottom-plot.top>125)plot.top+=50;
@@ -4393,6 +4542,7 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
     const from=stacked?stacks[i][side]:0;
     if(stacked)stacks[i][side]+=v;
     const y1=y(from),y2=y(from+v);
+    if(annotationEndpoints&&j===annotationEndpoints.from.seriesIndex&&(i===annotationEndpoints.from.rowIndex||i===annotationEndpoints.to.rowIndex))annotationMarks.set(i+':'+j,{x:bx+Math.max(.5,w-1)/2,y:y2});
     const depth=dimensional&&v!==0?Math.min(14,w*.24,Math.abs(y1-y2)*.65):0;
     const rise=depth*.62;
     dataLabel(normalized?rows[i][column]:v,rows[i][0],j,bx+w/2,(y1+y2)/2,{rowIndex:i,width:w,height:Math.abs(y1-y2),endX:bx+w/2,endY:y2-(v<0?-rise:rise),columnColor:markColor,negative:v<0,inside:stacked,share:normalized?v:null,buildKey:'bar:'+i+':'+j});
@@ -4410,6 +4560,7 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
    else {
     dataLabel(v,rows[i][0],j,px,py,{rowIndex:i,height:8,buildKey:'line:'+j,buildAt:Math.min(.98,i/Math.max(1,rows.length-1)*.95)});
     const visible=state.points||colorHex(state.pointColors?.[i+':'+j])||type==='scatter'||type==='lollipop'||i===focusIndex;
+    if(annotationEndpoints&&visible&&j===annotationEndpoints.from.seriesIndex&&(i===annotationEndpoints.from.rowIndex||i===annotationEndpoints.to.rowIndex))annotationMarks.set(i+':'+j,{x:px,y:py});
     if(type==='lollipop')body+='<path class="markpoint" data-chart-row="'+i+'" data-chart-series="'+j+'"'+delay+' d="M'+px+' '+y(0)+'V'+py+'" stroke="'+markColor+'" stroke-width="2"/>';
     const radius=i===focusIndex?6:rows.length>70?2.5:4.1;
     if(visible)body+='<circle class="markpoint"'+delay+rowAttr+' data-overlay-tip="center" cx="'+px+'" cy="'+py+'" r="'+radius+'" fill="'+markColor+'" stroke="'+(state.transparentBackground?'none':state.background)+'" stroke-width="1.4">'+title+'</circle>';
@@ -4422,6 +4573,7 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
   }
  }
  body+='</g>'+clipEnd;
+ if(annotationGeometry)body+=ChartformComparisonAnnotationUI.bracket(annotation,annotationMarks,{left,right,top,bottom},ink);
  // The category key follows a drag. Respect original printed rounding until the user changes data.
  if(badges.length&&step>=40)rows.forEach(([category,before,after],i)=>{
   const badge=badges.find(item=>item.category===category);
@@ -6678,7 +6830,7 @@ async function explicitFilterAssistant(prompt,signal,newSlide=false,expected=sta
  signal?.throwIfAborted();requireAppliedChartDrafts();
  if(!current())return 'The current chart changed. No filter was applied.';
  if(!result.patch)return 'Already filtered as requested. No chart changes were needed.';
- if(update(result.patch)===false)return 'The chart is locked. No filter was applied.';
+ if(update({...result.patch,comparisonFiltered:true})===false)return 'The chart is locked. No filter was applied.';
  if(!sameTableEntries(state.rows,result.proposed.rows))throw Error('The local filter could not be applied. Review the current chart.');
  return 'Filtered '+command.name+' '+command.symbol+' '+command.spec.threshold+'. '+result.proof.rowOrder.length+' rows retained in original order, with any existing row source evidence and other columns preserved.';
 }
@@ -7651,6 +7803,7 @@ let wasWorkspace=false,aiHasResult=Boolean(recoveredStudio?.aiHasResult);
 // Switch between Home, Templates, Studio and AI. Handle leaving the workspace before showing another view.
 // The pages share one document. The hash identifies the destination, while JavaScript decides which view is visible.
 function showRoute(focus=false){
+ globalThis.ChartformConversationLocalSpeech?.cancelAll();
  invalidateLinkedMetricScope();
  if(traceSession&&location.hash!=='#studio')resetTraceSession();
  const fullData=location.hash==='#data';
@@ -7718,7 +7871,7 @@ function renderSlideStrip(){
  $('slideCounter').textContent=(activeSlide+1)+' of '+slideDeck.length;
  $('slideBack').disabled=activeSlide===0;
  $('slideForward').disabled=activeSlide===slideDeck.length-1;
- const list=$('slideList');
+ const list=$('slideList'),selection=chosenSlides();
  while(list.children.length>slideDeck.length){
   const button=list.lastElementChild;
   URL.revokeObjectURL(button.firstElementChild.src);
@@ -7764,17 +7917,21 @@ function renderSlideStrip(){
    if(thumbnail.src&&index===activeSlide)thumbnailTimers.set(button,setTimeout(paint,130));
    else paint();
   }
-  button.setAttribute('aria-pressed',String(chosenSlides().includes(index)));
-  button.setAttribute('aria-current',String(index===activeSlide));
-  button.dataset.skipped=String(project.skipPresentation===true);
-  button.setAttribute('aria-label','Slide '+(index+1)+' of '+slideDeck.length+': '+title);
-  button.title=title+(project.skipPresentation?' · Skipped in presentation':'');
-  button.lastElementChild.textContent=title;
+  // Existing thumbnail nodes remain mounted; avoid rewriting identical
+  // labels and accessibility attributes on every chart render.
+  const pressed=String(selection.includes(index)),current=String(index===activeSlide),skipped=String(project.skipPresentation===true);
+  const ariaLabel='Slide '+(index+1)+' of '+slideDeck.length+': '+title,tooltip=title+(project.skipPresentation?' · Skipped in presentation':'');
+  if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+  if(button.getAttribute('aria-current')!==current)button.setAttribute('aria-current',current);
+  if(button.dataset.skipped!==skipped)button.dataset.skipped=skipped;
+  if(button.getAttribute('aria-label')!==ariaLabel)button.setAttribute('aria-label',ariaLabel);
+  if(button.title!==tooltip)button.title=tooltip;
+  if(button.lastElementChild.textContent!==title)button.lastElementChild.textContent=title;
  }
  const full=slideDeck.length>=maxProjectSlides;
  $('addSlides').disabled=full;
  $('addSlides').title=full?'A project can contain up to '+maxProjectSlides+' slides':'';
- const count=chosenSlides().length,multi=count>1;
+ const count=selection.length,multi=count>1;
  $('copySlide').textContent=multi?'Copy '+count+' slides':'Copy slide';
  $('slidePick').textContent=multi?count+' selected · Clear':'Select all';
  $('slidePick').hidden=slideDeck.length<2;
@@ -7858,16 +8015,16 @@ function openDeckPreflight(){
 }
 // Separate read-only fact review. Exact portable deck signature, project/slide
 // identity and current route/scope; never mutate existing export guards.
-function repeatedFactContext(parent,origin){
+function repeatedFactContext(parent,origin,minimum=2){
  const blocked=()=>!parent?.open||location.hash!=='#studio'||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||editingInfoChart||(origin==='export'&&deckExportBusy);
  if(blocked())throw Error('Finish or discard pending edits and reopen the review in Studio.');
  const deck=slideDeck,active=activeSlide,version=explicitSortStateVersion,entries=deck.slice(),projects=deckExportProjects(),epoch=exportScopeEpoch;
- if(projects.length<2||projects.length>100)throw Error('Choose a deck with at least two visible chart slides.');
+ if(projects.length<minimum||projects.length>100)throw Error(minimum===1?'Choose a deck with a visible chart slide.':'Choose a deck with at least two visible chart slides.');
  const budget=deckExportBudget(),signatures=projects.map(p=>deckExportContent(p,budget)),slides=projects.map((project,i)=>({name:project.title||'Untitled',hidden:project.skipPresentation===true,project}));
  const exportSelection=origin==='export'?exportSlideIndices():null;
  if(origin==='export'&&(deckExportInvalid||deckExportSnapshot.length!==projects.length||!projects.every((p,i)=>p===deckExportSnapshot[i].project&&signatures[i]===deckExportSnapshot[i].signature)))throw Error('Export scope is stale. Close and reopen Export.');
  const scope=origin==='review'?slides.flatMap((s,i)=>s.hidden?[]:[i]):exportSelection===null?slides.map((_,i)=>i):exportSelection.slice();
- if(scope.length<2||new Set(scope).size!==scope.length||scope.some(i=>!Number.isInteger(i)||i<0||i>=slides.length||slides[i].hidden))throw Error('Choose at least two distinct visible slides. Hidden export slides are not reviewed; select a visible-only export subset or use Deck preflight.');
+ if(scope.length<minimum||new Set(scope).size!==scope.length||scope.some(i=>!Number.isInteger(i)||i<0||i>=slides.length||slides[i].hidden))throw Error(minimum===1?'Choose at least one visible slide.':'Choose at least two distinct visible slides. Hidden export slides are not reviewed; select a visible-only export subset or use Deck preflight.');
  const valid=(content=true)=>{
   if(blocked()||slideDeck!==deck||activeSlide!==active||explicitSortStateVersion!==version||deck.length!==entries.length||deck.some((s,i)=>s!==entries[i]))return false;
   if(origin==='export'){const selected=exportSlideIndices();if(exportScopeEpoch!==epoch||(selected===null)!==(exportSelection===null)||selected!==null&&(selected.length!==exportSelection.length||selected.some((v,i)=>v!==exportSelection[i])))return false}
@@ -7881,10 +8038,66 @@ function openDeckFactReview(parent,origin){
  try{ChartformRepeatedFactsUI.open(repeatedFactContext(parent,origin))}
  catch(e){ChartformRepeatedFactsUI.hold(parent,e.message||'Cannot verify current deck scope.')}
 }
+// Local snapshot coverage uses the same authoritative physical deck as
+// presentation/export review, plus a distinct owning dialog/current route.
+function openSnapshotCoverage(){
+ if(slideDeck.some(e=>e.roomId)){notice('Open a local deck to review snapshot coverage.');return}
+ ChartformSnapshotCoverageUI.open(parent=>{
+  const t=repeatedFactContext(parent,'review');
+  const valid=()=>!slideDeck.some(e=>e.roomId)&&t.valid();
+  return {slides:t.slides,valid};
+ });
+}
+// Separate read-only source-bound narrative with the same authoritative
+// current physical deck and route as other local reviews.
+function openCalculatedSourceCoverage(){
+ if(slideDeck.some(e=>e.roomId)){notice('Open a local deck to review calculated source coverage.');return}
+ ChartformCalculatedSourceCoverageUI.open(parent=>{
+  const t=repeatedFactContext(parent,'review');
+  return {slides:t.slides,valid:()=>!slideDeck.some(e=>e.roomId)&&t.valid()};
+ });
+}
+function openMixedSnapshotCoverage(){
+ if(slideDeck.some(e=>e.roomId)){notice('Open a local deck to review mixed source coverage.');return}
+ ChartformMixedSnapshotCoverageUI.open(parent=>{
+  const t=repeatedFactContext(parent,'review');
+  return {slides:t.slides,valid:()=>!slideDeck.some(e=>e.roomId)&&t.valid()};
+ });
+}
+function chartTableReconcileAllowed(){
+ try{return !slideDeck.some(e=>e.roomId)&&!assistantRequest&&!hasWorkingDataDraft()&&!hasFormulaDrafts()&&!editingInfoChart&&ChartformStudioChartTableReconcileUI.eligible(deckExportProjects().map(project=>({hidden:project.skipPresentation===true,project})));}catch{return false}
+}
+function openChartTableRefresh(){if(!globalThis.ChartformLongDataPivotUI?.canOpenChartTableRefresh()){notice('Choose the active local chart and a compatible separate table.');return}ChartformStudioChartTableReconcileUI.openRefresh(parent=>ChartformLongDataPivotUI.captureChartTableRefresh(parent));}
+function openChartTableXlsxRefresh(){if(!globalThis.ChartformLongDataPivotUI?.canOpenChartTableRefresh()){notice('Choose the active local chart and a compatible separate table.');return}ChartformStudioChartTableReconcileUI.openRefreshXlsx(parent=>ChartformLongDataPivotUI.captureChartTableRefresh(parent,'xlsx'));}
+function openChartTableReconcile(){
+ if(!chartTableReconcileAllowed()){notice('Choose a local deck with a compatible chart and separate table slide.');return}
+ ChartformStudioChartTableReconcileUI.open(parent=>{const t=repeatedFactContext(parent,'review');return {slides:t.slides,valid:()=>chartTableReconcileAllowed()&&t.valid()}});
+}
+function openExecutiveSummaryDraft(){
+ if(slideDeck.some(e=>e.roomId)){notice('Open a local deck to review executive summary facts.');return}
+ ChartformExecutiveSummaryUI.open(parent=>{
+  const t=repeatedFactContext(parent,'review');
+  let add=null;try{const token=ChartformLongDataPivotUI.captureSummary();add=receipt=>ChartformLongDataPivotUI.addSummary(token,receipt)}catch{}
+  return {slides:t.slides,valid:()=>!slideDeck.some(e=>e.roomId)&&t.valid(),add};
+ });
+}
+// Exact original calculated-workbook draft only; no native summary authority.
+function openCalculatedSummaryDraft(){
+ if(slideDeck.some(e=>e.roomId)){notice('Open a local deck to review calculated summary facts.');return}
+ ChartformCalculatedSummaryUI.open(parent=>{
+  const t=repeatedFactContext(parent,'review',1);
+  return {slides:t.slides,valid:()=>!slideDeck.some(e=>e.roomId)&&t.valid()};
+ });
+}
 function openDeckProject(project,readProject=value=>value){
  const readSlide=value=>{const {deck:portableDeck,...slide}=readProject(value);return {...structuredClone(initial),...slide};};
  const deck=readSlideDeck(project?.deck,readSlide);
  const root=readSlide(project);
+ // A portable file may contain a duplicated identity not created by the
+ // local copy command. Never silently rebind such claims on open.
+ const projects=[root,...deck.slides.flatMap(entry=>entry.project?[entry.project]:[])],ids=new Map();
+ for(const p of projects)if(p.comparisonAnnotation!=null&&typeof p.comparisonChartId==='string')ids.set(p.comparisonChartId,(ids.get(p.comparisonChartId)||0)+1);
+ for(const p of projects)if(p.comparisonAnnotation!=null&&ids.get(p.comparisonChartId)>1)p.comparisonIdentityConflict=true;
  if(slideDeck.length===1&&deck.slides.length===1){
   undoStack.push(state);if(undoStack.length>40)undoStack.shift();
  }else undoStack.length=0;
@@ -7895,7 +8108,7 @@ function openDeckProject(project,readProject=value=>value){
 }
 function addProjectSlides(projects,next=activeSlide+1,selectBatch=false){
  storeCurrentSlide();
- slideDeck.splice(next,0,...projects.map(project=>({project})));
+ slideDeck.splice(next,0,...projects.map(project=>({project:comparisonNewSlide(project)})));
  showSlide(next,selectBatch?projects.map((_,i)=>next+i):null);
  notice('Added '+projects.length+(projects.length===1?' slide':' slides'));
 }
@@ -8250,11 +8463,10 @@ window.addEventListener('hashchange',()=>{
 });
 for(const id of ['projectActions','insertActions','sheetStructure']){
  const popover=$(id),trigger=$(id+'Button');
- popover.addEventListener('beforetoggle',event=>{
-  if(event.newState!=='open')return;
+ const place=()=>{
   const anchor=trigger.getBoundingClientRect();
-  const width=Math.min(224,window.innerWidth-24);
   const alignRight=id==='projectActions';
+  const width=Math.min(alignRight?(window.innerWidth>=720?640:360):224,window.innerWidth-24);
   const left=alignRight?anchor.right-width:anchor.left;
   popover.style.left=Math.min(Math.max(12,left),window.innerWidth-width-12)+'px';
   const roomBelow=window.innerHeight-anchor.bottom;
@@ -8262,7 +8474,9 @@ for(const id of ['projectActions','insertActions','sheetStructure']){
   popover.style.top=above?'auto':anchor.bottom+8+'px';
   popover.style.bottom=above?window.innerHeight-anchor.top+8+'px':'auto';
   popover.style.setProperty('--action-space',Math.max(52,(above?anchor.top:roomBelow)-20)+'px');
- });
+ };
+ popover.addEventListener('beforetoggle',event=>{if(event.newState==='open')place()});
+ if(id==='projectActions')window.addEventListener('resize',()=>{if(popover.matches(':popover-open'))place()},{passive:true});
  popover.addEventListener('click',event=>{
   if(event.target.closest('button'))popover.hidePopover();
  },true);
@@ -8348,6 +8562,7 @@ if(aiDownloadProject)aiDownloadProject.onclick=()=>{
 };
 const aiDownloadHtml=$('aiDownloadHtml');
 if(aiDownloadHtml)aiDownloadHtml.onclick=()=>{
+ if(nativeSummaryProject(state)){notice('Executive summary HTML export is not available.');return;}
  download(exportHtml(state,chartTableView($('aiChartValueTable'))),'text/html;charset=utf-8','html');
 };
 function changeAIChartHistory(action,message){
@@ -9068,6 +9283,7 @@ function setAIRequestActive(active){
 }
 $('aiForm').onsubmit=async event=>{
  event.preventDefault();if($('aiSend').disabled||assistantRequest||aiImageLoading)return;
+ if(nativeSummaryProject(state)){$('aiStatus').textContent='Select a source chart to edit. Executive summary is read-only.';return;}
  const prompt=$('aiPrompt').value.trim();if(!prompt)return;
  const attachment=aiImage,newSlide=aiSlideDestination(prompt,true);
  $('aiPrompt').value='';$('aiPrompt').style.height='';
@@ -9205,6 +9421,7 @@ function setStudioChatProgress(label,sources,task){
 }
 $('promptForm').onsubmit=async e=>{
  e.preventDefault();
+ if(nativeSummaryProject(state)){notice('Select a source chart to edit. Executive summary is read-only.');return;}
  const input=$('prompt'), prompt=input.value.trim();
  if(!prompt)return;
  const button=$('generate');
@@ -9279,6 +9496,7 @@ window.visualViewport?.addEventListener('scroll',updateStudioChatViewport);
 const chatTriggers=[$('openChat'),$('mobileChat')];
 let lastChatTrigger,chatOpen=false,chatAnimation=null;
 function setChatOpen(open,restoreFocus=false){
+ if(!open)globalThis.ChartformConversationLocalSpeech?.cancel('studio');
  if(chatOpen===open)return;
  const panel=$('chatPanel');
  const composer=$('floatingPromptForm');
@@ -9909,7 +10127,7 @@ function redrawTwoTraceMarks(t){
 }
 function traceTwoSize(){const box=$('imageArea').getBoundingClientRect();return [box.width,box.height].join(':');}
 function traceResize(){
- const t=traceSession;
+ const t=traceSession;if(t?.printedActive)return;
  if(t&&traceTwoMode()&&t.twoReviewSize&&t.twoReviewSize!==traceTwoSize()){
   clearTraceReview();$('traceHint').textContent='Image layout changed. Review the marked categories again.';
  }
@@ -9931,6 +10149,7 @@ function renderTraceReviewRows(t,review,two){
 
 function clearTraceReview(){if(traceSession)traceSession.twoReviewSize=null;traceReview=null;$('traceReview').hidden=true;$('traceReviewRows').replaceChildren();$('traceApprove').checked=false;$('confirmTrace').disabled=true;}
 function resetTraceSession(){
+ resetPrintedTrace();
  traceEpoch++;if(traceSession?.url)URL.revokeObjectURL(traceSession.url);traceSession=null;traceObserver?.disconnect();traceObserver=null;clearTraceReview();
  $('imageArea').replaceChildren();$('traceLabels').replaceChildren();$('traceInputs').disabled=true;$('traceHint').textContent='Choose an image to begin.';
  for(const id of traceFields){const el=$(id);if(el.type==='checkbox')el.checked=false;else el.value=id==='traceType'?'line':'';}$('traceLabel').value='';syncTraceModeUi();
@@ -9940,16 +10159,18 @@ function traceCurrent(t){return traceSession===t&&t.epoch===traceEpoch&&traceTar
 function traceScope(){if(!traceTargetAllowed())throw Error('Select one unlocked ordinary chart slide without overlays, and apply or discard drafts before tracing.');return {state,snapshot:JSON.stringify(state),version:explicitSortStateVersion,deck:slideDeck,entries:slideDeck.slice(),index:activeSlide,entry:slideDeck[activeSlide],slideId:'slide-'+activeSlide};}
 function traceMarkStatus(){const t=traceSession;if(!t?.image){$('traceHint').textContent='Choose an image to begin.';return;}const next=['Click one visible plot corner.','Click the opposite plot corner.','Click the level of the first declared tick.','Click the level of the second declared tick.'][t.marks.length];$('traceHint').textContent=next||(traceTwoMode()?traceTwoStatus(t):t.points.length+' labelled data points. Enter the next label, then click its point.');}
 function redrawTraceMarks(){const t=traceSession;if(!t?.image)return;if(traceTwoMode())return redrawTwoTraceMarks(t);const box=$('imageArea'),w=box.clientWidth,h=box.clientHeight,scale=Math.min(w/t.image.width,h/t.image.height),iw=t.image.width*scale,ih=t.image.height*scale;box.querySelectorAll('.dot').forEach(el=>el.remove());[...t.marks,...t.points.map(q=>q.point)].forEach((p,i)=>{const dot=document.createElement('span');dot.className='dot'+(i<4?' calibration':'');dot.style.left=((w-iw)/2+p.x*iw)+'px';dot.style.top=((h-ih)/2+p.y*ih)+'px';dot.setAttribute('aria-hidden','true');box.append(dot)});$('traceLabels').replaceChildren(...t.points.map(q=>{const li=document.createElement('li');li.textContent=q.label;return li}));}
-function traceClick(event){const t=traceSession;try{if(!t?.image||!traceCurrent(t))throw Error('Current chart or source changed. Choose the image again.');const r=$('imageArea').getBoundingClientRect();const point=ChartformScreenshotDigitizer.imagePoint({imageWidth:t.image.width,imageHeight:t.image.height,box:{left:r.left,top:r.top,width:r.width,height:r.height},client:{x:event.clientX,y:event.clientY},fit:'centered-contain'});if(t.marks.length<4)t.marks.push(point);else if(traceTwoMode())traceTwoPoint(t,point);else{if(t.points.length>=500)throw Error('At most 500 labelled points; nothing is truncated.');const label=$('traceLabel').value;if(!label||label!==label.trim()||t.points.some(q=>q.label.normalize('NFKC').toLowerCase()===label.normalize('NFKC').toLowerCase()))throw Error('Enter a unique explicit category label before clicking.');const prior=t.points.at(-1);if(prior&&point.x-prior.point.x<1/t.image.width)throw Error('Choose distinct categories left to right. Undo the last mark to reorder.');t.points.push({label,point});$('traceLabel').value='';}clearTraceReview();redrawTraceMarks();traceMarkStatus();}catch(error){$('traceHint').textContent=error.message;}}
+function traceClick(event){const t=traceSession;if(t?.printedActive)return;try{if(!t?.image||!traceCurrent(t))throw Error('Current chart or source changed. Choose the image again.');const r=$('imageArea').getBoundingClientRect();const point=ChartformScreenshotDigitizer.imagePoint({imageWidth:t.image.width,imageHeight:t.image.height,box:{left:r.left,top:r.top,width:r.width,height:r.height},client:{x:event.clientX,y:event.clientY},fit:'centered-contain'});if(t.marks.length<4)t.marks.push(point);else if(traceTwoMode())traceTwoPoint(t,point);else{if(t.points.length>=500)throw Error('At most 500 labelled points; nothing is truncated.');const label=$('traceLabel').value;if(!label||label!==label.trim()||t.points.some(q=>q.label.normalize('NFKC').toLowerCase()===label.normalize('NFKC').toLowerCase()))throw Error('Enter a unique explicit category label before clicking.');const prior=t.points.at(-1);if(prior&&point.x-prior.point.x<1/t.image.width)throw Error('Choose distinct categories left to right. Undo the last mark to reorder.');t.points.push({label,point});$('traceLabel').value='';}clearTraceReview();redrawTraceMarks();traceMarkStatus();}catch(error){$('traceHint').textContent=error.message;}}
 // Restrict to static local raster representations; never fetch external URLs. PNG/WebP chunk boundaries prevent animated frames becoming ambiguous marks.
 function traceRasterType(bytes){const b=new Uint8Array(bytes),v=new DataView(bytes),match=(i,s)=>[...s].every((c,j)=>b[i+j]===c.charCodeAt(0));if(b.length<16)throw Error('Choose a static PNG, JPEG or WebP image.');if(b[0]===137&&match(1,'PNG')&&b[4]===13&&b[5]===10&&b[6]===26&&b[7]===10){let i=8,end=false;while(i+12<=b.length){const n=v.getUint32(i),j=i+12+n;if(j>b.length)break;if(match(i+4,'acTL')||match(i+4,'fcTL')||match(i+4,'fdAT'))throw Error('Animated images are not supported. Choose a static screenshot.');if(match(i+4,'IEND')){end=n===0&&j===b.length;break;}i=j;}if(end)return 'image/png';}else if(b[0]===255&&b[1]===216&&b.at(-2)===255&&b.at(-1)===217)return 'image/jpeg';else if(match(0,'RIFF')&&match(8,'WEBP')&&v.getUint32(4,true)+8===b.length){let i=12;while(i+8<=b.length){const n=v.getUint32(i+4,true),j=i+8+n+n%2;if(j>b.length)break;if(match(i,'ANIM')||match(i,'ANMF')||match(i,'VP8X')&&(b[i+8]&2))throw Error('Animated images are not supported. Choose a static screenshot.');i=j;}if(i===b.length)return 'image/webp';}throw Error('Choose a readable static PNG, JPEG or WebP image.');}
 // Check coded dimensions before asking the browser to allocate/decode a raster.
 function traceRasterDimensions(bytes,type){const b=new Uint8Array(bytes),v=new DataView(bytes),match=(i,s)=>[...s].every((c,j)=>b[i+j]===c.charCodeAt(0));let w=0,h=0;if(type==='image/png'&&b.length>=33&&v.getUint32(8)===13&&match(12,'IHDR')){w=v.getUint32(16);h=v.getUint32(20);}else if(type==='image/jpeg'){for(let i=2;i+3<b.length;){if(b[i++]!==255)break;while(b[i]===255)i++;const marker=b[i++];if(marker===217||marker===218||i+2>b.length)break;const n=v.getUint16(i);if(n<2||i+n>b.length)break;if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)&&n>=8){h=v.getUint16(i+3);w=v.getUint16(i+5);break;}i+=n;}}else if(type==='image/webp'){for(let i=12;i+8<=b.length;){const n=v.getUint32(i+4,true),j=i+8+n+n%2;if(j>b.length)break;const q=i+8;if(match(i,'VP8X')&&n===10){w=1+b[q+4]+256*b[q+5]+65536*b[q+6];h=1+b[q+7]+256*b[q+8]+65536*b[q+9];break;}if(match(i,'VP8 ')&&n>=10&&b[q+3]===157&&b[q+4]===1&&b[q+5]===42){w=v.getUint16(q+6,true)&16383;h=v.getUint16(q+8,true)&16383;break;}if(match(i,'VP8L')&&n>=5&&b[q]===47){const bits=v.getUint32(q+1,true);w=1+(bits&16383);h=1+((bits>>>14)&16383);break;}i=j;}}if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<1||h<1||w>32768||h>32768||w*h>100000000)throw Error('Static image dimensions exceed the supported bounds or are unavailable.');return {width:w,height:h};}
 async function loadTraceBytes(blob,reference=''){
  resetTraceSession();if(location.hash!=='#studio'){location.hash='studio';showRoute();}if(!$('studioView').classList.contains('inspector-collapsed'))$('toggleInspector').click();selectStudioSection('trace');
- let t;try{const scope=traceScope();if(!(blob instanceof Blob)||blob.size<16||blob.size>25*1024*1024)throw Error('Choose a static image smaller than 25 MiB.');t={...scope,epoch:traceEpoch,reference,marks:[],points:[],mode:'line',twoCategories:[],twoDraft:null,twoReviewSize:null,url:'',image:null};traceSession=t;$('traceHint').textContent='Reading image locally…';const bytes=await blob.arrayBuffer();if(!traceCurrent(t))throw Error('Chart or image changed. Choose again.');const type=traceRasterType(bytes),coded=traceRasterDimensions(bytes,type),digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');if(!traceCurrent(t))throw Error('Chart or image changed. Choose again.');t.url=URL.createObjectURL(new Blob([bytes],{type}));const img=new Image();img.alt='Static chart screenshot for manual tracing';img.src=t.url;await img.decode();if(!traceCurrent(t))throw Error('Chart or image changed. Choose again.');const width=img.naturalWidth,height=img.naturalHeight;if(!width||!height||width>32768||height>32768||width*height>100000000||!((width===coded.width&&height===coded.height)||(type==='image/jpeg'&&width===coded.height&&height===coded.width)))throw Error('Decoded image dimensions do not match the bounded static raster.');t.image={sha256:digest,epoch:t.epoch,width,height};t.element=img;img.onclick=traceClick;$('imageArea').replaceChildren(img);$('traceInputs').disabled=false;traceObserver=new ResizeObserver(traceResize);traceObserver.observe($('imageArea'));traceMarkStatus();}catch(error){if(t&&traceSession!==t)return;resetTraceSession();$('traceHint').textContent=error.message;}
+ let t;try{const scope=traceScope();if(!(blob instanceof Blob)||blob.size<16||blob.size>25*1024*1024)throw Error('Choose a static image smaller than 25 MiB.');t={...scope,epoch:traceEpoch,reference,marks:[],points:[],mode:'line',twoCategories:[],twoDraft:null,twoReviewSize:null,url:'',image:null};traceSession=t;$('traceHint').textContent='Reading image locally…';const bytes=await blob.arrayBuffer();if(!traceCurrent(t))throw Error('Chart or image changed. Choose again.');const type=traceRasterType(bytes),coded=traceRasterDimensions(bytes,type),digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');if(!traceCurrent(t))throw Error('Chart or image changed. Choose again.');t.url=URL.createObjectURL(new Blob([bytes],{type}));const img=new Image();img.alt='Static chart screenshot for manual tracing';img.src=t.url;await img.decode();if(!traceCurrent(t))throw Error('Chart or image changed. Choose again.');const width=img.naturalWidth,height=img.naturalHeight;if(!width||!height||width>32768||height>32768||width*height>100000000||!((width===coded.width&&height===coded.height)||(type==='image/jpeg'&&width===coded.height&&height===coded.width)))throw Error('Decoded image dimensions do not match the bounded static raster.');t.image={sha256:digest,epoch:t.epoch,width,height};t.file=blob instanceof File?blob:null;t.element=img;img.onclick=traceClick;$('imageArea').replaceChildren(img);$('traceInputs').disabled=false;$('tracePrintedMode').disabled=!t.file||slideDeck.some(e=>e.roomId);traceObserver=new ResizeObserver(traceResize);traceObserver.observe($('imageArea'));traceMarkStatus();}catch(error){if(t&&traceSession!==t)return;resetTraceSession();$('traceHint').textContent=error.message;}
 }
 function loadTraceReference(source){try{const m=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(source);if(!m)throw Error('Use a static local raster reference.');const decoded=atob(m[2]),bytes=Uint8Array.from(decoded,c=>c.charCodeAt(0));loadTraceBytes(new Blob([bytes],{type:m[1]}),source);}catch(error){notice(error.message);}}
+$('imageFile').addEventListener('cancel',()=>{if(traceSession?.printedActive)clearPrintedTraceReview()});
+$('loadImage').addEventListener('click',()=>{if(traceSession?.printedActive)clearPrintedTraceReview()},true);
 $('imageFile').onchange=event=>{const file=event.target.files[0];event.target.value='';if(file)loadTraceBytes(file);};
 $('clearTrace').onclick=()=>{const t=traceSession;if(!t?.image)return;t.marks=[];t.points=[];if(traceTwoMode())clearTwoTraceMarks(t);clearTraceReview();redrawTraceMarks();traceMarkStatus();};
 $('undoTracePoint').onclick=()=>{const t=traceSession;if(!t?.image)return;if(traceTwoMode())undoTwoTracePoint(t);else if(t.points.length){$('traceLabel').value=t.points.pop().label;}else t.marks.pop();clearTraceReview();redrawTraceMarks();traceMarkStatus();};
@@ -9967,6 +10188,21 @@ $('applyTrace').onclick=()=>{try{clearTraceReview();const t=traceSession,two=tra
 $('traceCancelReview').onclick=()=>{clearTraceReview();traceMarkStatus();$('applyTrace').focus();};
 $('traceApprove').onchange=()=>{$('confirmTrace').disabled=!$('traceApprove').checked||!traceReview;};
 $('confirmTrace').onclick=()=>{const t=traceSession;try{const two=traceTwoMode(),review=traceReview,request=two?currentTwoTraceRequest(t):currentTraceRequest(t),snapshot=two?JSON.stringify(request):null,reviewSize=two?t.twoReviewSize:null;const current=two?()=>traceCurrent(t)&&traceReview===review&&$('traceApprove').checked&&!!reviewSize&&t.twoReviewSize===reviewSize&&traceTwoSize()===reviewSize&&JSON.stringify(currentTwoTraceRequest(t))===snapshot:()=>traceCurrent(t);const result=(two?ChartformScreenshotTwoSeriesDigitizer:ChartformScreenshotDigitizer).confirm(request,review,{approved:$('traceApprove').checked,current});const resets=['readout','comparisonFrom','comparisonTo','comparisonScale','detachedLegends','queryAudit','dataBases','showBases','seriesColors','pointColors','colourRules','keepInk','labelColumn','fitMarks','signMarks','legendNames','hiddenLegends','legendPositions','legendStyles','elementPositions','comboSecondaryAxis','secondaryTitle','secondaryMin','secondaryMax','valueMin','valueMax','xMin','xMax','columnDepth','barWidth','motion','motionElements','motionElementOrder','markers','overlays','showXAxis','showYAxis','dataLabels'];const patch={...Object.fromEntries(resets.map(k=>[k,structuredClone(initial[k])])),...result.patch,categoryColorSlots:[],sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',sourceNote:'Manual pixel estimates; not verified source data.',webDataEdited:false,queryAudit:null};if(two&&!current())throw Error('The chart, image, mapping, layout or approval changed. Review again.');if(update(patch)===false)throw Error('Unlock the selected chart before replacing it.');resetTraceSession();selectStudioSection('data');notice('Editable estimated chart created. Undo restores the previous chart.');}catch(error){clearTraceReview();$('traceHint').textContent=error.message;}};
+// Separate manual printed-value workflow; the existing estimator remains the default.
+let printedRevision=0,printedProof=null,printedCurrent=null;
+function clearPrintedTraceReview(){printedRevision++;printedProof=null;printedCurrent=null;$('printedReview').hidden=true;$('printedReviewRows').replaceChildren();$('printedReviewSource').textContent='';$('printedApprove').checked=false;$('printedConfirm').disabled=true;}
+function resetPrintedTrace(){clearPrintedTraceReview();$('tracePrintedMode').disabled=true;$('tracePrintedMode').setAttribute('aria-pressed','false');$('tracePrintedMode').textContent='Enter printed values';$('traceInputLegend').textContent='1. Describe the chart and its visible linear axis';$('tracePrinted').hidden=true;$('clearTrace').hidden=false;$('undoTracePoint').hidden=false;$('tracePixelControls').hidden=false;$('tracePixelMarks').hidden=false;$('printedType').value='line';for(const id of ['printedTitle','printedCategory','printedSeries','printedSecond','printedUnit'])$(id).value='';$('printedRows').replaceChildren();$('printedSecondLabel').hidden=true;$('printedStatus').textContent='';}
+function printedTwo(){return $('printedType').value==='two-line'}
+function syncPrintedRows(){const two=printedTwo();$('printedSecondLabel').hidden=!two;for(const row of $('printedRows').children)row.querySelector('[data-printed-second]').hidden=!two;$('printedAdd').disabled=$('printedRows').children.length>=500;}
+function addPrintedRow(){if($('printedRows').children.length>=500)return;const row=document.createElement('div');row.className='printed-row';for(const [text,field] of [['Category','category'],['First value','first'],['Second value','second']]){const label=document.createElement('label'),input=document.createElement('input');label.textContent=text;input.type='text';input.maxLength=field==='category'?120:24;if(field!=='category')input.inputMode='decimal';input.dataset.printedValue=field;if(field==='second')label.dataset.printedSecond='';label.append(input);row.append(label)}const remove=document.createElement('button');remove.type='button';remove.textContent='Remove category';remove.onclick=()=>{row.remove();clearPrintedTraceReview();if(!$('printedRows').children.length)addPrintedRow();syncPrintedRows()};row.append(remove);$('printedRows').append(row);syncPrintedRows();clearPrintedTraceReview();}
+function printedTraceRequest(t){if(!t?.file||!t.printedActive||!traceCurrent(t)||slideDeck.some(e=>e.roomId))throw Error('Choose the current local image and one ordinary chart.');const two=printedTwo();return {image:{...t.image,size:t.file.size},scope:{slideId:t.slideId,projectRevision:t.version,requestEpoch:t.epoch,target:'ordinary-chart'},chartType:$('printedType').value==='bar'?'bar':'line',title:$('printedTitle').value,categoryHeader:$('printedCategory').value,seriesHeaders:two?[$('printedSeries').value,$('printedSecond').value]:[$('printedSeries').value],axisUnit:$('printedUnit').value,rows:[...$('printedRows').children].map(row=>[...row.querySelectorAll('[data-printed-value]')].slice(0,two?3:2).map(input=>input.value))};}
+$('tracePrintedMode').onclick=()=>{const t=traceSession;if(!t?.file||!traceCurrent(t)||slideDeck.some(e=>e.roomId))return;clearTraceReview();clearPrintedTraceReview();t.printedActive=!t.printedActive;$('tracePrintedMode').setAttribute('aria-pressed',String(t.printedActive));$('tracePrintedMode').textContent=t.printedActive?'Return to pixel estimates':'Enter printed values';$('traceInputLegend').textContent=t.printedActive?'Manual printed-value entry':'1. Describe the chart and its visible linear axis';$('tracePrinted').hidden=!t.printedActive;$('clearTrace').hidden=t.printedActive;$('undoTracePoint').hidden=t.printedActive;$('tracePixelControls').hidden=t.printedActive;$('tracePixelMarks').hidden=t.printedActive;for(const dot of $('imageArea').querySelectorAll('.dot'))dot.hidden=t.printedActive;if(t.printedActive){if(!$('printedRows').children.length)addPrintedRow();$('printedStatus').textContent='Enter the printed data in visible order.';}else redrawTraceMarks();};
+$('printedAdd').onclick=addPrintedRow;
+$('tracePrinted').addEventListener('input',e=>{if(e.target.id==='printedApprove')return;clearPrintedTraceReview();syncPrintedRows();});
+$('printedReviewButton').onclick=async()=>{clearPrintedTraceReview();const t=traceSession,revision=printedRevision;try{const request=printedTraceRequest(t),snapshot=JSON.stringify(request),current=()=>{try{return printedRevision===revision&&JSON.stringify(printedTraceRequest(t))===snapshot}catch{return false}};$('printedStatus').textContent='Reviewing local typed values…';const proof=await ChartformScreenshotTranscription.review(t.file,request,current);if(!current())return;printedProof=proof;printedCurrent=current;$('printedReviewSource').textContent='Local image fingerprint: '+request.image.sha256.slice(0,12)+'…';const heads=[request.categoryHeader,...request.seriesHeaders].map(x=>{const th=document.createElement('th');th.textContent=x;return th});$('printedReviewHead').replaceChildren(...heads);$('printedReviewRows').replaceChildren(...proof.rows.map(row=>{const tr=document.createElement('tr');for(const x of row){const td=document.createElement('td');td.textContent=String(x);tr.append(td)}return tr}));$('printedReview').hidden=false;$('printedStatus').textContent='Review '+proof.rows.length+' categories before replacing the chart.';$('printedApprove').focus({preventScroll:true});}catch(e){if(printedRevision===revision){clearPrintedTraceReview();$('printedStatus').textContent=e.message}}};
+$('printedBack').onclick=()=>{clearPrintedTraceReview();$('printedReviewButton').focus()};
+$('printedApprove').onchange=()=>{if(!$('printedApprove').checked&&printedProof){clearPrintedTraceReview();$('printedStatus').textContent='Approval withdrawn. Review the values again.';return}$('printedConfirm').disabled=!printedProof||!$('printedApprove').checked};
+$('printedConfirm').onclick=async()=>{const t=traceSession,proof=printedProof,current=printedCurrent,revision=printedRevision;try{if(!proof||!current)throw Error('Review the printed values again.');$('printedConfirm').disabled=true;const request=printedTraceRequest(t),approvalCurrent=()=>printedProof===proof&&$('printedApprove').checked;const result=await ChartformScreenshotTranscription.confirm(t.file,request,proof,{approved:$('printedApprove').checked,current,approvalCurrent});if(!current()||!approvalCurrent())return;const resets=['readout','comparisonFrom','comparisonTo','comparisonScale','detachedLegends','queryAudit','dataBases','showBases','seriesColors','pointColors','colourRules','keepInk','labelColumn','fitMarks','signMarks','legendNames','hiddenLegends','legendPositions','legendStyles','elementPositions','comboSecondaryAxis','secondaryTitle','secondaryMin','secondaryMax','valueMin','valueMax','xMin','xMax','columnDepth','barWidth','motion','motionElements','motionElementOrder','markers','overlays','showXAxis','showYAxis','dataLabels'];const patch={...Object.fromEntries(resets.map(k=>[k,structuredClone(initial[k])])),...result.patch,categoryColorSlots:[],sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,queryAudit:null};if(update(patch)===false)throw Error('Unlock the selected chart before replacing it.');resetTraceSession();selectStudioSection('data');notice('Editable user-transcribed chart created. Undo restores the previous chart.');}catch(e){if(printedRevision===revision){clearPrintedTraceReview();$('printedStatus').textContent=e.message}}};
 // Start a browser download from generated content.
 function download(content,type,ext,title=state.title){const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=(title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 let videoBusy=false,videoExportController=null,videoPreviewUrl=null;
@@ -9983,6 +10219,7 @@ $('videoExportDialog').onclose=()=>{
  if(videoPreviewUrl){URL.revokeObjectURL(videoPreviewUrl);videoPreviewUrl=null}
 };
 async function exportVideo(){
+ if(nativeSummaryProject(state)){notice('Executive summary video export is not available.');return;}
  if(videoBusy)return;
  if(typeof MediaRecorder!=='function'||typeof HTMLCanvasElement.prototype.captureStream!=='function'){
   notice('Video recording is unavailable in this browser. Try Animated SVG.');return;
@@ -10486,6 +10723,7 @@ function exportAnalysisDetails(audit){
   headers+'</tr></thead><tbody>'+rows+'</tbody></table></div></details>';
 }
 function ordinaryHtmlExplorerEligible(project){
+ if(project.comparisonAnnotation!=null)return false;
  return !project.infographic&&['bar','horizontal','line'].includes(project.type)&&
   project.motion==='none'&&!project.columnDepth&&!project.comboSecondaryAxis&&
   Array.isArray(project.headers)&&project.headers.length>=2&&project.headers.length<=9&&
@@ -10572,6 +10810,7 @@ function ordinaryHtmlExplorerMarkup(project){
 }
 const ordinaryHtmlExplorerStyle='[data-chart-explorer]{border:1px solid currentColor;border-radius:6px;padding:10px 12px;margin:8px 0 12px;overflow-wrap:anywhere}[data-chart-explorer] p{margin:4px 0}[data-chart-explorer]:focus-visible{outline:3px solid currentColor;outline-offset:3px}.chart-explorer-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}#graphic .html-chart-point-active{stroke:#fff!important;stroke-width:3!important;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 3px #245aff)}';
 function exportHtml(project,view={}){
+ if(nativeSummaryProject(project))throw Error('Executive summary HTML export is not supported.');
  const source=safeChartSources(project).length?escape(project.source||''):'';
  const clickBuild=project.motion==='build'&&project.motionTrigger==='click';
  const explorer=ordinaryHtmlExplorerEligible(project);
@@ -10583,7 +10822,7 @@ function exportHtml(project,view={}){
   'caption{text-align:center}[data-sort-column]{padding:2px 4px;background:transparent;border:0;color:inherit;text-decoration:underline;cursor:pointer}th[aria-sort=ascending] button:after{content:" ↑"}th[aria-sort=descending] button:after{content:" ↓"}.presentation-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}button{font:inherit;padding:8px 12px}'+(explorer?ordinaryHtmlExplorerStyle:'')+'</style><main><input id="fullSize" type="checkbox"><label for="fullSize">Show chart at full size</label><div id="graphic" tabindex="0" aria-label="Chart preview">'+svg(-1,project,!clickBuild,clickBuild?0:null)+'</div>'+(clickBuild?exportBuildControls(project):'')+(explorer?ordinaryHtmlExplorerMarkup(project):'')+(source?'<p>'+source+'</p>':'')+ safeChartSources(project).map(s=>'<p><a href="'+escape(s.url)+'">'+escape(s.title)+'</a></p>').join('')+
   '<details'+(view.query||view.coverage&&view.coverage!=='all'||view.column!=null?' open':'')+'><summary>View chart data</summary>'+searchableChartData(project,view)+'</details>'+(explorer?'<script>('+bindOrdinaryHtmlExplorer.toString()+')(document.querySelector(\"[data-chart-explorer]\"),document.getElementById(\"graphic\"),document.querySelector(\"[data-chart-data-search]\"))</script>':'')+'<script>document.querySelectorAll("[data-chart-data-search]").forEach(root=>('+bindChartDataSearch.toString()+')(root,'+spreadsheetCsv.toString()+'))</script>'+exportAnalysisDetails(project.queryAudit)+(project.infographic?InfographicStudio.exportRuntime(project):'')+'</main></html>';
 }
-function chartPng(project){return svgPng(svg(-1,project))}
+function chartPng(project){if(nativeSummaryProject(project))throw Error('Executive summary PNG export is not supported.');return svgPng(svg(-1,project))}
 // Rasterization turns scalable SVG geometry into pixels. Raising scale doubles each dimension at 2x and uses roughly four times the pixel memory.
 function svgPng(markup,scale=2){
  return new Promise((resolve,reject)=>{
@@ -10622,7 +10861,7 @@ function resetNativePercentExport(){
 function nativePercentContext(){
  const p=currentSlideProject(),chosen=chosenSlides(),parser=window.PptxRevision;
  if(location.hash!=='#studio'||editingInfoChart||p!==state||!parser||!window.PptxGeneratedPercentInspect||p.locked===true||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||chosen.length!==1||chosen[0]!==activeSlide||p.skipPresentation===true)return {error:'Choose the current visible, unlocked Studio slide and finish pending edits.'};
- if(p.type!=='bar'||p.infographic||p.headers.length!==2||p.rows.length<1||p.rows.length>100)return {error:'Use one standalone vertical column chart with a single series and 1–100 rows.'};
+ if(p.type!=='bar'||p.comparisonAnnotation!=null||p.infographic||p.headers.length!==2||p.rows.length<1||p.rows.length>100)return {error:'Use one standalone vertical column chart with a single series and 1–100 rows.'};
  if(!p.title?.trim()||p.subtitle||p.readout||p.sourceNote&&(p.sourceLinks?.length||p.importPptxSourceCredit===true))return {error:'Use one plain chart title without a subtitle, visible source credit or readout.'};
  if(p.dataLabels!==false||p.legend===true||p.showXAxis===false||p.showYAxis===false||p.markers?.length||p.overlays?.length||p.divergingProfile||p.columnDepth===true||p.showBases===true||p.signMarks||p.fitMarks===true||p.motion&&p.motion!=='none')return {error:'Use visible axes and turn off labels, legend, annotations, extra marks and motion for this native file.'};
  if(chartCategoryOrder(p).some((i,j)=>i!==j))return {error:'Use the original category order to preserve the exact stored rows.'};
@@ -10761,21 +11000,22 @@ function refreshDeckExportScope(){
  $('deckExportChoices').hidden=!selected;
  const entries=slideDeck.map((slide,index)=>({index,project:index===activeSlide?currentSlideProject():slide.project})).filter(entry=>!selected||indices.includes(entry.index));
  $('exportSlides').textContent=selected?'Selected slides · '+entries.length+' of '+count:count===1?'Full project · 1 slide':'Full project · '+count+' slides';
+ const includesSummary=entries.some(entry=>nativeSummaryProject(entry.project));
  const hiddenSlides=entries.filter(entry=>entry.project.skipPresentation===true).length;
  if(hiddenSlides)$('exportSlides').textContent+=' · '+hiddenSlides+' hidden in PowerPoint';
  $('deckExportSelectionCount').textContent=stale?deckExportInvalid:selected?(entries.length?'Export '+entries.length+' selected slide'+(entries.length===1?'':'s')+' of '+count+'.':'Choose at least one slide to export.'):'';
- for(const button of $('exports').querySelectorAll('button[data-export="pptx"],button[data-export="pdf"]'))button.disabled=deckExportBusy||stale||!entries.length;
+ for(const button of $('exports').querySelectorAll('button[data-export="pptx"],button[data-export="pdf"]'))button.disabled=deckExportBusy||stale||!entries.length||includesSummary;
  syncNativePercentButton();
- const fidelity=window.ChartformDeckExport?.exportReview(entries);
+ const fidelity=includesSummary?null:window.ChartformDeckExport?.exportReview(entries);
  if(fidelity&&entries.length&&!stale){
   const summary=[fidelity.nativeCharts+' native chart'+(fidelity.nativeCharts===1?'':'s')];if(fidelity.nativeTables)summary.push(fidelity.nativeTables+' editable table'+(fidelity.nativeTables===1?'':'s'));if(fidelity.drawingVisuals)summary.push(fidelity.drawingVisuals+' drawing-only visual'+(fidelity.drawingVisuals===1?'':'s'));if(fidelity.metricCards)summary.push(fidelity.metricCards+' metric snapshot'+(fidelity.metricCards===1?'':'s'));if(fidelity.liveText)summary.push(fidelity.liveText+' live-text snapshot'+(fidelity.liveText===1?'':'s'));
-  $('deckExportHint').textContent=summary.join(' · ')+'. Custom visuals and motion may differ.';
+  $('deckExportHint').textContent=entries.some(entry=>ChartformComparisonAnnotationUI.occupied(entry.project))?'PowerPoint export held: remove comparison annotations or choose unannotated slides. Use the Chartform presenter or SVG instead.':summary.join(' · ')+'. Custom visuals and motion may differ.';
   const items=$('exportFidelityItems');items.replaceChildren();for(const item of fidelity.items){const row=document.createElement('li');row.textContent='Slide '+(entries[item.slide-1].index+1)+' · '+item.title+': '+item.reason;items.append(row)}
   $('exportFidelity').hidden=!fidelity.items.length;$('exportFidelity').open=fidelity.items.some(item=>/labels (?:are )?omitted|missing-category notice|partial composition indicator|centre total is omitted|chart notes are omitted/i.test(item.reason));$('exportFidelitySummary').textContent='PowerPoint fidelity details ('+fidelity.items.length+')';
   // Metric audit remains a full-project export; never expose it as if subset-scoped.
   $('metricAuditOptions').hidden=selected||!fidelity.formulaCards;$('metricAuditExport').textContent='Metric audit workbook (.xlsx) · '+fidelity.formulaCards;
  }else{
-  $('deckExportHint').textContent='Select slides for PowerPoint or PDF.';
+  $('deckExportHint').textContent=includesSummary?'Executive summary export is unavailable. Choose other slides or present the full deck in Chartform.':'Select slides for PowerPoint or PDF.';
   $('exportFidelityItems').replaceChildren();$('exportFidelity').hidden=true;$('metricAuditOptions').hidden=true;
  }
 }
@@ -10830,6 +11070,7 @@ exportDraftNotice.append(exportDraftMessage,exportDraftReturn);
 const exportHeading=$('exportHeading');
 (exportHeading.closest('.dialog-header')||exportHeading).after(exportDraftNotice);
 $('export').onclick=()=>{
+ if(nativeSummaryProject(state)){notice('Executive summary slide export is not available. Present in Chartform or download the portable project.');return;}
  if(hasFormulaDrafts()){notice('Apply or discard formula edits before exporting');return;}
  exportDraftNotice.hidden=!hasWorkingDataDraft();
  $('transparentExport').checked=state.transparentBackground===true;
@@ -10839,6 +11080,7 @@ $('export').onclick=()=>{
 };
 $('copyChartImage').onclick=async()=>{
  const button=$('copyChartImage'),status=$('exportStatus');
+ if(nativeSummaryProject(state)){status.textContent='Executive summary image copying is not supported.';return;}
  if(!navigator.clipboard?.write||typeof ClipboardItem!=='function'){
   status.textContent='Image copying is unavailable here. Download the PNG instead.';
   return;
@@ -10881,13 +11123,14 @@ for(const button of deckExportButtons)button.onclick=async()=>{
   download(file,file.type,format,indices===null?title:title+' selected slides');
   status.textContent=label+' download started.';
  }catch(error){
-  if(valid())status.textContent=['DUAL_AXIS_EXPORT','NATIVE_LABEL_EXPORT'].includes(error?.code)?error.message:'Could not export '+label+'. Try again.';
+  if(valid())status.textContent=['DUAL_AXIS_EXPORT','NATIVE_LABEL_EXPORT','COMPARISON_ANNOTATION_EXPORT','EXECUTIVE_SUMMARY_EXPORT'].includes(error?.code)?error.message:'Could not export '+label+'. Try again.';
  }finally{
   if(epoch===exportScopeEpoch){deckExportBusy=false;$('deckExportScope').disabled=false;if($('exports').open)refreshDeckExportScope();}
  }
 };
 $('exportVideo').onclick=()=>{$('exports').close();void exportVideo();};
 $('exports').querySelector('button[data-export="png"]').onclick=async()=>{
+ if(nativeSummaryProject(state)){$('exportStatus').textContent='Executive summary PNG export is not supported.';return;}
  const project=exportAppearance(state);
  $('exports').close();
  try{download(await chartPng(project),'image/png','png',project.title)}
@@ -11039,21 +11282,152 @@ function beginRehearsal(){
 function syncRehearsalSlide(){if(rehearsal)rehearsal.cue.value=rehearsal.cues.get(showing)||''}
 function showNeighbor(direction){return showOrder[showOrder.indexOf(showing)+direction]}
 function showProject(index){return showScopedProjects?showScopedProjects.get(index):slideDeck[index]?.project}
+// The typed command owns only this presenter's private rendering snapshot.
+let showCommandSession=null,showCommandFrame=0,showVoiceSession=null;
+const showCommandPrompt='Change chart type or metric, or ask an exact question from attached Excel. Never saved.';
+function clearShowCommand(exit=false){
+ if(exit)globalThis.ChartformPresenterAudienceUI?.retire();else globalThis.ChartformPresenterAudienceUI?.invalidate();
+ clearShowVoice();globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();
+ if(exit)globalThis.ChartformPresenterMetricUI?.close();else globalThis.ChartformPresenterMetricUI?.retire();
+ if(showCommandFrame)cancelAnimationFrame(showCommandFrame);showCommandFrame=0;showCommandSession=null;
+ $('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');$('showCommandToggle').removeAttribute('data-temporary');$('showCommandToggle').title='Temporary chart command';
+ $('showCommandInput').value='';$('showCommandStatus').textContent=showCommandPrompt;$('showCommandReset').disabled=true;
+}
+function showCommandMaster(){return showProject(showing)}
+function showViewProject(){return showCommandSession?.view||showCommandMaster()}
+function commandRoute(){return location.hash==='#studio'||location.hash==='#ai'}
+function commandScopeCurrent(session){
+ try{return deckDialog.open&&!rehearsal&&commandRoute()&&location.hash===session.route&&showing===session.index&&showOrder.includes(showing)&&showCommandMaster()===session.master&&slideDeck[showing]?.project===session.master&&(! (showing===activeSlide)||currentSlideProject()===session.master)&&!slideDeck[showing].roomId&&JSON.stringify(session.master)===session.witness&&ChartformPresenterChartCommand.eligible(session.master)}catch{return false}
+}
+// Voice is only an opt-in input to the existing temporary typed command. No automatic command submission.
+const showVoiceMessages={
+ idle:'Choose a language to check local speech support.',
+ checking:'Checking local recognition support only…',
+ ready:'Local recognition reports ready. Allow one short session and press to speak.',
+ 'local-unsupported':'Local-only speech is not supported here. Use typing.',
+ 'language-required':'Choose a speech language first.',
+ 'language-pack-required':'The browser does not report a ready local language pack. No download was started. Use typing.',
+ 'language-pack-downloading':'The browser reports a language pack is downloading. No download was started by Chartform. Use typing.',
+ 'language-unavailable':'The selected language is not available locally. Use typing.',
+ 'policy-blocked':'Local speech is blocked by browser policy. Use typing.',
+ starting:'Microphone request starting. Stop or Cancel at any time.',
+ listening:'Listening locally for one short command. Stop or Cancel at any time.',
+ stopping:'Stopping microphone and waiting for a final transcript…',
+ 'permission-blocked':'Microphone permission was blocked. Use typing.',
+ 'service-blocked':'Local recognition service was blocked. Use typing.',
+ 'microphone-unavailable':'Microphone is unavailable. Use typing.',
+ 'local-service-error':'Local recognition failed. No remote fallback is used. Use typing.',
+ 'no-result':'No final speech result. Check local support again or type.',
+ 'ambiguous-result':'The speech result was ambiguous. Type or try again.',
+ timeout:'Speech session timed out. No transcript was retained.',
+ cancelled:'Speech input cancelled. No transcript was retained.',
+ inactive:'The presentation changed. Speech input was cancelled.',
+ 'display-error':'Voice controls could not display safely. Use typing.',
+ review:'Review the transcript before using it.',
+ consumed:'Transcript placed in the typed command. Review and submit separately.'
+};
+function showVoiceOwnerCurrent(owner){return showVoiceSession===owner&&showCommandSession===owner.command&&commandScopeCurrent(owner.command)&&!$('showCommandPanel').hidden&&$('showVoicePanel').open&&document.visibilityState==='visible'}
+function paintShowVoice(state){
+ const active=['starting','listening','stopping'].includes(state.status),ready=state.canStart===true,review=state.canReview===true;
+ $('showVoiceStatus').textContent=showVoiceMessages[state.status]||'Local speech unavailable. Use typing.';
+ $('showVoiceHeading').textContent=active?({starting:'Voice input · Starting',listening:'Voice input · Listening locally',stopping:'Voice input · Stopping'})[state.status]:'Voice input (local)';
+ $('showVoiceLanguage').disabled=active;$('showVoiceCheck').disabled=active||state.status==='checking';
+ $('showVoiceConsent').disabled=!ready;if(!ready){$('showVoiceConsent').checked=false;if(showVoiceSession)showVoiceSession.consent=false;}
+ $('showVoiceStart').disabled=!ready||!$('showVoiceConsent').checked||showVoiceSession?.consent!==true;$('showVoiceStop').disabled=!state.canStop;$('showVoiceCancel').disabled=!(active||ready||review||state.status==='checking');
+ $('showVoiceReview').hidden=!review;$('showVoiceTranscript').textContent=review?state.transcript:'';
+ $('showVoiceUse').disabled=!review||state.transcript.length>$('showCommandInput').maxLength;
+ if(review&&$('showVoiceUse').disabled)$('showVoiceStatus').textContent='Transcript is too long for a chart command. Type a shorter command; nothing was submitted.';
+}
+function clearShowVoice(close=true){
+ const old=showVoiceSession;showVoiceSession=null;old?.adapter.cancel();
+ if(close){$('showVoicePanel').open=false;$('showVoiceLanguage').value='';}
+ $('showVoiceConsent').checked=false;paintShowVoice({status:'idle',canStart:false,canStop:false,canReview:false,transcript:''});
+}
+$('showVoicePanel').addEventListener('toggle',()=>{if(!$('showVoicePanel').open)clearShowVoice(false)});
+$('showVoiceLanguage').onchange=()=>clearShowVoice(false);
+$('showVoiceCheck').onclick=()=>{
+ const command=showCommandSession;if(!command||!commandScopeCurrent(command)||$('showCommandPanel').hidden||!$('showVoicePanel').open||document.visibilityState!=='visible')return;
+ const language=$('showVoiceLanguage').value;clearShowVoice(false);
+ const owner={command,adapter:null,consent:false};showVoiceSession=owner;
+ owner.adapter=ChartformPresenterLocalSpeech.create({SpeechRecognition:window.SpeechRecognition,secureContext:window.isSecureContext,current:()=>showVoiceOwnerCurrent(owner),userActivation:()=>navigator.userActivation?.isActive===true,onChange:state=>{if(showVoiceSession===owner)paintShowVoice(state)}});
+ owner.adapter.probe(language);
+};
+// A programmatic click can inherit transient activation from an earlier genuine gesture.
+$('showVoiceConsent').onclick=event=>{const owner=showVoiceSession;if(owner){owner.consent=event instanceof Event&&event.isTrusted===true&&$('showVoiceConsent').checked&&owner.adapter.snapshot().canStart;if(!owner.consent)$('showVoiceConsent').checked=false;paintShowVoice(owner.adapter.snapshot())}};
+$('showVoiceConsent').onchange=()=>{const owner=showVoiceSession;if(owner){if(!$('showVoiceConsent').checked)owner.consent=false;if(!owner.consent)$('showVoiceConsent').checked=false;paintShowVoice(owner.adapter.snapshot())}};
+$('showVoiceStart').onclick=event=>{const owner=showVoiceSession;if(event instanceof Event&&event.isTrusted===true&&owner?.consent===true&&showVoiceOwnerCurrent(owner)&&$('showVoiceConsent').checked)owner.adapter.start({consent:true})};
+$('showVoiceStop').onclick=()=>{const owner=showVoiceSession;if(owner)owner.adapter.stop()};
+$('showVoiceCancel').onclick=()=>{const owner=showVoiceSession;if(owner)owner.adapter.cancel()};
+$('showVoiceUse').onclick=event=>{const owner=showVoiceSession;if(!(event instanceof Event)||event.isTrusted!==true||!owner||!showVoiceOwnerCurrent(owner))return;const transcript=owner.adapter.snapshot().transcript;
+ if(transcript.length>$('showCommandInput').maxLength)return;const text=owner.adapter.takeTranscript({approved:true,transcript});if(text===null)return;
+ $('showCommandInput').value=text;$('showCommandInput').focus({preventScroll:true});
+};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')clearShowVoice()});
+function commandAllowed(project=showCommandMaster()){
+ return !rehearsal&&commandRoute()&&!!project&&slideDeck[showing]?.project===project&&!slideDeck[showing].roomId&&!nativeSummaryProject(project)&&ChartformPresenterChartCommand.eligible(project);
+}
+function watchShowCommand(session){
+ if(showCommandSession!==session)return;
+ if(!commandScopeCurrent(session)){clearShowCommand(true);if(deckDialog.open)deckDialog.close();return}
+ globalThis.ChartformPresenterMetricUI?.check();globalThis.ChartformPresenterAnswerUI?.sync?.();if(showCommandSession!==session||!deckDialog.open)return;
+ showCommandFrame=requestAnimationFrame(()=>watchShowCommand(session));
+}
+function renderCommandView(project){
+ globalThis.ChartformPresenterAudienceUI?.invalidate();
+ const markup=svg(-1,project,false,null,false,null);const stage=document.createElement('div');stage.innerHTML=markup;
+ if(stage.children.length!==1||stage.firstElementChild.localName!=='svg'||!stage.querySelector('[data-chart-row]'))throw Error('Invalid chart view');
+ stage.querySelectorAll('[data-chart-row],[data-hover-value]').forEach(mark=>mark.setAttribute('tabindex','0'));
+ deckStage.replaceChildren(stage.firstElementChild);syncShowArrows();
+}
+$('showCommandToggle').onclick=()=>{
+ if(!deckDialog.open||!commandAllowed())return;
+ if(!$('showCommandPanel').hidden){clearShowVoice();globalThis.ChartformPresenterMetricUI?.hide();$('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true});return}
+ if(!showCommandSession){const master=showCommandMaster();showCommandSession={master,witness:JSON.stringify(master),index:showing,route:location.hash,view:null};watchShowCommand(showCommandSession)}
+ $('showCommandPanel').hidden=false;$('showCommandToggle').setAttribute('aria-expanded','true');globalThis.ChartformPresenterMetricUI?.onOpen();$('showCommandInput').focus({preventScroll:true});
+};
+$('showCommandForm').onsubmit=event=>{
+ event.preventDefault();event.stopPropagation();const session=showCommandSession;
+ if(!session||!commandScopeCurrent(session)||$('showCommandPanel').hidden)return;
+ clearShowVoice();
+ const command=$('showCommandInput').value,ask=globalThis.ChartformPresenterAnswerUI,metric=globalThis.ChartformPresenterMetricUI,view=showViewProject();
+ const routed=ChartformPresenterCommandRouter.route(command,{current:{type:view.type,metricHeader:view.headers?.[1]},...metric?.routerContext?.()});
+ if((routed.status==='intent'||routed.status==='fields-required')&&routed.intent==='answer'){metric?.hide();ask?.handleRoutedCommand?.(command);return}
+ if((routed.status==='intent'||routed.status==='fields-required')&&routed.intent==='metric-switch'){metric?.handleRoutedCommand?.(command);return}
+ if(routed.status!=='intent'||routed.intent!=='chart-type'){
+  metric?.retire();$('showCommandStatus').textContent=({'same-type':'The chart already has that type.','current-type-mismatch':'The named current type does not match this view.','current-metric-mismatch':'The named current metric does not match this view.','same-metric':'Choose a different literal local source metric.','compound-command':'Use one supported request at a time.'})[routed.reason]||'Use a direct column, line or horizontal bar change, a literal metric change, or an exact local Excel question.';return;
+ }
+ metric?.hide();
+ const result=ChartformPresenterChartCommand.command(session.metricBase||session.master,session.view||session.master,routed.exactCommand);
+ if(result.status!=='temporary-view'){
+  $('showCommandStatus').textContent=({ 'unsupported-command':'Only a direct column, line or horizontal bar chart request is supported.', 'same-type':'The chart already has that type.', 'current-type-mismatch':'The named current type does not match this view.'})[result.reason]||'This chart cannot safely change type in presentation.';return;
+ }
+ try{renderCommandView(result.view)}catch{$('showCommandStatus').textContent='The chart could not render safely. The prior view remains.';return}
+ session.view=result.view;globalThis.ChartformPresenterMetricUI?.retire();$('showCommandReset').disabled=false;$('showCommandToggle').setAttribute('data-temporary','');$('showCommandToggle').title='Temporary '+result.label+' view (not saved)';
+ $('showCommandStatus').textContent='Temporary '+result.label+' view. Title, source, data, stored order and units unchanged; not saved.';
+ $('showCommandInput').value='';
+};
+$('showCommandReset').onclick=()=>{
+ const session=showCommandSession;if(!session||!commandScopeCurrent(session))return;
+ clearShowVoice();
+ if(!session.view){if(globalThis.ChartformPresenterAnswerUI?.hasAnswer?.()){globalThis.ChartformPresenterAnswerUI.retire();$('showCommandReset').disabled=true;$('showCommandInput').value='';$('showCommandStatus').textContent='Temporary answer cleared. '+showCommandPrompt;}return}
+ try{renderCommandView(session.master)}catch{$('showCommandStatus').textContent='The original chart could not render. End the presentation to reset.';return}
+ session.view=null;session.metricBase=null;session.metricBasis=null;globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();globalThis.ChartformPresenterMetricUI?.retire();$('showCommandReset').disabled=true;$('showCommandToggle').removeAttribute('data-temporary');$('showCommandToggle').title='Temporary chart command';$('showCommandInput').value='';$('showCommandStatus').textContent='Original chart view restored. '+showCommandPrompt;
+};
 function drawSlide(index,{completeBuild=false}={}){
  const direction=deckDialog.open&&index<showing?-1:1;
- showing=index;
+ clearShowCommand();showing=index;
  const project=showProject(index);
  showPlan=project.motion==='build'&&project.motionTrigger==='click'?chartBuildPlan(project):null;
  showStep=completeBuild?(showPlan?.steps||0):0;
  const buildProgress=showPlan?.steps?showStep/showPlan.steps:null;
  const autoplay=!showPlan&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
- deckStage.innerHTML=svg(-1,project,autoplay,buildProgress,false,showPlan);
+ deckStage.innerHTML=nativeSummaryProject(project)?nativeSummaryMarkup(project,index):svg(-1,project,autoplay,buildProgress,false,showPlan);
  slideEntrance(deckStage.firstElementChild,project,direction);
  deckStage.querySelectorAll('[data-chart-row],[data-hover-value]').forEach(mark=>mark.setAttribute('tabindex','0'));
  if(showPlan?.steps)applyChartBuildPlan(deckStage,showPlan,buildProgress,motionKey(project));
  $('showCount').textContent=(showOrder.indexOf(index)+1)+' / '+showOrder.length;
  $('showCount').title=showScopedProjects?'Original slide '+(index+1):'';
- syncRehearsalSlide();syncShowArrows();
+ $('showCommandToggle').hidden=!commandAllowed(project);globalThis.ChartformPresenterAudienceUI?.sync();syncRehearsalSlide();syncShowArrows();
 }
 function syncShowArrows(){
  $('showBack').disabled=showing===showOrder[0]&&showStep===0;
@@ -11117,7 +11491,7 @@ $('presentDeck').onclick=()=>startDeckShow(activeSlide);
 function startDeckShow(start,scope=null,rehearse=false){
  if(deckDialog.open)return;
  // Clear even on a rapid reopen before the queued close event fires.
- clearRehearsal();
+ clearRehearsal();clearShowCommand(true);
  if(rehearse){
   // Rehearsal must not finish/edit drafts, rename or store the project.
   if(assistantRequest||hasFormulaDrafts()||hasWorkingDataDraft()||editingInfoChart){$('presentationScopeStatus').textContent='Finish pending edits before rehearsing.';return;}
@@ -11130,21 +11504,25 @@ function startDeckShow(start,scope=null,rehearse=false){
  // A scoped show holds only the chosen project references in deck order. A
  // later editor reorder cannot swap the already chosen slide for another one.
  showScopedProjects=rehearse?new Map(showOrder.map(i=>[i,structuredClone(i===activeSlide?currentSlideProject():slideDeck[i].project)])):scope===null?null:new Map(showOrder.map(i=>[i,slideDeck[i].project]));
+ const prepared=!rehearse&&$('presentationScope').open?globalThis.ChartformPresenterPreflightUI?.begin():null;
+ if(!prepared)globalThis.ChartformPresenterPreflightUI?.close();
  if($('presentationScope').open)$('presentationScope').close();
  if(rehearse)beginRehearsal();
  drawSlide(showOrder.find(i=>i>=start)??showOrder[0]);
  deckDialog.showModal();deckStage.focus();
+ if(prepared)globalThis.ChartformPresenterPreflightUI?.claim(prepared);
 };
 $('showBack').onclick=()=>stepShow(-1);
 $('showForward').onclick=()=>stepShow(1);
-$('showClose').onclick=event=>{if(rehearsal)event.stopPropagation();clearRehearsal();deckDialog.close()};
-// The editor's document-level input/click recovery hooks must never be
-// triggered by rehearsal cues or controls. Audience event behavior is unchanged.
-for(const type of ['input','change','click'])deckDialog.addEventListener(type,event=>{if(rehearsal)event.stopPropagation()});
-deckDialog.addEventListener('cancel',clearRehearsal);
+$('showClose').onclick=event=>{event.stopPropagation();globalThis.ChartformPresenterPreflightUI?.close();clearShowCommand(true);clearRehearsal();deckDialog.close()};
+// Presenter browsing and temporary controls must never schedule editor recovery.
+for(const type of ['input','change','click'])deckDialog.addEventListener(type,event=>event.stopPropagation());
+deckDialog.addEventListener('cancel',event=>{if(event.target===deckDialog){globalThis.ChartformPresenterPreflightUI?.close();clearShowCommand(true);clearRehearsal()}});
 function leaveRehearsalPage(){if(!rehearsal)return;clearRehearsal();if(deckDialog.open)deckDialog.close()}
 window.addEventListener('pagehide',leaveRehearsalPage);
 window.addEventListener('hashchange',leaveRehearsalPage);
+window.addEventListener('hashchange',()=>{if(showCommandSession||globalThis.ChartformPresenterMetricUI?.hasAttachment()){clearShowCommand(true);if(deckDialog.open)deckDialog.close()}});
+window.addEventListener('pagehide',()=>clearShowCommand(true));
 let showFullscreen=false;
 $('showFull').onclick=async()=>{
  try{
@@ -11157,13 +11535,15 @@ deckDialog.onclose=()=>{
  // Native dialog close events can be queued after an immediate reopen.
  // Never clear the newly opened presentation or its selected slide snapshot.
  if(deckDialog.open)return;
- clearRehearsal();deckStage.replaceChildren();showPlan=null;showScopedProjects=null;if(showFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});showFullscreen=false;
+ globalThis.ChartformPresenterPreflightUI?.close();clearShowCommand(true);clearRehearsal();deckStage.replaceChildren();showPlan=null;showScopedProjects=null;if(showFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});showFullscreen=false;
 };
 deckStage.onclick=event=>{if(!event.target.closest('[data-chart-row],[data-hover-value]'))stepShow(1)};
 deckDialog.addEventListener('keydown',event=>{
  event.stopPropagation();
  if(event.altKey||event.ctrlKey||event.metaKey)return;
  if(event.target.closest('.rehearsal-cue textarea'))return;
+ if(event.target.closest('#showAudiencePanel')){if(event.key==='Escape'){event.preventDefault();$('showAudiencePanel').hidden=true;$('showAudienceToggle').setAttribute('aria-expanded','false');$('showAudienceToggle').focus({preventScroll:true})}return;}
+ if(event.target.closest('#showCommandPanel')){if(event.key==='Escape') {event.preventDefault();clearShowVoice();globalThis.ChartformPresenterMetricUI?.hide();$('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true})}return;}
  if(event.key===' '&&event.target.closest('button'))return;
  switch(event.key){
   case 'ArrowRight':case 'PageDown':case ' ':stepShow(1);break;
@@ -11174,7 +11554,7 @@ deckDialog.addEventListener('keydown',event=>{
  }
  event.preventDefault();
 });
-bindComparisonPreview(deckStage,()=>showProject(showing));
+bindComparisonPreview(deckStage,()=>showViewProject());
 $('aiPresent').onclick=()=>$('presentDeck').click();
 for(const [id,direction] of [['aiSlideBack',-1],['aiSlideForward',1],['slideBack',-1],['slideForward',1]]){
  $(id).onclick=()=>{
@@ -11704,20 +12084,34 @@ function prepareChartKeyboardMarks(){
  for(const node of chartExplorer.querySelectorAll('[data-chart-row],[data-histogram-bin],.markpoint[data-chart-series]')){
   if(node.closest('[data-overlay],[data-chart-element]'))continue;
   const key=state.type==='histogram'?'bin:'+node.dataset.histogramBin:state.type==='box'?'series:'+(node.dataset.chartSeries||0):'point:'+node.dataset.chartRow+':'+(node.dataset.chartSeries||0);
-  node.tabIndex=-1;
-  const preferred=state.type==='box'?node.dataset.chartRow===undefined:node.tagName.toLowerCase()==='circle';
-  if(!unique.has(key)||preferred)unique.set(key,node);
+  const prior=unique.get(key),preferred=state.type==='box'?node.dataset.chartRow===undefined:node.tagName.toLowerCase()==='circle';
+  // Only non-selected duplicates need the preliminary write. The chosen
+  // representative receives its exact tabindex once in the final pass.
+  if(!prior||preferred){if(prior)prior.tabIndex=-1;unique.set(key,node)}
+  else node.tabIndex=-1;
  }
  const items=[...unique];if(!items.some(([key])=>key===keyboardMarkKey))keyboardMarkKey=items[0]?.[0]||'';
  for(const [key,node] of items){
-  node.dataset.keyboardMark=key;node.setAttribute('tabindex',!motionPresentation&&key===keyboardMarkKey?'0':'-1');node.setAttribute('role','button');
+  node.setAttribute('tabindex',!motionPresentation&&key===keyboardMarkKey?'0':'-1');node.dataset.keyboardMark=key;node.setAttribute('role','button');
   const description=node.querySelector('title')?.textContent||node.getAttribute('data-chart-description')||'Chart data';
   node.setAttribute('aria-label',description);node.setAttribute('aria-describedby','chartKeyboardInstructions');
  }
 }
 // Provide keyboard users with the same mark details available through hover.
-function focusChartMark(key){
- keyboardMarkKey=key;prepareChartKeyboardMarks();
+function focusChartMark(key,target=null){
+ keyboardMarkKey=key;
+ // Ordinary arrow navigation uses the current prepared DOM, not chart data
+ // or a cached node list. Move only its two roving tabindex attributes.
+ if(!state.infographic&&!motionPresentation){
+  if(!target||target.dataset.keyboardMark!==key||!chartExplorer.contains(target))target=[...chartExplorer.querySelectorAll('[data-keyboard-mark]')].find(node=>node.dataset.keyboardMark===key);
+  const selected=chartExplorer.querySelectorAll('[data-keyboard-mark][tabindex="0"]');
+  if(target?.getAttribute('role')==='button'&&target.getAttribute('aria-describedby')==='chartKeyboardInstructions'&&selected.length===1&&selected[0].getAttribute('role')==='button'){
+   if(selected[0]!==target){selected[0].setAttribute('tabindex','-1');target.setAttribute('tabindex','0')}
+   target.focus({preventScroll:true});return;
+  }
+ }
+ // Changed/unsupported/missing surfaces retain the existing full rebuild.
+ prepareChartKeyboardMarks();
  [...chartExplorer.querySelectorAll('[data-keyboard-mark]')].find(node=>node.dataset.keyboardMark===key)?.focus({preventScroll:true});
 }
 function chartMarkKeyboard(event){
@@ -11729,7 +12123,7 @@ function chartMarkKeyboard(event){
  if(!event.altKey){
   if(event.shiftKey)return false;
   event.preventDefault();const index=items.indexOf(node),target=items[Math.max(0,Math.min(items.length-1,index+(event.key==='ArrowLeft'||event.key==='ArrowUp'?-1:1)))];
-  if(target){focusChartMark(target.dataset.keyboardMark);$('chartKeyboardStatus').textContent=target.getAttribute('aria-label')}
+  if(target){focusChartMark(target.dataset.keyboardMark,target);$('chartKeyboardStatus').textContent=target.getAttribute('aria-label')}
   return true;
  }
  event.preventDefault();if(previewProject().rows!==state.rows){notice('Apply or discard data edits before moving chart data');return true}
@@ -11979,6 +12373,259 @@ chartExplorer.onkeydown=event=>{
  compareStart=event.shiftKey&&lineTypes.includes(project.type)?compareStart??start:null;
  showChartReadout(project,index,true);
 };
+// A review is private to one live applied chart and one exact declaration.
+let annotationSession=null,annotationReview=null;
+const annotationUI=ChartformComparisonAnnotationUI,annotationCore=ChartformComparisonAnnotation;
+function clearAnnotationReview(message=''){
+ annotationReview=null;$('annotationEvidence').textContent=message;
+ $('annotationApprove').checked=false;$('annotationApprove').disabled=true;$('applyComparisonAnnotation').disabled=true;
+}
+function closeAnnotationReview(message=''){
+ annotationSession=null;clearAnnotationReview(message);
+ if($('comparisonAnnotationDialog').open)$('comparisonAnnotationDialog').close();
+}
+invalidateComparisonAnnotation=()=>{if(annotationSession)closeAnnotationReview()};
+function annotationLive(){
+ return knownWBTargetAllowed()&&annotationUI.eligible(state)&&!annotationUI.occupied(state)&&
+   (state.source==null||typeof state.source==='string');
+}
+function annotationNewId(){return 'chart:'+Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,'0')).join('');}
+function comparisonNewSlide(project){
+ const binding=project.comparisonAnnotation;
+ // Explicit local duplicate/paste creates a new owner, without changing the
+ // literal points or declarations. Existing unavailable/conflicted copies
+ // cannot turn into available claims merely by receiving a new identity.
+ if(binding?.kind!=='dataBoundComparison'||binding.version!==1||binding.chartId!==project.comparisonChartId||project.comparisonIdentityConflict||!/^chart:[a-z0-9_-]{1,64}$/.test(project.comparisonChartId))return project;
+ const id=annotationNewId();return {...project,comparisonChartId:id,comparisonAnnotation:{...binding,chartId:id}};
+}
+function annotationDeckWitness(){
+ const budget=deckExportBudget();
+ return deckExportProjects().map(project=>({project,signature:deckExportContent(project,budget)}));
+}
+function annotationDeckCurrent(session){
+ try{const live=annotationDeckWitness();return live.length===session.deckWitness.length&&live.every((w,i)=>w.project===session.deckWitness[i].project&&w.signature===session.deckWitness[i].signature)}catch{return false}
+}
+function annotationCurrent(session){
+ return !!session&&annotationSession===session&&$('comparisonAnnotationDialog').open&&annotationLive()&&
+  linkedMetricScopeEpoch===session.epoch&&knownWBCurrent(session.scope)&&state.headers===session.headers&&state.rows===session.rows&&
+  state.rows.every((row,index)=>row===session.rowRefs[index])&&annotationDeckCurrent(session);
+}
+function annotationSelection(){
+ const series=$('annotationSeries').value,from=$('annotationFrom').value,to=$('annotationTo').value;
+ return {from:{category:from,seriesHeader:series},to:{category:to,seriesHeader:series},mode:$('annotationMode').value,
+  basis:{seriesHeader:series,measure:$('annotationMeasure').value,unit:$('annotationUnit').value,scale:Number($('annotationScale').value),axisLabel:$('annotationAxis').textContent},
+  declarationsConfirmed:$('annotationDeclare').checked};
+}
+function annotationOptions(select,values){
+ select.replaceChildren();for(const value of values){const option=document.createElement('option');option.value=String(value);option.textContent=String(value);select.append(option)}
+}
+function annotationMessage(result){
+ if(result.status==='available'||result.status==='review-required')return result.renderEvidence.from.category+' ('+result.renderEvidence.from.canonicalStoredValue+') → '+result.renderEvidence.to.category+' ('+result.renderEvidence.to.canonicalStoredValue+') · '+result.renderEvidence.plainTextLabel;
+ return result.reason==='nonpositive-relative-baseline'?'Relative change needs a positive starting value.':result.reason==='missing-selected-value'?'One selected point is missing.':'Comparison unavailable. Check unique labels, complete values, declarations and supported chart settings.';
+}
+function annotationRemoveLive(){return location.hash==='#studio'&&!editingInfoChart&&!state.locked&&!assistantRequest&&!hasWorkingDataDraft()&&!hasFormulaDrafts()&&chosenSlides().length===1&&chosenSlides()[0]===activeSlide;}
+function syncComparisonAnnotation(renderedEvaluation){
+ const has=annotationUI.occupied(state);
+ $('openComparisonAnnotation').hidden=has;$('removeComparisonAnnotation').hidden=!has;
+ $('openComparisonAnnotation').disabled=!annotationLive();
+ $('removeComparisonAnnotation').disabled=!annotationRemoveLive()||!has;
+ for(const [ribbon,action] of [['ribbonComparisonAdd','openComparisonAnnotation'],['ribbonComparisonRemove','removeComparisonAnnotation']])if($(ribbon)){$(ribbon).hidden=$(action).hidden;$(ribbon).disabled=$(action).disabled;}
+ const canvas=$('chart').querySelector('[data-comparison-footer]');
+ $('comparisonAnnotationStatus').textContent=has?(canvas?.getAttribute('data-comparison-footer')==='available'?annotationMessage(renderedEvaluation??annotationUI.evaluation(state)):'Comparison unavailable. Review its current points or remove it.'):!annotationLive()?'Use an unlocked, ordinary, static column or line chart with a vertical axis title and applied data.':'';
+}
+$('openComparisonAnnotation').onclick=()=>{
+ if(!annotationLive())return;
+ if($('insertActions').matches(':popover-open'))$('insertActions').hidePopover();
+ const id=annotationNewId();
+ try{annotationSession={scope:knownWBCapture(linkedMetricScopeEpoch),epoch:linkedMetricScopeEpoch,id,headers:state.headers,rows:state.rows,rowRefs:state.rows.slice(),deckWitness:annotationDeckWitness()}}catch{notice('This deck cannot be fully verified for comparison review.');return;}
+ annotationOptions($('annotationSeries'),state.headers.slice(1));annotationOptions($('annotationFrom'),state.rows.map(row=>row[0]));annotationOptions($('annotationTo'),state.rows.map(row=>row[0]));
+ $('annotationTo').selectedIndex=state.rows.length-1;$('annotationAxis').textContent=state.yTitle;$('annotationMode').value='absolute';
+ $('annotationMeasure').value='';$('annotationUnit').value='';$('annotationScale').value='1';$('annotationDeclare').checked=false;
+ clearAnnotationReview();$('comparisonAnnotationDialog').showModal();$('annotationSeries').focus();
+};
+$('closeComparisonAnnotation').onclick=()=>closeAnnotationReview();
+$('comparisonAnnotationDialog').addEventListener('close',()=>{if(!$('comparisonAnnotationDialog').open){annotationSession=null;clearAnnotationReview()}});
+for(const id of ['annotationSeries','annotationFrom','annotationTo','annotationMode','annotationMeasure','annotationUnit','annotationScale','annotationDeclare']){
+ for(const event of ['input','change'])$(id).addEventListener(event,()=>clearAnnotationReview());
+}
+$('reviewComparisonAnnotation').onclick=()=>{
+ clearAnnotationReview();
+ const session=annotationSession;if(!annotationCurrent(session)){closeAnnotationReview();return;}
+ const spec=annotationSelection(),source=annotationUI.source(state,spec.basis,session.id,session.epoch);
+ const result=annotationCore.reviewCreation(source,spec);
+ $('annotationEvidence').textContent=annotationMessage(result);
+ if(result.status!=='review-required')return;
+ const project={...state,comparisonAnnotation:result.bindingPreview,comparisonChartId:session.id,comparisonAnnotationSource:state.source??'',comparisonIdentityConflict:false};
+ // Actual visible mark geometry and available chart space, not just arithmetic.
+ if(!svg(-1,project).includes('data-bound-comparison="available"')){$('annotationEvidence').textContent='Comparison unavailable: choose two visible points with enough chart space.';return;}
+ annotationReview={session,source,spec,result,signature:JSON.stringify(spec)};
+ $('annotationApprove').disabled=false;
+};
+$('annotationApprove').onchange=()=>{$('applyComparisonAnnotation').disabled=!annotationReview||!$('annotationApprove').checked;};
+$('applyComparisonAnnotation').onclick=()=>{
+ const review=annotationReview,dialog=$('comparisonAnnotationDialog');
+ const current=()=>!!review&&annotationReview===review&&annotationCurrent(review.session)&&$('annotationApprove').checked&&dialog.open&&JSON.stringify(annotationSelection())===review.signature;
+ if(!current()){clearAnnotationReview('Review the current chart and declarations again.');return;}
+ const authorization=annotationCore.confirmCreation(review.source,review.spec,review.result,{approved:true,current});
+ if(authorization.status!=='review-complete'||!current()){clearAnnotationReview('Review expired. Check the current chart and declarations again.');return;}
+ const changes={comparisonAnnotation:authorization.binding,comparisonChartId:review.session.id,comparisonAnnotationSource:state.source??'',comparisonIdentityConflict:false};
+ if(!svg(-1,{...state,...changes}).includes('data-bound-comparison="available"')||!current()){clearAnnotationReview('Current visible chart changed. Review again.');return;}
+ closeAnnotationReview();
+ if(update(changes)!==false)notice('Comparison added. Undo restores the chart.');
+};
+$('removeComparisonAnnotation').onclick=()=>{
+ if(!annotationUI.occupied(state)||!annotationRemoveLive())return;
+ if($('insertActions').matches(':popover-open'))$('insertActions').hidePopover();
+ if(update({comparisonAnnotation:null,comparisonChartId:null,comparisonAnnotationSource:null,comparisonIdentityConflict:false})!==false)notice('Comparison removed. Undo restores it.');
+};
+window.addEventListener('hashchange',()=>{if(annotationSession)closeAnnotationReview()});
+// Deterministic chart choices use the exact applied current table and a
+// private whole-deck witness. SVG previews are cloned and never install state.
+let advisorSession=null,advisorReview=null;
+const advisorUI=ChartformChartAdvisorUI,advisorCore=ChartformChartAdvisor;
+const advisorNames={bar:'Column',horizontal:'Horizontal bar',line:'Line',pie:'Pie',donut:'Donut'};
+function advisorAllowed(){return knownWBTargetAllowed()&&!slideDeck.some(entry=>entry.roomId)&&!datasetRestoring&&advisorUI.eligible(state)}
+function advisorCurrent(s){
+ try{return !!s&&advisorSession===s&&$('chartAdvisorDialog').open&&advisorAllowed()&&linkedMetricScopeEpoch===s.epoch&&knownWBCurrent(s.scope)&&state.rows===s.rows&&state.headers===s.headers&&state.rows.every((r,i)=>r===s.rowRefs[i])&&annotationDeckCurrent(s);}
+ catch{return false}
+}
+function clearAdvisorReview(message=''){
+ advisorReview=null;$('advisorOptions').replaceChildren();$('advisorResult').textContent=message;$('advisorApprove').checked=false;$('advisorApprove').disabled=true;$('advisorApply').disabled=true;
+}
+function closeAdvisor(){
+ advisorSession=null;clearAdvisorReview();if($('chartAdvisorDialog').open)$('chartAdvisorDialog').close();
+}
+invalidateChartAdvisor=()=>{if(advisorSession)closeAdvisor()};
+function advisorChoices(){
+ const goal=$('advisorGoal').value,measure=$('advisorMeasure').value,unit=$('advisorUnit').value,scale=Number($('advisorScale').value),period=$('advisorPeriod').value;
+ return {goal,series:state.headers.slice(1).map(header=>({header,measure,unit,scale,period})),cadence:goal==='time'?$('advisorCadence').value:null,
+  whole:goal==='composition'?{label:$('advisorWhole').value,mutuallyExclusive:$('advisorWholeConfirm').checked,exhaustive:$('advisorWholeConfirm').checked}:null,confirmed:$('advisorConfirm').checked};
+}
+function advisorGoalFields(){
+ $('advisorTimeFields').hidden=$('advisorGoal').value!=='time';$('advisorWholeFields').hidden=$('advisorGoal').value!=='composition';
+}
+function advisorMessage(reason){
+ return ({'missing-temporal-observations':'A temporal series has missing observations. Use comparison or complete the table.','calendar-order-or-gap':'Calendar observations must be consecutive and in chronological order. No data was reordered.','invalid-calendar-label':'Use exact year, calendar quarter or month labels for the declared cadence.','mixed-calendar-format':'Use a single quarter-label format throughout.','missing-composition-observations':'A complete whole cannot include missing parts.','negative-composition-observation':'Part-to-whole requires nonnegative values.','nonpositive-composition-total':'The declared whole must have a positive total.','one-series-composition-required':'Part-to-whole requires exactly one series.','explicit-whole-required':'Declare and confirm an exhaustive, mutually exclusive whole.','ambiguous-header':'Use unique literal series labels.','ambiguous-category':'Use unique literal category labels.','no-observed-values':'Add observed values before reviewing a chart.','series-without-observations':'Each series needs an observed number.'})[reason]||'Chart choice unavailable. Check complete current data and every declaration.';
+}
+function advisorPreview(option){
+ const plan=advisorUI.plan(state,option.type);if(!plan)return null;
+ const cloned=structuredClone(state),candidate={...cloned,...plan.patch};
+ const before=deckExportContent(candidate,deckExportBudget());
+ const markup=svg(-1,candidate,false,null,false);
+ if(deckExportContent(candidate,deckExportBudget())!==before)return null;
+ const parsed=new DOMParser().parseFromString(markup,'image/svg+xml'),root=parsed.documentElement;
+ if(root.localName!=='svg'||parsed.querySelector('parsererror'))return null;
+ const actual=[...root.querySelectorAll('.markpoint[data-chart-row]')].map(n=>[Number(n.getAttribute('data-chart-row')),Number(n.getAttribute('data-chart-series')??0)]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ const expected=state.rows.flatMap((row,i)=>row.slice(1).flatMap((value,j)=>value===null?[]:[[i,j]]));
+ if(JSON.stringify(actual)!==JSON.stringify(expected))return null;
+ // Compare the whole portable cloned model with exactly the allowed style
+ // patch, and ensure the real renderer never changed the source table.
+ if(!sameTableEntries(candidate.rows,state.rows)||!sameTableEntries(candidate.headers,state.headers))return null;
+ return {plan,markup,signature:JSON.stringify(plan.patch)};
+}
+function applyAdvisorAppearance(session,patch){
+ if(mappedBrandLocalTransaction||!studioRecoveryReady||!advisorAllowed()||!knownWBCurrent(session.scope)||!annotationDeckCurrent(session)||!Object.keys(patch).length||Object.keys(patch).some(k=>!['type','xTitle','yTitle','legend'].includes(k)))return false;
+ // Exact local transaction around one normal style edit. Protect source,
+ // entire deck, prior histories and recovery, including retained aliases.
+ const old=state,version=explicitSortStateVersion,oldUndo=undoStack.slice(),oldRedo=redoStack.slice(),store=workspaceStorage(),recovery=sessionStorage,saved=store.getItem('chartform-project'),recovered=recovery.getItem('chartform-working-session'),deck=slideDeck,active=activeSlide,range=slideRange,anchor=rangeAnchor,priorBaseline=baseline,removed=removedSlide,priorRecoveryFailed=recoveryStorageFailed;
+ const keys=Object.getOwnPropertyDescriptors,graph=new Map(),protos=new Map([[undoStack,Object.getPrototypeOf(undoStack)],[redoStack,Object.getPrototypeOf(redoStack)]]),history=new Map([[undoStack,keys(undoStack)],[redoStack,keys(redoStack)]]);
+ const visit=o=>{if(!o||typeof o!=='object'||graph.has(o)||history.has(o))return;if(graph.size>=150000)throw Error('Review too large');const proto=Object.getPrototypeOf(o);if(proto!==Object.prototype&&proto!==Array.prototype)throw Error('Unsupported project object');const d=keys(o);graph.set(o,d);protos.set(o,proto);for(const entry of Object.values(d)){if(!Object.hasOwn(entry,'value'))throw Error('Unsupported project field');visit(entry.value)}};
+ visit(old);visit(deck);visit(range);visit(anchor);visit(priorBaseline);visit(removed);for(const o of [...oldUndo,...oldRedo])visit(o);
+ const matches=(o,d)=>{const now=keys(o),ks=Reflect.ownKeys(d);return Reflect.ownKeys(now).length===ks.length&&ks.every(k=>{const a=d[k],b=now[k];return !!b&&Object.hasOwn(b,'value')&&a.enumerable===b.enumerable&&a.configurable===b.configurable&&a.writable===b.writable&&Object.is(a.value,b.value)})};
+ const intact=()=>[...graph].every(([o,d])=>Object.getPrototypeOf(o)===protos.get(o)&&matches(o,d));
+ const scope=()=>slideDeck===deck&&activeSlide===active&&slideRange===range&&rangeAnchor===anchor&&baseline===priorBaseline&&removedSlide===removed;
+ const restoreOwn=(o,d)=>{if(Object.getPrototypeOf(o)!==protos.get(o)&&!Reflect.setPrototypeOf(o,protos.get(o)))throw Error('Restore prototype failed');for(const k of Reflect.ownKeys(o))if(!Object.hasOwn(d,k)&&!Reflect.deleteProperty(o,k))throw Error('Restore field failed');Object.defineProperties(o,d)};
+ const storedBytes=(s,k,v)=>{if(s.getItem(k)===v)return;if(v===null)s.removeItem(k);else s.setItem(k,v)};
+ const restore=()=>{for(const [o,d] of [...graph].reverse())restoreOwn(o,d);for(const [o,d] of history)restoreOwn(o,d);state=old;explicitSortStateVersion=version;slideDeck=deck;activeSlide=active;slideRange=range;rangeAnchor=anchor;baseline=priorBaseline;removedSlide=removed;recoveryStorageFailed=priorRecoveryFailed;storedBytes(store,'chartform-project',saved);storedBytes(recovery,'chartform-working-session',recovered)};
+ const restored=()=>state===old&&explicitSortStateVersion===version&&scope()&&intact()&&[...history].every(([o,d])=>Object.getPrototypeOf(o)===protos.get(o)&&matches(o,d))&&recoveryStorageFailed===priorRecoveryFailed&&store.getItem('chartform-project')===saved&&recovery.getItem('chartform-working-session')===recovered;
+ const expected={...old,...patch},expectedDescriptors=keys(expected),expectedBytes=JSON.stringify(expected),expectedUndo=[...oldUndo,old].slice(-40);
+ const postValid=()=>state!==old&&Object.getPrototypeOf(state)===Object.prototype&&explicitSortStateVersion===version+1&&scope()&&intact()&&matches(state,expectedDescriptors)&&Object.getPrototypeOf(undoStack)===protos.get(undoStack)&&Object.getPrototypeOf(redoStack)===protos.get(redoStack)&&matches(undoStack,keys(expectedUndo))&&matches(redoStack,keys([]))&&JSON.stringify(state)===expectedBytes;
+ try{
+  if(!knownWBCurrent(session.scope)||!annotationDeckCurrent(session)||!restored())return false;
+  mappedBrandLocalTransaction=true;
+  if(update(patch)===false||!postValid()||store.getItem('chartform-project')!==saved||recovery.getItem('chartform-working-session')!==recovered)throw Error('Style change refused or incomplete');
+  mappedBrandLocalTransaction=false;
+  store.setItem('chartform-project',expectedBytes);if(store.getItem('chartform-project')!==expectedBytes)throw Error('Style change was not saved');
+  persistStudioRecovery();const r=StudioRecovery.readSession(),sameJSON=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  if(recoveryStorageFailed||!r||!sameJSON(r.project,state)||!sameJSON(r.deck,serializeSlideDeck())||!sameJSON(r.undo,undoStack)||!sameJSON(r.redo,redoStack)||!postValid())throw Error('Recovery differed from approved chart');
+  return true;
+ }catch(error){
+  mappedBrandLocalTransaction=true;
+  try{restore();try{render()}catch{}restore();if(!restored())throw Error('Restore verification failed')}
+  catch{throw Error('Outcome uncertain: previous chart or recovery could not be fully verified.')}
+  return false;
+ }finally{mappedBrandLocalTransaction=false}
+}
+function varianceBridgeAllowed(){return knownWBTargetAllowed()&&!slideDeck.some(entry=>entry.roomId)&&!datasetRestoring&&advisorUI.eligible(state)&&['bar','horizontal'].includes(state.type)&&state.headers.length===3;}
+function varianceWaterfallAllowed(){return varianceBridgeAllowed()&&state.rows.length>=2&&state.rows.length<=7&&slideDeck.length<maxProjectSlides;}
+function openVarianceWaterfall(){
+ if(!varianceWaterfallAllowed()){notice('Choose a local static two-series chart with 2–7 categories and room for a new slide.');return}
+ ChartformVarianceWaterfallUI.open();
+}
+function openVarianceBridge(){
+ const allowed=varianceBridgeAllowed;
+ if(!allowed()){notice('Choose an ordinary static two-series column or horizontal chart with applied data.');return}
+ ChartformVarianceBridgeUI.open(parent=>{
+  const epoch=linkedMetricScopeEpoch,scope=knownWBCapture(epoch),session={epoch,scope,id:annotationNewId(),rows:state.rows,headers:state.headers,rowRefs:state.rows.slice(),deckWitness:annotationDeckWitness()};
+  const source=advisorUI.source(state,session.id,epoch);
+  const valid=()=>{try{return parent.open&&allowed()&&linkedMetricScopeEpoch===epoch&&knownWBCurrent(scope)&&state.rows===session.rows&&state.headers===session.headers&&state.rows.every((r,i)=>r===session.rowRefs[i])&&annotationDeckCurrent(session)}catch{return false}};
+  return {source,valid};
+ });
+}
+function advisorOpen(){
+ if(!advisorAllowed()){notice('Use an ordinary static chart with applied data and simple styling.');return;}
+ try{const id=annotationNewId();advisorSession={id,epoch:linkedMetricScopeEpoch,scope:knownWBCapture(linkedMetricScopeEpoch),rows:state.rows,headers:state.headers,rowRefs:state.rows.slice(),deckWitness:annotationDeckWitness()};}
+ catch{notice('The current deck cannot be fully verified.');return;}
+ $('advisorSeries').textContent=state.headers.slice(1).join(' · ');
+ $('advisorAxis').textContent=[state.xTitle,state.yTitle].filter(Boolean).join(' / ')||'No axis titles';
+ for(const [id,value] of [['advisorGoal',''],['advisorMeasure',''],['advisorUnit',''],['advisorScale','1'],['advisorPeriod',''],['advisorCadence',''],['advisorWhole','']])$(id).value=value;
+ $('advisorWholeConfirm').checked=false;$('advisorConfirm').checked=false;advisorGoalFields();clearAdvisorReview();$('chartAdvisorDialog').showModal();$('advisorGoal').focus();
+}
+$('openChartAdvisor').onclick=advisorOpen;
+$('advisorClose').onclick=closeAdvisor;
+$('chartAdvisorDialog').addEventListener('close',()=>{if(!$('chartAdvisorDialog').open){advisorSession=null;clearAdvisorReview()}});
+for(const id of ['advisorGoal','advisorMeasure','advisorUnit','advisorScale','advisorPeriod','advisorCadence','advisorWhole','advisorWholeConfirm','advisorConfirm']){
+ for(const event of ['input','change'])$(id).addEventListener(event,()=>{advisorGoalFields();clearAdvisorReview();});
+}
+$('advisorReview').onclick=()=>{
+ clearAdvisorReview();const session=advisorSession;if(!advisorCurrent(session)){closeAdvisor();return;}
+ try{
+  const request=advisorChoices(),source=advisorUI.source(state,session.id,session.epoch),result=advisorCore.review(source,request);
+  if(result.status!=='review-required'){$('advisorResult').textContent=advisorMessage(result.reason);return;}
+  const options=new Map(),fragment=document.createDocumentFragment();
+  for(const option of result.options){
+   const preview=advisorPreview(option);if(!preview||!advisorCurrent(session))continue;
+   options.set(option.type,preview);
+   const card=document.createElement('label');card.className='chart-advisor-card';
+   const input=document.createElement('input');input.name='advisorType';input.type='radio';input.value=option.type;
+   const title=document.createElement('strong');title.textContent=advisorNames[option.type];
+   const image=document.createElement('div');image.className='chart-advisor-preview';image.innerHTML=preview.markup;
+   const reason=document.createElement('p');reason.textContent=option.reason;
+   const changes=document.createElement('small');changes.textContent=preview.plan.changes.join(' ');
+   card.append(input,title,image,reason,changes);fragment.append(card);
+   input.addEventListener('change',()=>{$('advisorApprove').checked=false;$('advisorApprove').disabled=false;$('advisorApply').disabled=true;});
+  }
+  if(!options.size||!advisorCurrent(session)){$('advisorResult').textContent='No option could be verified with the current chart appearance.';return;}
+  $('advisorOptions').append(fragment);
+  const facts=result.evidence,held=result.options.filter(o=>!options.has(o.type)).map(o=>advisorNames[o.type]);
+  $('advisorResult').textContent=facts.observed+' observed · '+facts.missing+' missing · '+facts.observedZero+' zero. '+(request.goal==='ranking'?facts.caveat:'Same rows, values and original order. No data changes.')+' '+result.excluded.map(x=>x.reason).join(' ')+(held.length?' Unavailable with this appearance: '+held.join(', ')+'.':'');
+  advisorReview={session,source,request,result,options,signature:JSON.stringify(request)};
+ }catch{clearAdvisorReview('Chart preview could not be verified. No changes were made.');}
+};
+$('advisorApprove').onchange=()=>{$('advisorApply').disabled=!advisorReview||!$('advisorOptions').querySelector('input:checked')||!$('advisorApprove').checked;};
+$('advisorApply').onclick=()=>{
+ const review=advisorReview,choice=$('advisorOptions').querySelector('input:checked'),type=choice?.value,previous=review?.options.get(type);
+ const current=()=>!!review&&advisorReview===review&&advisorCurrent(review.session)&&choice?.isConnected&&choice.checked&&$('advisorOptions').querySelector('input:checked')===choice&&$('advisorApprove').checked&&JSON.stringify(advisorChoices())===review.signature&&review.options.get(type)===previous;
+ if(!previous||!current()){clearAdvisorReview('Review the chart and declarations again.');return;}
+ try{
+  const fresh=advisorPreview({type}),authorization=advisorCore.confirmChoice(review.source,review.request,review.result,{type,approved:true,current});
+  if(!fresh||fresh.signature!==previous.signature||fresh.markup!==previous.markup||authorization.status!=='choice-reviewed'||authorization.choice.type!==type||authorization.choice.chartId!==review.session.id||authorization.choice.revision!==review.session.epoch||!current())throw Error('stale');
+  const patch=fresh.plan.patch;closeAdvisor();
+  if(!Object.keys(patch).length){notice('Current chart already uses this choice.');return;}
+  if(applyAdvisorAppearance(review.session,patch))notice('Chart choice applied. Undo restores the previous appearance.');else notice('Chart choice was not applied. Previous chart retained.');
+ }catch(error){if(!$('chartAdvisorDialog').open)notice(error?.message||'Chart choice could not be verified.');else clearAdvisorReview('Review expired or appearance changed. No changes were made.');}
+};
+window.addEventListener('hashchange',()=>{if(advisorSession)closeAdvisor()});
 let comparedProjectRows,comparedProjectHeaders,comparedProjectType,comparedProjectScale,comparedProjectFrom,comparedProjectTo;
 function renderPointComparison(announce=false){
  const project=previewProject();
@@ -12097,7 +12744,9 @@ function drawPlayhead(){
  const focus=showPlayhead&&playIndex<display.rows.length?playIndex:-1;
  clearChartReadout();
  chartExplorer.classList.toggle('line-explorer',lineTypes.includes(display.type));
- $('chart').innerHTML=svg(focus,display,false,null,true);prepareChartKeyboardMarks();globalThis.refreshSlideParts?.();
+ let renderedComparison;
+ $('chart').innerHTML=nativeSummaryProject(display)?nativeSummaryMarkup(display,activeSlide):display.comparisonAnnotation!=null?svg(focus,display,false,null,true,null,result=>{renderedComparison=result}):svg(focus,display,false,null,true);
+ prepareChartKeyboardMarks();globalThis.refreshSlideParts?.();
  bindInfographicView($('chart'),display);
  refreshInfoSelection();
  const gestureHints={histogram:'Drag a bin horizontally to change bin count',box:'Drag a distribution horizontally to reorder series',candlestick:'Drag a session vertically to shift all its prices',ohlc:'Drag a session vertically to shift all its prices',horizontal:'Drag bars vertically to rearrange · Alt-drag horizontally to adjust values',bubble:'Drag bubbles to adjust X and Y',pie:'Drag slices around the circle to reorder',donut:'Drag slices around the ring to reorder',radar:'Drag around the centre to reorder categories · Alt-drag along a spoke to adjust values',radarFilled:'Drag around the centre to reorder categories · Alt-drag along a spoke to adjust values'};
@@ -12108,6 +12757,7 @@ function drawPlayhead(){
  fitNewSurface();
  if($('sheetChartPreview').open)drawSheetChartPreview();
  if($('pointCompare').open)renderPointComparison();
+ syncComparisonAnnotation(renderedComparison);
 }
 let timelineRows,timelineHeaders,timelineMarkers;
 // Map chart elements to the motion editor controls for sequencing.
@@ -13849,9 +14499,9 @@ function loadSheet(){
  refreshSheetPreview(restored);
 }
 function previewProject(){
- if(!sheetPreview)return state;
+ if(!sheetPreview)return state.comparisonAnnotation&&hasWorkingDataDraft()?{...state,_comparisonDraft:true}:state;
  const sameCategories=sheetPreview.rows.length===state.rows.length&&sheetPreview.rows.every((row,index)=>row[0]===state.rows[index][0]);
- return {...state,...sheetPreview,markers:[],dataBases:sameCategories?state.dataBases:[]};
+ return {...state,...sheetPreview,markers:[],dataBases:sameCategories?state.dataBases:[],...(state.comparisonAnnotation?{_comparisonDraft:true}:{})};
 }
 function drawSheetChartPreview(){
  $('sheetChartGraphic').innerHTML=svg(-1,previewProject());
@@ -14441,6 +15091,7 @@ function persistStudioRecovery(){
  const saved=StudioRecovery.writeSession({project:state,deck:serializeSlideDeck(),baseline,undo:undoStack,redo:redoStack,chatHistory,conversationSummary:olderAIConversation,sheetDraft:persistedSheetDraft,aiHasResult,datasetPaths:datasetRestoring?recoveredStudio?.datasetPaths||[...datasetFiles.keys()]:[...datasetFiles.keys()],ui});
  recoveryStorageFailed=!saved;
  if(!saved){notice('Browser recovery storage is full. Save or export this project before refreshing')}
+ globalThis.ChartformLongDataPivotUI?.syncBatchUndo?.();
 }
 async function restoreDatasetFiles(){
  datasetRestoring=true;
@@ -14466,16 +15117,34 @@ function restoreStudioUI(){
 }
 window.addEventListener('pagehide',persistStudioRecovery);
 window.addEventListener('beforeunload',event=>{persistStudioRecovery();if(datasetRestoring||recoveryFilesPending||[...datasetFiles.values()].some(entry=>entry.pending)||recoveryStorageFailed||recoveryFileSaveFailed&&datasetFiles.size){event.preventDefault();event.returnValue=''}});
-const longPivotReviewEvent=event=>!!event.target?.closest?.('#longPivotDialog,#openLongPivot,#undoLongPivot,#longPivotRefreshDialog,#openLongPivotRefresh');
-document.addEventListener('input',event=>{if(!longPivotReviewEvent(event))persistStudioRecovery()});
-document.addEventListener('change',event=>{if(!longPivotReviewEvent(event))persistStudioRecovery()});
+// The native event path retains the review dialog even if a target handler
+// synchronously retires the selected checkbox before document bubbling.
+const recoveryEventWithin=(event,selector)=>!!event.target?.closest?.(selector)||!!event.composedPath?.().some(node=>node.matches?.(selector));
+const longPivotReviewEvent=event=>recoveryEventWithin(event,'#longPivotDialog,#openLongPivot,#undoLongPivot,#longPivotRefreshDialog,#openLongPivotRefresh,#longPivotBatchDialog,#openLongPivotBatch,#undoLongPivotBatch,#wideReportDialog,#openWideReport,#wideRefreshDialog,#openWideRefresh,#snapshotCoverageDialog,#openSnapshotCoverage,#executiveSummaryDialog,#openExecutiveSummaryDraft,#calculatedSummaryDialog,#openCalculatedSummaryDraft,#calculatedSourceCoverageDialog,#openCalculatedSourceCoverage,#mixedSnapshotCoverageDialog,#openMixedSnapshotCoverage,#quantityPriceReviewDialog,#openQuantityPriceReview,#quantityPriceChartDialog,#openQuantityPriceChart,#sameUnitRatioReviewDialog,#openSameUnitRatioReview,#sameUnitRatioChartDialog,#openSameUnitRatioChart,#quantityPriceRefreshDialog,#openQuantityPriceRefresh,#sameUnitRatioRefreshDialog,#openSameUnitRatioRefresh,#nativeQuantityPriceSource,#refreshPptxNativeQuantityPrice,#nativeRawRatioSource,#refreshPptxNativeRawRatio,#nativeWorkbookMeetingTitle,#refreshPptxWorkbookMeetingTitle,#meetingRefreshReview,#reviewPptxMeetingPlan,#meetingNativeCopyReview,#copyPptxMeetingPlan,#pptxTwoNotesReview,#comparePptxTwoNotes,#pptxTwoWorkbookMeetingCopy,#copyPptxTwoWorkbookMeeting,#tracePrinted,#tracePrintedMode,.conversation-voice-shell,#studioChartTableReconcileDialog,#openChartTableReconcile,#studioChartTableRefreshDialog,#openChartTableRefresh,#studioChartTableXlsxRefreshDialog,#openChartTableXlsxRefresh,#undoChartTableRefresh,#redoChartTableRefresh,#findTool input,#findTool [data-ctr-finder],#presentationPreflight,#presentOptions');
+// Only a picker reached from the active printed-value workflow is read-only.
+const printedPickerRecoveryEvents=new WeakSet();
+for(const type of ['click','input','change'])document.addEventListener(type,event=>{if(traceSession?.printedActive&&recoveryEventWithin(event,'#loadImage,#imageFile'))printedPickerRecoveryEvents.add(event)},true);
+const advisorReviewEvent=event=>recoveryEventWithin(event,'#chartAdvisorDialog,#openChartAdvisor,#ribbonChartAdvisor,#varianceBridgeDialog,#openVarianceBridge,#varianceWaterfallDialog,#openVarianceWaterfall');document.addEventListener('input',event=>{if(!printedPickerRecoveryEvents.has(event)&&!longPivotReviewEvent(event)&&!advisorReviewEvent(event))persistStudioRecovery()});
+document.addEventListener('change',event=>{if(!printedPickerRecoveryEvents.has(event)&&!longPivotReviewEvent(event)&&!advisorReviewEvent(event))persistStudioRecovery()});
 // Mapped Apply/Undo owns its atomic local save; never schedule a second
 // generic recovery write after its transaction gate closes (including refusal).
 const mappedBrandRecoveryClicks=new WeakSet();
-document.addEventListener('click',event=>{if(event.target?.closest?.('[data-mapped-apply],[data-mapped-undo]')||longPivotReviewEvent(event))mappedBrandRecoveryClicks.add(event)},true);
+document.addEventListener('click',event=>{if(event.target?.closest?.('[data-mapped-apply],[data-mapped-undo]')||event.target?.closest?.('#undo,#redo,#undoData,#redoData')&&globalThis.ChartformLongDataPivotUI?.chartTableHistoryState?.()||recoveryEventWithin(event,'#projectActionsButton')||printedPickerRecoveryEvents.has(event)||longPivotReviewEvent(event)||advisorReviewEvent(event))mappedBrandRecoveryClicks.add(event)},true);
 document.addEventListener('click',event=>{if(!mappedBrandRecoveryClicks.has(event))queueMicrotask(persistStudioRecovery)});
 for(const dock of docks)showDockPanel(dock);
 render();drawTemplates();
+// The summary core depends on deferred source-review modules that load after
+// this script. Re-evaluate recovered active summaries only when every deferred
+// script is ready; never reuse a saved narrative or the startup placeholder.
+document.addEventListener('DOMContentLoaded',()=>{
+ if(location.hash!=='#studio'||!globalThis.ChartformExecutiveSummaryPortable||!globalThis.ChartformExecutiveSummaryNative)return;
+ const projects=deckExportProjects();
+ if(!projects.some(nativeSummaryProject))return;
+ const buttons=$('slideList').children;
+ projects.forEach((p,i)=>{if(nativeSummaryProject(p)&&buttons[i])slideThumbnails.delete(buttons[i])});
+ renderSlideStrip();
+ if(nativeSummaryProject(state))drawPlayhead()
+},{once:true});
 initHomeShowcase();
 showRoute();
 
@@ -16317,7 +16986,7 @@ function mergeShared(base,mine,theirs,sharedWins=null,field='',path=[]){
   if(!room?.owner||!confirm('Disable this link for everyone and keep your local copy?'))return;
   try{await send({op:'stop',room:room.room});disconnect()}catch(e){status(e.message,true)}
  };
- button.onclick=()=>openShare();
+ button.onclick=()=>{if(!room&&deckExportProjects().some(nativeSummaryProject)){notice('Source-bound executive summaries are local-only. Save the portable project instead of sharing a live link.');return;}openShare();};
  $('shareClose').onclick=()=>dialog.close();
  dialog.onclose=()=>{if(!room&&pending)history.replaceState(history.state,'',url(null))};
  // A final conditional save on tab close cannot overwrite a newer remote revision.
@@ -17468,14 +18137,16 @@ function paintSlideGroup(){
   },
   Insert(){
    button('Text box',()=>{setOverlayPlacement('text');chartExplorer.focus({preventScroll:true})});
-   button('Live text',click('liveAdd'));button('Shapes',openShapeGallery);button('Note',click('annotateChart'));divider();
+   button('Live text',click('liveAdd'));button('Shapes',openShapeGallery);button('Note',click('annotateChart'));
+   button('Compare points',click('openComparisonAnnotation')).id='ribbonComparisonAdd';
+   button('Remove comparison',click('removeComparisonAnnotation')).id='ribbonComparisonRemove';syncComparisonAnnotation();divider();
    button('Chart',()=>addInfoBlock('chart'),'Add an editable chart');
    button('Chart type',()=>state.infographic?chartTools('chartPanel'):$('browseCharts').click());
    if(state.infographic){button('Key figure',()=>addInfoBlock('metric'));button('Image',()=>addInfoBlock('image'))}
    button('Reference',click('importReference'));button('Reference tools',()=>section('referencePanel'));
   },
   Chart(){
-   button('Chart type',()=>state.infographic?chartTools('chartPanel'):$('browseCharts').click());
+   button('Chart type',()=>state.infographic?chartTools('chartPanel'):$('browseCharts').click());button('Chart advisor',click('openChartAdvisor')).id='ribbonChartAdvisor';
    button('Titles',()=>chartTools('chartPanel'));button('Axes',()=>chartTools('formatPanel'));button('Colour rules',()=>chartTools('rules'));divider();
    for(const [name,key] of [['Gridlines','grid'],['Labels','dataLabels'],['Legend','legend']]){
     button(name,()=>{
@@ -17540,6 +18211,15 @@ function paintSlideGroup(){
    button('Find & replace',()=>DeckReview.open('find'));
    button('Check layout',()=>DeckReview.open('layout'));
    button('Deck preflight',openDeckPreflight);
+   button('Category change bridge',openVarianceBridge).id='openVarianceBridge';
+   button('Create change waterfall',openVarianceWaterfall).id='openVarianceWaterfall';   if(globalThis.ChartformLongDataPivotUI?.canRefreshQuantityPrice()){const refresh=button('Refresh verified quantity-price chart',()=>ChartformQuantityPriceRefreshUI.open());refresh.id='openQuantityPriceRefresh';refresh.hidden=!quantityPriceRefreshAdvertisable()}   if(globalThis.ChartformLongDataPivotUI?.canRefreshSameUnitRatio()){const refresh=button('Refresh verified raw ratio chart',()=>ChartformSameUnitRatioRefreshUI.open());refresh.id='openSameUnitRatioRefresh';refresh.hidden=!sameUnitRatioRefreshAdvertisable()}   button('Snapshot coverage',openSnapshotCoverage).id='openSnapshotCoverage';
+   button('Calculated source coverage',openCalculatedSourceCoverage).id='openCalculatedSourceCoverage';
+   button('Mixed source coverage',openMixedSnapshotCoverage).id='openMixedSnapshotCoverage';
+   if(chartTableReconcileAllowed())button('Chart and table reconciliation',openChartTableReconcile).id='openChartTableReconcile';
+   if(globalThis.ChartformLongDataPivotUI?.canOpenChartTableRefresh())button('Refresh chart and table',openChartTableRefresh).id='openChartTableRefresh';
+   if(globalThis.ChartformLongDataPivotUI?.canOpenChartTableRefresh())button('Refresh chart and table from Excel',openChartTableXlsxRefresh).id='openChartTableXlsxRefresh';
+   button('Executive summary draft',openExecutiveSummaryDraft).id='openExecutiveSummaryDraft';
+   button('Calculated summary draft',openCalculatedSummaryDraft).id='openCalculatedSummaryDraft';
    button('Meeting revisions',()=>DeckReview.meeting());
    button('Meeting demo',()=>DeckReview.openDemo(),'Try a synthetic sample deck in a new tab');
 
@@ -17636,26 +18316,52 @@ function paintSlideGroup(){
  dialog.querySelector('button').onclick=()=>dialog.close();
  const index={
   Home:['Undo','Redo','Copy','Paste','Duplicate','New slide','Library','Layout','Data','Elements','Copy style','Paste style'],
-  Insert:['Text box','Live text','Shapes','Note','Chart','Reference'],
-  Chart:['Chart type','Titles','Axes','Colour rules','Gridlines','Labels','Legend','Calculations','Compare'],
+  Insert:['Text box','Live text','Shapes','Note','Compare points','Remove comparison','Chart','Reference','Reference tools'],
+  Chart:['Chart type','Chart advisor','Titles','Axes','Colour rules','Gridlines','Labels','Legend','Calculations','Compare'],
   Format:['Slide colour','Presets','No fill','No line'],
   Arrange:['Group','Ungroup','Parent group','Bring to front','Send to back','Lock / unlock','Match size','Align & distribute'],
   Animations:['Play','Timing','Effects','Slide entrance'],
   'Slide Show':['From beginning','From current slide','Choose slides','Speaker notes','Hide slide'],
-  Review:['Find & replace','Check layout','Deck preflight','Meeting revisions']
+  Review:['Find & replace','Check layout','Deck preflight','Category change bridge','Create change waterfall','Refresh verified quantity-price chart','Refresh verified raw ratio chart','Snapshot coverage','Calculated source coverage','Mixed source coverage','Chart and table reconciliation','Refresh chart and table','Refresh chart and table from Excel','Executive summary draft','Calculated summary draft','Meeting revisions','Meeting demo']
  };
+ const finderAliases={
+  'Category change bridge':'variance contribution',
+  'Create change waterfall':'variance bridge chart',
+  'Refresh verified quantity-price chart':'recurring quantity-price worksheet update','Refresh verified raw ratio chart':'recurring same-unit ratio Excel worksheet update',  'Snapshot coverage':'CSV source verification',
+  'Calculated source coverage':'Excel XLSX worksheet source verification',
+  'Mixed source coverage':'CSV Excel XLSX source verification',
+  'Chart and table reconciliation':'compare stored chart table CSV report source rows',
+  'Refresh chart and table':'update recurring local source CSV report pair',
+  'Refresh chart and table from Excel':'update recurring local General XLSX worksheet source report pair',
+  'Executive summary draft':'report narrative',
+  'Calculated summary draft':'Excel XLSX worksheet narrative',
+  'Chart advisor':'recommend chart type',
+  'Compare points':'comparison annotation',
+  'Remove comparison':'comparison annotation'
+ };
+ function finderAvailable(name){
+  if(name==='Category change bridge')return varianceBridgeAllowed();
+  if(name==='Chart and table reconciliation')return chartTableReconcileAllowed();
+  if(['Refresh chart and table','Refresh chart and table from Excel'].includes(name))return !!globalThis.ChartformLongDataPivotUI?.canOpenChartTableRefresh();
+  if(name==='Create change waterfall')return varianceWaterfallAllowed();  if(name==='Refresh verified quantity-price chart')return quantityPriceRefreshAdvertisable();if(name==='Refresh verified raw ratio chart')return sameUnitRatioRefreshAdvertisable();  if(name==='Chart advisor')return advisorAllowed();
+  if(name==='Compare points')return annotationLive()&&!annotationUI.occupied(state);
+  if(name==='Remove comparison')return annotationRemoveLive()&&annotationUI.occupied(state);
+  if(['Calculated source coverage','Mixed source coverage','Calculated summary draft'].includes(name))return !slideDeck.some(e=>e.roomId);
+  return true;
+ }
  function matchTools(){
   results.replaceChildren();
-  const query=search.value.toLowerCase().replaceAll('color','colour').trim();
+  const query=search.value.toLowerCase().replaceAll('color','colour').trim().split(/\s+/).filter(Boolean);
   for(const [tab,items] of Object.entries(index))for(const name of items){
-   if(!(name+' '+tab).toLowerCase().includes(query))continue;
+   const terms=(name+' '+tab+' '+(finderAliases[name]||'')).toLowerCase();
+   if(!query.every(term=>terms.includes(term))||!finderAvailable(name))continue;
    const row=document.createElement('button'),label=document.createElement('small');
-   row.textContent=name;label.textContent=tab;row.append(label);results.append(row);
+   row.textContent=name;label.textContent=tab;if(['Chart and table reconciliation','Refresh chart and table','Refresh chart and table from Excel'].includes(name))row.dataset.ctrFinder='true';row.append(label);results.append(row);
    row.onclick=()=>{
     dialog.close();
-    $('ribbon'+tab.replaceAll(' ','')).click();
+    if(['Chart and table reconciliation','Refresh chart and table','Refresh chart and table from Excel'].includes(name)){if(tools.hidden)collapse(false);activate($('ribbonReview'));}else $('ribbon'+tab.replaceAll(' ','')).click();
     const target=name==='Lock / unlock'?$('selectionLock'):['Undo','Redo'].includes(name)?$(name.toLowerCase()):name==='Align & distribute'?tools.querySelector('select'):Array.from(tools.querySelectorAll('button')).find(b=>b.textContent===name||name==='Hide slide'&&b.dataset.showToggle);
-    if(!target||target.disabled)return notice('Select a compatible object first');
+    if(!target||target.disabled||target.hidden||!finderAvailable(name))return notice('Select a compatible object first');
     target.focus();target.click();
    };
   }
@@ -17664,7 +18370,8 @@ function paintSlideGroup(){
  function openFinder(){search.value='';matchTools();dialog.showModal();search.focus()}
  search.oninput=matchTools;
  dialog.onkeydown=e=>{
-  if(e.key==='Enter'&&e.target===search)results.firstElementChild?.click();
+  if(e.key==='Escape'){e.preventDefault();dialog.close();return}
+  if(e.key==='Enter'&&e.target===search){e.preventDefault();results.firstElementChild?.click();return}
   if(!['ArrowUp','ArrowDown'].includes(e.key))return;
   e.preventDefault();
   const rows=[search,...results.children],i=rows.indexOf(e.target);
@@ -17735,3 +18442,11 @@ function paintSlideGroup(){
  document.addEventListener('studio-selection',refreshQuick);
  document.addEventListener('keydown',e=>{if(e.key==='Escape')requestAnimationFrame(sync)});
 })();
+
+// Voice only fills the ordinary existing conversation draft; it never sends it.
+document.addEventListener('DOMContentLoaded',()=>{
+ const speech=globalThis.ChartformConversationLocalSpeech;if(!speech)return;
+ const scope=()=>[location.hash,aiChatId,activeSlide,state];
+ speech.mount({key:'ai',host:$('aiConversationVoiceHost'),input:$('aiPrompt'),scope,current:()=>location.hash==='#ai'&&!$('aiView').hidden&&!assistantRequest&&!$('deckShow').open});
+ speech.mount({key:'studio',host:$('studioConversationVoiceHost'),input:$('prompt'),scope,current:()=>location.hash==='#studio'&&chatOpen&&!$('chatPanel').hidden&&!$('chatPanel').inert&&!assistantRequest&&!$('deckShow').open});
+});

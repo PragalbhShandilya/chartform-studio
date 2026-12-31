@@ -4,7 +4,7 @@
 function mount({capture,isCurrent,notice}){
  const $=id=>document.getElementById(id),dialog=$('calcXlsxDialog'),form=$('calcXlsxForm'),
  file=$('calcXlsxFile'),ack=$('calcXlsxConfirm'),status=$('calcXlsxStatus'),submit=$('calcXlsxRun'),
- result=$('calcXlsxResult'),profileText=$('calcXlsxProfile');
+ result=$('calcXlsxResult'),profileText=$('calcXlsxProfile'),create=$('calcXlsxCreate'),createLimit=$('calcXlsxCreateLimit'),createAck=$('calcXlsxCreateConfirm'),createButton=$('calcXlsxCreateSlide');
  const headerIds=['calcXlsxA','calcXlsxB','calcXlsxC','calcXlsxD'];
  const profiles={'minimal':'Minimal General workbook','sheetjs-0.20.3':'Compatible SheetJS General workbook','excel-native-general':'Compatible desktop Excel General workbook'};
  const reasons={'stale-cache':'A stored result disagrees with its two literal inputs.',
@@ -13,11 +13,11 @@ function mount({capture,isCurrent,notice}){
   'missing-cache':'A calculated row has no stored result.',
   'dimension-mismatch':'The declared units, scale or period conflict.',
   'selection-mismatch':'The selected workbook or sheet changed.'};
- let session=null,source=null,pending=null,discovery=null,revision=0;
+ let session=null,source=null,pending=null,discovery=null,revision=0,chartReview=null,adding=null;
  const next=()=>{if(revision>=Number.MAX_SAFE_INTEGER)throw Error('Restart workspace');return ++revision};
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const el=(tag,value)=>{const n=document.createElement(tag);n.textContent=String(value);return n};
- function clearView(){result.hidden=true;$('calcXlsxRows').replaceChildren();$('calcXlsxHeadings').replaceChildren();$('calcXlsxBasis').textContent='';}
+ function clearView(){chartReview=null;adding=null;create.hidden=true;createLimit.hidden=true;createLimit.textContent='';createAck.checked=false;createButton.disabled=true;result.hidden=true;$('calcXlsxRows').replaceChildren();$('calcXlsxHeadings').replaceChildren();$('calcXlsxBasis').textContent='';}
  function current(s){return session===s&&dialog.open&&isCurrent(s.scope)}
  function clearReview(){pending=null;next();clearView();}
  function reset(){clearReview();discovery=null;source=null;ack.checked=false;profileText.textContent='';status.textContent=''}
@@ -32,16 +32,19 @@ function mount({capture,isCurrent,notice}){
   return {selection:source.selection,headers,fields:headers.slice(1).map(column=>({column,unit,scale,period})),operation,rowCount}
  }
  function ready(){
-  if(!session||!current(session)||!source||source.file!==file.files[0]||pending||discovery||!root.ChartformCalculatedWorksheetReview)return false;
+  if(!session||!current(session)||!source||source.file!==file.files[0]||pending||adding||discovery||!root.ChartformCalculatedWorksheetReview)return false;
   try{plan();return true}catch{return false}
  }
- function sync(){submit.disabled=!ready()}
+ function currentChart(r){try{return !!r&&chartReview===r&&current(r.session)&&revision===r.revision&&source===r.source&&source.file===file.files[0]&&same(plan(),r.plan)&&createAck.checked&&dialog.contains(createAck)&&createAck.isConnected&&dialog.contains(createButton)&&createButton.isConnected}catch{return false}}
+ function eligibleChart(){try{return !!chartReview&&!!session?.creationScope&&root.ChartformLongDataPivotUI?.calculatedCurrent(session.creationScope)&&root.ChartformCalculatedWorksheetChart?.eligible(chartReview.source.file,chartReview.raw,chartReview.report)}catch{return false}}
+ function sync(){submit.disabled=!ready();createAck.disabled=!!adding;createButton.disabled=!!pending||!!adding||!eligibleChart()||!currentChart(chartReview)}
+
  function open(){
   if(session||dialog.open)dismiss();
   try{
    const scope=capture();
    if(!root.ChartformCalculatedWorksheetReview)throw Error('Local review unavailable');
-   session={scope};reset();form.reset();dialog.showModal();sync();file.focus()
+   let creationScope=null;try{creationScope=root.ChartformLongDataPivotUI?.captureCalculated()||null}catch{}session={scope,creationScope};reset();form.reset();dialog.showModal();sync();file.focus()
   }catch{session=null;notice('Open one unlocked ordinary chart without pending drafts to review a calculated workbook.')}
  }
  async function choose(){
@@ -82,18 +85,29 @@ function mount({capture,isCurrent,notice}){
     el('td',r.address+': '+r.formula),el('td',r.cache.raw),el('td',r.recomputed));$('calcXlsxRows').append(tr)
   }
   result.hidden=false;
+  chartReview={session:job.session,source:job.source,plan:job.plan,revision:job.revision,raw:job.raw,report};
+  const allowed=eligibleChart();create.hidden=!allowed;createLimit.hidden=allowed;createLimit.textContent=report.rowCount>100?'This complete review is read-only. Chart creation supports 1–100 rows without truncating.':allowed?'':'Current deck is not eligible for adding a calculated chart. Read-only review remains available.';
  }
  async function run(){
   if(!ready())return;
-  clearView();const job={session,source,plan:plan(),revision:next()};pending=job;sync();status.textContent='Reviewing all declared rows locally…';
+  clearView();const p=plan(),job={session,source,plan:p,raw:JSON.stringify(p),revision:next()};pending=job;sync();status.textContent='Reviewing all declared rows locally…';
   try{
-   const r=await root.ChartformCalculatedWorksheetReview.review(job.source.file,JSON.stringify(job.plan));fresh(job);
+   const engine=root.ChartformCalculatedWorksheetChart||root.ChartformCalculatedWorksheetReview,r=await engine.review(job.source.file,job.raw);fresh(job);
    if(r.status==='held'&&r.canApply===false){status.textContent=reasons[r.reason]||'Workbook held. Check the exact headers, General values, complete rows and supported calculation.';return}
    if(r.status!=='review-required')throw Error('Invalid review');
    render(r,job);status.textContent='Read-only review. Nothing was applied, uploaded or saved.';
   }catch{if(pending===job){if(!current(job.session)){changedScope();return}clearView();status.textContent='Review expired or unavailable. No result was retained.'}}
   finally{if(pending===job){pending=null;sync()}}
  }
+ createAck.addEventListener('change',sync);
+ createButton.addEventListener('click',async()=>{
+  if(adding||!eligibleChart()||!currentChart(chartReview)){sync();return}
+  const r=chartReview,job={r,session,token:session.creationScope};adding=job;sync();status.textContent='Rechecking complete worksheet and local deck before adding the new slide…';
+  const currentAdd=()=>adding===job&&currentChart(r);
+  try{const ok=await root.ChartformLongDataPivotUI.addCalculated(job.token,r.source.file,r.raw,r.report,currentAdd);if(ok!==true)throw Error('New chart was not installed');if(dialog.open)dismiss();notice('Added one editable calculated chart slide. Undo calculated slide restores the previous deck before other edits.')}
+  catch(error){const message=(error.message||'Could not add verified calculated chart.')+' Review the current workbook again. Reopen the dialog if the deck changed.';if(adding===job&&dialog.open){clearReview();status.textContent=message;sync()}else notice(message)}
+  finally{if(adding===job){adding=null;sync()}}
+ });
  $('openCalculatedXlsx').addEventListener('click',open);$('calcXlsxClose').addEventListener('click',dismiss);
  dialog.addEventListener('cancel',e=>{e.preventDefault();dismiss()});dialog.addEventListener('close',()=>{if(!dialog.open&&session)dismiss()});
  file.addEventListener('change',choose);

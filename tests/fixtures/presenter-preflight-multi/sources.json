@@ -1,0 +1,38 @@
+{
+  "base": {
+    "file": "base.xlsx",
+    "sha256": "d7e34c335c05c2af5da04a6e9190cb4127df27fd59037def01150cedf646e776"
+  },
+  "signed": {
+    "file": "signed.xlsx",
+    "sha256": "cd84ffa80eb2bb41e5e3824bd546e7a9df162c8f03da1baefd946d07917beafc"
+  },
+  "sameValuesOtherBytes": {
+    "file": "sameValuesOtherBytes.xlsx",
+    "sha256": "6ad771f226ad707e45653a25f3a04543b93bb1408a2e252771c5b4fb0461a23c"
+  },
+  "zeroAnswer": {
+    "file": "zeroAnswer.xlsx",
+    "sha256": "1ad68d4329d7905c9c4f6f2a9a9bc31e84f8a3141a9aae42532b1e4d59e8cc6b"
+  },
+  "sumKeys": {
+    "file": "sumKeys.xlsx",
+    "sha256": "f034d0513f1668182d4c752482db4eb993a7957c16a1627f1745cfef9e3e9ece"
+  },
+  "duplicateUS": {
+    "file": "duplicateUS.xlsx",
+    "sha256": "daee88df9c4b53f5267bf15983b04b7d5602844588b4297f2adc78a5d61a0400"
+  },
+  "missingProfit": {
+    "file": "missingProfit.xlsx",
+    "sha256": "039c4a81f0e70a01794e5a1f834ad0c8680b5728db78589679a772a4572188e2"
+  },
+  "blankProfit": {
+    "file": "blankProfit.xlsx",
+    "sha256": "eeece5744c16ffa6b4e3d0f124e5837bc485436d892fd3b325c2f7686d416bf8"
+  },
+  "formulaProfit": {
+    "file": "formulaProfit.xlsx",
+    "sha256": "03bfca1ef4b705856ad53bcbf7cd7aa41233593d38971190fa36107d9c4293f7"
+  }
+}

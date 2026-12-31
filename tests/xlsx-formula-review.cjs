@@ -311,6 +311,74 @@ async function desktopProof() {
   console.log('Excel native-origin fixture, independent relationships/decimal, inert metadata and 1–500 rows passed. Held '+(holds-before)+' desktop cases.');
 }
 
+// Separate creation authority: current unchanged read-only proof is issued,
+// all complete rows re-reviewed, only recomputed D column survives the draft.
+async function calculatedChartProof(){
+ const C=require('../xlsx-calculated-chart.js'),refusals=[],positives=[];
+ const opts=(x={})=>({chartType:'bar',confirmNewChart:true,confirmSnapshot:true,current:()=>true,...x});
+ const held=async(label,fn)=>{await assert.rejects(fn);refusals.push(label)};
+ const source=async(blob,rowCount,overrides={})=>{
+  const f=blob instanceof File?blob:new File([blob],'PRIVATE-source-name.xlsx'),{selection}=await inspectReview(f),raw=JSON.stringify({selection,headers,fields,operation:'subtract',rowCount,...overrides}),r=await C.review(f,raw);return {f,raw,r};
+ };
+ const run=async(label,s,expected)=>{
+  assert.equal(s.r.status,'review-required',s.r.reason);assert.equal(s.r.canApply,false);assert.deepEqual(s.r,await review(s.f,s.raw));assert.equal(C.eligible(s.f,s.raw,s.r),true);
+  let calls=0;const draft=await C.confirm(s.f,s.raw,s.r,opts({current:()=>{calls++;return true}}));assert.equal(calls,2);assert.equal(C.eligible(s.f,s.raw,s.r),false);frozen(draft);
+  assert.deepEqual(draft.headers,['Month','Profit']);assert.deepEqual(draft.rows,expected);assert.equal(draft.chartType,'bar');assert.equal(draft.title,'Profit');const declared=JSON.parse(s.raw).fields[0];assert.equal(draft.subtitle,declared.period);assert.equal(draft.decimals,6);
+  const a=draft.queryAudit.calculatedWorksheet;assert.equal(a.sourceSHA256,await digest(s.f));assert.equal(a.sourceBytes,s.f.size);assert.equal(a.rowCount,expected.length);assert.equal(a.firstResultCell,'D2');assert.equal(a.lastResultCell,'D'+(expected.length+1));assert.deepEqual([a.unit,a.scale,a.period],[declared.unit,declared.scale,declared.period]);assert.equal(draft.yTitle,declared.unit+' × '+declared.scale);
+  assert.match(draft.sourceNote,/not linked to Excel/);assert.deepEqual(Object.keys(a).sort(),['kind','profile','sourceSHA256','sourceBytes','sheet','sheetId','operation','categoryHeader','metricHeader','unit','scale','period','rowCount','firstResultCell','lastResultCell','precisionBasis'].sort());
+  const j=JSON.stringify(draft);for(const leak of ['PRIVATE-source-name','synthetic.xlsx','B2-C2','Revenue','Cost','precedents','cache.raw','arrayBuffer','rId1','worksheets/sheet1.xml','confirmNewChart'])assert(!j.includes(leak),leak);
+  await held(label+' replay',()=>C.confirm(s.f,s.raw,s.r,opts()));positives.push({label,profile:a.profile,hash:a.sourceSHA256,rows:expected.length,first:draft.rows[0],last:draft.rows.at(-1)});return draft;
+ };
+ const base=await source(await file(packageParts([['Mar',100,60,40],['Jan',5,5,0],['Feb',-5,5,-10]])),3),oldHash=await digest(base.f);
+ await run('minimal literal order/zero/sign',base,[['Mar',40],['Jan',0],['Feb',-10]]);assert.equal(await digest(base.f),oldHash);
+ const w=await source(generated([['M1',100,60,40],['M2',.1,.05,.05],['M3',-.1,-.05,-.05],['M4',.01,.01,0]]),4);await run('real SheetJS decimals',w,[['M1',40],['M2',.05],['M3',-.05],['M4',0]]);
+ const d=await source(new Blob([fs.readFileSync('tests/fixtures/excel-formula-minimal.xlsx')]),3);await run('sanitized actual desktop derivative',d,[['Jan',40],['Feb',.05],['Mar',-3.75]]);
+ const edge=Array.from({length:100},(_,i)=>['Key '+i,i,1,i-1]);await run('100-row complete boundary',await source(await file(packageParts(edge)),100),edge.map(([k,b,c,v])=>[k,v]));
+ const oversizedRows=[...edge,['Key 100',100,1,99]],oversized=await source(await file(packageParts(oversizedRows)),101);assert.equal(oversized.r.status,'review-required');assert.equal(oversized.r.rowCount,101);assert.equal(C.eligible(oversized.f,oversized.raw,oversized.r),false);await held('101 reviewed but no truncation',()=>C.confirm(oversized.f,oversized.raw,oversized.r,opts()));
+ for(const [label,data] of [['stale cache',[['Jan',1,1,1]]],['blank cache',[['Jan',1,1,'']]],['negative zero',[['Jan',0,0,'-0']]],['duplicate normalized label',[['Jan',1,1,0],['jan',1,1,0]]]]){
+  const s=await source(await file(packageParts(data)),data.length);assert.equal(s.r.status,'held');assert.equal(C.eligible(s.f,s.raw,s.r),false);await held(label,()=>C.confirm(s.f,s.raw,s.r,opts()));
+ }
+ const x=await source(await file(packageParts()),2);
+ await held('unissued original parser report',async()=>C.confirm(x.f,x.raw,await review(x.f,x.raw),opts()));
+ await held('forged equal result',()=>C.confirm(x.f,x.raw,structuredClone(x.r),opts()));
+ await held('same raw bytes different File',()=>C.confirm(new File([x.f],'replaced.xlsx'),x.raw,x.r,opts()));
+ await held('source request changed',()=>C.confirm(x.f,JSON.stringify({...JSON.parse(x.raw),rowCount:1}),x.r,opts()));
+ await held('unapproved chart',()=>C.confirm(x.f,x.raw,x.r,opts({confirmNewChart:false})));
+ await held('unapproved snapshot',()=>C.confirm(x.f,x.raw,x.r,opts({confirmSnapshot:false})));
+ await held('different chart type',()=>C.confirm(x.f,x.raw,x.r,opts({chartType:'line'})));
+ await held('async current callback',()=>C.confirm(x.f,x.raw,x.r,opts({current:async()=>true})));
+ let getterCalls=0;const getter=opts();Object.defineProperty(getter,'current',{enumerable:true,get(){getterCalls++;return ()=>true}});await held('current getter not invoked',()=>C.confirm(x.f,x.raw,x.r,getter));assert.equal(getterCalls,0);
+ const fileGetter=new File([x.f],'copy.xlsx');Object.defineProperty(fileGetter,'arrayBuffer',{get(){getterCalls++;return Blob.prototype.arrayBuffer}});await held('file accessor not invoked',()=>C.review(fileGetter,x.raw));assert.equal(getterCalls,0);
+ const c1=await source(x.f,2);await held('initial stale editor',()=>C.confirm(c1.f,c1.raw,c1.r,opts({current:()=>false})));assert(!C.eligible(c1.f,c1.raw,c1.r));
+ const c2=await source(x.f,2);let call=0;await held('final stale editor',()=>C.confirm(c2.f,c2.raw,c2.r,opts({current:()=>++call===1})));assert.equal(call,2);
+ const c3=await source(x.f,2);await held('throwing current witness',()=>C.confirm(c3.f,c3.raw,c3.r,opts({current:()=>{throw Error('stale')}})));
+ const c4=await source(x.f,2);await held('thenable current witness',()=>C.confirm(c4.f,c4.raw,c4.r,opts({current:()=>Promise.resolve(true)})));
+ const c5=await source(x.f,2),a5=opts(),promise=C.confirm(c5.f,c5.raw,c5.r,a5);a5.confirmSnapshot=false;await held('withdraw approval while awaiting fresh workbook',()=>promise);
+ const c6=await source(x.f,2),a6=opts(),promise6=C.confirm(c6.f,c6.raw,c6.r,a6);a6.current=()=>true;await held('equivalent current witness replacement',()=>promise6);
+ const c7=await source(x.f,2),a7=opts(),promise7=C.confirm(c7.f,c7.raw,c7.r,a7);await held('concurrent replay',()=>C.confirm(c7.f,c7.raw,c7.r,a7));assert.deepEqual((await promise7).rows,[['Jan',40],['Feb',-10]]);
+ const c8=await source(x.f,2);let reentrant,started=false;const a8=opts({current:()=>{if(!started){started=true;reentrant=C.confirm(c8.f,c8.raw,c8.r,opts());reentrant.catch(()=>{})}return true}});assert.deepEqual((await C.confirm(c8.f,c8.raw,c8.r,a8)).rows,[['Jan',40],['Feb',-10]]);await held('reentrant replay',()=>reentrant);
+ const c9=await source(x.f,2),a9=opts({current:()=>{a9.confirmNewChart=false;return true}});await held('callback mutates consent before first await',()=>C.confirm(c9.f,c9.raw,c9.r,a9));
+ const c10=await source(x.f,2);let final=0;const a10=opts({current:()=>{if(++final===2)a10.confirmSnapshot=false;return true}});await held('final callback silently revokes consent',()=>C.confirm(c10.f,c10.raw,c10.r,a10));
+ const oldReview=await source(x.f,2),newReview=await source(x.f,2);assert(C.eligible(newReview.f,newReview.raw,newReview.r));assert(!C.eligible(oldReview.f,oldReview.raw,oldReview.r));await held('new identical request retires old issued report',()=>C.confirm(oldReview.f,oldReview.raw,oldReview.r,opts()));
+ const staleDuring=await source(x.f,2),running=C.confirm(staleDuring.f,staleDuring.raw,staleDuring.r,opts());running.catch(()=>{});await C.review(x.f,x.raw);await held('new same-File review during confirmation retires prior',()=>running);
+ const r1=C.review(x.f,x.raw);r1.catch(()=>{});const r2=C.review(x.f,x.raw);assert.equal((await r2).status,'review-required');await held('latest same-File preview wins',()=>r1);
+
+ // Gemma #60 independently corrected/finished. Preserve actual stored unit
+ // and scale declaration; never multiply chart data by the stated scale.
+ const inr=fields.map(v=>({...v,unit:'INR',scale:1000000,period:'FY2026-Q4'}));
+ const sumData=[['Entry_03','0.125','0.000','0.125'],['Entry_01','0.375','0.000','0.375'],['Entry_02','0.000','0.500','0.500']];
+ await run('Gemma corrected SUM dyadic order/INR millions',await source(await file(packageParts(sumData,'sum')),3,{fields:inr,operation:'sum'}),[['Entry_03',.125],['Entry_01',.375],['Entry_02',.5]]);
+ const addData=[['Entry_04','0.000','0.000','0.000'],['Entry_06','-0.250','0.250','0.000'],['Entry_05','0.500','-1.000','-0.500']];
+ await run('Gemma corrected ADD cancellation/negative',await source(await file(packageParts(addData,'add')),3,{fields:inr,operation:'add'}),[['Entry_04',0],['Entry_06',0],['Entry_05',-.5]]);
+ await run('completed decimal exact INR millions',await source(generated([['Quarter2',.1,.05,.05]]),1,{fields:inr}),[['Quarter2',.05]]);
+ const badBinary=await source(generated([['Quarter2',.1,.2,.3]],'add'),1,{fields:inr,operation:'add'});assert.equal(badBinary.r.status,'held');assert.equal(badBinary.r.reason,'binary64-disagreement');await held('decimal agrees but binary64 mismatch',()=>C.confirm(badBinary.f,badBinary.raw,badBinary.r,opts()));
+ const diffScale=inr.map((v,i)=>i===1?{...v,scale:1000}:v),diffPeriod=inr.map((v,i)=>i===2?{...v,period:'FY2025-Q4'}:v);
+ for(const [label,decl] of [['mixed scale',diffScale],['mixed period',diffPeriod]]){const bad=await source(await file(packageParts(sumData,'sum')),3,{fields:decl,operation:'sum'});assert.equal(bad.r.status,'held');await held(label,()=>C.confirm(bad.f,bad.raw,bad.r,opts()))}
+
+ assert.deepEqual(await review(x.f,x.raw),x.r);
+ console.log('D-only chart actual authorities',JSON.stringify({positives,refusals:refusals.length,held:refusals,concurrentAndReentrantOneEach:true}));
+}
+
 (async()=>{
   const parts = packageParts(), f = await file(parts);
   const selection = (await W.inspect(f)).sheets[0];
@@ -423,4 +491,5 @@ async function desktopProof() {
   await writerProof();
   await desktopProof();
   console.log('Total held across three profiles: '+holds);
+  await calculatedChartProof();
 })().catch(error=>{console.error(error);process.exitCode=1;});

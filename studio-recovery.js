@@ -37,6 +37,7 @@ const StudioRecovery=(()=>{
   writeSession(value){try{sessionStorage.setItem(snapshotKey,JSON.stringify({...value,version:1}));return true}catch{return false}},
   saveFile(path,file){return transaction('readwrite',store=>store.put({key:session+'\0'+path,session,path,name:file.name,type:file.type,lastModified:file.lastModified,blob:file}))},
   removeFile(path){return transaction('readwrite',store=>store.delete(session+'\0'+path))},
+  async file(path){if(typeof path!=='string'||!path)return null;const key=session+'\0'+path,record=await transaction('readonly',store=>store.get(key));return record?.key===key&&record.session===session&&record.path===path?record:null},
   async files(){return (await transaction('readonly',store=>store.index('session').getAll(session)))}
  };
 })();

@@ -1,0 +1,7 @@
+# Temporary typed chart changes in the native presenter
+
+Open the command control in an eligible visible single-series ordinary static column, horizontal bar, or line chart. Type an exact direct request such as `Make this bar chart into a line chart`, `Change this chart to a horizontal bar chart`, or `Switch to a column chart`. Submit to see that temporary view. A named current chart type must match the view. The input and result are local to the presenter; no provider, speech, arbitrary commands, metric substitution, data edits or automatic saves.
+
+All category labels, order, values, title, source, legend and stored unit text stay unchanged. Axis titles exchange physical positions when going between horizontal and vertical charts. Connecting values uses the exact stored order, not inferred time or sorting. Multiple series, missing or ambiguous values, advanced layouts, filters, animation, saved source proofs and special charts remain unsupported. The Studio Chart Advisor is unchanged.
+
+Reset restores the original chart on the current slide. Navigating or ending presentation discards the temporary view; the next presentation starts from the master. An invalidated source ends the active command presentation rather than showing stale values. The export remains the original project. Existing presentation entry still prepares the existing editor state; mounted command/navigation/reset interactions never write recovery or project state.

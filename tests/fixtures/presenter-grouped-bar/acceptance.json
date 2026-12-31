@@ -1,0 +1,599 @@
+{
+  "fixtures": {
+    "mixed": {
+      "file": "mixed.xlsx",
+      "sha256": "8952ae143dd46a6b4645628893b7041cf95935fd2a2d8bb862a1af21e85fcbb3",
+      "rowOrder": [
+        "UK",
+        "US",
+        "CA"
+      ],
+      "sums": [
+        "0",
+        "0.3",
+        "-1"
+      ],
+      "cells": {
+        "UK": [
+          "D3",
+          "D6"
+        ],
+        "US": [
+          "D4",
+          "D7"
+        ],
+        "CA": [
+          "D5",
+          "D8"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "read",
+      "inputRows": [
+        [
+          "UK",
+          "-4"
+        ],
+        [
+          "US",
+          ".1"
+        ],
+        [
+          "CA",
+          "5"
+        ],
+        [
+          "UK",
+          "4"
+        ],
+        [
+          "US",
+          ".2"
+        ],
+        [
+          "CA",
+          "-6"
+        ]
+      ]
+    },
+    "allzero": {
+      "file": "allzero.xlsx",
+      "sha256": "28d7cf54cce2baa480f8abbcc9431826f937f19cd4086eba279fa7820d4145a7",
+      "rowOrder": [
+        "Z",
+        "A"
+      ],
+      "sums": [
+        "0",
+        "0"
+      ],
+      "cells": {
+        "Z": [
+          "D3",
+          "D5"
+        ],
+        "A": [
+          "D4",
+          "D6"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "read",
+      "inputRows": [
+        [
+          "Z",
+          "-5"
+        ],
+        [
+          "A",
+          "0"
+        ],
+        [
+          "Z",
+          "5"
+        ],
+        [
+          "A",
+          "0"
+        ]
+      ]
+    },
+    "allnegative": {
+      "file": "allnegative.xlsx",
+      "sha256": "63b8eef5709ce87761041243a80c0dd521e61f7de6b3962b7efe6b74f7f62fa3",
+      "rowOrder": [
+        "Z",
+        "A"
+      ],
+      "sums": [
+        "-2.00",
+        "-5"
+      ],
+      "cells": {
+        "Z": [
+          "D3",
+          "D5"
+        ],
+        "A": [
+          "D4",
+          "D6"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "read",
+      "inputRows": [
+        [
+          "Z",
+          "-1.25"
+        ],
+        [
+          "A",
+          "-3"
+        ],
+        [
+          "Z",
+          "-.75"
+        ],
+        [
+          "A",
+          "-2"
+        ]
+      ]
+    },
+    "oddAbove2p53": {
+      "file": "oddAbove2p53.xlsx",
+      "sha256": "dab7a48231aa757dd8093f6f77f685e893c45f0ec6a0f8644c20ef6567d4e9a1",
+      "rowOrder": [
+        "Z",
+        "A"
+      ],
+      "sums": [
+        "9007199254740993",
+        "1"
+      ],
+      "cells": {
+        "Z": [
+          "D3",
+          "D5",
+          "D6"
+        ],
+        "A": [
+          "D4"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "read",
+      "inputRows": [
+        [
+          "Z",
+          "9000000000000000"
+        ],
+        [
+          "A",
+          "1"
+        ],
+        [
+          "Z",
+          "7199254740992"
+        ],
+        [
+          "Z",
+          "1"
+        ]
+      ]
+    },
+    "evenAbove2p53": {
+      "file": "evenAbove2p53.xlsx",
+      "sha256": "caeb3d435da6d045e11cb255d3d04f658ab47d507939ae93a196db280d287db8",
+      "rowOrder": [
+        "Z",
+        "A"
+      ],
+      "sums": [
+        "9007199254740994",
+        "1"
+      ],
+      "cells": {
+        "Z": [
+          "D3",
+          "D5",
+          "D6"
+        ],
+        "A": [
+          "D4"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "read",
+      "inputRows": [
+        [
+          "Z",
+          "9000000000000000"
+        ],
+        [
+          "A",
+          "1"
+        ],
+        [
+          "Z",
+          "7199254740992"
+        ],
+        [
+          "Z",
+          "2"
+        ]
+      ]
+    },
+    "tinyLost": {
+      "file": "tinyLost.xlsx",
+      "sha256": "259659ff2b282900195bfd3625eef137637a5470f22864b95e3eb9e765242817",
+      "rowOrder": [
+        "Z",
+        "A"
+      ],
+      "sums": [
+        "1.0000000000000001",
+        "0"
+      ],
+      "cells": {
+        "Z": [
+          "D3",
+          "D5"
+        ],
+        "A": [
+          "D4"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "read",
+      "inputRows": [
+        [
+          "Z",
+          "1"
+        ],
+        [
+          "A",
+          "0"
+        ],
+        [
+          "Z",
+          "0.0000000000000001"
+        ]
+      ]
+    },
+    "tinyKept": {
+      "file": "tinyKept.xlsx",
+      "sha256": "4dc63cfacc111ac1852018f09de8bef2791e8fbd0fa2b07d2f4568cc156a160b",
+      "rowOrder": [
+        "Z",
+        "A"
+      ],
+      "sums": [
+        "1.000000000000001",
+        "0"
+      ],
+      "cells": {
+        "Z": [
+          "D3",
+          "D5"
+        ],
+        "A": [
+          "D4"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "read",
+      "inputRows": [
+        [
+          "Z",
+          "1"
+        ],
+        [
+          "A",
+          "0"
+        ],
+        [
+          "Z",
+          "0.000000000000001"
+        ]
+      ]
+    },
+    "precisionExceeds": {
+      "file": "precisionExceeds.xlsx",
+      "sha256": "2674c28dc035e292f75a80a4721c322f99290ec5414d78a4b1576defab9ca1c8",
+      "rowOrder": [
+        "Z",
+        "A"
+      ],
+      "sums": [
+        "0.123456789012345678",
+        "-0.1"
+      ],
+      "cells": {
+        "Z": [
+          "D3",
+          "D5"
+        ],
+        "A": [
+          "D4"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "read",
+      "inputRows": [
+        [
+          "Z",
+          "0.123456789012345"
+        ],
+        [
+          "A",
+          "-0.1"
+        ],
+        [
+          "Z",
+          "0.000000000000000678"
+        ]
+      ]
+    },
+    "cancellation": {
+      "file": "cancellation.xlsx",
+      "sha256": "3e0c2f8a7f7d56be83597222fa9e952d4b9bbc538c581868495495de7172c18c",
+      "rowOrder": [
+        "Z",
+        "A"
+      ],
+      "sums": [
+        "0.25",
+        "-1"
+      ],
+      "cells": {
+        "Z": [
+          "D3",
+          "D5",
+          "D6"
+        ],
+        "A": [
+          "D4"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "read",
+      "inputRows": [
+        [
+          "Z",
+          "9000000000000000"
+        ],
+        [
+          "A",
+          "-1"
+        ],
+        [
+          "Z",
+          "-9000000000000000"
+        ],
+        [
+          "Z",
+          ".25"
+        ]
+      ]
+    },
+    "readerNegativeControl": {
+      "file": "readerNegativeControl.xlsx",
+      "sha256": "ba8cf296da5ef768ffb92a21601dcd961ccdeea5bded7823e43d88919d10ca1e",
+      "rowOrder": [
+        "Z",
+        "A"
+      ],
+      "sums": [
+        "0.12345678901234567",
+        "0"
+      ],
+      "cells": {
+        "Z": [
+          "D3"
+        ],
+        "A": [
+          "D4"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "held",
+      "inputRows": [
+        [
+          "Z",
+          "0.12345678901234567"
+        ],
+        [
+          "A",
+          "0"
+        ]
+      ]
+    },
+    "extremeDynamicRange": {
+      "file": "extremeDynamicRange.xlsx",
+      "sha256": "19d2a8d4658f24b2c7f4540f7431d16cae25475876b66c2df27350591d82943d",
+      "rowOrder": [
+        "Z",
+        "A"
+      ],
+      "sums": [
+        "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+      ],
+      "cells": {
+        "Z": [
+          "D3"
+        ],
+        "A": [
+          "D4"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "read",
+      "inputRows": [
+        [
+          "Z",
+          "1e100"
+        ],
+        [
+          "A",
+          "1e-100"
+        ]
+      ]
+    },
+    "bound10": {
+      "file": "bound10.xlsx",
+      "sha256": "9e758fdf9df54137f6fd3c6756c94ff0b7460621465a0c67acaed475052da435",
+      "rowOrder": [
+        "G1",
+        "G2",
+        "G3",
+        "G4",
+        "G5",
+        "G6",
+        "G7",
+        "G8",
+        "G9",
+        "G10"
+      ],
+      "sums": [
+        "-3",
+        "-3",
+        "-3",
+        "-3",
+        "-3",
+        "-3",
+        "-3",
+        "-3",
+        "-3",
+        "-3"
+      ],
+      "cells": {
+        "G1": [
+          "D3",
+          "D4"
+        ],
+        "G2": [
+          "D5",
+          "D6"
+        ],
+        "G3": [
+          "D7",
+          "D8"
+        ],
+        "G4": [
+          "D9",
+          "D10"
+        ],
+        "G5": [
+          "D11",
+          "D12"
+        ],
+        "G6": [
+          "D13",
+          "D14"
+        ],
+        "G7": [
+          "D15",
+          "D16"
+        ],
+        "G8": [
+          "D17",
+          "D18"
+        ],
+        "G9": [
+          "D19",
+          "D20"
+        ],
+        "G10": [
+          "D21",
+          "D22"
+        ]
+      },
+      "excludedOtherPeriod": 1,
+      "readerExpected": "read",
+      "inputRows": [
+        [
+          "G1",
+          "-3"
+        ],
+        [
+          "G1",
+          "0"
+        ],
+        [
+          "G2",
+          "-2"
+        ],
+        [
+          "G2",
+          "-1"
+        ],
+        [
+          "G3",
+          "-1"
+        ],
+        [
+          "G3",
+          "-2"
+        ],
+        [
+          "G4",
+          "0"
+        ],
+        [
+          "G4",
+          "-3"
+        ],
+        [
+          "G5",
+          "1"
+        ],
+        [
+          "G5",
+          "-4"
+        ],
+        [
+          "G6",
+          "2"
+        ],
+        [
+          "G6",
+          "-5"
+        ],
+        [
+          "G7",
+          "3"
+        ],
+        [
+          "G7",
+          "-6"
+        ],
+        [
+          "G8",
+          "4"
+        ],
+        [
+          "G8",
+          "-7"
+        ],
+        [
+          "G9",
+          "5"
+        ],
+        [
+          "G9",
+          "-8"
+        ],
+        [
+          "G10",
+          "6"
+        ],
+        [
+          "G10",
+          "-9"
+        ]
+      ]
+    }
+  }
+}

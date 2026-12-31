@@ -27,6 +27,8 @@ VERSIONED_ASSETS = (
     "pptx-native-batch.js",
     "pptx-native-source.js",
     "pptx-native-workbook.js",
+    "pptx-generated-percent-refresh.js",
+    "pptx-generated-percent-refresh-ui.js",
     "pptx-native-recipe.js",
     "pptx-native-circular-xlsx.js",
     "pptx-native-donut-xlsx.js",
@@ -35,16 +37,70 @@ VERSIONED_ASSETS = (
     "pptx-native-two-series-recipe.js",
     "pptx-native-category-rollover.js",
     "pptx-native-mixed.js",
-    "pptx-native-mixed-ui.js",
+    "pptx-native-mixed-ui.js",    "pptx-meeting-refresh-plan.js",    "pptx-meeting-refresh-ui.js", "pptx-native-meeting-refresh-copy.js", "meeting-action-ledger.js",
+    "pptx-native-meeting-refresh-copy-ui.js",
     "local-review-conflicts.js",
     "sort-oracle.js",
     "explicit-sort.js",
     "filter-oracle.js",
     "explicit-filter.js",
     "aggregate-arithmetic.js",
+    "comparison-annotation.js",
+    "comparison-annotation-ui.js",
+    "chart-advisor.js",
+    "chart-advisor-ui.js",
+    "presenter-chart-command.js",
+    "presenter-audience-core.js",
+    "presenter-audience-render.js",
+    "presenter-audience-ui.js",
+    "presenter-command-router.js",
+    "presenter-local-speech.js",
+    "presenter-metric-swap.js",
+    "presenter-mapped-metric.js",
+    "presenter-metric-swap-ui.js",
+    "presenter-answer.js",
+    "presenter-comparison.js",
+    "presenter-metric-comparison.js",
+    "presenter-period-comparison.js",
+    "presenter-literal-series.js",
+    "presenter-grouped-breakdown.js",
+    "presenter-extrema.js",
+    "presenter-breakdown.js",
+    "presenter-answer-ui.js",
+    "presenter-source-registry.js",
+    "presenter-source-preflight.js",
+    "presenter-prepared-schema.js",
+    "presenter-permetric-schema.js",
+    "presenter-source-preflight-ui.js",
+    "conversation-local-speech-ui.js",
+    "variance-bridge.js",
+    "variance-bridge-ui.js",
+    "variance-waterfall.js",
+    "variance-waterfall-ui.js",
     "linked-metric-review-ui.js",
     "xlsx-excel-formula-profile.js",
     "xlsx-formula-review.js",
+    "xlsx-quantity-price-review-ui.js",
+    "xlsx-quantity-price-chart.js",
+    "xlsx-quantity-price-chart-ui.js",
+    "xlsx-quantity-price-refresh.js",
+    "xlsx-quantity-price-refresh-ui.js",
+    "xlsx-same-unit-ratio-refresh.js",
+    "xlsx-same-unit-ratio-refresh-ui.js",
+    "xlsx-same-unit-ratio-review-ui.js",
+    "xlsx-same-unit-ratio-chart.js",
+    "xlsx-same-unit-ratio-chart-ui.js",
+    "xlsx-calculated-chart.js",
+    "pptx-native-calculated-source.js",    "pptx-native-quantity-price-source.js",
+    "pptx-native-calculated-callout.js",
+    "pptx-native-calculated-source-ui.js",    "pptx-native-quantity-price-source-ui.js",
+    "pptx-native-raw-ratio-source.js",
+    "pptx-native-raw-ratio-source-ui.js",
+    "pptx-native-two-calculated.js",
+    "pptx-native-two-calculated-callout.js",
+    "pptx-native-two-calculated-ui.js",
+    "xlsx-calculated-refresh.js",
+    "xlsx-calculated-refresh-ui.js",
     "xlsx-formula-review-ui.js",
     "aggregate-current.js",
     "explicit-aggregate.js",
@@ -67,6 +123,7 @@ VERSIONED_ASSETS = (
     "pptx-recipe-compatibility.js",
     "pptx-workbook-notes-review.js",
     "pptx-workbook-notes-multi-review.js",
+    "pptx-native-two-chart-meeting-copy.js",
     "pptx-workbook-notes-multi-ui.js",
     "pptx-native-table-source.js",
     "pptx-native-table-ui.js",
@@ -80,7 +137,30 @@ VERSIONED_ASSETS = (
     "long-data-pivot.js",
     "long-data-pivot-refresh.js",
     "long-data-pivot-refresh-ui.js",
+    "long-data-pivot-batch.js",
+    "long-data-pivot-batch-ui.js",
     "long-data-pivot-ui.js",
+    "wide-report.js",
+    "wide-report-ui.js",
+    "wide-report-refresh.js",
+    "wide-report-refresh-ui.js",
+    "snapshot-coverage.js",
+    "snapshot-coverage-ui.js",
+    "snapshot-coverage-calculated.js",
+    "snapshot-coverage-calculated-ui.js",
+    "snapshot-coverage-mixed.js",
+    "snapshot-coverage-mixed-ui.js",
+    "studio-chart-table-reconcile.js",
+    "studio-chart-table-refresh-plan.js",
+    "studio-chart-table-xlsx-reconcile.js",
+    "studio-chart-table-xlsx-refresh-plan.js",
+    "studio-chart-table-reconcile-ui.js",
+    "executive-summary.js",
+    "executive-summary-portable.js",
+    "executive-summary-native.js",
+    "executive-summary-ui.js",
+    "executive-summary-calculated.js",
+    "executive-summary-calculated-ui.js",
     "two-source-review-ui.js",
     "pptx-native-source-chart-body-ui.js",
     "pptx-native-dual-axis-xlsx.js",
@@ -92,7 +172,7 @@ VERSIONED_ASSETS = (
     "pptx-native-frame-xlsx-batch.js",
     "pptx-native-large-xlsx-batch.js",
     "pptx-native-large-report-recipe.js",
-    "pptx-native-xlsx-batch-ui.js", "pptx-native-two-workbook-report.js", "pptx-native-two-workbook-ui.js",
+    "pptx-native-xlsx-batch-ui.js", "pptx-native-two-workbook-report.js", "pptx-native-two-workbook-meeting-copy.js", "pptx-native-two-workbook-meeting-copy-ui.js", "pptx-native-workbook-meeting-title.js", "pptx-native-two-workbook-ui.js", "pptx-native-workbook-meeting-title-ui.js",
     "deck-export.js",
     "vendor/pptxgen.bundle.js",
     "styles.css",
@@ -103,6 +183,7 @@ VERSIONED_ASSETS = (
     "source-refresh-ui.css",
     "source-refresh.js",
     "screenshot-digitizer.js",
+    "screenshot-transcription.js",
     "screenshot-two-series-digitizer.js",
     "worldbank-source.js",
     "worldbank-observed-scope.js",
@@ -142,6 +223,30 @@ def versioned_metric_worker(root: Path) -> bytes:
     return worker.encode("utf-8")
 
 
+# Only the two known private metric Worker callers are versioned. If either
+# declaration moves or is duplicated, explicitly update this build contract.
+APP_METRIC_CALLER = r"(?m)^([ \t]*workerUrl:')\./metric-dependencies-worker\.js\?v=[a-zA-Z0-9_-]{1,64}('\}\);)(?=\r?$)"
+FORMULA_METRIC_CALLER = r"(?m)^(const browserWorkerUrl = ')\./metric-dependencies-worker\.js\?v=[a-zA-Z0-9_-]{1,64}(';)(?=\r?$)"
+
+
+def version_metric_caller(text: str, pattern: str, version: str, name: str) -> str:
+    updated, count = re.subn(
+        pattern,
+        lambda match: match.group(1) + "./metric-dependencies-worker.js?v=" + version + match.group(2),
+        text,
+    )
+    if count != 1:
+        raise ValueError(f"Expected exactly one known metric Worker caller in {name}")
+    return updated
+
+
+def versioned_formula_review(root: Path, metric_hash=None) -> bytes:
+    if metric_hash is None:
+        metric_hash = content_hash(versioned_metric_worker(root))
+    source = (root / "xlsx-formula-review.js").read_bytes().decode("utf-8")
+    return version_metric_caller(source, FORMULA_METRIC_CALLER, metric_hash, "xlsx-formula-review.js").encode("utf-8")
+
+
 def versioned_assets(root: Path, original_html: bytes, original_app: bytes) -> tuple[bytes, bytes]:
     app = original_app.decode("utf-8")
     worker_hash = content_hash((root / "datasets-worker.js").read_bytes())
@@ -152,7 +257,8 @@ def versioned_assets(root: Path, original_html: bytes, original_app: bytes) -> t
     )
 
     metric_hash = content_hash(versioned_metric_worker(root))
-    app = re.sub(r"""\./metric-dependencies-worker\.js\?v=[^'"\s]+""", f"./metric-dependencies-worker.js?v={metric_hash}", app)
+    app = version_metric_caller(app, APP_METRIC_CALLER, metric_hash, "app.js")
+    formula = versioned_formula_review(root, metric_hash)
 
     # Refresh embedded libraries before computing the browser-facing app hash.
     engine = "\n".join(
@@ -173,10 +279,21 @@ def versioned_assets(root: Path, original_html: bytes, original_app: bytes) -> t
 
     html = original_html.decode("utf-8")
     for name in VERSIONED_ASSETS:
-        content = app_bytes if name == "app.js" else (root / name).read_bytes()
+        content = app_bytes if name == "app.js" else formula if name == "xlsx-formula-review.js" else (root / name).read_bytes()
         pattern = rf'\./{re.escape(name)}(?:\?v=[^"{JS_WHITESPACE}]+)?'
         html = re.sub(pattern, f"./{name}?v={content_hash(content)}", html)
     return html.encode("utf-8"), app_bytes
+
+
+AUDIENCE_ASSETS = ("presenter-audience.css", "presenter-audience-core.js", "presenter-audience-render.js", "presenter-audience-window.js")
+
+
+def versioned_audience_html(root: Path) -> bytes:
+    html = (root / "presenter-audience.html").read_bytes().decode("utf-8")
+    for name in AUDIENCE_ASSETS:
+        pattern = rf'\./{re.escape(name)}(?:\?v=[^"{JS_WHITESPACE}]+)?'
+        html = re.sub(pattern, f"./{name}?v={content_hash((root / name).read_bytes())}", html)
+    return html.encode("utf-8")
 
 
 def main() -> int:
@@ -190,9 +307,15 @@ def main() -> int:
     metric_worker_path = ROOT / "metric-dependencies-worker.js"
     metric_worker = versioned_metric_worker(ROOT)
     original_metric_worker = metric_worker_path.read_bytes()
+    formula_path = ROOT / "xlsx-formula-review.js"
+    original_formula = formula_path.read_bytes()
+    formula = versioned_formula_review(ROOT)
+    audience_path = ROOT / "presenter-audience.html"
+    original_audience = audience_path.read_bytes()
+    audience = versioned_audience_html(ROOT)
     # CI compares the generated bytes without rewriting tracked files.
     if args.check:
-        if html != original_html or app != original_app or metric_worker != original_metric_worker:
+        if html != original_html or app != original_app or metric_worker != original_metric_worker or formula != original_formula or audience != original_audience:
             print(
                 "Asset versions are stale. Run python3 scripts/version_assets.py before publishing.",
                 file=sys.stderr,
@@ -201,8 +324,12 @@ def main() -> int:
         print("Asset versions match their content")
         return 0
 
+    if audience != original_audience:
+        audience_path.write_bytes(audience)
     if metric_worker != original_metric_worker:
         metric_worker_path.write_bytes(metric_worker)
+    if formula != original_formula:
+        formula_path.write_bytes(formula)
     if app != original_app:
         app_path.write_bytes(app)
     if html != original_html:

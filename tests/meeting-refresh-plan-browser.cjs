@@ -1,0 +1,49 @@
+'use strict';
+// Cross-runtime semantic parity: execute the same synthetic native fixture
+// decisions/assertions as the Node suite in Chromium's genuine DOM, WebCrypto
+// and File implementation. Optional independent harness/fixture packet is read
+// only from the explicit test environment; never included in the product.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{spawn,execFileSync}=require('node:child_process'),{chromium}=require(process.env.PLAYWRIGHT_MODULE||'/Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules/playwright'),root=path.resolve(__dirname,'..');
+const repo=fs.readFileSync(path.join(root,'tests/meeting-refresh-plan.cjs'),'utf8'),external=process.env.CHARTFORM_MEETING_INDEPENDENT_DIR;
+const shim=`'use strict';
+ const results=[];
+ const report=(...args)=>results.push(args);
+ const deep=(a,b)=>{if(Object.is(a,b))return true;if(a===null||b===null||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const x=Object.keys(a).sort(),y=Object.keys(b).sort();return x.length===y.length&&x.every((k,i)=>k===y[i]&&deep(a[k],b[k]))};
+ const assert=(v,m)=>{if(!v)throw Error(m||'assertion failed')};
+ assert.equal=(a,b,m)=>assert(Object.is(a,b),(m||'equal')+': '+JSON.stringify(a)+' != '+JSON.stringify(b));
+ assert.notEqual=(a,b,m)=>assert(!Object.is(a,b),m||'notEqual');
+ assert.match=(a,re,m)=>assert(typeof a==='string'&&re.test(a),m||'match');
+ assert.deepEqual=(a,b,m)=>assert(deep(a,b),(m||'deepEqual')+': '+JSON.stringify(a)+' != '+JSON.stringify(b));
+ assert.throws=(fn,type)=>{let caught;try{fn()}catch(e){caught=e}assert(caught&&(type instanceof RegExp?type.test(caught.message):caught instanceof type),'expected exception')};
+ const hex=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',typeof b==='string'?new TextEncoder().encode(b):b)),x=>x.toString(16).padStart(2,'0')).join('');
+ const console={log:report};
+`;
+function portOriginal(s){
+ let x=s.slice(s.indexOf('async function file('));assert(x.includes('const {createReviewer}=require'));
+ x=x.replace("const {createReviewer}=require('../pptx-meeting-refresh-plan.js');","const {createReviewer}=PptxMeetingRefreshPlan;").replace("const Import=require('../pptx-import.js');","const Import=PptxImport;").replace("const digest=async f=>require('node:crypto').createHash('sha256').update(new Uint8Array(await f.arrayBuffer())).digest('hex');","const digest=async f=>hex(await f.arrayBuffer());").replace("(async()=>{\n const original=await deck()","await (async()=>{\n const original=await deck()").replace("})().catch(e=>{console.error(e);process.exitCode=1});","})();");
+ assert(!x.includes('require(')&&!x.includes('process.'));return shim+"const c={PptxGenJS,removeGeneratedCategoryOrphan:window.fixtureConform},Zip=JSZip,Revision=PptxRevision,Batch=PptxMeetingBatch;\n"+x+"\nreturn results;";
+}
+function portIndependent(s){
+ let x=s.slice(s.indexOf('const M=require('));
+ x=x.replace(/const M=require\([^\n]+\);/,"const M=PptxMeetingRefreshPlan,R=PptxRevision,I=PptxImport,W=PptxNativeWorkbook;").replace("const sha=async file=>createHash('sha256').update(new Uint8Array(await file.arrayBuffer())).digest('hex')","const sha=async file=>hex(await file.arrayBuffer())").replace("const rawProof=createHash('sha256').update(JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k])=>!['status','canApply','canExport','witness'].includes(k))))).digest('hex');","const rawProof=await hex(JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k])=>!['status','canApply','canExport','witness'].includes(k)))));").replace("require(path.join(base,'pptx-native-mixed.js')).bodyTarget","PptxNativeMixed.bodyTarget").replace("(async()=>{\n const original=await deck()","await (async()=>{\n const original=await deck()").replace("if(bugs.length)process.exitCode=2;","if(bugs.length)throw Error(JSON.stringify(bugs));").replace("})().catch(e=>{console.error(e);process.exitCode=1});","})();");
+ assert(!x.includes('require(')&&!x.includes('createHash(')&&!x.includes('process.'));return shim+"const ctx={PptxGenJS,removeGeneratedCategoryOrphan:window.fixtureConform},ZIP=JSZip;\n"+x+"\nreturn results;";
+}
+(async()=>{let browser,server;try{
+ server=spawn('python3',['-B','-c','import sys; from pathlib import Path; from scripts import serve; s=serve.PreviewServer(0,Path.cwd(),(sys.executable,"-c","raise SystemExit(1)"),{});print(s.server_port,flush=True);s.serve_forever()'],{cwd:root,stdio:['ignore','pipe','ignore']});const port=await new Promise((ok,no)=>{let x='';server.stdout.on('data',s=>{x+=s;if(x.includes('\n'))ok(Number(x.trim()))});server.on('exit',no)}),base='http://127.0.0.1:'+port;
+ browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--disable-gpu','--disable-background-networking']});
+ const errors=[],requests=[];async function page(){const ctx=await browser.newContext(),p=await ctx.newPage();p.on('pageerror',e=>errors.push(String(e)));await ctx.route('**/*',r=>{const req=r.request(),u=new URL(req.url());if(u.origin===base&&u.pathname==='/api/status'&&req.method()==='GET'&&!req.postData())return r.fulfill({json:{ready:false}});if(u.origin!==base||u.pathname.startsWith('/api/')){requests.push(u.href);return r.abort()}return r.continue()});await p.goto(base+'/?qa=isolated#studio');await p.addScriptTag({url:base+'/vendor/pptxgen.bundle.js'});const exp=fs.readFileSync(path.join(root,'deck-export.js'),'utf8'),helper=exp.slice(exp.indexOf(' function generatedCategoryWorkbookError()'),exp.indexOf(' async function powerPoint('));await p.addScriptTag({content:'(function(){'+helper+'window.fixtureConform=removeGeneratedCategoryOrphan;})();'});await p.waitForFunction(()=>typeof PptxMeetingRefreshPlan?.createReviewer==='function');return {ctx,p}}
+ let x=await page();const originalResults=await x.p.evaluate(source=>new (Object.getPrototypeOf(async function(){}).constructor)(source)(),portOriginal(repo));assert(originalResults.some(x=>x[0].includes('Held 105')));console.log('Browser parity original suite',JSON.stringify(originalResults));await x.ctx.close();
+ if(external){
+  const independent=fs.readFileSync(path.join(external,'verify.cjs'),'utf8');x=await page();const independentResults=await x.p.evaluate(source=>new (Object.getPrototypeOf(async function(){}).constructor)(source)(),portIndependent(independent));const summary=JSON.parse(independentResults.find(x=>x[0]==='INDEPENDENT RESULTS')[1]);assert.equal(summary.holds,64);assert.equal(summary.bugs.length,0);console.log('Browser parity independent suite',JSON.stringify(summary));await x.ctx.close();
+  const names=['matching','axis-currency-scale','title-currency-scale','subtitle-currency-scale'],wb=[...fs.readFileSync(path.join(external,'source.xlsx'))],notes=[...fs.readFileSync(path.join(external,'notes.txt'))],scope=fs.readFileSync(path.join(external,'scope.json'),'utf8').trim(),decks=names.map(n=>[n,[...fs.readFileSync(path.join(external,n+'.pptx'))]]);
+  // Direct immutable Node reference on the exact same four frozen File bytes.
+  const accepted=process.env.CHARTFORM_MEETING_NODE_REFERENCE;if(!accepted)throw Error('Provide exact accepted Node reference when running independent frozen parity');
+  const nodeProof=JSON.parse(execFileSync(process.execPath,['-e',`
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),base=process.argv[1],fixtures=process.argv[2];
+require(path.join(base,'tests/two-source-test-dom.cjs'));const dom=new DOMParser(),docs=new Map();global.DOMParser=class{parseFromString(s,t){if(!docs.has(s)){const x=dom.parseFromString(s,t);if(x.documentElement){function attrs(n){for(const a of n.attributes)if(a.namespaceURI===null)a.name=a.localName;for(const c of n.children)attrs(c)}attrs(x.documentElement);Object.getPrototypeOf(x.documentElement).getAttributeNS=function(ns,k){return this.attributes.find(a=>a.namespaceURI===ns&&a.localName===k)?.value??null}}docs.set(s,x)}return docs.get(s)}};
+const M=require(path.join(base,'pptx-meeting-refresh-plan.js'));(async()=>{const workbook=new File([fs.readFileSync(path.join(fixtures,'source.xlsx'))],'source.xlsx'),notes=new File([fs.readFileSync(path.join(fixtures,'notes.txt'))],'notes.txt'),scope=fs.readFileSync(path.join(fixtures,'scope.json'),'utf8').trim(),out={};for(const n of ['matching','axis-currency-scale','title-currency-scale','subtitle-currency-scale']){const deck=new File([fs.readFileSync(path.join(fixtures,n+'.pptx'))],n+'.pptx');out[n]=await M.createReviewer(()=>({deck,workbook,notes,scope})).preview()}console.log(JSON.stringify(out))})().catch(e=>{console.error(e);process.exitCode=1})
+`,accepted,external],{encoding:'utf8',maxBuffer:20*1024*1024}));
+  x=await page();const actual=await x.p.evaluate(async({wb,notes,scope,decks})=>{const workbook=new File([Uint8Array.from(wb)],'source.xlsx'),note=new File([Uint8Array.from(notes)],'notes.txt'),out={};for(const [name,bytes] of decks){const deck=new File([Uint8Array.from(bytes)],name+'.pptx');out[name]=await PptxMeetingRefreshPlan.createReviewer(()=>({deck,workbook,notes:note,scope})).preview()}return out},{wb,notes,scope,decks});assert.deepEqual(actual,nodeProof);assert.equal(actual.matching.status,'review-required');for(const n of names.slice(1))assert.equal(actual[n].status,'held');console.log('Exact frozen Node/browser proof parity',JSON.stringify(Object.fromEntries(names.map(n=>[n,{status:actual[n].status,witness:actual[n].witness,reason:actual[n].reason}]))));await x.ctx.close()
+ }
+ assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+ }finally{await browser?.close();if(server&&server.exitCode===null){const done=new Promise(r=>server.once('exit',r));server.kill();await done}}})().catch(e=>{console.error(e);process.exitCode=1});

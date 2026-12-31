@@ -211,12 +211,23 @@ function checkRow(cells, r, operation, decimalProfile, label) {
   check(parts.length === 2,'ambiguous-cache');
   node(parts[0],'f',[],true);
   const formula = parts[0].textContent;
-  const expected = operation === 'sum' ? 'SUM(B'+r+':C'+r+')' : 'B'+r+(operation === 'add' ? '+' : '-')+'C'+r;
+  const multiply = operation === 'multiply', divide = operation === 'divide';
+  const expected = operation === 'sum' ? 'SUM(B'+r+':C'+r+')' : 'B'+r+(multiply ? '*' : divide ? '/' : operation === 'add' ? '+' : '-')+'C'+r;
   check(formula === expected, 'unexpected-formula');
   const cache = number(parts[1],address,decimalProfile);
   const sub = operation === 'subtract';
-  const micros = sub ? b.micros-c.micros : b.micros+c.micros;
-  const computed = sub ? b.evidence.value-c.evidence.value : b.evidence.value+c.evidence.value;
+  // Both literal inputs and saved results are bounded to whole millionths.
+  // Do not round a product into that lattice, even when Excel's display does.
+  const product = multiply ? b.micros*c.micros : 0n;
+  if (multiply) check(decimalProfile && product % 1000000n === 0n, 'inexact-product-micros');
+  if (divide) {
+    check(decimalProfile && c.micros !== 0n,'zero-denominator');
+    check((b.micros*1000000n) % c.micros === 0n,'inexact-ratio-micros');
+  }
+  const micros = multiply ? product/1000000n : divide ? b.micros*1000000n/c.micros : sub ? b.micros-c.micros : b.micros+c.micros;
+  const computed = multiply ? b.evidence.value*c.evidence.value : divide ? b.evidence.value/c.evidence.value : sub ? b.evidence.value-c.evidence.value : b.evidence.value+c.evidence.value;
+  if (multiply || divide) check(Number.isFinite(computed) && !Object.is(computed,-0) &&
+    (computed !== 0 || micros === 0n), divide ? 'ratio-range' : 'product-range');
   check(cache.micros === micros,'stale-cache');
   check(Object.is(computed,cache.evidence.value),'binary64-disagreement');
   return { label, labelAddress:'A'+r, address, formula, precedents:[b.evidence,c.evidence],
@@ -355,6 +366,108 @@ async function review(blob, raw) {
     return Object.freeze({status:'held',canApply:false,reason:common ? error.message : safeReason(error)});
   }
 }
+// Explicit read-only quantity × unit-price profile. No reuse of the original
+// same-currency linear residual for dimensionally different multiplication.
+// Existing review() still rejects multiply; no chart/native eligibility.
+async function reviewMultiplication(blob, raw) {
+  try {
+    check(Object.getPrototypeOf(blob) === File.prototype &&
+      !Reflect.ownKeys(blob).some(k=>typeof k==='string'&&['size','name','arrayBuffer','slice'].includes(k)) &&
+      blob.arrayBuffer === Blob.prototype.arrayBuffer &&
+      /\.xlsx$/i.test(Object.getOwnPropertyDescriptor(File.prototype,'name').get.call(blob)),
+      'native-file-required');
+    check(typeof raw === 'string' && raw.length <= 4096,'invalid-request');
+    const request = JSON.parse(raw);
+    const exact=(v,keys)=>v && Object.getPrototypeOf(v)===Object.prototype &&
+      Object.keys(v).sort().join('|')===keys;
+    check(exact(request,'fields|headers|operation|profile|rowCount|selection') &&
+      JSON.stringify(request) === raw && request.profile==='quantity-unit-price-v1' &&
+      request.operation==='multiply' && Number.isInteger(request.rowCount) &&
+      request.rowCount>0 && request.rowCount<=500,'invalid-product-request');
+    const {headers,fields}=request, norm=s=>s.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
+    check(Array.isArray(headers)&&headers.length===4&&headers.every(v=>typeof v==='string'&&plainText(v)===v)
+      &&new Set(headers.map(norm)).size===4,'invalid-product-headers');
+    // V1 accepts only recognizable narrow header pairs; do not guess units
+    // from unlabeled numbers or support currency×currency or percentage axes.
+    const pair=norm(headers[2]),result=norm(headers[3]);
+    check(['quantity','units','count','units sold'].includes(norm(headers[1])) &&
+      (['unit price','price per unit'].includes(pair)&&['revenue','total revenue','sales value','total price'].includes(result)
+      ||['unit cost','cost per unit'].includes(pair)&&['total cost','cost'].includes(result)),
+      'unsupported-product-labels');
+    check(Array.isArray(fields)&&fields.length===3&&fields.every((f,i)=>
+      exact(f,'column|period|role|scale|unit')&&f.column===headers[i+1]&&typeof f.period==='string'&&
+      /^(?:FY)?[1-9]\d{3}(?:-Q[1-4])?$/.test(f.period)),
+      'invalid-product-declarations');
+    const [q,p,d]=fields;
+    check(q.role==='quantity'&&q.unit==='count'&&q.scale===1&&
+      p.role==='unitPrice'&&d.role==='total'&&['USD','EUR','GBP','INR'].includes(d.unit)&&
+      p.unit===d.unit+'-per-count'&&[1,1000,1000000,1000000000].includes(d.scale)&&
+      p.scale===d.scale&&q.period===p.period&&p.period===d.period,'product-dimension-mismatch');
+    const {zip,profile,selection}=await openReview(blob);
+    check(profile==='excel-native-general','unsupported-product-profile');
+    check(JSON.stringify(request.selection)===JSON.stringify(selection),'selection-mismatch');
+    const audit=desktopTable(await excelParts(zip,request.rowCount),request);
+    // Do not return precedents, formula text, raw workbook bytes or a
+    // chart-compatible receipt. The only exposed numbers are verified D.
+    return freeze({kind:'verifiedQuantityUnitPriceReadOnly',status:'verified-read-only',canApply:false,
+      profile:request.profile,sourceProfile:profile,sourceSHA256:selection.sourceSHA256,
+      sourceBytes:Object.getOwnPropertyDescriptor(Blob.prototype,'size').get.call(blob),
+      operation:'multiply',categoryHeader:headers[0],metricHeader:headers[3],
+      unit:d.unit,scale:d.scale,period:d.period,rowCount:request.rowCount,
+      rows:audit.map(r=>({category:r.label,sourceCell:r.address,value:r.recomputed})),
+      precision:'Exact decimal millionths and independent binary64 multiplication agree with every saved D; no freshness or source-truth claim.'});
+  } catch(error) {
+    return Object.freeze({status:'held',canApply:false,reason:safeReason(error)});
+  }
+}
+// Separate dimensionless same-unit ratio proof. D is a raw ratio, not a
+// percentage; no chart/native/source proposal or linear residual authority.
+// Only this explicitly opted-in method can invoke the private divide branch.
+async function reviewRatio(blob, raw) {
+  try {
+    check(Object.getPrototypeOf(blob) === File.prototype &&
+      !Reflect.ownKeys(blob).some(k=>typeof k==='string'&&['size','name','arrayBuffer','slice'].includes(k)) &&
+      blob.arrayBuffer === Blob.prototype.arrayBuffer &&
+      /\.xlsx$/i.test(Object.getOwnPropertyDescriptor(File.prototype,'name').get.call(blob)),
+      'native-file-required');
+    check(typeof raw === 'string' && raw.length <= 4096,'invalid-request');
+    const request = JSON.parse(raw), exact=(v,keys)=>v && Object.getPrototypeOf(v)===Object.prototype && Object.keys(v).sort().join('|')===keys;
+    check(exact(request,'fields|headers|operation|profile|rowCount|selection') &&
+      JSON.stringify(request) === raw && request.profile==='same-unit-ratio-v1' &&
+      request.operation==='divide' && Number.isInteger(request.rowCount) &&
+      request.rowCount>0 && request.rowCount<=500,'invalid-ratio-request');
+    const {headers,fields}=request, norm=s=>s.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
+    check(Array.isArray(headers)&&headers.length===4&&headers.every(v=>typeof v==='string'&&plainText(v)===v)
+      &&new Set(headers.map(norm)).size===4,'invalid-ratio-headers');
+    const numerator=norm(headers[1]),denominator=norm(headers[2]),result=norm(headers[3]);
+    check(numerator==='numerator'&&denominator==='denominator'&&['ratio','raw ratio'].includes(result) ||
+      numerator==='profit'&&denominator==='revenue'&&['ratio','raw ratio','profit/revenue ratio','profit / revenue ratio'].includes(result),
+      'unsupported-ratio-labels');
+    check(Array.isArray(fields)&&fields.length===3&&fields.every((f,i)=>
+      exact(f,'column|period|role|scale|unit')&&f.column===headers[i+1]&&typeof f.period==='string'&&
+      /^(?:FY)?[1-9]\d{3}(?:-Q[1-4])?$/.test(f.period)), 'invalid-ratio-declarations');
+    const [b,c,d]=fields;
+    check(b.role==='numerator'&&c.role==='denominator'&&d.role==='ratio'&&
+      ['USD','EUR','GBP','INR','count','units'].includes(b.unit)&&b.unit===c.unit&&
+      [1,1000,1000000,1000000000].includes(b.scale)&&b.scale===c.scale&&
+      d.unit==='ratio'&&d.scale===1&&b.period===c.period&&c.period===d.period,'ratio-dimension-mismatch');
+    // Recognizable monetary headers require an explicit same currency.
+    check(numerator!=='profit'||['USD','EUR','GBP','INR'].includes(b.unit),'ratio-dimension-mismatch');
+    const {zip,profile,selection}=await openReview(blob);
+    check(profile==='excel-native-general','unsupported-ratio-profile');
+    check(JSON.stringify(request.selection) === JSON.stringify(selection),'selection-mismatch');
+    const audit=desktopTable(await excelParts(zip,request.rowCount),request);
+    // Only verified D is exposed. Never leak operands, formula text, source
+    // bytes, names or a chart-compatible receipt.
+    return freeze({kind:'verifiedSameUnitRatioReadOnly',status:'verified-read-only',canApply:false,
+      profile:request.profile,sourceProfile:profile,sourceSHA256:selection.sourceSHA256,
+      sourceBytes:Object.getOwnPropertyDescriptor(Blob.prototype,'size').get.call(blob),
+      operation:'divide',categoryHeader:headers[0],metricHeader:headers[3],
+      operandUnit:b.unit,operandScale:b.scale,unit:'ratio',scale:1,period:d.period,rowCount:request.rowCount,
+      rows:audit.map(r=>({category:r.label,sourceCell:r.address,value:r.recomputed})),
+      precision:'Exact decimal millionths and independent binary64 division agree with every saved D. A raw dimensionless ratio, not percentage formatting, source truth or freshness.'});
+  } catch(error) { return Object.freeze({status:'held',canApply:false,reason:safeReason(error)}); }
+}
 // Browser uses the existing private named-metric Worker. Only internal,
 // parsed-and-validated worksheet data is sent. No caller-controlled URL.
 const browserWorkerUrl = './metric-dependencies-worker.js?v=a715ef6a9e3a';
@@ -397,6 +510,6 @@ async function browserResidual(source, request) {
     return receipt.audit;
   } finally { worker.terminate(); }
 }
-const api = Object.freeze({inspectReview,review});
+const api = Object.freeze({inspectReview,review,reviewMultiplication,reviewRatio});
 if (common) module.exports = api; else root.ChartformCalculatedWorksheetReview = api;
 })(globalThis);

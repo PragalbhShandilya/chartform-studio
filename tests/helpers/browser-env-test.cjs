@@ -1,0 +1,17 @@
+'use strict';
+const A=require('node:assert/strict'),{loadPlaywright,chooseChrome,findExecutable}=require('./browser-env.cjs');
+const fake={chromium:{launch(){},executablePath(){return '/already/installed/chrome'}}},paths=new Set(['/usr/bin/chromium','/explicit/chrome','/already/installed/chrome']);
+const access=p=>{if(!paths.has(p))throw Error('absent')},stat=p=>{if(!paths.has(p))throw Error('absent');return {isFile:()=>true}},opts={platform:'linux',env:{PATH:'/usr/bin'},access,stat};
+A.equal(loadPlaywright({env:{PLAYWRIGHT_MODULE:'/explicit/playwright'},platform:'linux',load:p=>{A.equal(p,'/explicit/playwright');return fake}}).moduleSource,'explicit PLAYWRIGHT_MODULE');
+A.throws(()=>loadPlaywright({env:{PLAYWRIGHT_MODULE:'bad'},platform:'linux',load:()=>{throw Error('absent')}}),/PLAYWRIGHT_MODULE/);
+A.equal(loadPlaywright({env:{},platform:'linux',load:p=>{if(p!=='playwright-core')throw Error('absent');return fake}}).moduleSource,'playwright-core');
+A.throws(()=>loadPlaywright({env:{},platform:'linux',load:()=>{throw Error('absent')}}),/No installed Playwright/);
+A.equal(chooseChrome(fake.chromium,opts).chromeBin,'/usr/bin/chromium');
+A.equal(chooseChrome(fake.chromium,{...opts,env:{...opts.env,CHROME_BIN:'/explicit/chrome'}}).chromeBin,'/explicit/chrome');
+A.equal(chooseChrome(fake.chromium,{...opts,env:{...opts.env,CHROME_BIN:'chromium'}}).chromeBin,'/usr/bin/chromium');
+A.throws(()=>chooseChrome(fake.chromium,{...opts,env:{...opts.env,CHROME_BIN:'/bad/chrome'}}),/Correct this explicit configuration/);
+A.equal(chooseChrome(fake.chromium,{...opts,platform:'unknown',env:{PATH:''}}).browserSource,'existing Playwright Chromium executable');
+A.throws(()=>chooseChrome({executablePath:()=>'/not/installed'},{...opts,platform:'unknown',env:{PATH:''}}),/No executable Chrome\/Chromium/);
+A.equal(findExecutable('absent',opts),null);
+A.equal(findExecutable('/bad/chrome',opts),null);
+console.log('PASS portable browser dependency resolver: 12 deterministic selection/failure checks (mocked Linux paths, not Linux runtime validation)');

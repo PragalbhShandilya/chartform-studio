@@ -1,0 +1,43 @@
+// Fixed local display renderer shared by private preview and audience. No operator markup is copied.
+(function(root){'use strict';
+const N='http://www.w3.org/2000/svg',node=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;return e},svg=(tag,attrs={},t)=>{const e=document.createElementNS(N,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(t!==undefined)e.textContent=t;return e};
+function chart(p){
+ if(p.values.length>16)return null;
+ const vertical=p.type!=='horizontal',w=640,h=330,left=105,right=615,top=26,bottom=278,span=vertical?bottom-top:right-left,lo=Math.min(0,...p.values),hi=Math.max(0,...p.values),range=hi-lo;
+ if(!Number.isFinite(range)||range<0)return null;
+ const position=v=>range===0?(vertical?bottom:left):vertical?bottom-(v-lo)/range*span:left+(v-lo)/range*span,zero=position(0),positions=p.values.map(position);
+ if(!Number.isFinite(zero)||positions.some((x,i)=>!Number.isFinite(x)||p.values[i]!==0&&Math.abs(x-zero)<1.5))return null;
+ for(let i=0;i<positions.length;i++)for(let j=0;j<i;j++)if(p.values[i]!==p.values[j]&&Math.abs(positions[i]-positions[j])<1.5)return null;
+ const e=svg('svg',{viewBox:`0 0 ${w} ${h}`,role:'img','aria-label':p.type+' chart; exact table below','data-audience-plot':p.type});
+ const axis=vertical?{x1:left,y1:zero,x2:right,y2:zero}:{x1:zero,y1:top,x2:zero,y2:bottom};e.append(svg('line',{...axis,stroke:'#9ca9bd','stroke-width':1.5,'data-zero-baseline':''}));
+ const step=(vertical?right-left:bottom-top)/p.values.length,points=[];
+ if(p.labels.some(label=>Array.from(label).length*12>(vertical?step-4:left-14)))return null;
+ p.values.forEach((v,i)=>{const a=vertical?left+step*(i+.5):top+step*(i+.5),b=positions[i],g=svg('g',{'data-audience-index':i});
+  if(p.type==='line'){points.push(`${a},${b}`);g.append(svg('circle',{cx:a,cy:b,r:4,fill:'#36c4bc'}));}
+  else if(v===0){g.append(svg('line',vertical?{x1:a-8,y1:zero,x2:a+8,y2:zero,stroke:'#36c4bc','stroke-width':2,'data-zero-mark':''}:{x1:zero,y1:a-8,x2:zero,y2:a+8,stroke:'#36c4bc','stroke-width':2,'data-zero-mark':''}));}
+  else{const extent=Math.abs(b-zero),thick=Math.min(step*.56,42);g.append(svg('rect',vertical?{x:a-thick/2,y:Math.min(b,zero),width:thick,height:extent,fill:v<0?'#d58d65':'#36c4bc'}:{x:Math.min(b,zero),y:a-thick/2,width:extent,height:thick,fill:v<0?'#d58d65':'#36c4bc'}));}
+  const label=p.labels[i];g.append(svg('text',vertical?{x:a,y:bottom+18,'text-anchor':'middle',fill:'#dce4ef','font-size':11}:{x:left-7,y:a+4,'text-anchor':'end',fill:'#dce4ef','font-size':11},label));e.append(g)
+ });
+ if(points.length)e.insertBefore(svg('polyline',{points:points.join(' '),fill:'none',stroke:'#36c4bc','stroke-width':2}),e.children[1]);
+ return e;
+}
+function basisText(basis){return basis==='mapped'?'Mapped worksheet basis · source truth not independently verified':'User-declared basis · source truth not independently verified'}
+function textTable(headers,rows){const table=node('table'),head=node('thead'),hr=node('tr');for(const label of headers){const h=node('th',label);h.scope='col';hr.append(h)}head.append(hr);table.append(head);const body=node('tbody');for(const values of rows){const row=node('tr');for(const v of values)row.append(node('td',String(v)));body.append(row)}table.append(body);return table}
+function advancedText(fragment,p){
+ if(p.kind==='comparison'){
+  const context=[p.measure,p.geography,p.period].filter(v=>v!==null).join(' · ');
+  const title=p.mode==='geography'?'Geography comparison':p.mode==='period'?'Reporting period comparison':'Metric comparison';
+  fragment.append(node('h2',title),node('p',context),textTable(['Operand','Label','Exact value'],[['A',p.left.label,p.left.exactValue],['B',p.right.label,p.right.exactValue]]),node('p','A − B'),node('strong',p.difference),node('p',p.unit+' × '+p.scale));
+  if(p.percentage!==null){const v=p.percentage;fragment.append(node('p','Percentage relative to B · '+v.baseline),node('strong',(v.approximate?'≈ ':'')+v.displayValue+'%'),node('p','Exact percentage: '+v.exactNumerator+' / '+v.exactDenominator+'% · '+v.direction+' direction'))}
+ }else{
+  const grouped=p.mode==='grouped';fragment.append(node('h2',p.measure+' · '+p.period),node('p',grouped?'Grouped totals · first source occurrence order':'Geography breakdown · source order'),node('p',p.unit+' × '+p.scale),textTable(grouped?['Geography','Exact total','Rows']:['Geography','Exact value'],p.rows.map(r=>grouped?[r.label,r.exactValue,r.contributingRows]:[r.label,r.exactValue])));
+ }
+ fragment.append(node('p',basisText(p.basis)))
+}
+function draw(container,payload){const core=root.ChartformPresenterAudienceCore,p=core?.validate(payload)||core?.validateAdvanced?.(payload);container.replaceChildren();if(!p){container.append(node('p','Audience is blank.'));return false}
+ try{const fragment=document.createDocumentFragment();if(p.kind==='answer'){fragment.append(node('h2',p.measure+' · '+p.geography+' · '+p.period),node('strong',p.exactValue),node('p',p.unit+' × '+p.scale),node('p',p.basis==='mapped'?'Mapped worksheet basis · source truth not independently verified':'User-declared basis · source truth not independently verified'));}
+ else if(p.kind==='comparison'||p.kind==='table'){advancedText(fragment,p)}
+ else{fragment.append(node('h2',p.title||p.measure));if(p.subtitle)fragment.append(node('p',p.subtitle));fragment.append(node('p',[p.categoryAxis||p.category,p.valueAxis||p.measure].join(' · ')));const plot=chart(p);if(plot)fragment.append(plot);else fragment.append(node('p','Exact table only · chart geometry would be unreliable.'));const table=node('table'),head=node('thead'),hr=node('tr');hr.append(node('th',p.category),node('th',p.measure));head.append(hr);table.append(head);const body=node('tbody');for(let i=0;i<p.labels.length;i++){const row=node('tr');row.append(node('td',p.labels[i]),node('td',String(p.values[i])));body.append(row)}table.append(body);fragment.append(table)}container.append(fragment);return true}catch{container.replaceChildren(node('p','Audience is blank.'));return false}
+}
+root.ChartformPresenterAudienceRender=Object.freeze({draw});
+})(globalThis);
