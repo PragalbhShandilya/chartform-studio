@@ -4,6 +4,9 @@
 const stateOf=(status,language='',text='',canPrepare=false)=>Object.freeze({status,language,transcript:status==='review'?text:'',canPrepare,canStart:status==='ready',canStop:status==='starting'||status==='listening',canReview:status==='review',typedFallback:true});
 const locale=x=>{if(typeof x!=='string'||x.length>35)return false;try{return Intl.getCanonicalLocales(x).length===1&&Intl.getCanonicalLocales(x)[0]===x}catch{return false}};
 function localInterface(C){try{const d=Object.getOwnPropertyDescriptor(C?.prototype,'processLocally');return typeof C==='function'&&typeof d?.get==='function'&&typeof d?.set==='function'&&typeof C.available==='function'}catch{return false}}
+// Static interface shape only: never construct a recognizer, probe availability,
+// install a pack, or ask for microphone access from this check.
+function supportsLocal({SpeechRecognition:C,secureContext=false}={}){return secureContext===true&&localInterface(C)}
 function installSupported(C){try{return typeof C?.install==='function'}catch{return false}}
 const options=language=>({langs:[language],processLocally:true,quality:'command'});
 function currentText(e){try{if(e.resultIndex!==0||e.results?.length!==1)return null;const r=e.results[0];if(r?.isFinal!==true)return r?.isFinal===false?undefined:null;if(r.length!==1||typeof r[0]?.transcript!=='string')return null;const t=r[0].transcript.trim();return t.length>=1&&t.length<=400&&!/[\p{Cc}\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}]/u.test(t)?t:null}catch{return null}}
@@ -83,5 +86,5 @@ function create({SpeechRecognition:C,secureContext=false,current=()=>false,userA
  }
  return Object.freeze({probe,prepare,start,stop:requestStop,cancel,snapshot:()=>state,takeTranscript});
 }
-const api=Object.freeze({create});if(typeof module==='object'&&module.exports)module.exports=api;else root.ChartformPresenterLocalSpeech=api;
+const api=Object.freeze({create,supportsLocal});if(typeof module==='object'&&module.exports)module.exports=api;else root.ChartformPresenterLocalSpeech=api;
 })(globalThis);

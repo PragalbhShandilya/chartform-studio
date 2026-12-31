@@ -18,6 +18,18 @@ function fake({availability='available',getter=true,secure=true,active=true,gest
 }
 const result=(transcript='Hey Chartform, change this chart',isFinal=true)=>({resultIndex:0,results:[Object.assign([{transcript,confidence:.99}],{isFinal})]});
 (async()=>{let pass=0;const test=async(name,fn)=>{await fn();pass++;console.log('PASS',name)};
+await test('static local interface capability is side effect free',()=>{
+ const f=fake();let invoked=0;
+ class Supported{constructor(){invoked++;throw Error('constructor')}static available(){invoked++;throw Error('probe')}static install(){invoked++;throw Error('install')}get processLocally(){invoked++;return true}set processLocally(v){invoked++}}
+ class Legacy{constructor(){invoked++}}
+ class NoAvailable{get processLocally(){invoked++;return true}set processLocally(v){invoked++}}
+ class NoSetter{static available(){invoked++}get processLocally(){invoked++;return true}}
+ for(const [C,secure,expected] of [[Supported,true,true],[Supported,false,false],[undefined,true,false],[Legacy,true,false],[NoAvailable,true,false],[NoSetter,true,false]]){
+  assert.equal(S.supportsLocal({SpeechRecognition:C,secureContext:secure}),expected);
+ }
+ assert.equal(S.supportsLocal({webkitSpeechRecognition:Supported,secureContext:true}),false);
+ assert.equal(invoked,0);assert.deepEqual(f.calls,[]);
+});
 await test('no background activity or permission request on creation',()=>{const f=fake();assert.deepEqual(f.calls,[]);assert.equal(f.a.snapshot().status,'idle');assert.equal(f.a.start({consent:true}).status,'idle')});
 await test('exact local readiness only, no recognizer constructor',async()=>{const f=fake();assert.equal((await f.a.probe('en-IN')).status,'ready');assert.deepEqual(f.calls,[['available',{langs:['en-IN'],processLocally:true,quality:'command'}]]);assert.equal(f.count('start'),0)});
 for(const [availability,status] of [['downloadable','language-pack-required'],['downloading','language-pack-downloading'],['unavailable','language-unavailable'],[true,'local-service-error'],['unknown','local-service-error'],['__proto__','local-service-error']])await test('readiness '+String(availability),async()=>{const f=fake({availability});assert.equal((await f.a.probe('en-IN')).status,status);assert.equal(f.a.start({consent:true}).status,status);assert.equal(f.count('construct'),0)});

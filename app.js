@@ -11309,7 +11309,7 @@ const showVoiceMessages={
  idle:'On-device speech only. Check support before speaking.',
  checking:'Checking local recognition support only…',
  ready:'Browser reports local speech ready.',
- 'local-unsupported':'Local-only speech is not supported here. Use typing.',
+ 'local-unsupported':'Local speech is not supported in this browser.',
  'language-required':'Choose a speech language first.',
  'language-pack-required':'Local language not ready. Preparing may download the selected browser language pack.',
  'preparing-language':'Preparing local language… No microphone is used. The browser may continue downloading after Cancel.',
@@ -11370,13 +11370,16 @@ function syncShowVoiceClock(status){
 }
 function paintShowVoice(state){
  const focused=document.activeElement;
+ if(state.status==='idle'&&$('showVoicePanel').open&&!ChartformPresenterLocalSpeech.supportsLocal({SpeechRecognition:window.SpeechRecognition,secureContext:window.isSecureContext}))state={...state,status:'local-unsupported'};
+ const unsupported=state.status==='local-unsupported';
  const active=['starting','listening','stopping'].includes(state.status),ready=state.canStart===true,review=state.canReview===true,preparing=state.status==='preparing-language',prepare=state.canPrepare===true;
  $('showVoiceStatus').textContent=state.status==='language-pack-required'&&!prepare?'Local language is not ready, and browser preparation is unavailable. Use typing.':showVoiceMessages[state.status]||'Local speech unavailable. Use typing.';
  $('showVoicePrepare').hidden=!prepare;$('showVoicePrepare').disabled=!prepare;
  $('showVoicePanel').dataset.phase=state.status;syncShowVoiceClock(state.status);
  if(state.status==='idle'&&showVoiceLocale&&$('showVoiceLanguage').value===showVoiceLocale)$('showVoiceStatus').textContent='Language remembered for this presentation. Check local speech before speaking.';
  $('showVoiceCheck').textContent=ready?'Check again':'Check local speech';
- $('showVoiceSetup').hidden=active||review;
+ $('showVoiceSetup').hidden=unsupported||active||review;
+ $('showVoiceBack').hidden=!unsupported;
  $('showVoiceConsent').closest('label').hidden=!ready;
  $('showVoiceStart').hidden=!ready;
  $('showVoiceStop').hidden=!active;
@@ -11402,7 +11405,8 @@ function clearShowVoice(close=true,forgetLanguage=false){
  if(close){$('showVoicePanel').open=false;$('showVoiceLanguage').value=showVoiceLocale;}
  $('showVoiceConsent').checked=false;paintShowVoice({status:'idle',canStart:false,canStop:false,canReview:false,transcript:''});
 }
-$('showVoicePanel').addEventListener('toggle',()=>{if(!$('showVoicePanel').open)clearShowVoice(false)});
+$('showVoicePanel').addEventListener('toggle',()=>{if(!$('showVoicePanel').open)clearShowVoice(false);else if(!showVoiceSession)paintShowVoice({status:'idle',canStart:false,canStop:false,canReview:false,transcript:''})});
+$('showVoiceBack').onclick=event=>{const command=showCommandSession;if(!(event instanceof Event)||event.isTrusted!==true||!command||!commandScopeCurrent(command)||$('showCommandPanel').hidden||!$('showVoicePanel').open||document.visibilityState!=='visible'||$('showVoicePanel').dataset.phase!=='local-unsupported')return;clearShowVoice();$('showCommandInput').focus({preventScroll:true})};
 $('showCommandInput').addEventListener('input',()=>{
  if(showCommandSession)showCommandSession.dictationTicket=null;
  if(showVoiceSession)clearShowVoice();
