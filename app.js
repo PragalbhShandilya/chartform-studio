@@ -11417,7 +11417,8 @@ function paintShowVoice(state){
  $('showVoiceStop').hidden=!active;
  $('showVoiceCancel').hidden=!(active||ready||review||preparing||state.status==='checking');
  $('showVoiceUse').hidden=!review;
- $('showVoiceLabel').textContent=active?({starting:'Voice input · Starting',listening:'Voice input · Listening locally',stopping:'Voice input · Stopping'})[state.status]:'Voice input (local)';
+ const voiceLabel=active?({starting:'Voice input · Starting',listening:'Voice input · Listening locally',stopping:'Voice input · Stopping'})[state.status]:'Listen to one command locally';
+ $('showVoiceLabel').textContent=voiceLabel;$('showVoiceHeading').setAttribute('aria-label',voiceLabel);$('showVoiceHeading').title=active?'Turn off and cancel listening':'Listen to one command locally';
  $('showVoiceCheck').disabled=!language||active||preparing||state.status==='checking';
  $('showVoiceConsent').disabled=!ready;if(!ready){$('showVoiceConsent').checked=false;if(showVoiceSession)showVoiceSession.consent=false;}
  $('showVoiceStart').disabled=!ready||!$('showVoiceConsent').checked||showVoiceSession?.consent!==true;$('showVoiceStop').disabled=!state.canStop;$('showVoiceCancel').disabled=!(active||ready||review||preparing||state.status==='checking');
@@ -11506,6 +11507,7 @@ function commandAllowed(project=showCommandMaster()){
 function watchShowCommand(session){
  if(showCommandSession!==session)return;
  if(!commandScopeCurrent(session)){clearShowCommand(true);if(deckDialog.open)deckDialog.close();return}
+ if(showVoiceSession&&$('showCommandPanel').hidden)clearShowVoice(true);
  if(showVoiceSession&&showVoiceSession.language!==showVoicePreferredLanguage())clearChangedShowVoiceLanguage();
  checkLinkedTypeReview();globalThis.ChartformPresenterMetricUI?.check();globalThis.ChartformPresenterLinkedMetricUI?.check();globalThis.ChartformPresenterAnswerUI?.sync?.();globalThis.ChartformMiniReportAskUI?.sync();globalThis.ChartformMiniReportViewUI?.sync();if(showCommandSession!==session||!deckDialog.open)return;
  showCommandFrame=requestAnimationFrame(()=>watchShowCommand(session));
@@ -11562,7 +11564,7 @@ $('showCommandToggle').onclick=()=>{
 $('showCommandForm').onsubmit=event=>{
  event.preventDefault();event.stopPropagation();const session=showCommandSession;
  if(!session||!commandScopeCurrent(session)||$('showCommandPanel').hidden)return;
- if(session.miniReportAskOnly){const text=$('showCommandInput').value;if(!globalThis.ChartformMiniReportViewUI?.submit(event,text))globalThis.ChartformMiniReportAskUI?.submit(event,text);return}
+ if(session.miniReportAskOnly){clearShowVoice();const text=$('showCommandInput').value;if(!globalThis.ChartformMiniReportViewUI?.submit(event,text))globalThis.ChartformMiniReportAskUI?.submit(event,text);return}
  if(session.dataOnly){globalThis.ChartformPresenterAudienceUI?.invalidate();clearLinkedTypeAudience();globalThis.ChartformPresenterLinkedMetricUI?.holdAudience?.()}
  clearLinkedTypeReview();globalThis.ChartformPresenterLinkedMetricUI?.hide();clearShowVoice();
  const command=$('showCommandInput').value,ask=globalThis.ChartformPresenterAnswerUI,metric=globalThis.ChartformPresenterMetricUI,view=showViewProject();

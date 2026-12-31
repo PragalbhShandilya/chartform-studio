@@ -77,7 +77,10 @@ function resetGroupedBarWitness(){groupedBarObserver.disconnect();groupedBarWitn
 function verifiedGroupedTable(table,r){return !!table&&table.tBodies.length===1&&table.tBodies[0].rows.length===r.groups.length&&[...table.tBodies[0].rows].every((row,i)=>row.cells.length===3&&row.cells[0].textContent===r.groups[i].geography&&row.cells[1].textContent===r.groups[i].displayValue&&row.cells[2].textContent===String(r.groups[i].matchedRows))}
 function watchGroupedBar(frame,table,r){if(!frame)return;groupedBarWitness={r,frame,table,frameMarkup:frame.outerHTML,tableMarkup:table?.outerHTML,invalid:!verifiedGroupedTable(table,r)};if(groupedBarWitness.invalid)return;for(const node of [frame,table])groupedBarObserver.observe(node,{attributes:true,childList:true,characterData:true,subtree:true});groupedBarObserver.observe(cardBody,{childList:true,attributes:true});groupedBarObserver.observe(card,{childList:true,attributes:true})}
 function currentGroupedBar(r){const w=groupedBarWitness;if(!w)return false;if(w.invalid||w.r!==r||!card.isConnected||card.hidden||w.frame.parentNode!==cardBody||w.table.parentNode!==cardBody||w.frame.outerHTML!==w.frameMarkup||w.table.outerHTML!==w.tableMarkup||!w.frame.getClientRects().length||!w.table.getClientRects().length||!verifiedGroupedTable(w.table,r)||groupedBarObserver.takeRecords().length){invalidateGroupedBarWitness();return false}return true}
-function clearCard(){resetGroupedBarWitness();audienceAnswerRef=audienceAnswerToken=null;shown=null;keepFollowUp.hidden=true;card.hidden=true;card.removeAttribute('data-literal-series');card.removeAttribute('data-grouped-bar');cardBody.replaceChildren();syncReset()}
+let scalarObserver=null,scalarMarkup=null,scalarInvalid=false;
+function clearScalarWatch(){scalarObserver?.disconnect();scalarObserver=null;scalarMarkup=null;scalarInvalid=false;card.removeAttribute('data-presentation-scalar')}
+function scalarCurrent(){if(!scalarMarkup)return true;if(!card.isConnected||card.parentNode!==deckStage.parentNode||card.hidden||card.outerHTML!==scalarMarkup||scalarObserver?.takeRecords().length)scalarInvalid=true;return !scalarInvalid}
+function clearCard(){clearScalarWatch();resetGroupedBarWitness();audienceAnswerRef=audienceAnswerToken=null;shown=null;keepFollowUp.hidden=true;card.hidden=true;card.removeAttribute('data-literal-series');card.removeAttribute('data-grouped-bar');cardBody.replaceChildren();syncReset()}
 function seriesList(){return q('seriesPeriods').value.split('\n')}
 function validSeriesList(){const a=seriesList();return a.length>=2&&a.length<=10&&a.every(x=>x.length>0&&x.length<=160&&x===x.trim())&&new Set(a.map(x=>x.normalize('NFKC').toLowerCase())).size===a.length}
 function sync(){
@@ -319,9 +322,20 @@ async function review(event){
   }
  }catch{busy=false;tell('Held: choose all exact question controls again.');sync()}
 }
+// A scalar displayed on the shared slide contains only the exact existing
+// allowlisted projection. Its physical source evidence stays in Review.
+function renderScalar(r){
+ const core=root.ChartformPresenterAudienceCore,p=isTwoFilter(r)?core?.projectScopedAnswer(r):core?.projectAnswer(r);
+ if(!p||!['answer','two-filter'].includes(p.kind))throw Error('Unsafe scalar projection');
+ const title=p.kind==='two-filter'?p.measure+' · '+p.geography+' · '+p.secondField+': '+p.secondLabel+' · '+p.period:p.measure+' · '+p.geography+' · '+p.period;
+ const heading=text('p',title);heading.className='show-answer-heading';const number=text('strong',p.exactValue);number.className='show-answer-value';
+ cardBody.replaceChildren(heading,number,text('p',p.unit+' × '+p.scale.toLocaleString('en-US')),text('p',p.basis==='mapped'?'Mapped worksheet basis':'User-declared unit/scale · not worksheet verified'),text('p','Source truth not independently verified.'));
+ card.setAttribute('data-presentation-scalar','');card.scrollTop=0;card.hidden=false;syncReset();
+ scalarMarkup=card.outerHTML;scalarObserver=new MutationObserver(()=>{if(scalarMarkup){scalarInvalid=true;retire()}});scalarObserver.observe(card,{attributes:true,childList:true,subtree:true,characterData:true});scalarObserver.observe(card.parentNode,{childList:true});
+}
 function renderAnswer(r){
- keepFollowUp.hidden=true;keepFollowUp.disabled=false;keepFollowUp.textContent='Keep for follow-up';keepFollowUp.removeAttribute('aria-label');resetGroupedBarWitness();
- if(isTwoFilter(r)){cardBody.replaceChildren();const heading=text('p',twoFilterHeading(r));heading.className='show-answer-heading';const number=text('strong',r.displayValue);number.className='show-answer-value';cardBody.append(heading,number,text('p',r.displayUnit));twoFilterEvidence(cardBody,r);card.scrollTop=0;card.hidden=false;syncReset();return}
+ keepFollowUp.hidden=true;keepFollowUp.disabled=false;keepFollowUp.textContent='Keep for follow-up';keepFollowUp.removeAttribute('aria-label');resetGroupedBarWitness();clearScalarWatch();
+ if(isTwoFilter(r)){renderScalar(r);return}
  if(isGrouped(r)){cardBody.replaceChildren();const heading=text('p',r.measure+' · '+r.period+' · Grouped geography totals');heading.className='show-answer-heading';cardBody.append(heading);const frame=q('groupedDisplay').value==='bar'?groupedBarChart(cardBody,r):null;if(q('groupedDisplay').value==='bar')card.setAttribute('data-grouped-bar','');const table=groupedEvidence(cardBody,r);card.scrollTop=0;card.hidden=false;watchGroupedBar(frame,table,r);syncReset();return}
  if(isLiteralSeries(r)){cardBody.replaceChildren();const heading=text('p',r.measure+' · '+r.geography+' · Worksheet order, not chronological');heading.className='show-answer-heading';cardBody.append(heading);seriesChart(cardBody,r);seriesEvidence(cardBody,r);card.setAttribute('data-literal-series','');card.scrollTop=0;card.hidden=false;syncReset();return}
  if(isMetricComparison(r)){cardBody.replaceChildren();const heading=text('p',r.geography+' · '+r.period+' · A − B');heading.className='show-answer-heading';const number=text('strong',r.difference);number.className='show-answer-value';cardBody.append(heading,number,text('p',r.displayUnit));metricComparisonEvidence(cardBody,r);card.scrollTop=0;card.hidden=false;syncReset();return}
@@ -329,11 +343,10 @@ function renderAnswer(r){
  if(isBreakdown(r)){cardBody.replaceChildren();const heading=text('p',r.measure+' · '+r.period+' · Geography breakdown');heading.className='show-answer-heading';cardBody.append(heading);breakdownEvidence(cardBody,r);card.scrollTop=0;card.hidden=false;keepFollowUp.hidden=!followUpKeeper;syncReset();return}
  if(r.extremum){cardBody.replaceChildren();const heading=text('p',r.measure+' · '+r.period+' · '+(r.extremum==='highest'?'Highest':'Lowest'));heading.className='show-answer-heading';const number=text('strong',r.displayValue);number.className='show-answer-value';cardBody.append(heading,number,text('p',r.displayUnit));extremaEvidence(cardBody,r);card.scrollTop=0;card.hidden=false;syncReset();return}
  if(r.comparison){cardBody.replaceChildren();const heading=text('p',r.measure+' · '+r.period+' · A − B');heading.className='show-answer-heading';const number=text('strong',r.difference);number.className='show-answer-value';cardBody.append(heading,number,text('p',r.displayUnit));comparisonEvidence(cardBody,r,true);card.hidden=false;syncReset();return}
- cardBody.replaceChildren();const heading=text('p',r.measure+' · '+r.geography+' · '+r.period);heading.className='show-answer-heading';const number=text('strong',r.displayValue);number.className='show-answer-value';cardBody.append(heading,number,text('p',r.unit+' × '+r.scale.toLocaleString('en-US')),text('p',r.matchedRows+' matching row'+(r.matchedRows===1?'':'s')),text('p',r.basis.unitScaleMapped?'Local source · not independently verified':'User-declared unit/scale · not worksheet verified'));
- evidence(cardBody,r,true);cardBody.append(text('p','Source truth not independently verified.'));card.hidden=false;syncReset();
+ renderScalar(r);
 }
 async function show(event){
- if(busy||!receipt||q('show').disabled||(isTwoFilter(receipt)||profileApplied||receipt.comparison||receipt.extremum||isGrouped(receipt)||isBreakdown(receipt)||isLiteralSeries(receipt))&&(!(event instanceof Event)||event.isTrusted!==true))return;const old=receipt,selected=readSource(),token=serial;busy=true;approval={showTemporary:true};sync();tell('Rechecking the exact local answer…');
+ if(busy||!receipt||q('show').disabled||!(event instanceof Event)||event.isTrusted!==true)return;const old=receipt,selected=readSource(),token=serial;busy=true;approval={showTemporary:true};sync();tell('Rechecking the exact local answer…');
  try{const proof=proofFor(old),result=await proof.confirm(old,approval);if(!requireCurrent(token,selected))return;if(result.status!==(isTwoFilter(old)?'temporary-presenter-two-filter':isGrouped(old)?'temporary-presenter-grouped-breakdown':isLiteralSeries(old)?'temporary-presenter-literal-series':isMetricComparison(old)?'temporary-presenter-metric-comparison':isPeriodComparison(old)?'temporary-presenter-period-comparison':isBreakdown(old)?'temporary-presenter-breakdown':old.extremum?'temporary-presenter-extremum':old.comparison?'temporary-presenter-comparison':'temporary-presenter-answer')||!proof.isCurrent(result)){retire();tell('Held: '+reason(result.reason));return}
   busy=false;approval=null;receipt=null;output.hidden=true;output.replaceChildren();shown=result;renderAnswer(result);sync();
   panel.hidden=true;details.open=false;document.getElementById('showCommandToggle').setAttribute('aria-expanded','false');document.getElementById('showCommandStatus').textContent=isGrouped(result)?'Temporary grouped totals shown. Chart unchanged.':isLiteralSeries(result)?'Temporary ordered series shown. Chart unchanged.':isMetricComparison(result)?'Temporary metric comparison shown. Chart unchanged.':isPeriodComparison(result)?'Temporary period comparison shown. Chart unchanged.':isBreakdown(result)?'Temporary geography breakdown shown. Chart unchanged.':result.extremum?'Temporary highest/lowest answer shown. Chart unchanged.':result.comparison?'Temporary comparison shown. Chart unchanged.':'Temporary answer shown. Chart unchanged.';deckStage.focus({preventScroll:true});
@@ -342,7 +355,7 @@ async function show(event){
 function current(){
  if(!binding)return;
  if(!exact(binding,readSource())){sourceChanged();return}
- if((scope&&!liveScope(scope))||(shown&&!proofFor(shown)?.isCurrent(shown)))retire();
+ if((scope&&!liveScope(scope))||(shown&&(!proofFor(shown)?.isCurrent(shown)||!scalarCurrent())))retire();
 }
 for(const el of controls)for(const event of ['input','change'])el.addEventListener(event,()=>{
  const n=routedAsk?.literal;if(n?.natural){const expected={operation:n.operation,metric:String(n.metricColumn),geography:n.geography,period:n.period,geoColumn:String(n.geoColumn),periodColumn:String(n.periodColumn),...n.basis};for(const [k,v] of Object.entries(expected))if(el===q(k)&&el.value!==v)routedAsk=null;}
@@ -360,7 +373,7 @@ q('load').onclick=()=>start();q('review').onclick=review;q('show').onclick=show;
 dismiss.onclick=()=>{retire();deckStage.focus({preventScroll:true})};
 card.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss.click()}});
 let audienceAnswerRef=null,audienceAnswerToken=null;
-function audienceDisplay(){if(!shown)return {present:false};if(card.hidden||!liveScope(scope)||!proofFor(shown)?.isCurrent(shown))return {present:true,payload:null};if(audienceAnswerRef!==shown){audienceAnswerRef=shown;audienceAnswerToken=Object.freeze({})}if(isGrouped(shown)&&groupedBarWitness){if(!currentGroupedBar(shown))return {present:true,payload:null};return {present:true,payload:root.ChartformPresenterAudienceCore?.projectGroupedBarAnswer?.(shown)||null,witness:audienceAnswerToken}}return {present:true,payload:root.ChartformPresenterAudienceCore?.projectAnswer(shown)||root.ChartformPresenterAudienceCore?.projectAdvancedAnswer?.(shown)||root.ChartformPresenterAudienceCore?.projectScopedAnswer?.(shown)||root.ChartformPresenterAudienceCore?.projectSeriesAnswer?.(shown)||null,witness:audienceAnswerToken}}
+function audienceDisplay(){if(!shown)return {present:false};if(card.hidden||!liveScope(scope)||!proofFor(shown)?.isCurrent(shown)||!scalarCurrent())return {present:true,payload:null};if(audienceAnswerRef!==shown){audienceAnswerRef=shown;audienceAnswerToken=Object.freeze({})}if(isGrouped(shown)&&groupedBarWitness){if(!currentGroupedBar(shown))return {present:true,payload:null};return {present:true,payload:root.ChartformPresenterAudienceCore?.projectGroupedBarAnswer?.(shown)||null,witness:audienceAnswerToken}}return {present:true,payload:root.ChartformPresenterAudienceCore?.projectAnswer(shown)||root.ChartformPresenterAudienceCore?.projectAdvancedAnswer?.(shown)||root.ChartformPresenterAudienceCore?.projectScopedAnswer?.(shown)||root.ChartformPresenterAudienceCore?.projectSeriesAnswer?.(shown)||null,witness:audienceAnswerToken}}
 root.ChartformPresenterAnswerUI=Object.freeze({bindFollowUpKeep,bindSource,bindPreparedProfile,handleCommand,handleRoutedCommand,parseAsk,retire,sourceChanged,close,hide,sync:current,audienceDisplay,hasAnswer:()=>!!shown});clearMapping();fillCatalog();sync();
 if(root.ChartformPresenterMetricUI?.bindQuestionSource)root.ChartformPresenterMetricUI.bindQuestionSource(root.ChartformPresenterAnswerUI);
 })(globalThis);

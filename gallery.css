@@ -1155,7 +1155,7 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 }
 
 /* Exact mini-report question mode reuses existing private source controls. */
-#showCommandPanel[data-mini-report-ask] :is(#showAnswerSetup,#showCrossWorkbookSetup,#showVoicePanel,#showLinkedMetricReview){display:none!important}
+#showCommandPanel[data-mini-report-ask] :is(#showAnswerSetup,#showCrossWorkbookSetup,#showLinkedTypeReview){display:none!important}
 #showMiniReportAsk[hidden],#showMiniReportAskCard[hidden],#showMiniReportAsk [hidden]{display:none!important}
 #showMiniReportAsk{margin-top:10px;min-width:0;color:#f4f4f7}#showMiniReportAsk h3{font:600 14px system-ui;margin:4px 0 8px}#showMiniReportAsk p{font-size:12px;overflow-wrap:anywhere;margin:6px 0}
 #showMiniReportAsk select{width:100%;min-width:0;background:#20202a;color:#f4f4f7;border:1px solid #505061;border-radius:8px;padding:8px;min-height:44px}#showMiniReportAsk [data-mra=result]{padding:12px;background:#222229;border:1px solid #ffffff24;border-radius:12px;margin:8px 0}
@@ -1203,3 +1203,23 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
  #studioView #floatingPromptForm #floatingPrompt{grid-column:1/-1;grid-row:1}
  #studioView #floatingPromptForm :is(#openChat,#studioConversationVoiceHost,#floatingSend){grid-row:2}
 }
+
+/* Direct presentation: exact scalar answers in a compact, dismissible overlay.
+   The optional separate display is secondary; the current slide is primary. */
+#deckShow #showAudienceToggle{width:44px;min-width:44px;padding:0;background:transparent;font-size:18px;color:#b9b9c5}
+#deckShow #showCommandToggle{font-weight:650}
+#deckShow :is(#showAnswerCard[data-presentation-scalar],#showMiniReportAskCard){width:min(304px,calc(100% - 24px));max-height:40dvh;padding:12px 54px 12px 14px;border:1px solid #676778;border-radius:12px;background:#141419f5;box-shadow:0 6px 22px #0006;overflow:auto}
+#deckShow :is(#showAnswerCard[data-presentation-scalar],#showMiniReportAskCard) strong{display:block;font-size:clamp(22px,3vw,36px);line-height:1.15;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#deckShow :is(#showAnswerCard[data-presentation-scalar],#showMiniReportAskCard) p{margin:3px 0;overflow-wrap:anywhere;font-size:12px;line-height:1.4}
+#deckShow :is(#showAnswerCard[data-presentation-scalar],#showMiniReportAskCard) p:first-child{color:#e0e3ff;font-weight:600}
+#deckShow :is(#showAnswerCard[data-presentation-scalar],#showMiniReportAskCard) p:last-child{color:#bfc0cd}
+
+/* A single bounded, local listening toggle is visible for every eligible
+   Presenter command, including reviewed Excel report slides. */
+#showVoicePanel:is([data-phase=starting],[data-phase=listening],[data-phase=stopping]) #showVoiceHeading{background:#dce5ff26;outline:2px solid #b8caff;outline-offset:-2px}
+
+/* Ephemeral reviewed mini-report slide: operator-only, no physical deck slot. */
+#showMiniReportTemporarySlide[hidden]{display:none!important}
+#showMiniReportTemporarySlide{position:absolute;z-index:5;top:8px;left:8px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 6px;max-width:calc(100% - 16px);box-sizing:border-box;border:1px solid #505061;border-radius:9px;background:#141419;color:#f4f4f7;font:12px/1.4 system-ui}
+#deckShow #showMiniReportTemporarySlide button{min-width:44px;min-height:44px;width:auto;padding:5px 10px;font-size:12px}
+#showMiniReportView .mini-report-display-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
