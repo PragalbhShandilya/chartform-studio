@@ -79,8 +79,9 @@ function linkedTemporaryText(fragment,p,core){
  fragment.append(chart)}else fragment.append(node('p','Exact table only · chart geometry would be unreliable.'));
  fragment.append(textTable([p.category,p.measure],p.rows.map(r=>[r.label,r.exactValue])));
 }
-function draw(container,payload){const core=root.ChartformPresenterAudienceCore,p=core?.validate(payload)||core?.validateAdvanced?.(payload)||core?.validateScoped?.(payload)||core?.validateSeries?.(payload)||core?.validateGroupedBar?.(payload)||core?.validateCrossWorkbook?.(payload)||core?.validateCrossWorkbookCategories?.(payload)||core?.validateLinkedTemporary?.(payload);container.replaceChildren();if(!p){container.append(node('p','Audience is blank.'));return false}
+function draw(container,payload){const core=root.ChartformPresenterAudienceCore,p=core?.validate(payload)||core?.validateAdvanced?.(payload)||core?.validateScoped?.(payload)||core?.validateSeries?.(payload)||core?.validateGroupedBar?.(payload)||core?.validateCrossWorkbook?.(payload)||core?.validateCrossWorkbookCategories?.(payload)||core?.validateLinkedTemporary?.(payload)||core?.validateMiniReportAnswer?.(payload);container.replaceChildren();if(!p){container.append(node('p','Audience is blank.'));return false}
  try{const fragment=document.createDocumentFragment();if(p.kind==='answer'){fragment.append(node('h2',p.measure+' · '+p.geography+' · '+p.period),node('strong',p.exactValue),node('p',p.unit+' × '+p.scale),node('p',p.basis==='mapped'?'Mapped worksheet basis · source truth not independently verified':'User-declared basis · source truth not independently verified'));}
+ else if(p.kind==='mini-report-answer'){fragment.append(node('h2',p.metric+' · '+p.category+' · '+p.period),node('strong',p.exactValue),node('p',p.unit+' × '+p.scale),node('p','Reviewed report · User-declared basis · source truth not independently verified'));}
  else if(p.kind==='comparison'||p.kind==='table'){advancedText(fragment,p)}
  else if(p.kind==='two-filter'||p.kind==='extremum'){scopedText(fragment,p)}
  else if(p.kind==='literal-series'){literalSeriesText(fragment,p,core)}
