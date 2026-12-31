@@ -65,7 +65,16 @@ for(const [width,height] of [[320,568],[390,844],[400,300],[768,600],[1440,900],
  assert(privateReview.includes('Review  →  Show')&&!privateReview.includes('40'));
  assert(at(9.13).includes('120'));
  for(let i=0;i<=count*80;i++){
-  at(i/80);assert(trace.length>0,'missing foreground at '+i/80);
+  const t=i/80,visible=at(t);
+  assert(trace.length>0,'missing foreground at '+t);
+  if(t<1.5){
+   assert(!(visible.includes('Compare regional sales and costs')&&visible.includes('Regional sales')),'two captions at '+t);
+  }
+  if(t>=2.5&&t<3.5){
+   const readout=trace.find(row=>/·   Revenue/.test(row[0]));
+   if(readout)assert(readout[2]<=280,'readout extends into navigation');
+  }
+  if(t>=10&&t<11)assert(!visible.some(s=>/xlsx|What is/.test(s)),'private text in audience scene');
  }
  for(let i=count-1;i>=0;i--){at(i+.58);assert.equal(JSON.stringify(trace),snapshots[i])}
  const before=draws;top=-height;at(8.5);top=height;at(7.5);assert.equal(draws,before);

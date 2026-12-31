@@ -14314,13 +14314,13 @@ function drawReportCinema(ctx,t,rows,inks,phone){
  // The sheet, trace and temporary plot have no surrounding UI panels.
  if(plot>0){
   ctx.save();
-  const zoom=1-.34*pack-.21*(1-enter)-.14*focus;
+  const zoom=1-.25*pack-.21*(1-enter)-.14*focus;
   ctx.translate(0,-47*pack+26*(1-enter)+46*focus);
   ctx.scale(zoom,zoom);
   const paper=slide+pack;
   if(paper>0){
    for(let j=2;j>=1;j--){
-    ctx.save();ctx.rotate(.032*j*pack);
+    ctx.save();ctx.rotate(.034*j*pack);
     slab(-460+14*j*pack,-230-20*j*pack,920,460,24,j===2?'#e5b6b0':'#9382df',pack);
     ctx.restore();
    }
@@ -14381,7 +14381,7 @@ function drawReportCinema(ctx,t,rows,inks,phone){
    slab(-218,-63,172,59,5,ice,a*.12*select);
    slab(-218,-63,172,59,5,ice,a*select,2);
    slab(-52,-10,11,11,1,ice,a*select);
-   text('Confirm source and basis',0,242,font,lilac,'center',a);
+   text('Check units and year',0,242,font,lilac,'center',a);
   }
   const sweep=step(4.06,4.7)*3.88-.18;
   // Both visible displays use the same physical row. The proposed 130
@@ -14396,18 +14396,24 @@ function drawReportCinema(ctx,t,rows,inks,phone){
    const reveal=step(10.82+.028*i,11.15+.028*i);
    const intro=t<10.5?1:reveal;
    const xx=mix(mix(x,-340+i*93,table),-17+1.3*revenue,sheet);
-   const yy=mix(baseline-amount/2,y,sheet);
+   // Route each mark along a shallow arc. The four trails retrace the
+   // same coordinates when scrolling back from Excel to the chart.
+   const source=baseline-amount/2;
+   const arc=(i-1.5)*58;
+   const yy=mix(source,y,sheet)+4*sheet*(1-sheet)*arc;
    // The filament connects each old column to its new row. It is a
    // registration guide, independent of the height encoding.
    if(folded>.01){
-    const dest=-17+1.3*revenue,source=baseline-amount/2;
-    line(x,source,dest,y,ink,folded*.36,2);
+    const dest=-17+1.3*revenue;
+    ctx.beginPath();ctx.moveTo(x,source);
+    ctx.quadraticCurveTo((x+dest)/2,(source+y)/2+2*arc,dest,y);
+    ctx.strokeStyle=ink;ctx.globalAlpha=folded*.65;ctx.lineWidth=2;ctx.stroke();
     line(-405,y,405,y,ink,folded*.11,1);
     line(x,baseline,x,-95,ink,folded*.11,1);
     slab(xx-24,yy-24,48,48,24,ink,folded*.13);
     slab(xx-17,yy-17,34,34,17,ink,folded*.5,1.5);
    }
-   const fold=1-(1-folded)*(1-folded);
+   const fold=folded*folded;
    const width=mix(mix(110-48*table,2.6*revenue,sheet),18,fold);
    const height=mix(mix(amount,20,sheet),18,fold)*intro;
    const left=xx-width/2;
@@ -14419,7 +14425,10 @@ function drawReportCinema(ctx,t,rows,inks,phone){
    slab(left,top,width,height,8,'#9ca1bb',a*trace*.19);
    slab(left,top,width,height,8,'#c8c4de',a*trace*.55,1.5);
    const fill=a*(1-trace*(1-traced));
-   slab(left,top+height*trace*(1-traced),width,height*(1-trace*(1-traced)),7,color,fill);
+   const lip=top+height*trace*(1-traced),depth=height*(1-trace*(1-traced));
+   slab(left,lip,width,depth,7,color,fill);
+   // Catch light along the leading edge without a blur pass.
+   if(depth>10)line(left+6,lip+1,left+width-6,lip+1,white,.48*fill*flat,1.8);
    slab(left,top,width,Math.min(4,height),2,ink,fill);
    const full=flat*labels*(sheet<.5?1:0)*step(4.07,4.2);
    const value=moving===1?profit:revenue+(north===10?10:0);
@@ -14460,7 +14469,7 @@ function drawReportCinema(ctx,t,rows,inks,phone){
    text('Keep  →  Reattach  →  Review',0,265+pad,font,lilac,'center',a);
   }
   ctx.restore();
-  text('PowerPoint     /     PDF',0,212,phone?39:32,white,'center',step(12.27,12.51));
+  text('PowerPoint     /     PDF',0,216,phone?39:32,white,'center',step(12.27,12.51));
  }
 
  // Reprise the same answer at two different points. The first is the
@@ -14577,7 +14586,8 @@ function createHomeCinema(stage,chapterCount){
   const plot=cue(1.04,1.53),sort=cue(1.62,2.28),deck=cue(2.32,3),clear=cue(3.08,4);
   const spread=deck-cue(3.08,3.68),paper=1-cue(3.68,4.08);
   const portrait=h>w*1.35;
-  const size=Math.min(w*(portrait?.94:.78)/960,h*.58/500);
+  // Reserve space for the navigation below and the two-line caption above.
+  const size=Math.min(w*(portrait?.94:.78)/960,h*(w<=760?.43:.55)/500);
   const framing=portrait?1:Math.min(1,w/(size*1610));
   const zoom=mix(1,framing,spread);
   ctx.translate(w/2,h*.575);
@@ -14588,7 +14598,10 @@ function createHomeCinema(stage,chapterCount){
    drawReportCinema(ctx,t,rows,colors,w<760);ctx.restore();
    if(t>=4.1)return;
   }
+  ctx.translate(0,w<=760?h*.026:0);
   ctx.scale(size*zoom,size*zoom);
+  const hover=ramp(2.45,2.7)-ramp(3.27,3.55);
+  ctx.translate(0,-34*hover);
   let sceneOpacity=1-ramp(5.41,5.7);
   function box(x,y,width,height,r,color,alpha=1,stroke=false){
    if(alpha<=0||width<=0||height<=0)return;
@@ -14600,19 +14613,24 @@ function createHomeCinema(stage,chapterCount){
    ctx.font='500 '+(portrait&&font<30?font*1.16:font)+'px system-ui,sans-serif';ctx.fillText(value,x,y);
   }
   // The prompt expands into the table. All phases reverse with the scroll.
-  const table=cue(.2,.82);
+  const table=cue(.18,.68);
   if(table<1){
    const prompt='Compare regional sales and costs';
    const typed=prompt.slice(0,8+Math.round((prompt.length-8)*cue(-.46,0)));
-   box(-460,-75,920,150,38,'#171627',1-table);
-   box(-460,-75,920,150,38,'#c4b8ff88',1-table,true);
-   label(typed,-405,12,36,'left','#fff',1-table);
-   box(-401+ctx.measureText(typed).width,-25,3,45,1,'#b7a7ff',1-table);
-   box(326,-42,84,84,25,'#cbc1ff',1-table);
-   label('↑',368,15,47,'center','#171627',1-table);
-   if(!table){ctx.globalAlpha=1;return}
-   sceneOpacity=table;
-   ctx.scale(1,.8+.2*table);
+   // One expanding surface. Clear the prompt before the first row
+   // appears so a paused scroll can never superimpose the two texts.
+   const expand=cue(.18,.46),half=mix(75,230,expand),radius=mix(38,24,expand);
+   box(-460,-half,920,2*half,radius,'#171627');
+   box(-460,-half,920,2*half,radius,'#c4b8ff88',1-table,true);
+   sceneOpacity=1-cue(.2,.39);
+   label(typed,-405,12,36,'left','#fff');
+   box(-401+ctx.measureText(typed).width,-25,3,45,1,'#b7a7ff');
+   box(326,-42,84,84,25,'#cbc1ff');
+   label('↑',368,15,47,'center','#171627');
+   sceneOpacity=cue(.40,.68);
+   if(!sceneOpacity){ctx.globalAlpha=1;return}
+   // The panel is full height before the labels become legible.
+   ctx.translate(0,6*(1-sceneOpacity));
   }
   // The second and third slides fan out behind the original chart.
   const scale=1-.39*spread-.13*clear;
@@ -14642,7 +14660,7 @@ function createHomeCinema(stage,chapterCount){
   box(-460,-230,920,460,24,surface,paper);
   box(-460,-230,920,460,24,'#ffffff50',paper,true);
   label('Regional sales',-400,-155,38);
-  label('Excel · CSV · web review',-400,-127,19,'left','#beaaff',1-plot);
+  label('USD millions',-400,-127,19,'left','#beaaff',1-plot);
   label('Revenue',36+plot*214,-155,22,'right','#c9ccff');
   label('Cost',390,-155,22,'right','#ddd8ef');
   colors.forEach((color,i)=>box(125+i*6,-171,6,16,1,color,plot));
@@ -14669,15 +14687,15 @@ function createHomeCinema(stage,chapterCount){
    label(cost,mix(390,x+cost*3.56+53,plot),y+2+13*plot,28-8*plot,'right','#d3cfea',alpha);
   });
   // Read the caption from the highlighted row, using its sorted position.
-  const hover=ramp(2.45,2.7)-ramp(3.27,3.55);
   if(hover>0){
    const pos=ramp(2.72,3.25)*3,rank=Math.round(pos);
    const index=rows.findIndex(row=>row[3]===rank);
    const [region,value,cost]=rows[index],accent=colors[index];
-   box(-433,-107+rank*78,863,68,12,accent,.15*hover);
-   box(-357,242,714,70,18,'#171627',hover);
-   box(-357,242,714,70,18,accent,hover,true);
-   label(region+'   ·   Revenue '+value+'   ·   Cost '+cost,0,288,31,'center',accent,hover);
+   // Glide between the rows. Switch only the readout at the midpoint.
+   const highlight=-107+pos*78;
+   box(-433,highlight,863,68,12,accent,.15*hover);
+   box(-434,highlight+8,4,52,2,accent,hover);
+   label(region+'   ·   Revenue '+value+'   ·   Cost '+cost,0,280,portrait?34:28,'center',accent,hover);
    ctx.save();ctx.translate(-135+Math.sin(pos)*40,-81+pos*78);
    ctx.globalAlpha=hover;ctx.fillStyle='#fff';ctx.strokeStyle='#171627';ctx.lineWidth=3;
    const cursor=new Path2D('M0 0 L1 42 L12 31 L22 50 L31 45 L21 27 L38 26 Z');
@@ -14697,22 +14715,31 @@ function createHomeCinema(stage,chapterCount){
   // Both decorative pointers follow scroll, not a live collaboration session.
   const team=ramp(4.30,4.59)-ramp(5.29,5.58);
   if(team>0){
-   const together=ramp(4.60,5.04),reach=ramp(4.35,5.29);
+   const reach=ramp(4.35,5.29);
    const cursor=(name,x,y,ink)=>{
     ctx.save();ctx.translate(x,y);ctx.globalAlpha=team;
     ctx.lineWidth=3;ctx.strokeStyle='#10101c';ctx.fillStyle=ink;
     const arrow=new Path2D('M0 0 L3 44 L15 32 L32 31 Z');
     ctx.stroke(arrow);ctx.fill(arrow);
-    const badge=name+' (example)';
-    ctx.font='500 '+(portrait?28:24)+'px system-ui,sans-serif';
-    box(18,31,ctx.measureText(badge).width+28,46,12,ink,team);
-    label(badge,32,62,24,'left','#121323',team);
+    const badge=name+' (example)',font=portrait?27:21;
+    ctx.font='500 '+(portrait?font*1.16:font)+'px system-ui,sans-serif';
+    const width=ctx.measureText(badge).width+30;
+    const side=name==='Analyst'?-width-8:32;
+    const limit=w/(2*size*zoom)-18;
+    const left=Math.min(limit-x-width,Math.max(-limit-x,side));
+    ctx.lineWidth=1.6;
+    box(left,32,width,48,14,'#101017',team);
+    box(left,32,width,48,14,ink,team*.7,true);
+    label(badge,left+15,56+font*.36,font,'left',ink,team);
     ctx.restore();
    };
-   cursor('Analyst',-290+90*reach+32*Math.sin(Math.PI*reach),-128+88*reach,'#8cdbff');
-   cursor('Reviewer',mix(portrait?22:394,74,together),mix(portrait?290:-46,50,together)-57*Math.sin(Math.PI*together)+30*ramp(5.04,5.32),'#ffadd4');
+   // Follow the outer edges of the centre slide, leaving the figures clear.
+   const edge=445*scale,base=222*scale+12*spread;
+   const sway=24*Math.sin(Math.PI*reach);
+   cursor('Analyst',-edge+mix(58,138,reach),portrait?-base-82:base-6+sway,'#8cdbff');
+   cursor('Reviewer',edge-mix(92,34,reach),portrait?base+8:base-4+sway,'#ffadd4');
   }
-  if(!portrait)label('01    /    03',0,216,22,'center','#c8baff',spread);
+  if(!portrait)label('01    /    03',0,216,22,'center','#c8baff',spread*(1-team));
   ctx.globalAlpha=1;
  };
 }
@@ -14722,21 +14749,21 @@ function initHomeScrollStory(){
  const stage=sequence.querySelector('.home-scroll-stage');
 
  const description=$('homeScrollDescription');
- const titles=['Start with an idea','Bring your data','Edit and inspect','Build a report','Recreate a chart','Review source and basis','Refresh native PowerPoint','Review meeting changes','Answer live questions','Remake the live chart','Show an audience view','Keep a follow-up','Export the slides'];
+ const titles=['Start with an idea','Bring your data','Move the bars','Build a report','Recreate a chart','Check the source','Update PowerPoint','Apply meeting notes','Answer live questions','Switch the metric','Choose what to show','Keep a follow-up','Export the slides'];
  const descriptions=[
-  'Describe your comparison in the invited AI workspace · type or use optional local dictation on compatible browsers',
-  'Import a spreadsheet or review selected online sources to create editable charts',
-  'Reorder the bars with their values attached, then inspect linked chart labels',
-  'Build or refresh two reviewed Excel charts and their exact table together; invited shared workspace (hosted only; illustrative roles).',
-  'Trace bars or lines by hand, then check the estimated values',
-  'Match each value to its worksheet, period and units before you apply it',
-  'Approve a separate copy. Compare stored values read-only; reuse mapping labels with fresh review.',
-  'Approve each title edit from your notes, then approve the separate copy',
-  'Check the answer against a reviewed local Excel worksheet before you show it',
-  'Switch a linked chart from revenue to profit without changing the original slide',
-  'Review and approve what appears on the same-device audience display',
-  'Keep a breakdown, reattach the workbook and review it for a new editable chart or table',
-  'Save a PowerPoint or PDF, or export a slide as PNG or SVG'
+  'Ask Chartform AI by typing or using local dictation where available',
+  'Import a spreadsheet or review data from the web',
+  'In Studio, drag to reorder and hover to see the numbers',
+  'Review slides together in an invite-only hosted workspace',
+  'Trace a chart by hand, then check the estimated values',
+  'Check the worksheet, year and units behind each figure',
+  'Compare the old and new values, then approve a separate copy',
+  'Review each title change before saving a separate copy',
+  'Look up an answer in a reviewed local Excel worksheet',
+  'Go from revenue to profit while the original slide stays intact',
+  'Approve the answer before it appears on the same-device audience display',
+  'Reattach the workbook and review the figures for a new chart or table',
+  'Save the deck as PowerPoint or PDF, or a slide as PNG or SVG'
  ];
  // Canvas is decorative. Give each keyboard stop its own reading-order
  // description, including facts that would otherwise exist only as pixels.
@@ -14744,7 +14771,7 @@ function initHomeScrollStory(){
   'Compare regional sales and costs',
   'Revenue and cost by region. North 120 and 80, South 90 and 60, West 150 and 95, East 110 and 75.',
   'West moves to the top with its original revenue of 150 and cost of 95.',
-  'Three slides, 470 total revenue and 310 total cost. Build or atomically refresh two reviewed Excel charts and their exact table. Analyst and Reviewer are illustrative hosted roles.',
+  'Three slides, 470 total revenue and 310 total cost. Build or refresh two reviewed Excel charts and their exact table together. Analyst and Reviewer are illustrative hosted roles.',
   'Manual trace of four bars. Values are approximate and need review.',
   'Regional results.xlsx, FY2026. Confirm North revenue of 120 in USD millions.',
   'Proposed North revenue change from 120 to 130 in a separate copy. Compare native versions read-only using stored values; reuse mapping labels only, with fresh review.',
@@ -14765,7 +14792,22 @@ function initHomeScrollStory(){
  // Each rail button targets the settled part of a scene so the preview is fully visible on arrival.
  const stops=titles.map((label,index)=>{
   const button=document.createElement('button');
-  button.type='button';button.setAttribute('aria-label',label);button.title=label;
+  button.type='button';button.setAttribute('aria-label',label);
+  // A shared label above the rail stays within the screen at either end.
+  const hint=()=>rail.dataset.hint=label;
+  const clear=()=>delete rail.dataset.hint;
+  button.onpointerenter=e=>{if(e.pointerType==='mouse')hint()};
+  button.onpointerleave=clear;
+  button.onfocus=()=>{if(button.matches(':focus-visible'))hint()};
+  button.onblur=clear;
+  button.onkeydown=e=>{
+   const target={ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:titles.length-1}[e.key];
+   if(e.key==='Escape'){clear();return}
+   if(!Number.isInteger(target)||e.altKey||e.ctrlKey||e.metaKey)return;
+   e.preventDefault();
+   const stop=stops[Math.max(0,Math.min(target,titles.length-1))];
+   stop.focus({preventScroll:true});stop.click();
+  };
   button.setAttribute('aria-description',alternatives[index]);
   button.onclick=()=>{
    if(!cinema||compact.matches||reduced.matches){manual=index;render();return;}
@@ -14805,6 +14847,16 @@ function initHomeScrollStory(){
   if(progress===previous)return;
   previous=progress;
   stage.style.setProperty('--story-progress',progress.toFixed(4));
+  // A reversible transition driven entirely by the scroll position.
+  // No queued entrance animations when the user scrubs or changes direction.
+  const local=progress*scenes.length-next;
+  const edge=still?1:Math.min(1,next?local/.19:1,next<scenes.length-1?(1-local)/.15:1);
+  const fade=1-edge*edge*(3-2*edge);
+  const offset=fade*(local<.5?8:-8);
+  title.style.opacity=String(1-.46*fade);
+  title.style.translate='0 '+offset+'px';
+  description.style.opacity=String(1-.62*fade);
+  description.style.translate='0 '+(offset*1.4)+'px';
   if(next!==chapter){
    chapter=next;
    // Pair a plain verb with the same italic emphasis as the opening headline.
@@ -14812,11 +14864,11 @@ function initHomeScrollStory(){
    em.textContent=words.pop();
    title.replaceChildren(words.join(' ')+' ',em);
    description.textContent=descriptions[next];
-   counter.textContent=String(next+1).padStart(2,'0')+' / '+String(titles.length).padStart(2,'0')+'    ·    Idea to presentation';
+   const phase=next<4?'Create':next<8?'Review':next<11?'Present':'Share';
+   counter.textContent=phase+'   /   '+String(next+1).padStart(2,'0')+' of '+titles.length;
    stops.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===next)));
    scenes.forEach((scene,i)=>{scene.toggleAttribute('data-active',i===next);});
    preview.inert=scenes[next]!==preview;
-   if(!still&&title.animate)for(const el of [title,description])el.animate([{opacity:.25,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
    sequence.dataset.chapter=String(next);
   }
  };
@@ -14834,6 +14886,20 @@ function initHomeShowcase(){
  initHomeMotion();
  chooseHomeDemo('report');
  initHomeScrollStory();
+ // Keep links immediately accessible. Additional format guidance also
+ // remains readable if JavaScript is unavailable.
+ for(const panel of document.querySelectorAll('#homeView [data-faq-more]')){
+  const toggle=document.createElement('button');
+  toggle.type='button';toggle.className='faq-more';
+  toggle.setAttribute('aria-controls',panel.id);
+  const set=open=>{
+   panel.hidden=!open;
+   toggle.setAttribute('aria-expanded',String(open));
+   toggle.textContent=open?'Hide details':panel.dataset.faqMore;
+  };
+  toggle.onclick=()=>set(panel.hidden);
+  panel.before(toggle);set(false);
+ }
 
 }
 function templateKeywords(type){
