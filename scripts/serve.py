@@ -113,6 +113,8 @@ ASSETS = {
             "presenter-extrema.js",
             "presenter-breakdown.js",
             "presenter-answer-ui.js",
+            "presenter-linked-metric-only.js",
+            "presenter-linked-metric-ui.js",
             "presenter-source-registry.js",
             "presenter-cross-workbook-comparison.js",
             "presenter-cross-workbook-categories.js",
