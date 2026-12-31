@@ -18,6 +18,11 @@ function fake({availability='available',getter=true,secure=true,active=true,gest
 }
 const result=(transcript='Hey Chartform, change this chart',isFinal=true)=>({resultIndex:0,results:[Object.assign([{transcript,confidence:.99}],{isFinal})]});
 (async()=>{let pass=0;const test=async(name,fn)=>{await fn();pass++;console.log('PASS',name)};
+await test('browser preferred language canonicalization only',()=>{
+ for(const [languages,language,want] of [[['en-in','en-US'],'en-GB','en-IN'],[['hi-IN','en-US'],'en-US','hi-IN'],[['fr-CA'],'en-US','fr-CA'],[['not a locale','de-de'],'en-GB','de-DE'],[[],'en-gb','en-GB'],[['invalid locale'],undefined,''],[null,'','']]){
+  assert.equal(S.preferredLanguage(languages,language),want);
+ }
+});
 await test('static local interface capability is side effect free',()=>{
  const f=fake();let invoked=0;
  class Supported{constructor(){invoked++;throw Error('constructor')}static available(){invoked++;throw Error('probe')}static install(){invoked++;throw Error('install')}get processLocally(){invoked++;return true}set processLocally(v){invoked++}}

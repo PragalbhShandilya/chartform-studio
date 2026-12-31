@@ -3,6 +3,14 @@
 'use strict';
 const stateOf=(status,language='',text='',canPrepare=false)=>Object.freeze({status,language,transcript:status==='review'?text:'',canPrepare,canStart:status==='ready',canStop:status==='starting'||status==='listening',canReview:status==='review',typedFallback:true});
 const locale=x=>{if(typeof x!=='string'||x.length>35)return false;try{return Intl.getCanonicalLocales(x).length===1&&Intl.getCanonicalLocales(x)[0]===x}catch{return false}};
+// Browser preference only, not speech-language detection. Never probe/install here.
+function preferredLanguage(languages,language){
+ const choices=Array.isArray(languages)?languages.slice(0,32):[];choices.push(language);
+ for(const value of choices){if(typeof value!=='string'||value.length>35)continue;
+  try{const normalized=Intl.getCanonicalLocales(value);if(normalized.length===1&&locale(normalized[0]))return normalized[0]}catch{}
+ }
+ return '';
+}
 function localInterface(C){try{const d=Object.getOwnPropertyDescriptor(C?.prototype,'processLocally');return typeof C==='function'&&typeof d?.get==='function'&&typeof d?.set==='function'&&typeof C.available==='function'}catch{return false}}
 // Static interface shape only: never construct a recognizer, probe availability,
 // install a pack, or ask for microphone access from this check.
@@ -86,5 +94,5 @@ function create({SpeechRecognition:C,secureContext=false,current=()=>false,userA
  }
  return Object.freeze({probe,prepare,start,stop:requestStop,cancel,snapshot:()=>state,takeTranscript});
 }
-const api=Object.freeze({create,supportsLocal});if(typeof module==='object'&&module.exports)module.exports=api;else root.ChartformPresenterLocalSpeech=api;
+const api=Object.freeze({create,supportsLocal,preferredLanguage});if(typeof module==='object'&&module.exports)module.exports=api;else root.ChartformPresenterLocalSpeech=api;
 })(globalThis);

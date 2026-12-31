@@ -11286,13 +11286,13 @@ function showNeighbor(direction){return showOrder[showOrder.indexOf(showing)+dir
 function showProject(index){return showScopedProjects?showScopedProjects.get(index):slideDeck[index]?.project}
 // The typed command owns only this presenter's private rendering snapshot.
 let showCommandSession=null,showCommandFrame=0,showVoiceSession=null,showLinkedTypeDraft=null,showLinkedTypeShown=null;
-// Locale preference is only for this open native presentation, never consent/readiness.
-let showVoiceLocale='',showVoiceClockStart=null,showVoiceClockFrame=0,showVoiceClockSeconds=-1;
+// Browser preference selects language, never consent or readiness.
+let showVoiceClockStart=null,showVoiceClockFrame=0,showVoiceClockSeconds=-1;
 const showCommandPrompt='Temporary changes only · Try “Switch to a line chart”';
 function clearShowCommand(exit=false){
  clearLinkedTypeReview();clearLinkedTypeAudience();showCommandSession?.linkedType?.close();globalThis.ChartformPresenterLinkedMetricUI?.clear();
  if(exit)globalThis.ChartformPresenterAudienceUI?.retire();else globalThis.ChartformPresenterAudienceUI?.invalidate();
- clearShowVoice(true,exit);globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();
+ clearShowVoice(true);globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();
  if(exit)globalThis.ChartformPresenterMetricUI?.close();else globalThis.ChartformPresenterMetricUI?.retire();
  if(showCommandFrame)cancelAnimationFrame(showCommandFrame);showCommandFrame=0;showCommandSession=null;
  $('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');$('showCommandToggle').removeAttribute('data-temporary');$('showCommandToggle').title='Temporary chart command';
@@ -11310,7 +11310,8 @@ const showVoiceMessages={
  checking:'Checking local recognition support only…',
  ready:'Browser reports local speech ready.',
  'local-unsupported':'Local speech is not supported in this browser.',
- 'language-required':'Choose a speech language first.',
+ 'language-required':'No browser language is available. You can still type.',
+ 'language-changed':'Browser language changed. Check support again.',
  'language-pack-required':'Local language not ready. Preparing may download the selected browser language pack.',
  'preparing-language':'Preparing local language… No microphone is used. The browser may continue downloading after Cancel.',
  'language-pack-prepare-failed':'Language preparation did not complete. Check support again or type instead.',
@@ -11349,9 +11350,9 @@ function replaceableCommand(session){
  session.dictationTicket=null;
  return null;
 }
-function showVoiceOwnerCurrent(owner){return showVoiceSession===owner&&showCommandSession===owner.command&&owner.draft===$('showCommandInput').value&&owner.language===$('showVoiceLanguage').value&&commandScopeCurrent(owner.command)&&!$('showCommandPanel').hidden&&$('showVoicePanel').open&&document.visibilityState==='visible'}
+function showVoiceOwnerCurrent(owner){return showVoiceSession===owner&&showCommandSession===owner.command&&owner.draft===$('showCommandInput').value&&owner.language===showVoicePreferredLanguage()&&commandScopeCurrent(owner.command)&&!$('showCommandPanel').hidden&&$('showVoicePanel').open&&document.visibilityState==='visible'}
 function voiceDraftPrefix(draft){return draft+(/\S$/.test(draft)?' ':'')}
-const showVoiceLocaleAllowed=v=>['en-IN','en-US','en-GB','hi-IN'].includes(v);
+const showVoicePreferredLanguage=()=>ChartformPresenterLocalSpeech.preferredLanguage(navigator.languages,navigator.language);
 function stopShowVoiceClock(reset=true){
  if(showVoiceClockFrame)cancelAnimationFrame(showVoiceClockFrame);showVoiceClockFrame=0;
  if(reset){showVoiceClockStart=null;showVoiceClockSeconds=-1;$('showVoiceElapsed').textContent='0:00 / 0:12';}
@@ -11371,12 +11372,12 @@ function syncShowVoiceClock(status){
 function paintShowVoice(state){
  const focused=document.activeElement;
  if(state.status==='idle'&&$('showVoicePanel').open&&!ChartformPresenterLocalSpeech.supportsLocal({SpeechRecognition:window.SpeechRecognition,secureContext:window.isSecureContext}))state={...state,status:'local-unsupported'};
- const unsupported=state.status==='local-unsupported';
+ const language=showVoicePreferredLanguage(),unsupported=state.status==='local-unsupported';
+ $('showVoiceLanguage').textContent=language?'Browser language: '+language:'No browser language';
  const active=['starting','listening','stopping'].includes(state.status),ready=state.canStart===true,review=state.canReview===true,preparing=state.status==='preparing-language',prepare=state.canPrepare===true;
  $('showVoiceStatus').textContent=state.status==='language-pack-required'&&!prepare?'Local language is not ready, and browser preparation is unavailable. Use typing.':showVoiceMessages[state.status]||'Local speech unavailable. Use typing.';
  $('showVoicePrepare').hidden=!prepare;$('showVoicePrepare').disabled=!prepare;
  $('showVoicePanel').dataset.phase=state.status;syncShowVoiceClock(state.status);
- if(state.status==='idle'&&showVoiceLocale&&$('showVoiceLanguage').value===showVoiceLocale)$('showVoiceStatus').textContent='Language remembered for this presentation. Check local speech before speaking.';
  $('showVoiceCheck').textContent=ready?'Check again':'Check local speech';
  $('showVoiceSetup').hidden=unsupported||active||review;
  $('showVoiceBack').hidden=!unsupported;
@@ -11386,7 +11387,7 @@ function paintShowVoice(state){
  $('showVoiceCancel').hidden=!(active||ready||review||preparing||state.status==='checking');
  $('showVoiceUse').hidden=!review;
  $('showVoiceLabel').textContent=active?({starting:'Voice input · Starting',listening:'Voice input · Listening locally',stopping:'Voice input · Stopping'})[state.status]:'Voice input (local)';
- $('showVoiceLanguage').disabled=active||preparing;$('showVoiceCheck').disabled=active||preparing||state.status==='checking';
+ $('showVoiceCheck').disabled=!language||active||preparing||state.status==='checking';
  $('showVoiceConsent').disabled=!ready;if(!ready){$('showVoiceConsent').checked=false;if(showVoiceSession)showVoiceSession.consent=false;}
  $('showVoiceStart').disabled=!ready||!$('showVoiceConsent').checked||showVoiceSession?.consent!==true;$('showVoiceStop').disabled=!state.canStop;$('showVoiceCancel').disabled=!(active||ready||review||preparing||state.status==='checking');
  $('showVoiceReview').hidden=!review;$('showVoiceTranscript').textContent=review?state.transcript:'';
@@ -11399,10 +11400,9 @@ function paintShowVoice(state){
  // status. Never shift focus onto Run, Speak or Use automatically.
  if($('showVoicePanel').open&&$('showVoicePanel').contains(focused)&&focused.closest('[hidden]'))$('showVoiceStatus').focus();
 }
-function clearShowVoice(close=true,forgetLanguage=false){
+function clearShowVoice(close=true){
  const old=showVoiceSession;showVoiceSession=null;old?.adapter.cancel();stopShowVoiceClock();
- if(forgetLanguage)showVoiceLocale='';
- if(close){$('showVoicePanel').open=false;$('showVoiceLanguage').value=showVoiceLocale;}
+ if(close)$('showVoicePanel').open=false;
  $('showVoiceConsent').checked=false;paintShowVoice({status:'idle',canStart:false,canStop:false,canReview:false,transcript:''});
 }
 $('showVoicePanel').addEventListener('toggle',()=>{if(!$('showVoicePanel').open)clearShowVoice(false);else if(!showVoiceSession)paintShowVoice({status:'idle',canStart:false,canStop:false,canReview:false,transcript:''})});
@@ -11416,14 +11416,12 @@ $('showVoicePanel').addEventListener('keydown',event=>{
   event.preventDefault();event.stopPropagation();clearShowVoice();$('showVoiceHeading').focus({preventScroll:true});
  }
 });
-$('showVoiceLanguage').onchange=event=>{
- if(event instanceof Event&&event.isTrusted===true&&deckDialog.open&&!rehearsal&&commandRoute()&&document.visibilityState==='visible')showVoiceLocale=showVoiceLocaleAllowed($('showVoiceLanguage').value)?$('showVoiceLanguage').value:'';
- clearShowVoice(false);
-};
+window.addEventListener('languagechange',()=>{if($('showVoicePanel').open)clearChangedShowVoiceLanguage()});
+function clearChangedShowVoiceLanguage(){clearShowVoice(false);paintShowVoice({status:'language-changed',canStart:false,canStop:false,canReview:false,transcript:''})}
 $('showVoiceCheck').onclick=event=>{
  if(!(event instanceof Event)||event.isTrusted!==true)return;
  const command=showCommandSession;if(!command||!commandScopeCurrent(command)||$('showCommandPanel').hidden||!$('showVoicePanel').open||document.visibilityState!=='visible')return;
- const language=$('showVoiceLanguage').value;showVoiceLocale=showVoiceLocaleAllowed(language)?language:'';clearShowVoice(false);
+ const language=showVoicePreferredLanguage();if(!language)return;clearShowVoice(false);
  const owner={command,language,replace:replaceableCommand(command),draft:$('showCommandInput').value,adapter:null,consent:false};showVoiceSession=owner;
  owner.adapter=ChartformPresenterLocalSpeech.create({SpeechRecognition:window.SpeechRecognition,secureContext:window.isSecureContext,current:()=>showVoiceOwnerCurrent(owner),userActivation:()=>navigator.userActivation?.isActive===true,onChange:state=>{if(showVoiceSession===owner)paintShowVoice(state)}});
  owner.adapter.probe(language);
@@ -11449,13 +11447,14 @@ $('showVoiceUse').onclick=event=>{const owner=showVoiceSession;if(!(event instan
  input.focus({preventScroll:true});input.setSelectionRange(prefix.length,input.value.length);
  $('showCommandStatus').textContent='Check your command, then press Enter to run it.';
 };
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')clearShowVoice(true,true)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')clearShowVoice(true)});
 function commandAllowed(project=showCommandMaster()){
  return !rehearsal&&commandRoute()&&!!project&&slideDeck[showing]?.project===project&&!slideDeck[showing].roomId&&!nativeSummaryProject(project)&&(ChartformPresenterChartCommand.eligible(project)||ChartformPresenterChartCommand.dataOnly(project));
 }
 function watchShowCommand(session){
  if(showCommandSession!==session)return;
  if(!commandScopeCurrent(session)){clearShowCommand(true);if(deckDialog.open)deckDialog.close();return}
+ if(showVoiceSession&&showVoiceSession.language!==showVoicePreferredLanguage())clearChangedShowVoiceLanguage();
  checkLinkedTypeReview();globalThis.ChartformPresenterMetricUI?.check();globalThis.ChartformPresenterLinkedMetricUI?.check();globalThis.ChartformPresenterAnswerUI?.sync?.();if(showCommandSession!==session||!deckDialog.open)return;
  showCommandFrame=requestAnimationFrame(()=>watchShowCommand(session));
 }
@@ -11649,7 +11648,7 @@ deckDialog.addEventListener('cancel',event=>{if(event.target===deckDialog){globa
 function leaveRehearsalPage(){if(!rehearsal)return;clearRehearsal();if(deckDialog.open)deckDialog.close()}
 window.addEventListener('pagehide',leaveRehearsalPage);
 window.addEventListener('hashchange',leaveRehearsalPage);
-window.addEventListener('hashchange',()=>{if(showCommandSession||globalThis.ChartformPresenterMetricUI?.hasAttachment()){clearShowCommand(true);if(deckDialog.open)deckDialog.close()}else clearShowVoice(true,true)});
+window.addEventListener('hashchange',()=>{if(showCommandSession||globalThis.ChartformPresenterMetricUI?.hasAttachment()){clearShowCommand(true);if(deckDialog.open)deckDialog.close()}else clearShowVoice(true)});
 window.addEventListener('pagehide',()=>clearShowCommand(true));
 let showFullscreen=false;
 $('showFull').onclick=async()=>{
@@ -15249,7 +15248,7 @@ window.addEventListener('beforeunload',event=>{persistStudioRecovery();if(datase
 // The native event path retains the review dialog even if a target handler
 // synchronously retires the selected checkbox before document bubbling.
 const recoveryEventWithin=(event,selector)=>!!event.target?.closest?.(selector)||!!event.composedPath?.().some(node=>node.matches?.(selector));
-const longPivotReviewEvent=event=>recoveryEventWithin(event,'#longPivotDialog,#openLongPivot,#undoLongPivot,#longPivotRefreshDialog,#openLongPivotRefresh,#longPivotBatchDialog,#openLongPivotBatch,#undoLongPivotBatch,#wideReportDialog,#openWideReport,#wideRefreshDialog,#openWideRefresh,#snapshotCoverageDialog,#openSnapshotCoverage,#executiveSummaryDialog,#openExecutiveSummaryDraft,#calculatedSummaryDialog,#openCalculatedSummaryDraft,#calculatedSourceCoverageDialog,#openCalculatedSourceCoverage,#mixedSnapshotCoverageDialog,#openMixedSnapshotCoverage,#quantityPriceReviewDialog,#openQuantityPriceReview,#quantityPriceChartDialog,#openQuantityPriceChart,#sameUnitRatioReviewDialog,#openSameUnitRatioReview,#sameUnitRatioChartDialog,#openSameUnitRatioChart,#quantityPriceRefreshDialog,#openQuantityPriceRefresh,#sameUnitRatioRefreshDialog,#openSameUnitRatioRefresh,#nativeQuantityPriceSource,#refreshPptxNativeQuantityPrice,#nativeRawRatioSource,#refreshPptxNativeRawRatio,#nativeWorkbookMeetingTitle,#refreshPptxWorkbookMeetingTitle,#meetingRefreshReview,#reviewPptxMeetingPlan,#meetingNativeCopyReview,#copyPptxMeetingPlan,#pptxTwoNotesReview,#comparePptxTwoNotes,#pptxTwoWorkbookMeetingCopy,#copyPptxTwoWorkbookMeeting,#pptxNativeChartTablePair,#refreshPptxNativeChartTable,#pptxReportVariants,#createPptxReportVariants,#tracePrinted,#tracePrintedMode,.conversation-voice-shell,#studioChartTableReconcileDialog,#openChartTableReconcile,#studioChartTableRefreshDialog,#openChartTableRefresh,#studioChartTableXlsxRefreshDialog,#openChartTableXlsxRefresh,#undoChartTableRefresh,#redoChartTableRefresh,#findTool input,#findTool [data-ctr-finder],#presentationPreflight,#presentOptions,#showAnswerKeep,#openPresenterFollowUp,#presenterFollowUpDialog,#undoPresenterFollowUp,#redoPresenterFollowUp');
+const longPivotReviewEvent=event=>recoveryEventWithin(event,'#longPivotDialog,#openLongPivot,#undoLongPivot,#longPivotRefreshDialog,#openLongPivotRefresh,#longPivotBatchDialog,#openLongPivotBatch,#undoLongPivotBatch,#wideReportDialog,#openWideReport,#wideRefreshDialog,#openWideRefresh,#snapshotCoverageDialog,#openSnapshotCoverage,#executiveSummaryDialog,#openExecutiveSummaryDraft,#calculatedSummaryDialog,#openCalculatedSummaryDraft,#calculatedSourceCoverageDialog,#openCalculatedSourceCoverage,#mixedSnapshotCoverageDialog,#openMixedSnapshotCoverage,#quantityPriceReviewDialog,#openQuantityPriceReview,#quantityPriceChartDialog,#openQuantityPriceChart,#sameUnitRatioReviewDialog,#openSameUnitRatioReview,#sameUnitRatioChartDialog,#openSameUnitRatioChart,#quantityPriceRefreshDialog,#openQuantityPriceRefresh,#sameUnitRatioRefreshDialog,#openSameUnitRatioRefresh,#nativeQuantityPriceSource,#refreshPptxNativeQuantityPrice,#nativeRawRatioSource,#refreshPptxNativeRawRatio,#nativeWorkbookMeetingTitle,#refreshPptxWorkbookMeetingTitle,#meetingRefreshReview,#reviewPptxMeetingPlan,#meetingNativeCopyReview,#copyPptxMeetingPlan,#pptxTwoNotesReview,#comparePptxTwoNotes,#pptxTwoWorkbookMeetingCopy,#copyPptxTwoWorkbookMeeting,#pptxNativeChartTablePair,#refreshPptxNativeChartTable,#pptxReportVariants,#createPptxReportVariants,#tracePrinted,#tracePrintedMode,.conversation-voice-shell,#introPrompt,#finishPrompt,#studioChartTableReconcileDialog,#openChartTableReconcile,#studioChartTableRefreshDialog,#openChartTableRefresh,#studioChartTableXlsxRefreshDialog,#openChartTableXlsxRefresh,#undoChartTableRefresh,#redoChartTableRefresh,#findTool input,#findTool [data-ctr-finder],#presentationPreflight,#presentOptions,#showAnswerKeep,#openPresenterFollowUp,#presenterFollowUpDialog,#undoPresenterFollowUp,#redoPresenterFollowUp');
 // Only a picker reached from the active printed-value workflow is read-only.
 const printedPickerRecoveryEvents=new WeakSet();
 for(const type of ['click','input','change'])document.addEventListener(type,event=>{if(traceSession?.printedActive&&recoveryEventWithin(event,'#loadImage,#imageFile'))printedPickerRecoveryEvents.add(event)},true);
@@ -18578,4 +18577,11 @@ document.addEventListener('DOMContentLoaded',()=>{
  const scope=()=>[location.hash,aiChatId,activeSlide,state];
  speech.mount({key:'ai',host:$('aiConversationVoiceHost'),input:$('aiPrompt'),scope,current:()=>location.hash==='#ai'&&!$('aiView').hidden&&!assistantRequest&&!$('deckShow').open});
  speech.mount({key:'studio',host:$('studioConversationVoiceHost'),input:$('prompt'),scope,current:()=>location.hash==='#studio'&&chatOpen&&!$('chatPanel').hidden&&!$('chatPanel').inert&&!assistantRequest&&!$('deckShow').open});
+ // Homepage dictation is the same private draft-only component. The existing
+ // submit handlers still own explicit navigation and any hosted AI request.
+ for(const key of ['intro','finish']){
+  const form=$(key+'Form'), input=$(key+'Prompt'), host=$(key+'ConversationVoiceHost');
+  speech.mount({key,host,input,scope:()=>[location.hash,form,$('homeView')],current:()=>!$('homeView').hidden&&!assistantRequest&&!$('deckShow').open&&!form.dataset.sending});
+ }
+
 });
