@@ -69,7 +69,17 @@ function crossWorkbookText(fragment,p){
 function crossWorkbookCategoryText(fragment,p){
  fragment.append(node('h2','Complete category comparison'),node('p','A · '+p.operandA.metric+' · '+p.operandA.period),node('p','B · '+p.operandB.metric+' · '+p.operandB.period),node('p',p.unit+' × '+p.scale+' · A worksheet order'),textTable(['Category','A exact','B exact','A − B'],p.rows.map(r=>[r.category,r.exactA,r.exactB,r.difference])),node('p','Mapped worksheet unit and scale · comparability declared by the presenter. Source truth and freshness not independently verified.'))
 }
-function draw(container,payload){const core=root.ChartformPresenterAudienceCore,p=core?.validate(payload)||core?.validateAdvanced?.(payload)||core?.validateScoped?.(payload)||core?.validateSeries?.(payload)||core?.validateGroupedBar?.(payload)||core?.validateCrossWorkbook?.(payload)||core?.validateCrossWorkbookCategories?.(payload);container.replaceChildren();if(!p){container.append(node('p','Audience is blank.'));return false}
+function linkedTemporaryText(fragment,p,core){
+ fragment.append(node('h2',p.title||p.measure));if(p.subtitle)fragment.append(node('p',p.subtitle));
+ fragment.append(node('p',[p.categoryAxis||p.category,p.valueAxis||p.measure].join(' · ')));
+ fragment.append(node('p',p.mode==='type-only'?'Temporary chart type · stored chart values; original workbook not rechecked.':'Temporary metric · reviewed original local worksheet, declared mapped basis. Source truth and freshness not independently verified.'));
+ const g=core.plotLinkedTemporary(p);if(g){const chart=svg('svg',{viewBox:`0 0 ${g.width} ${g.height}`,role:'img','aria-label':'Reviewed temporary '+p.type+' chart in category order; exact table below','data-audience-plot':'linked-temporary-'+p.type});chart.append(svg('line',{x1:g.left,y1:g.zero,x2:g.right,y2:g.zero,stroke:'#9ca9bd','stroke-width':1.5,'data-zero-baseline':''}));
+ if(p.type==='line'){chart.append(svg('polyline',{points:g.points.map(o=>`${o.x},${o.y}`).join(' '),fill:'none',stroke:'#36c4bc','stroke-width':2}));g.points.forEach((o,i)=>{const group=svg('g',{'data-audience-index':i});group.append(svg('circle',{cx:o.x,cy:o.y,r:4,fill:'#36c4bc'}),svg('text',{x:o.x,y:g.bottom+18,'text-anchor':'middle',fill:'#dce4ef','font-size':11},p.rows[i].label));chart.append(group)})}
+ else g.bars.forEach((b,i)=>{const group=svg('g',{'data-audience-index':i});if(b.zero)group.append(svg('line',{x1:b.center-6,y1:g.zero,x2:b.center+6,y2:g.zero,stroke:'#36c4bc','stroke-width':2,'data-zero-mark':''}));else group.append(svg('rect',{x:b.x,y:b.y,width:b.width,height:b.height,fill:b.sign==='negative'?'#d58d65':'#36c4bc'}));group.append(svg('text',{x:b.center,y:g.bottom+18,'text-anchor':'middle',fill:'#dce4ef','font-size':11},p.rows[i].label));chart.append(group)});
+ fragment.append(chart)}else fragment.append(node('p','Exact table only · chart geometry would be unreliable.'));
+ fragment.append(textTable([p.category,p.measure],p.rows.map(r=>[r.label,r.exactValue])));
+}
+function draw(container,payload){const core=root.ChartformPresenterAudienceCore,p=core?.validate(payload)||core?.validateAdvanced?.(payload)||core?.validateScoped?.(payload)||core?.validateSeries?.(payload)||core?.validateGroupedBar?.(payload)||core?.validateCrossWorkbook?.(payload)||core?.validateCrossWorkbookCategories?.(payload)||core?.validateLinkedTemporary?.(payload);container.replaceChildren();if(!p){container.append(node('p','Audience is blank.'));return false}
  try{const fragment=document.createDocumentFragment();if(p.kind==='answer'){fragment.append(node('h2',p.measure+' · '+p.geography+' · '+p.period),node('strong',p.exactValue),node('p',p.unit+' × '+p.scale),node('p',p.basis==='mapped'?'Mapped worksheet basis · source truth not independently verified':'User-declared basis · source truth not independently verified'));}
  else if(p.kind==='comparison'||p.kind==='table'){advancedText(fragment,p)}
  else if(p.kind==='two-filter'||p.kind==='extremum'){scopedText(fragment,p)}
@@ -77,6 +87,7 @@ function draw(container,payload){const core=root.ChartformPresenterAudienceCore,
  else if(p.kind==='grouped-bar'){groupedBarText(fragment,p,core)}
  else if(p.kind==='cross-workbook-comparison'){crossWorkbookText(fragment,p)}
  else if(p.kind==='cross-workbook-category-comparison'){crossWorkbookCategoryText(fragment,p)}
+ else if(p.kind==='linked-temporary-chart'){linkedTemporaryText(fragment,p,core)}
  else{fragment.append(node('h2',p.title||p.measure));if(p.subtitle)fragment.append(node('p',p.subtitle));fragment.append(node('p',[p.categoryAxis||p.category,p.valueAxis||p.measure].join(' · ')));const plot=chart(p);if(plot)fragment.append(plot);else fragment.append(node('p','Exact table only · chart geometry would be unreliable.'));const table=node('table'),head=node('thead'),hr=node('tr');hr.append(node('th',p.category),node('th',p.measure));head.append(hr);table.append(head);const body=node('tbody');for(let i=0;i<p.labels.length;i++){const row=node('tr');row.append(node('td',p.labels[i]),node('td',String(p.values[i])));body.append(row)}table.append(body);fragment.append(table)}container.append(fragment);return true}catch{container.replaceChildren(node('p','Audience is blank.'));return false}
 }
 root.ChartformPresenterAudienceRender=Object.freeze({draw});

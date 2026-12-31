@@ -196,26 +196,86 @@ function projectCrossWorkbookCategories(r){try{
  const rows=[];for(const row of r.rows){if(!crossFields(row,['category','operandA','operandB','difference']))return null;rows.push({category:row.category,exactA:cell(row.operandA,0),exactB:cell(row.operandB,1),difference:row.difference})}
  return validateCrossWorkbookCategories({kind:'cross-workbook-category-comparison',operandA:a,operandB:b,unit:r.unit,scale:r.scale,basis:'mapped',order:r.order,rows});
  }catch{return null}}
+// Separate opt-in display-only linked temporary chart projection. The original
+// receipt/renderer/owner must be independently witnessed by a real host; these
+// functions establish consistency of a plain shape, not permission or freshness.
+const linkedWireKeys=['kind','mode','type','title','subtitle','category','measure','categoryAxis','valueAxis','rows'];
+const linkedTypes=new Set(['bar','line']),linkedModes=new Set(['type-only','source-metric']);
+const linkedText=(v,n,empty=false)=>text(v,n,empty)&&(v===''&&empty||/[^\p{White_Space}\p{M}\u2800]/u.test(v))&&!/[\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}]/u.test(v);
+const linkedLabel=v=>linkedText(v,120);
+function validateLinkedTemporary(p){try{
+ if(linkedProxy(p)||!crossFields(p,linkedWireKeys)||p.kind!=='linked-temporary-chart'||!linkedModes.has(p.mode)||!linkedTypes.has(p.type)||!linkedText(p.title,240,true)||!linkedText(p.subtitle,160,true)||!linkedLabel(p.category)||!linkedLabel(p.measure)||norm(p.category)===norm(p.measure)||!linkedText(p.categoryAxis,90,true)||!linkedText(p.valueAxis,90,true)||linkedProxy(p.rows)||!categoryArray(p.rows,2,10))return null;
+ const seen=new Set(),rows=[];for(const r of p.rows){if(linkedProxy(r)||!crossFields(r,operandKeys)||!linkedLabel(r.label)||seen.has(norm(r.label))||!decimal(r.exactValue))return null;seen.add(norm(r.label));rows.push(copyOperand(r))}
+ return Object.freeze({kind:p.kind,mode:p.mode,type:p.type,title:p.title,subtitle:p.subtitle,category:p.category,measure:p.measure,categoryAxis:p.categoryAxis,valueAxis:p.valueAxis,rows:Object.freeze(rows)});
+ }catch{return null}}
+const linkedProxy=common?require('node:util').types.isProxy:()=>false;
+function linkedSnapshot(o){let nodes=0,chars=0;const active=new Set();
+ function walk(v,depth){if(++nodes>50000||depth>40)throw Error('invalid linked graph');if(v===null||typeof v==='boolean')return v;if(typeof v==='string'){chars+=v.length;if(chars>1000000)throw Error('invalid linked graph');return v}if(typeof v==='number'){if(!Number.isFinite(v)||Object.is(v,-0))throw Error('invalid linked number');return v}
+ if(!v||typeof v!=='object'||linkedProxy(v)||active.has(v))throw Error('invalid linked graph');active.add(v);let out;
+ if(Array.isArray(v)){if(!categoryArray(v,0,50000))throw Error('invalid linked rows');out=Array.from({length:v.length},(_,i)=>walk(value(v,String(i)),depth+1))}
+ else{const ks=Reflect.ownKeys(v);if(Object.getPrototypeOf(v)!==Object.prototype||!ks.every(k=>typeof k==='string'&&crossOwn(v,k)))throw Error('invalid linked object');out=Object.fromEntries(ks.map(k=>[k,walk(value(v,k),depth+1)]))}
+ active.delete(v);return out
+ }return walk(o,0)}
+const linkedEq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function storedDecimal(v){if(!number(v))return null;const m=/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(String(v));if(!m)return null;const d=m[2]+(m[3]||''),i=m[2].length+Number(m[4]||0),raw=m[1]+(i<=0?'0.'+'0'.repeat(-i)+d:i>=d.length?d+'0'.repeat(i-d.length):d.slice(0,i)+'.'+d.slice(i));return decimal(raw)&&Object.is(exactPlotNumber(raw),v)?raw:null}
+const linkedFlags=(r,status)=>r.status===status&&r.canShow===false&&r.canApply===false&&r.canExport===false;
+function linkedMaster(m){return m&&typeof m==='object'&&linkedTypes.has(m.type)&&categoryArray(m.headers,2,2)&&categoryArray(m.rows,2,10)&&m.rows.every(r=>categoryArray(r,2,2))&&command?.dataOnly(m)&&!command?.eligible(m)}
+function linkedWire(v,mode,rows){return validateLinkedTemporary({kind:'linked-temporary-chart',mode,type:v.type,title:v.title,subtitle:v.subtitle,category:v.headers[0],measure:v.headers[1],categoryAxis:v.xTitle,valueAxis:v.yTitle,rows})}
+function projectLinkedType(master,receipt){try{
+ const m=linkedSnapshot(master),r=linkedSnapshot(receipt);
+ if(!linkedMaster(m)||!crossFields(r,['status','canShow','canApply','canExport','label','view'])||!linkedFlags(r,'temporary-linked-type-view')||!linkedTypes.has(r.view?.type)||r.label!==command.labels[r.view.type]||!linkedEq(r.view,{...m,type:r.view.type}))return null;
+ return linkedWire(r.view,'type-only',m.rows.map(([label,v])=>({label,exactValue:storedDecimal(v)})));
+ }catch{return null}}
+const linkedSourceDecimal=v=>decimal(v)&&v.replace(/[^0-9]/g,'').replace(/^0+|0+$/g,'').length<=15;
+const linkedRoles=['categoryCell','currentCell','targetCell','periodCell','unitCell','scaleCell'];
+function projectLinkedMetric(master,receipt){try{
+ const m=linkedSnapshot(master),r=linkedSnapshot(receipt);
+ if(!linkedMaster(m)||!crossFields(r,['status','canShow','canApply','canExport','view','proof'])||!linkedFlags(r,'temporary-linked-metric-view'))return null;
+ const n=m.rows.length,q=m.queryAudit,p=r.proof,src=p?.source,b=p?.basis,t=q.recipe.tableSources[0];
+ if(t.table!==0||q.inputRows!==n||q.usedRows!==n||q.groups.some(g=>g[1]!==1)||!crossFields(p,['source','rows','changed','basis','currentMetric','targetMetric','categoryHeader'])||!crossFields(src,['sha256','size','sheet','worksheetPart'])||src.sha256!==t.fingerprint||!Number.isSafeInteger(src.size)||src.size<22||src.size>2*1024*1024||!linkedText(src.sheet,31)||!linkedText(src.worksheetPart,160)||!/^xl\/worksheets\/[^/\\]+\.xml$/.test(src.worksheetPart)||!crossFields(b,['unit','scale','period','unitScaleMapped','completeDeclared'])||!units.has(b.unit)||!scales.has(b.scale)||!linkedText(b.period,160)||b.unitScaleMapped!==true||b.completeDeclared!==true||p.currentMetric!==m.headers[1]||p.categoryHeader!==m.headers[0]||![p.currentMetric,p.targetMetric,p.categoryHeader].every(linkedLabel)||new Set([p.currentMetric,p.targetMetric,p.categoryHeader].map(norm)).size!==3||!categoryArray(p.rows,n,n))return null;
+ const basisText=[b.unit+({1:'',1000:' thousands',1000000:' millions',1000000000:' billions'}[b.scale]),b.unit+' × '+b.scale];
+ if(m.xTitle&&m.xTitle!==p.categoryHeader||m.yTitle&&!basisText.includes(m.yTitle)||m.subtitle&&m.subtitle!==b.period)return null;
+ const seen=new Set(),rows=[],targetRows=[];let columns=null,changed=0;
+ for(let i=0;i<n;i++){const x=p.rows[i],[label,old]=m.rows[i];if(!crossFields(x,['category','currentValue','targetValue','targetNumber','worksheetRow',...linkedRoles])||x.category!==label||!linkedSourceDecimal(x.currentValue)||!linkedSourceDecimal(x.targetValue)||!number(x.targetNumber)||!Object.is(exactPlotNumber(x.currentValue),old)||!Object.is(exactPlotNumber(x.targetValue),x.targetNumber)||!Number.isSafeInteger(x.worksheetRow)||x.worksheetRow<2||x.worksheetRow>n+1||seen.has(x.worksheetRow))return null;
+ const prefixes=linkedRoles.map(k=>{const a=typeof x[k]==='string'&&/^(A[A-F]|[A-Z])([1-9]\d*)$/.exec(x[k]);if(!a||a[2]!==String(x.worksheetRow))throw Error('invalid linked cell');return a[1]});
+ if(new Set(prefixes).size!==linkedRoles.length||columns&&columns.some((v,j)=>v!==prefixes[j]))return null;columns=prefixes;seen.add(x.worksheetRow);if(!Object.is(old,x.targetNumber))changed++;rows.push({label,exactValue:x.targetValue});targetRows.push([label,x.targetNumber])
+ }
+ if(seen.size!==n||!changed||p.changed!==changed)return null;
+ const expected={...m,headers:[p.categoryHeader,p.targetMetric],rows:targetRows,title:p.targetMetric+' by '+p.categoryHeader,subtitle:b.period,xTitle:p.categoryHeader,yTitle:basisText[1],source:'Temporary local Excel view',sourceNote:'Separate reviewed local source evidence. Original chart and recipe unchanged.',queryAudit:{temporaryLinkedMetric:true},link:''};
+ if(!linkedEq(r.view,expected)||command.eligible(r.view)||command.dataOnly(r.view))return null;
+ return linkedWire(r.view,'source-metric',rows)
+ }catch{return null}}
+// Derive local geometry only from the approved sanitized table. Null means
+// keep the exact text table; do not attempt a different chart or invent marks.
+function plotLinkedTemporary(payload){try{
+ const p=validateLinkedTemporary(payload);if(!p)return null;
+ const plan=plotLiteralSeries({kind:'literal-series',measure:p.measure,geography:p.category,unit:'units',scale:1,basis:'declared',rows:p.rows});if(!plan)return null;
+ if(p.type==='line')return plan;
+ const {width,height,left,right,top,bottom,zero,points}=plan,barWidth=Math.min((right-left)/p.rows.length*.56,42),bars=points.map(({x,y},i)=>{
+ const v=sign(p.rows[i].exactValue),h=Math.abs(y-zero);if(v==='zero'?h!==0:v==='positive'?y>=zero:y<=zero)throw Error('inconsistent linked mark');return Object.freeze({center:x,x:x-barWidth/2,y:Math.min(y,zero),width:barWidth,height:h,zero:v==='zero',sign:v})});
+ if(!Number.isFinite(barWidth)||barWidth<=0||bars.some(b=>b.x<left||b.x+b.width>right||b.y<top||b.y+b.height>bottom+1e-9))return null;
+ return Object.freeze({width,height,left,right,top,bottom,zero,bars:Object.freeze(bars)})
+ }catch{return null}}
 const nonce=v=>typeof v==='string'&&/^[0-9a-f]{32,128}$/.test(v),time=v=>Number.isFinite(v)&&v>=0,origin=v=>{try{const u=new URL(v);return u.origin===v&&(u.protocol==='https:'||u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))}catch{return false}},peerOK=p=>!!p&&(typeof p==='object'||typeof p==='function');
 const event=(e,o,p)=>!!e&&e.origin===o&&e.source===p&&plain(e.data),message=(kind,child,token,seq,payload)=>Object.freeze({protocol,kind,child,token,seq,...(kind==='show'?{payload}: {})}),is=(d,kind,k)=>keys(d,k)&&d.protocol===protocol&&d.kind===kind;
 const helloKeys=['protocol','kind','child'],welcomeKeys=[...helloKeys,'token'],frameKeys=[...welcomeKeys,'seq'];
-function createOperator({origin:o,peer,token,current,now,advanced=false,scoped=false,series=false,groupedBar=false,crossWorkbook=false,crossWorkbookCategories=false}={}){
- if(!origin(o)||!peerOK(peer)||!nonce(token)||typeof current!=='function'||!time(now)||(typeof advanced!=='boolean'||typeof scoped!=='boolean'||typeof series!=='boolean'||typeof groupedBar!=='boolean'||typeof crossWorkbook!=='boolean'||typeof crossWorkbookCategories!=='boolean'))throw Error('Invalid audience operator binding');
+function createOperator({origin:o,peer,token,current,now,advanced=false,scoped=false,series=false,groupedBar=false,crossWorkbook=false,crossWorkbookCategories=false,linkedTemporary=false}={}){
+ if(!origin(o)||!peerOK(peer)||!nonce(token)||typeof current!=='function'||!time(now)||(typeof advanced!=='boolean'||typeof scoped!=='boolean'||typeof series!=='boolean'||typeof groupedBar!=='boolean'||typeof crossWorkbook!=='boolean'||typeof crossWorkbookCategories!=='boolean'||typeof linkedTemporary!=='boolean'))throw Error('Invalid audience operator binding');
  let state='waiting',child=null,seq=0,started=now,last=now,shown=null,preview=null;
  const clock=t=>time(t)&&t>=last&&(last=t,true),send=(k,p)=>message(k,child,token,++seq,p),live=w=>{try{return w!=null&&current()===w}catch{return false}},ready=t=>state==='ready'&&clock(t),blank=()=>{shown=null;preview=null;return send('clear')};
  function receive(e,t){if(!clock(t)||!event(e,o,peer)||state==='retired'||t-started>handshakeTTL&&state!=='ready')return null;const d=e.data;
   if(state==='waiting'&&is(d,'hello',helloKeys)&&nonce(d.child)&&d.child!==token){child=d.child;state='welcomed';return Object.freeze({protocol,kind:'welcome',child,token})}
   if(state==='welcomed'&&is(d,'ack',welcomeKeys)&&d.child===child&&d.token===token){state='ready';return null}return null;
  }
- function propose(payload,witness,t){if(!ready(t)||!live(witness)){preview=null;return null}const safe=validate(payload)||(advanced?validateAdvanced(payload):null)||(scoped?validateScoped(payload):null)||(series?validateSeries(payload):null)||(groupedBar?validateGroupedBar(payload):null)||(crossWorkbook?validateCrossWorkbook(payload):null)||(crossWorkbookCategories?validateCrossWorkbookCategories(payload):null);if(!safe){preview=null;return null}const ticket=Object.freeze({payload:safe});preview={ticket,witness};return ticket}
+ function propose(payload,witness,t){if(!ready(t)||!live(witness)){preview=null;return null}const safe=validate(payload)||(advanced?validateAdvanced(payload):null)||(scoped?validateScoped(payload):null)||(series?validateSeries(payload):null)||(groupedBar?validateGroupedBar(payload):null)||(crossWorkbook?validateCrossWorkbook(payload):null)||(crossWorkbookCategories?validateCrossWorkbookCategories(payload):null)||(linkedTemporary?validateLinkedTemporary(payload):null);if(!safe){preview=null;return null}const ticket=Object.freeze({payload:safe});preview={ticket,witness};return ticket}
  function publish(ticket,approval,t){if(!ready(t)||ticket!==preview?.ticket||!ticket||!keys(approval,['trusted','confirmed'])||approval.trusted!==true||approval.confirmed!==true||!live(preview.witness))return null;shown=preview.witness;preview=null;return send('show',ticket.payload)}
  function tick(t){if(!ready(t))return null;if(preview&&!live(preview.witness))preview=null;if(shown&&!live(shown))return blank();return send('heartbeat')}
  function clear(t){if(!ready(t)){shown=preview=null;return null}return blank()}
  function retire(t){if(!clock(t))return null;const out=state==='ready'?send('close'):null;state='retired';shown=preview=null;return out}
  return Object.freeze({receive,propose,publish,tick,clear,retire,status:()=>state});
 }
-function createAudience({origin:o,peer,child,now,advanced=false,scoped=false,series=false,groupedBar=false,crossWorkbook=false,crossWorkbookCategories=false}={}){
- if(!origin(o)||!peerOK(peer)||!nonce(child)||!time(now)||(typeof advanced!=='boolean'||typeof scoped!=='boolean'||typeof series!=='boolean'||typeof groupedBar!=='boolean'||typeof crossWorkbook!=='boolean'||typeof crossWorkbookCategories!=='boolean'))throw Error('Invalid audience receiver binding');
+function createAudience({origin:o,peer,child,now,advanced=false,scoped=false,series=false,groupedBar=false,crossWorkbook=false,crossWorkbookCategories=false,linkedTemporary=false}={}){
+ if(!origin(o)||!peerOK(peer)||!nonce(child)||!time(now)||(typeof advanced!=='boolean'||typeof scoped!=='boolean'||typeof series!=='boolean'||typeof groupedBar!=='boolean'||typeof crossWorkbook!=='boolean'||typeof crossWorkbookCategories!=='boolean'||typeof linkedTemporary!=='boolean'))throw Error('Invalid audience receiver binding');
  let state='waiting',token=null,seq=0,started=now,last=now,lease=0,display=null;
  const clock=t=>time(t)&&t>=last&&(last=t,true),expire=t=>{if(state==='ready'&&t>=lease||state==='waiting'&&t-started>handshakeTTL){state='retired';display=null;return true}return false};
  function hello(){return state==='waiting'?Object.freeze({protocol,kind:'hello',child}):null}
@@ -229,12 +289,12 @@ function createAudience({origin:o,peer,child,now,advanced=false,scoped=false,ser
   const broken=()=>{state='retired';display=null;return null};
   if(!data(ds)||!Number.isSafeInteger(ds.value)||ds.value!==seq+1)return broken();
   const dk=own(d,'kind');if(!data(dk))return broken();const kind=dk.value;
-  if(kind==='show'){if(!is(d,'show',[...frameKeys,'payload']))return broken();const safe=validate(d.payload)||(advanced?validateAdvanced(d.payload):null)||(scoped?validateScoped(d.payload):null)||(series?validateSeries(d.payload):null)||(groupedBar?validateGroupedBar(d.payload):null)||(crossWorkbook?validateCrossWorkbook(d.payload):null)||(crossWorkbookCategories?validateCrossWorkbookCategories(d.payload):null);if(!safe)return broken();display=safe}else if(['heartbeat','clear','close'].includes(kind)&&is(d,kind,frameKeys)){if(kind!=='heartbeat')display=null;if(kind==='close')state='retired'}else return broken();
+  if(kind==='show'){if(!is(d,'show',[...frameKeys,'payload']))return broken();const safe=validate(d.payload)||(advanced?validateAdvanced(d.payload):null)||(scoped?validateScoped(d.payload):null)||(series?validateSeries(d.payload):null)||(groupedBar?validateGroupedBar(d.payload):null)||(crossWorkbook?validateCrossWorkbook(d.payload):null)||(crossWorkbookCategories?validateCrossWorkbookCategories(d.payload):null)||(linkedTemporary?validateLinkedTemporary(d.payload):null);if(!safe)return broken();display=safe}else if(['heartbeat','clear','close'].includes(kind)&&is(d,kind,frameKeys)){if(kind!=='heartbeat')display=null;if(kind==='close')state='retired'}else return broken();
   seq=ds.value;lease=t+ttl;return null;
  }
  function tick(t){if(!clock(t))return null;expire(t);return display}
  function retire(){state='retired';display=null}
  return Object.freeze({hello,receive,tick,retire,status:()=>state,display:()=>display});
 }
-const api=Object.freeze({projectChart,projectAnswer,validate,projectAdvancedAnswer,validateAdvanced,projectScopedAnswer,validateScoped,projectSeriesAnswer,validateSeries,plotLiteralSeries,projectGroupedBarAnswer,validateGroupedBar,plotGroupedBar,projectCrossWorkbookAnswer,validateCrossWorkbook,projectCrossWorkbookCategories,validateCrossWorkbookCategories,createOperator,createAudience,protocol,ttl,handshakeTTL});if(common)module.exports=api;else root.ChartformPresenterAudienceCore=api;
+const api=Object.freeze({projectChart,projectAnswer,validate,projectAdvancedAnswer,validateAdvanced,projectScopedAnswer,validateScoped,projectSeriesAnswer,validateSeries,plotLiteralSeries,projectGroupedBarAnswer,validateGroupedBar,plotGroupedBar,projectCrossWorkbookAnswer,validateCrossWorkbook,projectCrossWorkbookCategories,validateCrossWorkbookCategories,projectLinkedType,projectLinkedMetric,validateLinkedTemporary,plotLinkedTemporary,createOperator,createAudience,protocol,ttl,handshakeTTL});if(common)module.exports=api;else root.ChartformPresenterAudienceCore=api;
 })(globalThis);
