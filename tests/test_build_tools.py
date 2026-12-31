@@ -64,6 +64,9 @@ class VersionAssetsTests(unittest.TestCase):
             all_period_replay_path = root / "presenter-linked-metric-all-period.js"
             all_period_replay = metric_replay + b"// all observed period scope only\r\n"
             all_period_replay_path.write_bytes(all_period_replay)
+            selected_sheet_replay_path = root / "presenter-linked-metric-selected-sheet-sum.js"
+            selected_sheet_replay = metric_replay + b"// selected worksheet additive scope only\r\n"
+            selected_sheet_replay_path.write_bytes(selected_sheet_replay)
             html = (
                 b'<script src="./app.js?v=old"></script>\r\n'
                 b'<script src="./statistics.js"></script>\r\n'
@@ -71,6 +74,7 @@ class VersionAssetsTests(unittest.TestCase):
                 b'<script src="./presenter-linked-metric-only.js?v=old"></script>\r\n'
                 b'<script src="./presenter-linked-metric-sum.js?v=old"></script>\r\n'
                 b'<script src="./presenter-linked-metric-all-period.js?v=old"></script>\r\n'
+                b'<script src="./presenter-linked-metric-selected-sheet-sum.js?v=old"></script>\r\n'
             )
             app = (
                 b"new Worker('./datasets-worker.js?v=old');\r\n"
@@ -94,6 +98,7 @@ class VersionAssetsTests(unittest.TestCase):
             self.assertEqual(metric_replay_path.read_bytes(), metric_replay)
             self.assertEqual(sum_replay_path.read_bytes(), sum_replay)
             self.assertEqual(all_period_replay_path.read_bytes(), all_period_replay)
+            self.assertEqual(selected_sheet_replay_path.read_bytes(), selected_sheet_replay)
             self.assertEqual(audience_path.read_bytes(), audience_html)
 
             subprocess.run(command, check=True, capture_output=True)
@@ -137,6 +142,10 @@ class VersionAssetsTests(unittest.TestCase):
             all_period_version = hashlib.sha256(expected_all_period).hexdigest()[:12].encode()
             self.assertEqual(all_period_replay_path.read_bytes(), expected_all_period)
             expected_html = expected_html.replace(b"presenter-linked-metric-all-period.js?v=old", b"presenter-linked-metric-all-period.js?v="+all_period_version)
+            expected_selected_sheet = selected_sheet_replay.replace(b"v=old", b"v="+worker_version)
+            selected_sheet_version = hashlib.sha256(expected_selected_sheet).hexdigest()[:12].encode()
+            self.assertEqual(selected_sheet_replay_path.read_bytes(), expected_selected_sheet)
+            expected_html = expected_html.replace(b"presenter-linked-metric-selected-sheet-sum.js?v=old", b"presenter-linked-metric-selected-sheet-sum.js?v="+selected_sheet_version)
             expected_html = expected_html.replace(
                 b"presenter-linked-metric-only.js?v=old",
                 b"presenter-linked-metric-only.js?v=" + replay_version,
@@ -195,6 +204,7 @@ class VersionAssetsTests(unittest.TestCase):
             self.assertEqual(metric_replay_path.read_bytes(), expected_replay)
             self.assertEqual(sum_replay_path.read_bytes(), expected_sum)
             self.assertEqual(all_period_replay_path.read_bytes(), expected_all_period)
+            self.assertEqual(selected_sheet_replay_path.read_bytes(), expected_selected_sheet)
             self.assertEqual(html_path.read_bytes(), expected_html)
             subprocess.run(command, check=True, capture_output=True)
             changed_dataset_version = hashlib.sha256(changed_dataset).hexdigest()[:12].encode()
@@ -202,10 +212,11 @@ class VersionAssetsTests(unittest.TestCase):
             dataset_app = expected_app.replace(worker_version, changed_dataset_version)
             dataset_html = expected_html.replace(
                 app_version, hashlib.sha256(dataset_app).hexdigest()[:12].encode()
-            ).replace(replay_version, hashlib.sha256(changed_replay).hexdigest()[:12].encode()).replace(sum_version, hashlib.sha256(expected_sum.replace(worker_version, changed_dataset_version)).hexdigest()[:12].encode()).replace(all_period_version, hashlib.sha256(expected_all_period.replace(worker_version, changed_dataset_version)).hexdigest()[:12].encode())
+            ).replace(replay_version, hashlib.sha256(changed_replay).hexdigest()[:12].encode()).replace(sum_version, hashlib.sha256(expected_sum.replace(worker_version, changed_dataset_version)).hexdigest()[:12].encode()).replace(all_period_version, hashlib.sha256(expected_all_period.replace(worker_version, changed_dataset_version)).hexdigest()[:12].encode()).replace(selected_sheet_version, hashlib.sha256(expected_selected_sheet.replace(worker_version, changed_dataset_version)).hexdigest()[:12].encode())
             self.assertEqual(metric_replay_path.read_bytes(), changed_replay)
             self.assertEqual(sum_replay_path.read_bytes(), expected_sum.replace(worker_version, changed_dataset_version))
             self.assertEqual(all_period_replay_path.read_bytes(), expected_all_period.replace(worker_version, changed_dataset_version))
+            self.assertEqual(selected_sheet_replay_path.read_bytes(), expected_selected_sheet.replace(worker_version, changed_dataset_version))
             self.assertEqual(app_path.read_bytes(), dataset_app)
             self.assertEqual(html_path.read_bytes(), dataset_html)
             subprocess.run(command + ["--check"], check=True, capture_output=True)
@@ -256,7 +267,7 @@ class BuildHostTests(unittest.TestCase):
             old_dataset_version = hashlib.sha256(dataset_before).hexdigest()[:12].encode()
             dataset_changed = dataset_before + b"\n// disposable dataset Worker version change\n"
             dataset_path.write_bytes(dataset_changed)
-            callers = ("presenter-linked-metric-only.js", "presenter-linked-metric-sum.js", "presenter-linked-metric-all-period.js")
+            callers = ("presenter-linked-metric-only.js", "presenter-linked-metric-sum.js", "presenter-linked-metric-all-period.js", "presenter-linked-metric-selected-sheet-sum.js")
             before = {name: (source / name).read_bytes() for name in callers}
             updated_build = build(source, temporary / "output").read_text()
             asset_line = next(line for line in updated_build.splitlines() if line.startswith("const assets = "))

@@ -83,6 +83,7 @@ CLIENT_ASSETS = (
     "presenter-linked-metric-only.js",
     "presenter-linked-metric-sum.js",
     "presenter-linked-metric-all-period.js",
+    "presenter-linked-metric-selected-sheet-sum.js",
     "presenter-linked-metric-ui.js",
     "presenter-source-registry.js",
     "presenter-cross-workbook-comparison.js",
@@ -283,6 +284,7 @@ def build(root: Path, output_dir: Path) -> Path:
         "presenter-linked-metric-only.js": versioned_linked_metric(root).decode("utf-8"),
         "presenter-linked-metric-sum.js": versioned_linked_metric(root, name="presenter-linked-metric-sum.js").decode("utf-8"),
         "presenter-linked-metric-all-period.js": versioned_linked_metric(root, name="presenter-linked-metric-all-period.js").decode("utf-8"),
+        "presenter-linked-metric-selected-sheet-sum.js": versioned_linked_metric(root, name="presenter-linked-metric-selected-sheet-sum.js").decode("utf-8"),
     }
     assets = {
         "/" + name: {
