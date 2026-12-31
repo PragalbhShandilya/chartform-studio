@@ -52,10 +52,17 @@ class VersionAssetsTests(unittest.TestCase):
                 b"const example = './metric-dependencies-worker.js?v=untouched';\r\n"
             )
             formula_path.write_bytes(formula)
+            metric_replay_path = root / "presenter-linked-metric-only.js"
+            metric_replay = (
+                b" return ()=>new root.Worker('./datasets-worker.js?v=old')\r\n"
+                b"const unrelated = './datasets-worker.js?v=untouched';\r\n"
+            )
+            metric_replay_path.write_bytes(metric_replay)
             html = (
                 b'<script src="./app.js?v=old"></script>\r\n'
                 b'<script src="./statistics.js"></script>\r\n'
                 b'<script src="./xlsx-formula-review.js?v=old"></script>\r\n'
+                b'<script src="./presenter-linked-metric-only.js?v=old"></script>\r\n'
             )
             app = (
                 b"new Worker('./datasets-worker.js?v=old');\r\n"
@@ -76,12 +83,14 @@ class VersionAssetsTests(unittest.TestCase):
             self.assertEqual(app_path.read_bytes(), app)
             self.assertEqual((root / "metric-dependencies-worker.js").read_bytes(), linked_worker)
             self.assertEqual(formula_path.read_bytes(), formula)
+            self.assertEqual(metric_replay_path.read_bytes(), metric_replay)
             self.assertEqual(audience_path.read_bytes(), audience_html)
 
             subprocess.run(command, check=True, capture_output=True)
             audience_version = hashlib.sha256((root / "presenter-audience-window.js").read_bytes()).hexdigest()[:12].encode()
             self.assertEqual(audience_path.read_bytes(), audience_html.replace(b"v=old", b"v="+audience_version))
             worker_version = hashlib.sha256(worker).hexdigest()[:12].encode()
+            self.assertEqual(metric_replay_path.read_bytes(), metric_replay.replace(b"v=old", b"v="+worker_version))
             expected_linked = linked_worker
             for name in ("aggregate-arithmetic.js", "metric-formulas.js", "metric-dependencies.js"):
                 value = hashlib.sha256((root / name).read_bytes()).hexdigest()[:12].encode()
@@ -108,6 +117,12 @@ class VersionAssetsTests(unittest.TestCase):
                 b"xlsx-formula-review.js?v=" + hashlib.sha256(expected_formula).hexdigest()[:12].encode(),
             )
             self.assertEqual(formula_path.read_bytes(), expected_formula)
+            expected_replay = metric_replay.replace(b"v=old", b"v="+worker_version)
+            replay_version = hashlib.sha256(expected_replay).hexdigest()[:12].encode()
+            expected_html = expected_html.replace(
+                b"presenter-linked-metric-only.js?v=old",
+                b"presenter-linked-metric-only.js?v=" + replay_version,
+            )
 
             self.assertEqual(app_path.read_bytes(), expected_app)
             self.assertEqual(html_path.read_bytes(), expected_html)
@@ -151,6 +166,26 @@ class VersionAssetsTests(unittest.TestCase):
             self.assertEqual(app_path.read_bytes(), expected_app)
             self.assertEqual(formula_path.read_bytes(), expected_formula)
             self.assertEqual(html_path.read_bytes(), expected_html)
+            subprocess.run(command + ["--check"], check=True, capture_output=True)
+
+            # A dataset worker byte change stales both the editor worker and
+            # the isolated linked replay caller; the check never rewrites them.
+            dataset_path = root / "datasets-worker.js"
+            changed_dataset = worker + b"// dataset replay version change\r\n"
+            dataset_path.write_bytes(changed_dataset)
+            self.assertEqual(subprocess.run(command + ["--check"], capture_output=True).returncode, 1)
+            self.assertEqual(metric_replay_path.read_bytes(), expected_replay)
+            self.assertEqual(html_path.read_bytes(), expected_html)
+            subprocess.run(command, check=True, capture_output=True)
+            changed_dataset_version = hashlib.sha256(changed_dataset).hexdigest()[:12].encode()
+            changed_replay = expected_replay.replace(worker_version, changed_dataset_version)
+            dataset_app = expected_app.replace(worker_version, changed_dataset_version)
+            dataset_html = expected_html.replace(
+                app_version, hashlib.sha256(dataset_app).hexdigest()[:12].encode()
+            ).replace(replay_version, hashlib.sha256(changed_replay).hexdigest()[:12].encode())
+            self.assertEqual(metric_replay_path.read_bytes(), changed_replay)
+            self.assertEqual(app_path.read_bytes(), dataset_app)
+            self.assertEqual(html_path.read_bytes(), dataset_html)
             subprocess.run(command + ["--check"], check=True, capture_output=True)
 
 
