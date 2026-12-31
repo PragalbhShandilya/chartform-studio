@@ -14951,8 +14951,11 @@ function filterTemplateLibrary(){
  cards.closest('section').hidden=!count;
  $('moreTemplates').hidden=count<=limit;
  $('templateCount').classList.toggle('is-empty',count===0);
- $('templateCount').textContent=!count?'No matching templates':filtered?count+(count===1?' template':' templates'):
-  (limit===12?'Featured slides':'Slide templates')+' · '+Math.min(count,limit)+' of '+count;
+ const label=!count?'No matching templates':filtered?'Matching templates':limit===12?'Featured slides':'Slide templates';
+ $('templateCount').textContent=label;
+ // Keep exact result announcements for assistive technology, without a visible count.
+ $('templateResultStatus').textContent=!count?label:filtered?count+(count===1?' template':' templates'):
+  label+' · '+Math.min(count,limit)+' of '+count;
  $('clearTemplateFilters').hidden=!filtered;
 }
 function updateTemplateSearch(){

@@ -430,7 +430,7 @@ const section={};
 const controls={
  templateFilter:{value:'distribution'},templateSearch:{value:'survey frequency'},
  templateCards:{dataset:{},children:[{dataset:{purpose:'distribution',search:'histogram frequency'}}],closest:()=>section},
- moreTemplates:{},templateCount:{classList:{toggle(name,active){this[name]=active}}},clearTemplateFilters:{}
+ moreTemplates:{},templateCount:{classList:{toggle(name,active){this[name]=active}}},templateResultStatus:{},clearTemplateFilters:{}
 };
 const element=()=>({dataset:{},setAttribute(){},append(){},innerHTML:''});
 const ctx=vm.createContext({$:id=>controls[id],document:{createElement:element},InfographicStudio:I,initial,svg:()=>'<svg/>'});
@@ -438,18 +438,27 @@ vm.runInContext(filterCode+cardCode+'const catalog=new Map();renderInfographicTe
 const shown=()=>controls.templateCards.children.filter(card=>!card.hidden);
 assert.equal(shown().length,1);
 assert.match(shown()[0].dataset.search,/word cloud.*product feedback/);
-assert.equal(controls.templateCount.textContent,'1 template');
+assert.equal(controls.templateResultStatus.textContent,'1 template');
+assert.equal(controls.templateCount.textContent,'Matching templates');
 assert.ok(controls.templateCards.children[0].hidden);
 const filter=()=>vm.runInContext('filterTemplateLibrary()',ctx);
 controls.templateSearch.value='unmatched term';
 filter();
 assert.equal(section.hidden,true);
 assert.equal(controls.templateCount.classList['is-empty'],true);
+assert.equal(controls.templateCount.textContent,'No matching templates');
+assert.equal(controls.templateResultStatus.textContent,'No matching templates');
 controls.templateFilter.value='all';
 controls.templateSearch.value='';
 filter();
 assert.equal(shown().length,12);
 assert.equal(controls.moreTemplates.hidden,false);
+assert.equal(controls.templateCount.textContent,'Featured slides');
+assert.match(controls.templateResultStatus.textContent,/^Featured slides · 12 of \d+$/);
+controls.templateCards.dataset.limit='24';filter();
+assert.equal(controls.templateCount.textContent,'Slide templates');
+assert.match(controls.templateResultStatus.textContent,/^Slide templates · \d+ of \d+$/);
+controls.templateCards.dataset.limit='12';filter();
 controls.templateSearch.value='staff feedback';
 filter();
 assert.equal(shown().length,1);
