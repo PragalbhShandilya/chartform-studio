@@ -8497,6 +8497,7 @@ function showRoute(focus=false){
  $('templatesView').hidden=!inTemplates;
  $('homeView').hidden=inStudio||inTemplates||inAI;
  $('aiView').hidden=!inAI;
+ if(!$('homeView').hidden)initHomeShowcase();
  if(inAI&&$('aiPrompt').value)fitAIPrompt();
  if($('homeView').dataset.galleryReady)populateVisibleExamples();
  if(inAI){updateAIDatasetStatus();renderAIConversation();renderAIChart();if(!location.hostname.endsWith('github.io'))fetch('/api/status').then(r=>r.json()).then(status=>{$('aiConnectionNote').hidden=status.ready===true;}).catch(()=>{});}
@@ -15687,8 +15688,11 @@ function initHomeScrollStory(){
  compact.addEventListener('change',schedule);
  render();
 }
-// Wire the homepage previews after their markup is available.
+// Wire the homepage previews once, on the first visible Home visit.
+let homeShowcaseReady=false;
 function initHomeShowcase(){
+ if(homeShowcaseReady)return;
+ homeShowcaseReady=true;
  initHomeMotion();
  chooseHomeDemo('report');
  initHomeScrollStory();
@@ -16458,7 +16462,6 @@ document.addEventListener('DOMContentLoaded',()=>{
  renderSlideStrip();
  if(nativeSummaryProject(state))drawPlayhead()
 },{once:true});
-initHomeShowcase();
 showRoute();
 
 restoreStudioUI();studioRecoveryReady=true;persistStudioRecovery();restoreDatasetFiles();
