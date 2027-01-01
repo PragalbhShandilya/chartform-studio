@@ -1329,3 +1329,17 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 #aiView #aiConversationVoiceHost{grid-column:4;grid-row:2}
 #aiView #aiSend,#aiView #aiStop{grid-column:5;grid-row:2}
 :is(#aiView,#studioView) .ai-context-choice:focus-visible{outline:2px solid var(--blue,#8ebbed);outline-offset:2px}
+
+/* Keep the typed message's actual keyboard focus visible, independently of
+   the muted composer border. Inset review controls cannot clip at scroll edges. */
+#aiView #aiForm #aiPrompt:focus-visible,
+#studioView #chatPanel #promptForm #prompt:focus-visible,
+:is(#aiView,#studioView) .cfScopeInline :is(button,summary):focus-visible{
+ outline:2px solid var(--ui-focus,#d5eaff);outline-offset:-2px;border-radius:6px;
+}
+@media(forced-colors:active){
+ #aiView #aiForm #aiPrompt:focus-visible,
+ #studioView #chatPanel #promptForm #prompt:focus-visible,
+ #studioView #floatingPromptForm #floatingPrompt:focus-visible,
+ :is(#aiView,#studioView) .cfScopeInline :is(button,summary):focus-visible{outline-color:Highlight}
+}
