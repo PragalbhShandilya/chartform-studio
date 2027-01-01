@@ -1078,6 +1078,8 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
 .canvas-view-options h2{font-size:15px;margin:0 0 18px}.canvas-view-options .monitor-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0}.canvas-view-options .canvas-background{font-size:12px;display:flex;align-items:center;gap:8px}.canvas-view-options .fit-label{display:block}.canvas-view-options #zoom{min-width:75px}
 @media(max-width:900px){#studioView>main>.canvas-heading{gap:10px;padding:12px}#studioView .canvas-heading #studioHeading{padding-right:10px}#studioView .canvas-heading .actions{padding-left:8px}#studioView>main>.canvas-heading #projectName{min-width:90px;flex-basis:90px}}
 #studioView.full-data>main>.canvas-heading{display:flex}
+/* Full Data has the same history actions in its dedicated toolbar. */
+#studioView.full-data>main>.canvas-heading :is(#undo,#redo){display:none}
 #studioView.full-data #insertActionsButton,#studioView.full-data #viewOptionsButton{display:none}
 .shape-search-label{display:block;font-size:12px;color:#bbb;margin:18px 0 8px}.shape-search-label input{display:block;width:100%;font-size:15px;min-height:42px;margin-top:8px}.shape-search-status{font-size:12px;color:#999;margin:10px 0 0}
 #shapeGallery button[hidden],#shapeGallery section[hidden]{display:none!important}
