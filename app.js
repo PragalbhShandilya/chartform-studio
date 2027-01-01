@@ -8540,6 +8540,15 @@ let wasWorkspace=false,aiHasResult=Boolean(recoveredStudio?.aiHasResult);
 function hasActiveAIThread(){
  return chatHistory.length>0||aiHasResult||aiImageLoading||Boolean(aiImage||$('aiPrompt').value.trim());
 }
+// Returning from ordinary navigation must never discard a working project.
+// The welcome example is the only resettable workspace: prove it is untouched.
+function isUntouchedStudioExample(){
+ if(slideDeck.length!==1||removedSlide||editingInfoChart||assistantRequest||hasActiveAIThread()||
+  baseline||undoStack.length||redoStack.length||olderAIConversation.length||hasFormulaDrafts()||hasWorkingDataDraft()||
+  $('prompt').value.trim()||$('floatingPrompt').value.trim())return false;
+ const sample=freshStudioProject();
+ return Object.keys({...sample,...state}).every(key=>sameTableEntries(state[key],sample[key]));
+}
 // Switch between Home, Templates, Studio and AI. Handle leaving the workspace before showing another view.
 // The pages share one document. The hash identifies the destination, while JavaScript decides which view is visible.
 function showRoute(focus=false){
@@ -8552,8 +8561,8 @@ function showRoute(focus=false){
  const inAI=location.hash==='#ai';
  if(wasWorkspace&&!inStudio&&!inAI){
   assistantRequest?.abort();
-  // Only the standalone, single-slide Studio example resets on leaving.
-  if($('aiView').hidden&&slideDeck.length===1&&!removedSlide&&!hasActiveAIThread())resetWorkingProject();
+  // Only the positively untouched welcome example can reset on leaving.
+  if($('aiView').hidden&&isUntouchedStudioExample())resetWorkingProject();
  }
  wasWorkspace=inStudio||inAI;
  $('studioView').classList.toggle('full-data',fullData);

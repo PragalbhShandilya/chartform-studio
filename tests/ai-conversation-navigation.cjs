@@ -19,23 +19,23 @@ const initial={title:'Sample'},project={title:'Monthly report',sourceLinks:[{url
 let ids=0,draws=0,archives=0,reset=0,scopeClears=0;
 const env=vm.createContext({
  $,URLSearchParams,location:{hostname:'local.github.io',hash:''},window:{scrollTo(){}},document:{},
- traceSession:null,wasWorkspace:false,slideDeck:[{}],removedSlide:null,assistantRequest:null,
+ traceSession:null,wasWorkspace:false,editingInfoChart:null,baseline:null,slideDeck:[{}],removedSlide:null,assistantRequest:null,
  state:project,chatHistory:[{role:'user',message:'Show sales'},{role:'assistant',message:'January was 42'}],
  olderAIConversation:['December was 40'],aiHasResult:true,aiChatId:'first',aiChartDismissed:false,
  aiImage:null,aiImageLoading:false,undoStack:[initial],redoStack:[],formulaDrafts:new Map(),
  selectedInfoBlocks:new Set(),selectedChartObjects:new Set(),historyKey:'history',
  setOverlayPlacement(){},setStudioChatProgress(){},workspaceStorage:()=>({removeItem:k=>storage.delete(k)}),
  readSlideDeck:()=>({slides:[{}]}),installSlideDeck:deck=>{env.slideDeck=deck.slides},
- freshStudioProject:()=>initial,applyState:p=>{env.state=p;reset++},update:p=>{env.state={...env.state,...p}},
+ freshStudioProject:()=>initial,sameTableEntries:(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b),applyState:p=>{env.state=p;reset++},update:p=>{env.state={...env.state,...p}},
  setAIImage:image=>{env.aiImage=image},hasWorkingDataDraft:()=>false,hasFormulaDrafts:()=>false,
- notice(){},renderSlideStrip(){},selectStudioSection(){},invalidateLinkedMetricScope(){},filterTemplateLibrary(){},renderTemplateLibrary(){},
+ notice(){},initHomeShowcase(){},renderSlideStrip(){},selectStudioSection(){},invalidateLinkedMetricScope(){},filterTemplateLibrary(){},renderTemplateLibrary(){},
  noteAIContextRoute(){scopeClears++},clearVagueFollowup(){},setChatOpen(){},stopPlayback(){},pauseMotion(){},fitAIPrompt(){},updateAIDatasetStatus(){},
  renderAIConversation(){draws++},renderAIChart(){},persistStudioRecovery(){},
  archiveAIChat(){archives++;return true},newAIChatId:()=>String(++ids),
  openDeckProject:p=>{env.state=p},chatMessage:(role,message)=>env.chatHistory.push({role,message}),
  compactAIConversation:s=>s,confirm:()=>true
 });
-for(const name of ['showRoute','resetWorkingProject','switchAIChat','openTemplateProject','hasActiveAIThread']){
+for(const name of ['showRoute','resetWorkingProject','switchAIChat','openTemplateProject','hasActiveAIThread','isUntouchedStudioExample']){
  if(source.includes('function '+name+'('))vm.runInContext(read(name),env);
 }
 const visit=(...routes)=>routes.forEach(hash=>{env.location.hash=hash;env.showRoute(true)});
@@ -90,7 +90,24 @@ assert.equal($('aiPrompt').value,'');
 assert.equal(env.state.sourceLinks,undefined);
 assert.equal(env.state.title,'Template');
 visit('#studio','#intro','#studio');
-assert.equal(env.state,initial,'Standalone one-slide Studio still starts fresh');
+assert.equal(env.state.title,'Template','Ordinary navigation retains even an untouched chosen template');
+const noReset=reset;
+for(const key of ['baseline','editingInfoChart','removedSlide']){
+ env.state=initial;env[key]={synthetic:true};visit('#intro','#studio');assert.equal(reset,noReset,key);env[key]=null;
+}
+for(const key of ['undoStack','redoStack']){
+ env.state=initial;env[key].push(project);visit('#intro','#studio');assert.equal(reset,noReset,key);env[key].length=0;
+}
+for(const id of ['prompt','floatingPrompt','aiPrompt']){
+ env.state=initial;$(id).value='Unsent synthetic draft';visit('#intro','#studio');assert.equal(reset,noReset,id);assert.equal($(id).value,'Unsent synthetic draft');$(id).value='';
+}
+for(const key of ['hasFormulaDrafts','hasWorkingDataDraft']){
+ env.state=initial;env[key]=()=>true;visit('#intro','#studio');assert.equal(reset,noReset,key);env[key]=()=>false;
+}
+env.state=initial;env.olderAIConversation=['Older synthetic context'];visit('#intro','#studio');assert.equal(reset,noReset,'Prior compact context retains');env.olderAIConversation=[];
+env.state={...initial,projectName:'Saved example'};visit('#intro','#studio');assert.equal(reset,noReset,'Named sample retains');
+env.state={...initial,rows:[['A',0]],queryAudit:{recipe:{synthetic:true}}};visit('#intro','#studio');assert.equal(reset,noReset,'Imported receipt retains');
+env.state=initial;assert.equal(env.isUntouchedStudioExample(),true);visit('#intro','#studio');assert.equal(reset,noReset+1,'Proven untouched welcome sample may reset');
 env.slideDeck=[{},{}];env.state=project;
 visit('#intro','#studio');
 assert.equal(env.state,project,'An existing deck stays intact');
@@ -122,4 +139,4 @@ assert.equal(vm.runInContext('currentAIRequestContext(signal,aiContextRequestSco
 routeVM.noteAIContextHashChange({oldURL:'http://127.0.0.1/#ai',newURL:'http://127.0.0.1/#studio'});assert.equal(signal.aborted,true);assert.throws(()=>vm.runInContext('requireCurrentAIResponse(signal)',routeVM),/aborted/);
 // Epoch invalidates old owner even if a test signal does not react to abort.
 signal.aborted=false;assert.equal(vm.runInContext('currentAIRequestContext(signal,aiContextRequestScopes.get(signal))',routeVM),false);assert.throws(()=>vm.runInContext('requireCurrentAIResponse(signal)',routeVM),/context changed/);
-console.log('PASS AI navigation, chart and text threads, drafts, scope, archives, fresh template and Studio reset');
+console.log('PASS AI navigation, chart and text threads, drafts, scope, archives, fresh template, Studio retention and untouched-only reset');
