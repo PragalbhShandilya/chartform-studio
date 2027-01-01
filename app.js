@@ -6503,7 +6503,7 @@ function publicResearchClarification(prompt){
 function ambiguousDataClarification(prompt,{uploaded=false}={}){
  const questionFor=q=>{
   if(/^use (?:the )?latest (?:figures|numbers|data)(?: instead)?$/i.test(q))return 'Which dated source and period should I refresh from?';
-  if(/^convert (?:(?:this|it|the (?:chart|data|values)) )?to percent(?:ages?|s)?$/i.test(q))return 'Percent of which total, or just display existing percentages?';
+  if(/^convert (?:(?:this|it|(?:this|the(?: current)?|current) (?:chart|data|values)) )?to percent(?:ages?|s)?$/i.test(q))return 'Percent of which total, or just display existing percentages?';
   if(/^break (?:this|it|the (?:data|chart)) down by geography$/i.test(q))return 'Which metric and geography column should I use?';
   if(/^use (?:the )?last quarter['’]s (?:numbers|figures|data)(?: instead)?$/i.test(q))return 'Which exact quarter and year, calendar or fiscal?';
   if(/^(?:plot|chart|graph|visuali[sz]e) (?:the )?data (?:in|from|using) (?:the )?other (?:file|workbook|spreadsheet)$/i.test(q))return uploaded?'Which exact file and worksheet (if applicable) should I use?':'Which exact file should I use? Attach it first.';
