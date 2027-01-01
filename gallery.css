@@ -1346,14 +1346,77 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
  #studioView #floatingPromptForm #floatingPrompt:focus-visible,
  :is(#aiView,#studioView) .cfScopeInline :is(button,summary):focus-visible{outline-color:Highlight}
 }
+/* Live presentations use one prompt. Workbook setup stays out of the live view. */
+#deckShow #showCommandPanel > :is(details,#showCrossWorkbookSetup,#showAnswerSetup,#showMetricSetup,#showMiniReportAsk,#showMiniReportView){display:none!important}
+#deckShow #showCommandPanel{background:radial-gradient(ellipse at 50% 125%,#20274955,transparent 68%);padding:12px 14px 4px}
+#showQuestion,#deckShow #showCommandStatus{max-width:680px;text-wrap:pretty;text-align:center;margin:0 auto;overflow-wrap:anywhere}
+#showQuestion{font:500 14px/1.45 system-ui;color:#aeb7ce}
+#deckShow #showCommandStatus{font:550 clamp(17px,2vw,25px)/1.3 system-ui;letter-spacing:-.025em;color:#f6f7ff;margin:5px auto 16px}
+#showQuestion:empty,#deckShow #showCommandStatus:empty{display:none}
+#deckShow .show-command-row{border-radius:28px;background:#191b23;border-color:#ffffff30}
+#deckShow .show-command-row:focus-within{border-color:#a5b6f9;box-shadow:0 0 26px #637ce422}
+#deckShow #showCommandInput{padding-left:16px}
+#deckShow #showCommandToggle{background:#eceef6;color:#161823;min-height:36px;padding:0 14px;border-radius:18px;font:600 13px system-ui}
+#deckShow #showCommandToggle[aria-expanded=true]{color:#d8e0ff;background:#293044}
+@media(max-width:500px){#deckShow nav{gap:4px}#deckShow #showAudienceToggle{width:32px;min-width:32px}#deckShow #showCommandToggle{padding:0 9px}}
+@media(prefers-reduced-motion:no-preference){
+ #showCommandPanel:not([hidden]) .presenter-composer,#showCommandStatus:not(:empty){animation:presenterRise .28s ease-out both}
+ @keyframes presenterRise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+}
 
-#presentValues{box-sizing:border-box;width:min(510px,94vw);padding:20px;color:#f4f5fa;background:#191b22;border:1px solid #41444d;border-radius:18px}
-#presentValues::backdrop{background:#06080d99}
-#presentValues h3{margin:0;font:600 21px system-ui}
-#presentValues p{color:#c1c5ce;font:14px/1.5 system-ui}
-#presentValues button{float:right;width:40px;height:40px;background:#30333c;color:white;border:0;border-radius:10px;font-size:22px}
-#presentValues div{max-height:55dvh;overflow:auto}
-#presentValues table{width:100%;font:14px system-ui;font-variant-numeric:tabular-nums;border-collapse:collapse}
-#presentValues :is(th,td){padding:8px;text-align:right;border-bottom:1px solid #343741}
-#presentValues th:first-child{text-align:left}
-#presentValues tr:first-child th{position:sticky;top:0;background:#272b34}
+/* The floating composer never consumes a row of the slide or alters its aspect ratio. */
+#deckShow:not(.rehearsing)[open]:has(#showCommandPanel:not([hidden])){grid-template-rows:minmax(0,1fr) auto}
+#deckShow[open] #showCommandPanel:not([hidden]){
+ position:absolute;z-index:12;inset:auto auto max(65px,env(safe-area-inset-bottom)) 50%;transform:translateX(-50%);
+ width:min(590px,calc(100% - 24px));max-height:calc(100dvh - 88px);margin:0;padding:5px;
+ overflow:auto;scrollbar-width:thin;border-radius:34px;border:1px solid #ffffff4d;
+ background:linear-gradient(122deg,#ffffff29,transparent 33%,#bacaff12),#111522db;
+ box-shadow:inset 0 1px 1px #fff5,inset 0 -1px 1px #bfcfff2b,0 10px 36px #01031440;
+ -webkit-backdrop-filter:blur(24px) saturate(155%);backdrop-filter:blur(24px) saturate(155%)
+}
+#deckShow #showCommandPanel .show-command-row{background:transparent;border-color:transparent;box-shadow:none;padding:0}
+#deckShow #showCommandPanel:focus-within{border-color:#d7e7ff99}
+#deckShow #showCommandPanel .presenter-composer{position:relative}
+#deckShow #showCommandPanel:has(#showQuestion:not(:empty)) .presenter-composer{background:#10131b66;border-radius:26px}
+#deckShow #showQuestion:not(:empty){text-align:left;margin:13px 18px 0;color:#e2e6f1;font-size:13px}
+#deckShow #showCommandStatus:not(:empty){text-align:left;margin:5px 18px 15px;font:500 clamp(16px,1.55vw,19px)/1.4 system-ui;letter-spacing:-.015em}
+#deckShow #showCommandStatus .reply-word{display:inline-block;animation:presentWord .24s ease-out both;animation-delay:var(--delay)}
+@keyframes presentWord{from{filter:blur(3px);opacity:0;transform:translateY(3px)}to{filter:none;opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#deckShow #showCommandStatus .reply-word{animation:none}}
+@media(prefers-reduced-transparency:reduce){#deckShow[open] #showCommandPanel:not([hidden]){background:#181b26;backdrop-filter:none}}
+#deckShow #showAudiencePanel #showFull{width:auto;padding:0 12px;font-size:13px}
+
+/* PowerPoint Widescreen. Preserve the chart's viewBox and letterbox the
+   full slide on narrower displays. No overlay takes layout space. */
+#deckShow[open]:not(.rehearsing) #deckStage{
+ position:absolute;inset:0;margin:auto;width:min(100vw,177.77777778dvh);height:auto;aspect-ratio:16/9;
+ grid-template: minmax(0,1fr) / minmax(0,1fr)
+}
+#deckShow[open]:not(.rehearsing) #deckStage>svg{max-height:100%;width:100%;height:100%}
+#deckShow:not(.rehearsing) nav[aria-label="Presentation controls"]{
+ position:absolute;bottom:8px;left:8px;z-index:15;gap:4px;padding:4px;height:auto;
+ border-radius:22px;background:#101118db;backdrop-filter:blur(18px);color:white;
+ opacity:0;pointer-events:none;transition:opacity .18s ease
+}
+#deckShow.show-tools:not(.rehearsing) nav[aria-label],#deckShow:not(.rehearsing) nav[aria-label]:has(:focus-visible),#deckShow:not(.rehearsing) nav[aria-label]:hover{opacity:1;pointer-events:auto}
+#deckShow #showLaser[aria-pressed=true]{background:#ad282c}
+#deckShow.rehearsing #showLaser{display:none}
+#deckShow.laser-active #deckStage,#deckShow.laser-active #deckStage *{cursor:none!important;touch-action:none}
+#showLaserDot:not([hidden]){display:block;position:absolute;top:-6px;left:-6px;pointer-events:none;z-index:10;
+ width:12px;height:12px;border-radius:50%;background:radial-gradient(#fff 0 10%,#ff5145 30%,#ee0016 70%);box-shadow:0 0 4px #f00,0 0 12px 3px #f004}
+@media(max-width:400px){#deckShow:not(.rehearsing) nav[aria-label="Presentation controls"]{gap:2px;left:50%;transform:translateX(-50%)}#deckShow #showCount{font-size:12px;min-width:30px}}
+@media(prefers-reduced-motion:reduce){#deckShow:not(.rehearsing) nav[aria-label="Presentation controls"]{transition:none}}
+
+/* One material for the message fields, with an opaque accessibility fallback. */
+:root{--message-glass:linear-gradient(120deg,#ffffff19,transparent 42%,#b2caff0d),rgba(12,16,27,.66);--message-glint:inset 0 1px 1px #ffffff4d,inset 0 -1px 1px #bfceff24,0 8px 32px #0003}
+body :is(#homeView #introForm,#homeView #finishForm,#aiView .ai-chat-card #aiForm,#studioView #floatingPromptForm,#chatPanel #promptForm),#deckShow[open] #showCommandPanel:not([hidden]){
+ background:var(--message-glass)!important;box-shadow:var(--message-glint)!important;
+ border:1px solid #ffffff42!important;border-radius:30px!important;
+ -webkit-backdrop-filter:blur(24px) saturate(155%);backdrop-filter:blur(24px) saturate(155%)
+}
+body :is(#introForm,#finishForm,#aiForm,#floatingPromptForm,#promptForm) textarea{background:transparent!important;color:white}
+body :is(#introForm,#finishForm,#aiForm,#floatingPromptForm,#promptForm,#showCommandPanel):focus-within{outline:1px solid #c4d7ff99;outline-offset:1px}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){:root{--message-glass:#181b26;--message-glint:none}}
+.presenter-ghost{position:absolute;inset:0;margin:auto;width:min(100vw,177.77777778dvh);height:min(56.25vw,100dvh);object-fit:contain;pointer-events:none}
+#studioView #slideList button[data-presenter-start]::before{content:"Presenter mode slides";grid-column:1/-1;font:600 12px/1.35 system-ui;white-space:normal;color:#dce4ff;padding:6px 0 3px}
+#studioView #slideList button img{aspect-ratio:16/9}
