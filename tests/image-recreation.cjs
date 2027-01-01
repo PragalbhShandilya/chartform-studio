@@ -85,7 +85,7 @@ const context=vm.createContext({initial,InfographicStudio,ChartformContextPrevie
 // Execute the production empty-private-scope fallback rather than mocking the
 // new functions or evaluating unrelated immediate DOM listener installation.
 vm.runInContext(source.slice(source.indexOf('const aiContextChoiceTickets='),source.indexOf('const aiContextOwner='))+
- source.slice(source.indexOf('function scopedAIRequestPayload('),source.indexOf('// This is the browser side of the AI contract.'))+
+ source.slice(source.indexOf('function requireCurrentAIResponse('),source.indexOf('// This is the browser side of the AI contract.'))+
  source.slice(source.indexOf('function recreateChartImagePage('),source.indexOf('function researchSourceCount(')),context);
 (async()=>{
  const recreate=()=>context.recreateChartImage('Recreate',{referenceImage:'data:image/png;base64,test',referenceImageSize:{width:1000,height:1400},referenceRegions},{throwIfAborted(){}});

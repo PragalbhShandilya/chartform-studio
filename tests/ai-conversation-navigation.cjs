@@ -29,7 +29,7 @@ const env=vm.createContext({
  freshStudioProject:()=>initial,applyState:p=>{env.state=p;reset++},update:p=>{env.state={...env.state,...p}},
  setAIImage:image=>{env.aiImage=image},hasWorkingDataDraft:()=>false,hasFormulaDrafts:()=>false,
  notice(){},renderSlideStrip(){},selectStudioSection(){},invalidateLinkedMetricScope(){},filterTemplateLibrary(){},renderTemplateLibrary(){},
- clearAIContextChoices(){scopeClears++},setChatOpen(){},stopPlayback(){},pauseMotion(){},fitAIPrompt(){},updateAIDatasetStatus(){},
+ noteAIContextRoute(){},clearAIContextChoices(){scopeClears++},setChatOpen(){},stopPlayback(){},pauseMotion(){},fitAIPrompt(){},updateAIDatasetStatus(){},
  renderAIConversation(){draws++},renderAIChart(){},persistStudioRecovery(){},
  archiveAIChat(){archives++;return true},newAIChatId:()=>String(++ids),
  openDeckProject:p=>{env.state=p},chatMessage:(role,message)=>env.chatHistory.push({role,message}),
@@ -111,4 +111,15 @@ env.withdrawChatDraft(pending,draft,{history:before,older:earlier});
 assert.equal(env.chatHistory[0],before[0]);assert.equal(env.chatHistory.length,150);assert.equal(env.olderAIConversation,earlier);assert.equal(draft.value,pending.message);
 const later={role:'assistant',message:'Already completed'};env.chatHistory.push(later);
 env.withdrawChatDraft(pending,draft,{history:before,older:earlier});assert.equal(env.chatHistory.at(-1),later);
+// The real route epoch and delayed-response guard independently reject
+// an old owner even after its hash is restored before a delayed result.
+const currentCode=source.slice(source.indexOf('let aiContextRouteEpoch='),source.indexOf('function paintAIContextChoice('));
+const routeVM=vm.createContext({location:{hash:'#ai'},state:{},activeSlide:0,aiChatId:'thread',URL,aiContextRequestScopes:new WeakMap(),assistantRequest:null});
+vm.runInContext(currentCode,routeVM);vm.runInContext(read('currentAIRequestContext')+'\n'+read('requireCurrentAIResponse'),routeVM);
+const signal={aborted:false,throwIfAborted(){if(this.aborted)throw Error('aborted')}};routeVM.assistantRequest={signal,abort(){signal.aborted=true}};
+const owner=vm.runInContext('aiContextOwner()',routeVM);routeVM.aiContextRequestScopes.set(signal,{owner,host:{isConnected:true,closest:()=>null}});routeVM.signal=signal;
+assert.equal(vm.runInContext('currentAIRequestContext(signal,aiContextRequestScopes.get(signal))',routeVM),true);
+routeVM.noteAIContextHashChange({oldURL:'http://127.0.0.1/#ai',newURL:'http://127.0.0.1/#studio'});assert.equal(signal.aborted,true);assert.throws(()=>vm.runInContext('requireCurrentAIResponse(signal)',routeVM),/aborted/);
+// Epoch invalidates old owner even if a test signal does not react to abort.
+signal.aborted=false;assert.equal(vm.runInContext('currentAIRequestContext(signal,aiContextRequestScopes.get(signal))',routeVM),false);assert.throws(()=>vm.runInContext('requireCurrentAIResponse(signal)',routeVM),/context changed/);
 console.log('PASS AI navigation, chart and text threads, drafts, scope, archives, fresh template and Studio reset');
