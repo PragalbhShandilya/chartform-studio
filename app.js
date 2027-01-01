@@ -12229,6 +12229,16 @@ deckDialog.addEventListener('keydown',event=>{
  if(event.target.closest('.rehearsal-cue textarea'))return;
  if(event.target.closest('#showAudiencePanel')){if(event.key==='Escape'){event.preventDefault();$('showAudiencePanel').hidden=true;$('showAudienceToggle').setAttribute('aria-expanded','false');$('showAudienceToggle').focus({preventScroll:true})}return;}
  if(event.target.closest('#showCommandPanel')){if(event.key==='Escape') {event.preventDefault();globalThis.ChartformMiniReportViewUI?.hidePending();globalThis.ChartformMiniReportAskUI?.retire();clearShowVoice();globalThis.ChartformPresenterMetricUI?.hide();$('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true})}return;}
+ // Shown answers are scrollable slide overlays, not slide navigation or
+ // private review controls. Dismiss only the actual visible answer first.
+ if(event.target.closest('dialog')!==deckDialog||event.defaultPrevented)return;
+ const answerCard=event.target.closest('#showAnswerCard,#showMiniReportAskCard');
+ if(event.key==='Escape'&&event.isTrusted&&!event.isComposing&&!event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')){
+  const shownAnswers=[['showAnswerCard',globalThis.ChartformPresenterAnswerUI],['showMiniReportAskCard',globalThis.ChartformMiniReportAskUI]];
+  const shown=shownAnswers.find(([id,controller])=>controller?.hasAnswer?.()===true&&$(id)?.isConnected&&!$(id).hidden&&deckDialog.contains($(id)));
+  if(shown){event.preventDefault();shown[1].retire();deckStage.focus({preventScroll:true});return;}
+ }
+ if(answerCard)return;
  if(event.key===' '&&event.target.closest('button'))return;
  switch(event.key){
   case 'ArrowRight':case 'PageDown':case ' ':stepShow(1);break;
