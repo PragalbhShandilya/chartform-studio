@@ -6267,6 +6267,9 @@ function requestedDecimalPlaces(prompt){
  if(amount!==undefined)return /^\d$/.test(amount)?Number(amount):words.indexOf(amount.toLowerCase());
  if(/\b(?:zero|no) decimals?\b/i.test(prompt))return 0;
 }
+function chartPrecisionShorthand(command){
+ return /^(?:please\s+)?give\s+(?:the current|the|this|current)\s+chart\s+([+-]?\d+(?:\.\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|no)\s+decimal(?:\s+places?|s)[.!]?$/i.exec(command);
+}
 function parseMarkColorEdit(command,project){
  const match=command.match(/^(?:please +)?(?:(?:make|turn|change|set) (?:only )?(?:the )?(.+?) (?:bar|column|slice|point|dot|cell|candle|segment|marker) (?:to )?|colou?r (?:only )?(?:the )?(.+?) (?:bar|column|slice|point|dot|cell|candle|segment|marker) )(#[0-9a-f]{6}|red|blue|green|yellow|orange|purple|pink|black|white|teal)[.!]?$/i);
  if(!match||project.infographic)return null;
@@ -6428,8 +6431,13 @@ function parseChartEdit(command){
  }
  const mark=parseMarkColorEdit(command,state);
  if(mark)return mark;
+ // A natural request for the chart's display precision uses the existing
+ // exact reversible edit, not hosted interpretation. Recognize invalid numeric
+ // precision in this same narrowly anchored form before any fallback.
+ const decimalShorthand=chartPrecisionShorthand(command);
+ if(decimalShorthand&&!/^(?:[0-8]|zero|one|two|three|four|five|six|seven|eight|no)$/i.test(decimalShorthand[1]))throw Error('Choose a display precision from 0 to 8 decimal places. No edits applied.');
  const decimals=requestedDecimalPlaces(command);
- if(decimals!==undefined&&/^(?:please\s+)?(?:(?:round|display|show|use|format)(?:\s+(?:the\s+)?(?:numbers|values|labels|data labels|chart values))?(?:\s+(?:to|with|at))?\s+|(?:set|change)\s+(?:(?:the\s+)?(?:display\s+)?(?:precision|decimal places?)\s+)?(?:to\s+)?)?(?:(?:up to|exactly)\s+)?(?:[0-8]|zero|one|two|three|four|five|six|seven|eight|no)\s+decimal(?:\s+places?|s)[.!]?$/i.test(command)){
+ if(decimals!==undefined&&(decimalShorthand||/^(?:please\s+)?(?:(?:round|display|show|use|format)(?:\s+(?:the\s+)?(?:numbers|values|labels|data labels|chart values))?(?:\s+(?:to|with|at))?\s+|(?:set|change)\s+(?:(?:the\s+)?(?:display\s+)?(?:precision|decimal places?)\s+)?(?:to\s+)?)?(?:(?:up to|exactly)\s+)?(?:[0-8]|zero|one|two|three|four|five|six|seven|eight|no)\s+decimal(?:\s+places?|s)[.!]?$/i.test(command))){
   return {changes:{decimals},message:decimals?'I set numbers to display up to '+decimals+' decimal '+(decimals===1?'place.':'places.'):'I set numbers to display without decimal places.'};
  }
  const labels=command.match(/^(show|hide|add|remove|enable|disable) (?:the )?(?:data|value) labels[.!]?$/i);
@@ -7283,6 +7291,7 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
  if(ChartformExplicitSort.intent(prompt,state.headers).kind!=='other')return explicitSortAssistant(prompt,signal,newSlide);
  if(ChartformRatioIntent.intent(prompt,state.headers).kind!=='other')return explicitRatioAssistant(prompt,signal,newSlide);
  if(ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other')return explicitUnitScaleAssistant(prompt,signal,newSlide);
+ if(newSlide&&typeof chartPrecisionShorthand==='function'&&splitChartEdits(prompt).some(chartPrecisionShorthand))return 'Choose the current chart before changing its display precision. No edits applied.';
  if(typeof chartGuidanceQuestion==='function'&&chartGuidanceQuestion(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
  const clarification=typeof vagueCommandClarification==='function'?vagueCommandClarification(prompt,{blank:isBlankAIConversation(),uploaded:typeof datasetFiles!=='undefined'&&datasetFiles.size>0,overlays:state.overlays||[],selected:typeof selectedChartObjects==='undefined'?new Set():selectedChartObjects}):'';
  if(clarification){if(!newSlide&&typeof rememberVagueFollowup==='function')rememberVagueFollowup(signal,clarification,vagueFollowupPlan(prompt,clarification));return clarification;}
