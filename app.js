@@ -11695,6 +11695,20 @@ function infographicExportNeedsVerification(project){
  return blocks.some(block=>{
   const source=block.localTable||project;
   if(!unverifiedAIDataNotice(source)||!Array.isArray(source.rows))return false;
+  if(block.kind==='text'){
+   // Match only the closed, existing formula binding renderer. A literal
+   // label, constant formula or unavailable result is not a sourced value.
+   if(!source.rows.length)return false;
+   let bound=false;
+   MetricFormulas.mapTextBindings(block.body,formula=>{
+    if(formula&&!bound){
+     const {value,references}=MetricFormulas.evaluate(formula,source);
+     bound=references.length>0&&Number.isFinite(value);
+    }
+    return '';
+   });
+   return bound;
+  }
   if(!['chart','table','metric','flow','bubbles','wordcloud','timeline'].includes(block.kind))return false;
   const columns=block.kind==='chart'?InfographicStudio.panelColumns(source,block):[];
   return source.rows.some(row=>Array.isArray(row)&&(columns.length?columns.some(i=>Number.isFinite(row[i])):row.slice(1).some(Number.isFinite)));

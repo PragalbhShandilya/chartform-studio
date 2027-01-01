@@ -25,6 +25,19 @@ const width=Number(process.argv[2]||320),digest=b=>crypto.createHash('sha256').u
   ['ordinary',base,false],
   ['verified',info([chart],verified),false],
   ['datafree',info([text]),false],
+  ['live numeric text',info([{...text,body:'Revenue {{=SUM([Revenue])}}'}]),true],
+  ['live zero text',info([{...text,body:'Net {{=SUM([Revenue])|2}}'}],{rows:[['A',10,null],['B',-10,null]]}),true],
+  ['live signed text',info([{...text,body:'Net {{=SUM([Revenue])}}'}],{rows:[['A',-12,null],['B',0,null]]}),true],
+  ['live independent text',info([{...text,body:'Net {{=SUM([Revenue])}}',localTable:independent}],verified),true],
+  ['live verified text',info([{...text,body:'Revenue {{=SUM([Revenue])}}'}],verified),false],
+  ['text title placeholder',info([{...text,body:'{{title}}'}]),false],
+  ['literal numeric text',info([{...text,body:'Revenue 12 (illustrative)'}]),false],
+  ['constant formula',info([{...text,body:'{{=1+2}}'}]),false],
+  ['invalid formula',info([{...text,body:'{{=SUM([Unknown])}}'}]),false],
+  ['unclosed formula',info([{...text,body:'{{=SUM([Revenue])'}]),false],
+  ['invalid precision',info([{...text,body:'{{=SUM([Revenue])|9}}'}]),false],
+  ['null formula',info([{...text,body:'{{=SUM([Blank])}}'}]),false],
+  ['empty source formula',info([{...text,body:'{{=SUM([Revenue])}}'}],{rows:[]}),false],
   ['imported',info([{...chart,localTable:{...independent,source:'Imported data'}}]),false],
   ['no visible numeric marks',info([{...chart,chartSeries:[2]}]),false],
   ['blank table',info([{...chart,localTable:{...independent,rows:[['A',null]]}}],verified),false]
@@ -38,7 +51,7 @@ const width=Number(process.argv[2]||320),digest=b=>crypto.createHash('sha256').u
  const hashes={};
  for(const [name,project,want] of fixture){await open(project);const before=await bundle();await warning('deckExportHint',want);await warning('exportPreviewCaption',want);
  A.match(await c('exportPreviewCaption').innerText(),/Current slide preview/);A.doesNotMatch(await c('deckExportHint').innerText(),/Synthetic private note|Unused AI-derived data caption/);
- if(name==='shared'||name==='independent'){
+ if(name==='shared'||name==='independent'||name==='live numeric text'){
  await c('transparentExport').check();await warning('exportPreviewCaption',want);A.match(await c('exportPreviewCaption').innerText(),/Transparent preview/);await c('transparentExport').uncheck();
  if(artifacts){for(const format of ['svg','png','pptx','pdf']){if(!(await c('exports').isVisible())){await c('export').click();await c('exports').waitFor({state:'visible'})}const data=await realDownload(format);hashes[name+':'+format]=digest(data);if(await c('exports').isVisible()&&(format==='pptx'||format==='pdf'))await p.waitForFunction(()=>!deckExportBusy);}}
  }
