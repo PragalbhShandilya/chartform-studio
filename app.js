@@ -2521,7 +2521,7 @@ function render(){
  $('motionFrame').hidden=state.motion==='none';
  motionPresentation=false;pauseMotion();
  setMotionPosition(100);
- $('source').textContent=state.sourceLinks?.length?state.source||'':'';$('source').hidden=!state.sourceLinks?.length;
+ const unverified=unverifiedAIDataNotice(state);$('source').textContent=unverified||(state.sourceLinks?.length?state.source||'':'');$('source').hidden=!unverified&&!state.sourceLinks?.length;
  renderWebSources();
 }
 function motionKey(project){
@@ -7585,6 +7585,9 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
  update(patch);
  return presentLocalChart(explainCreatedChart(state,chart.source==='User-provided data'),layout);
 }
+function unverifiedAIDataNotice(project){
+ return project.source==='Unverified AI-generated data'?'Unverified AI-generated data · Verify values before use.':'';
+}
 function aiChartSourceChanges(result,payload,permutation){
  if(['web','mixed'].includes(result.dataOrigin))return {
   source:result.dataOrigin==='mixed'?'Uploaded datasets and web research':'Web-sourced data',link:result.sources[0]?.url||'',sourceLinks:result.sources,sourceRows:result.rowSources,
@@ -7602,6 +7605,12 @@ function aiChartSourceChanges(result,payload,permutation){
  ])];
  // Older responses can identify an unchanged current table by its exact contents.
  if(payload.chart!==null&&!projects.length&&result.currentDataUse===undefined&&sameData(state))projects.push(state);
+ // A provider's "provided" assertion is not evidence that the user's
+ // values were used. Without known input lineage, label numeric output
+ // honestly rather than attributing it to the user or a prior chart.
+ if(!projects.length&&!references.length&&result.dataOrigin==='provided'&&!payload.image&&!payload.referenceImage&&result.chart.rows?.some(row=>row.slice(1).some(Number.isFinite)))return {
+  source:'Unverified AI-generated data',link:'',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,sourceNote:'Verify values before use.'
+ };
  const origin=projects.length===1?projects[0]:null;
  const unchanged=origin&&((origin===state&&result.currentDataUse==='unchanged')||sameData(origin));
  const links=[...new Map(projects.flatMap(project=>project.sourceLinks||[]).map(link=>[link.url,link])).values()].slice(0,12);
@@ -9008,8 +9017,10 @@ function renderWebSources(){
  const retrieved=state.sourceRetrievedAt?new Date(state.sourceRetrievedAt).toLocaleDateString():'';
  const message=state.webDataEdited?'Edited after retrieval; sources are references':retrieved?'Retrieved '+retrieved:'Published sources';
  renderOnlineSources(sources,message);
- $('aiSourceLinks').hidden=!sources.length;fillSourceLinks($('aiSourceLinks'),sources);
- if(sources.length){const status=document.createElement('p');status.textContent=message;$('aiSourceLinks').append(status);}
+ const warning=unverifiedAIDataNotice(state);
+ $('aiSourceLinks').hidden=!sources.length&&!warning;fillSourceLinks($('aiSourceLinks'),sources);
+ if(sources.length||warning){const status=document.createElement('p');status.textContent=warning||message;$('aiSourceLinks').append(status);}
+
 }
 
 function aiChartValuesTable(){
