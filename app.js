@@ -7609,7 +7609,7 @@ function aiChartSourceChanges(result,payload,permutation){
  // values were used. Without known input lineage, label numeric output
  // honestly rather than attributing it to the user or a prior chart.
  if(!projects.length&&!references.length&&result.dataOrigin==='provided'&&!payload.image&&!payload.referenceImage&&result.chart.rows?.some(row=>row.slice(1).some(Number.isFinite)))return {
-  source:'Unverified AI-generated data',link:'',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,sourceNote:'Verify values before use.'
+  source:'Unverified AI-generated data',link:'',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,sourceNote:'Verify values before use.',queryAudit:null,dataBases:[],showBases:false
  };
  const origin=projects.length===1?projects[0]:null;
  const unchanged=origin&&((origin===state&&result.currentDataUse==='unchanged')||sameData(origin));
