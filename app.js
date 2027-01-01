@@ -6270,6 +6270,9 @@ function requestedDecimalPlaces(prompt){
 function chartPrecisionShorthand(command){
  return /^(?:please\s+)?give\s+(?:the current|the|this|current)\s+chart\s+([+-]?\d+(?:\.\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|no)\s+decimal(?:\s+places?|s)[.!]?$/i.exec(command);
 }
+function chartPrecisionCommand(command){
+ return /^(?:please\s+)?(?:(?:round|display|show|use|format)(?:\s+(?:the\s+)?(?:numbers|values|labels|data labels|chart values))?(?:\s+(?:to|with|at))?\s+|(?:set|change)\s+(?:(?:the\s+)?(?:display\s+)?(?:precision|decimal places?)\s+)?(?:to\s+)?)?(?:(?:up to|exactly)\s+)?(?:[0-8]|zero|one|two|three|four|five|six|seven|eight|no)\s+decimal(?:\s+places?|s)[.!]?$/i.test(command);
+}
 function parseMarkColorEdit(command,project){
  const match=command.match(/^(?:please +)?(?:(?:make|turn|change|set) (?:only )?(?:the )?(.+?) (?:bar|column|slice|point|dot|cell|candle|segment|marker) (?:to )?|colou?r (?:only )?(?:the )?(.+?) (?:bar|column|slice|point|dot|cell|candle|segment|marker) )(#[0-9a-f]{6}|red|blue|green|yellow|orange|purple|pink|black|white|teal)[.!]?$/i);
  if(!match||project.infographic)return null;
@@ -6437,7 +6440,7 @@ function parseChartEdit(command){
  const decimalShorthand=chartPrecisionShorthand(command);
  if(decimalShorthand&&!/^(?:[0-8]|zero|one|two|three|four|five|six|seven|eight|no)$/i.test(decimalShorthand[1]))throw Error('Choose a display precision from 0 to 8 decimal places. No edits applied.');
  const decimals=requestedDecimalPlaces(command);
- if(decimals!==undefined&&(decimalShorthand||/^(?:please\s+)?(?:(?:round|display|show|use|format)(?:\s+(?:the\s+)?(?:numbers|values|labels|data labels|chart values))?(?:\s+(?:to|with|at))?\s+|(?:set|change)\s+(?:(?:the\s+)?(?:display\s+)?(?:precision|decimal places?)\s+)?(?:to\s+)?)?(?:(?:up to|exactly)\s+)?(?:[0-8]|zero|one|two|three|four|five|six|seven|eight|no)\s+decimal(?:\s+places?|s)[.!]?$/i.test(command))){
+ if(decimals!==undefined&&(decimalShorthand||chartPrecisionCommand(command))){
   return {changes:{decimals},message:decimals?'I set numbers to display up to '+decimals+' decimal '+(decimals===1?'place.':'places.'):'I set numbers to display without decimal places.'};
  }
  const labels=command.match(/^(show|hide|add|remove|enable|disable) (?:the )?(?:data|value) labels[.!]?$/i);
@@ -6590,7 +6593,7 @@ function vagueFollowupAnswer(plan,prompt){
  const q=prompt.trim();
  if(!plan||!q||q.length>150||/[;\r\n?]/.test(q))return null;
  if(plan.kind==='title'){
-  if(typeof chartPrecisionShorthand==='function'&&chartPrecisionShorthand(q))return null;
+  if((typeof chartPrecisionShorthand==='function'&&chartPrecisionShorthand(q))||(typeof chartPrecisionCommand==='function'&&chartPrecisionCommand(q)))return null;
   // Command-like replies remain commands; never reinterpret them as text.
   if(/^(?:no(?: thanks)?$|yes$|thanks?$|never mind$|nevermind$|please\b|(?:can|could|would) you\b|(?:make|create|build|draw|generate|show|hide|remove|delete|clear|replace|change|set|rename|update|edit|chart|plot|graph|visuali[sz]e|undo|redo|pin|save|filter|sort|calculate|compute|convert|add|enable|disable|what|why|how|which|who|when|where|help|cancel|stop)\b)/i.test(q)||/^["“]|["”]$/.test(q))return null;
   return {command:'Change the '+plan.field+' to “'+q+'”'};
