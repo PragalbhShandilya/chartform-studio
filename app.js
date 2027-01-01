@@ -6565,8 +6565,11 @@ function ambiguousDataClarification(prompt,{uploaded=false,blank=false}={}){
 // Ask a short local question for genuinely underspecified, narrowly matched
 // commands. Exact local arithmetic, filtering and annotation routes run first.
 // No source values or prior turns are used to invent a missing choice.
-function vagueCommandClarification(prompt,{blank=false,uploaded=false,overlays=[],selected=new Set()}={}){
+function vagueCommandClarification(prompt,{blank=false,uploaded=false,overlays=[],selected=new Set(),project=null,editing=false}={}){
  const request=prompt.trim().replace(/[.!?]+$/,'').replace(/\s+/g,' ').replace(/^(?:please |(?:can|could|would) you )+/i,'');
+ // The same chart already has a values table and reversible value-label edit.
+ // Ask which surface the user means; do not alter visibility or retain a reply slot.
+ if(/^show me the numbers$/i.test(request)&&!blank&&!editing&&project&&['bar','horizontal','line','area'].includes(project.type)&&!project.infographic&&!project.usesActiveChartRows&&!project.skipPresentation&&project.complete!==false&&!Object.hasOwn(project,'portableExecutiveSummary')&&!Object.hasOwn(project,'_panelRowOrder')&&!Object.hasOwn(project,'_panelColumns')&&Array.isArray(project.headers)&&project.headers.length>=2&&Array.isArray(project.rows)&&project.rows.length>0&&(!Object.hasOwn(project,'rowCount')||project.rowCount===project.rows.length))return 'Would you like value labels on the chart, or the chart’s data table?';
  if(/^(?:(?:make|create|build|draw|generate|show)(?: me)? (?:an? |the )?(?:(?:bar|line|pie|area|scatter|donut) )?(?:chart|graph|infographic)|(?:chart|plot|graph|visuali[sz]e))$/i.test(request))return 'What should the chart show? You can name a metric or paste the values.';
  if(/^(?:make|create|build|generate|design|prepare|add) (?:me )?(?:(?:an?|the) )?(?:(?:new|another|separate) )?(?:presentation|deck|slide|slides|slideshow)$/i.test(request))return 'What should the presentation cover?';
  if(/^(?:make|improve|polish|fix|clean up|redesign|update|change) (?:it|this|that|(?:the|my|this|current) (?:chart|slide|deck|presentation))(?: (?:better|nicer|cleaner|clearer|prettier|more professional|more readable|look better))?$/i.test(request)||/^(?:make it|make this) (?:look|feel) (?:better|nicer|clearer|more professional)$/i.test(request))return blank?'What would you like to create or improve?':'What would you like to change: the layout, colours, labels or data?';
@@ -7584,7 +7587,7 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
  if(ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other')return explicitUnitScaleAssistant(prompt,signal,newSlide);
  if(newSlide&&typeof chartPrecisionShorthand==='function'&&splitChartEdits(prompt).some(chartPrecisionShorthand))return 'Choose the current chart before changing its display precision. No edits applied.';
  if(typeof chartGuidanceQuestion==='function'&&chartGuidanceQuestion(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
- const clarification=typeof vagueCommandClarification==='function'?vagueCommandClarification(prompt,{blank:isBlankAIConversation(),uploaded:typeof datasetFiles!=='undefined'&&datasetFiles.size>0,overlays:state.overlays||[],selected:typeof selectedChartObjects==='undefined'?new Set():selectedChartObjects}):'';
+ const clarification=typeof vagueCommandClarification==='function'?vagueCommandClarification(prompt,{blank:isBlankAIConversation(),uploaded:typeof datasetFiles!=='undefined'&&datasetFiles.size>0,overlays:state.overlays||[],selected:typeof selectedChartObjects==='undefined'?new Set():selectedChartObjects,project:!newSlide&&typeof location!=='undefined'&&['#ai','#studio'].includes(location.hash)?state:null,editing:typeof editingInfoChart!=='undefined'&&Boolean(editingInfoChart)}):'';
  if(clarification){if(!newSlide&&typeof rememberVagueFollowup==='function')rememberVagueFollowup(signal,clarification,vagueFollowupPlan(prompt,clarification));return clarification;}
  const deckPlan=requestedDeck(prompt);
  if(deckPlan)return generateAIDeck(prompt,deckPlan,signal,progress);

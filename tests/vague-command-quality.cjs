@@ -20,6 +20,11 @@ const exact=[
 ];
 for(const p of exact)A.equal(decide(p,chart),'',p);
 A.equal(decide('Delete the circle',{...chart,overlays:[{type:'oval',id:'one'}]}),'');A.equal(decide('Make the arrow red',{...chart,overlays:[{type:'arrow'},{type:'arrow'}],selected:new Set(['overlay:1'])}),'');
+const ordinary={type:'bar',headers:['Region','Revenue'],rows:[['CA',25.5],['UK',0]]};
+A.equal(decide('Show me the numbers',{...chart,project:ordinary}),'Would you like value labels on the chart, or the chart’s data table?');
+for(const q of ['Do not show me the numbers','Show me the numbers; Hide legend','Change the title to “Show me the numbers”','Show me the numbers to two decimals','Show the numbers'])A.equal(decide(q,{...chart,project:ordinary}),'',q);
+for(const o of [{...blank,project:ordinary},{...chart,project:{...ordinary,type:'pie'}},{...chart,project:{...ordinary,infographic:{}}},{...chart,project:{...ordinary,complete:false}},{...chart,project:{...ordinary,portableExecutiveSummary:{}}},{...chart,project:ordinary,editing:true},{...chart,project:{...ordinary,_panelRowOrder:[0,1]}},{...chart,project:{...ordinary,rowCount:20}}])A.equal(decide('Show me the numbers',o),'');
+A.equal(c.vagueFollowupPlan('Show me the numbers','Would you like value labels on the chart, or the chart’s data table?'),null);
 const conflicting=c.conflictingChartEdit;
 A.equal(conflicting([{changes:{legend:true}},{changes:{legend:false}}]),'legend');A.equal(conflicting([{changes:{title:'A'}},{changes:{title:'B'}}]),'title');A.equal(conflicting([{changes:{type:'line'}},{changes:{type:'bar'}}]),'type');A.equal(conflicting([{changes:{grid:true}},{changes:{legend:false}},{changes:{grid:true}}]),'');
 A.equal(conflicting([{changes:{readout:{mode:'year'}}},{changes:{readout:{mode:'previous'}}}]),'');
