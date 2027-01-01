@@ -111,13 +111,27 @@ try{
  assert.ok(!JSON.stringify(captures.at(-1)).includes('Private previous message'));
  // Same actual bridge file that Python starts, in a fresh process with only a
  // test provider key; an injected mock fetch makes external calls impossible.
- const bridge=(payload,expectCall)=>{
+ const bridge=(payload,expectCall,model='test-model')=>{
   const expectedDatasets=payload.datasets,fixture=expectedDatasets?provided:{...provided,datasetReferences:[]};
-  const code=`import assert from 'node:assert/strict';globalThis.fetch=async(url,opts)=>{assert.equal(url,'https://api.openai.com/v1/responses');assert.equal(${expectCall},true,'Unexpected provider call');const body=JSON.parse(opts.body),input=JSON.parse(body.input);assert.ok(!body.tools?.some(t=>t.type==='web_search'));assert.equal(body.include,undefined);assert.deepEqual(input.datasets,${JSON.stringify(expectedDatasets)});return new Response(${JSON.stringify(JSON.stringify(response(fixture)))})};`;
+  const code=`import assert from 'node:assert/strict';globalThis.fetch=async(url,opts)=>{assert.equal(url,'https://api.openai.com/v1/responses');assert.equal(${expectCall},true,'Unexpected provider call');const body=JSON.parse(opts.body),input=JSON.parse(body.input);assert.equal(body.model,${JSON.stringify(model)});assert.deepEqual(body.reasoning,${JSON.stringify(model.startsWith('gpt-6-')?{effort:expectedDatasets?'medium':'high'}:null)}||undefined);assert.equal(body.store,false);assert.equal(body.text.format.strict,true);assert.ok(!body.tools?.some(t=>t.type==='web_search'));assert.equal(body.include,undefined);assert.deepEqual(input.datasets,${JSON.stringify(expectedDatasets)});return new Response(${JSON.stringify(JSON.stringify(response(fixture)))})};`;
   const preload='data:text/javascript,'+encodeURIComponent(code);
-  const run=spawnSync(process.execPath,['--import',preload,'scripts/ai_bridge.mjs'],{encoding:'utf8',input:JSON.stringify(payload),env:{OPENAI_API_KEY:'test-only',OPENAI_MODEL:'test-model',PATH:process.env.PATH}});
+  const run=spawnSync(process.execPath,['--import',preload,'scripts/ai_bridge.mjs'],{encoding:'utf8',input:JSON.stringify(payload),env:{OPENAI_API_KEY:'test-only',OPENAI_MODEL:model,PATH:process.env.PATH}});
   assert.equal(run.status,0);assert.equal(run.stderr,'');const output=JSON.parse(run.stdout.trim().split('\n').at(-1));assert.equal(output.event,'done');return output.data;
  };
+ // Compare the actual configured Worker request for synthetic reasoning-capable IDs.
+ // Use isolated fake identities; never read model or credential values from the environment.
+ reply=provided;observed=[];
+ let configuredContract;
+ for(const model of ['gpt-6-luna','gpt-6-candidate']){
+  const request=new Request('https://synthetic.invalid/api/chart',{method:'POST',headers:{'Content-Type':'application/json','Origin':'https://synthetic.invalid','oai-authenticated-user-id':'model-'+model},body:JSON.stringify({...scoped,stream:true})});
+  const response=await worker.fetch(request,{OPENAI_API_KEY:'test-only',OPENAI_MODEL:model},{waitUntil:task=>task.catch(()=>{})});
+  assert.equal(response.status,200);const stream=await response.text();assert.match(stream,/event: done/);assert.doesNotMatch(stream,/event: error/);
+  const {model:selectedModel,...contract}=captures.at(-1);assert.equal(selectedModel,model);assert.deepEqual(contract.reasoning,{effort:'medium'});assert.equal(contract.store,false);assert.equal(contract.text.format.strict,true);
+  assert.deepEqual(contract.tools.map(t=>t.type),['code_interpreter']);assert.equal(contract.include,undefined);assert.deepEqual(JSON.parse(contract.input).datasets,[dataset]);
+  if(configuredContract)assert.deepEqual(contract,configuredContract);else configuredContract=contract;
+  assert.equal(bridge(scoped,true,model).dataOrigin,'provided');
+  assert.match(bridge({...scoped,prompt:'List columns in forecast.xlsx without reading values'},false,model).message,/Quarter, Revenue/);
+ }
  assert.equal(bridge(scoped,true).dataOrigin,'provided');
  for(const prompt of ['Chart forecast.xlsx without a public benchmark','Chart forecast.xlsx but avoid official figures'])assert.equal(bridge({...scoped,prompt},true).dataOrigin,'provided');
  assert.equal(bridge(inlinePrivate,true).dataOrigin,'provided');

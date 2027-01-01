@@ -97,6 +97,12 @@ async function run(){
  assert.deepEqual(Object.keys(req).sort(),['input','instructions','max_output_tokens','model','store','text']);
  assert.equal(req.store,false);assert.equal(req.model,'offline');assert.equal(req.text.format.strict,true);
  assert.deepEqual(JSON.parse(req.input),context);
+ // Native meeting uses a separate strict schema without reasoning or tools.
+ for(const model of ['gpt-6-luna','gpt-6-candidate']){
+  const r=await send(body,{'oai-authenticated-user-id':'model-'+model},{},{...env,OPENAI_MODEL:model});
+  assert.equal(r.status,200);assert.deepEqual(await r.json(),result);
+  assert.deepEqual(calls.at(-1),{...req,model});
+ }
  const isolated={'oai-authenticated-user-id':'synthetic-b'};
  for(const bad of [
   complete({dispositions:[{...candidate,value:777}]}),

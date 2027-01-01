@@ -14,7 +14,7 @@ function harness(app){
   section('function applyPointStyleEdits(','function applyAIOverlayEdits('),
   section('const templateGroups=','function openTemplateProject('),
   section('function spreadsheetCsv(','function analysisCoverage('), section('function analysisCoverage(','function renderAnalysisDetails('),
-  section('function safeChartSources(','function fillSourceLinks('),section('function chartDataTable(','function chartTableView('),
+  section('function unverifiedAIDataNotice(','function aiChartSourceChanges('),section('function safeChartSources(','function fillSourceLinks('),section('function chartDataTable(','function chartTableView('),
   section('function renderBuildCue(','let presentationBuildRequest='),
   section('function exportAnalysisDetails(','function chartPng(')
  ].join('\n'),context);

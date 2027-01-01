@@ -15,7 +15,7 @@ const section = (start, end) => {
 };
 const metrics = { measureText: text => ({ width: text.length * 7 }) };
 const context = vm.createContext({
- InfographicStudio,
+ InfographicStudio,URL,
  document: { createElement: () => ({ getContext: () => metrics }) },
  DOMPoint: class {
   constructor(x, y) {
@@ -36,6 +36,8 @@ vm.runInContext([
  section('const shapeGroups=', 'function openNoteContext('),
  section('function chartHeight(', 'const selectedChartObjects='),
  section('const categoryReorderTypes=', 'const indicators='),
+ section('function unverifiedAIDataNotice(', 'function aiChartSourceChanges('),
+ section('function safeChartSources(', 'function fillSourceLinks('),
  section('const overlayLimit=', 'function selectChartOverlay('),
  section('function waterfallBalances(', 'function chartValuesWithRunningBalance('),
  section('function applyPointStyleEdits(', 'function applyAIOverlayEdits('),

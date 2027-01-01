@@ -4417,7 +4417,9 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
   const secondaryTitle=String(state.secondaryTitle??'').trim()||(series===2?headers[2]:'');
   if(secondaryTitle)axisTitles+=verticalAxisTitle(secondaryTitle,right+76+Math.max(0,tickSize-11)*4,'secondaryTitle');
  }
- const credit=state.sourceNote&&(state.sourceLinks?.length||state.importPptxSourceCredit===true)?label(34,canvasHeight-7,short(state.sourceNote,state.aiComposition?98:112),'data-source-credit="true" font-size="'+(state.aiComposition?12:9)+'" fill="'+muted+'"'):'';
+ const sourceWarning=state._panelWidth?'':unverifiedAIDataNotice(state);
+ const creditText=sourceWarning?sourceWarning+(state.source==='AI-derived data'&&safeChartSources(state).length?' Original sources are references only.':''):state.sourceNote&&(state.sourceLinks?.length||state.importPptxSourceCredit===true)?state.sourceNote:'';
+ const credit=creditText?label(34,canvasHeight-7,short(creditText,state.aiComposition?98:112),'data-source-credit="true" font-size="'+(state.aiComposition?12:9)+'" fill="'+muted+'"'):'';
  const wrap=content=>'<svg data-domain="'+domain.join(',')+'"'+(secondary?' data-secondary-domain="'+secondary.domain.join(',')+'"':'')+' data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+backdrop+editableGridMarkup(content,rule,editable)+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null,legend.boxes,plot)+categoryBaseLayer(state,{left,top,right,bottom})+'</g>'+headings+chartLegendLayer(state,editable,legend)+axisTitles+credit+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable,null,false,extraMotion)+'</g>'+readoutLayer(state,height,undefined,editable,extraMotion)+'</svg>';
  const plotLeft=left;
  const clipStart=range||xRange||secondaryRange?'<svg x="'+plotLeft+'" y="'+top+'" width="'+(right-plotLeft)+'" height="'+(bottom-top)+'" viewBox="'+plotLeft+' '+top+' '+(right-plotLeft)+' '+(bottom-top)+'" style="overflow:hidden">':'';
@@ -11624,7 +11626,7 @@ function nativePercentContext(){
  const p=currentSlideProject(),chosen=chosenSlides(),parser=window.PptxRevision;
  if(location.hash!=='#studio'||editingInfoChart||p!==state||!parser||!window.PptxGeneratedPercentInspect||p.locked===true||assistantRequest||hasWorkingDataDraft()||hasFormulaDrafts()||chosen.length!==1||chosen[0]!==activeSlide||p.skipPresentation===true)return {error:'Choose the current visible, unlocked Studio slide and finish pending edits.'};
  if(p.type!=='bar'||p.comparisonAnnotation!=null||p.infographic||p.headers.length!==2||p.rows.length<1||p.rows.length>100)return {error:'Use one standalone vertical column chart with a single series and 1–100 rows.'};
- if(!p.title?.trim()||p.subtitle||p.readout||p.sourceNote&&(p.sourceLinks?.length||p.importPptxSourceCredit===true))return {error:'Use one plain chart title without a subtitle, visible source credit or readout.'};
+ if(!p.title?.trim()||p.subtitle||p.readout||unverifiedAIDataNotice(p)||p.sourceNote&&(p.sourceLinks?.length||p.importPptxSourceCredit===true))return {error:'Use one plain chart title without a subtitle, visible source credit or readout.'};
  if(p.dataLabels!==false||p.legend===true||p.showXAxis===false||p.showYAxis===false||p.markers?.length||p.overlays?.length||p.divergingProfile||p.columnDepth===true||p.showBases===true||p.signMarks||p.fitMarks===true||p.motion&&p.motion!=='none')return {error:'Use visible axes and turn off labels, legend, annotations, extra marks and motion for this native file.'};
  if(chartCategoryOrder(p).some((i,j)=>i!==j))return {error:'Use the original category order to preserve the exact stored rows.'};
  const label=v=>typeof v==='string'&&v.length>0&&v.length<=120&&v===v.trim()&&!/[<>\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]/u.test(v)&&!/^\s*[=+@-]/.test(v);
@@ -12346,8 +12348,13 @@ function drawSlide(index,{completeBuild=false}={}){
  $('showCommandToggle').hidden=!commandAllowed(project);globalThis.ChartformPresenterAudienceUI?.sync();syncRehearsalSlide();syncShowArrows();
 }
 function syncShowArrows(){
- $('showBack').disabled=showing===showOrder[0]&&showStep===0;
- $('showForward').disabled=showing===showOrder.at(-1)&&showStep>=(showPlan?.steps||0);
+ const back=$('showBack'),forward=$('showForward'),atStart=showing===showOrder[0]&&showStep===0,atEnd=showing===showOrder.at(-1)&&showStep>=(showPlan?.steps||0);
+ // A focused arrow that becomes disabled loses focus asynchronously in some browsers.
+ // Move only that arrow's focus to the stage before disabling it.
+ const focused=document.activeElement;
+ if(deckDialog.open&&((atStart&&!back.disabled&&focused===back)||(atEnd&&!forward.disabled&&focused===forward)))deckStage.focus({preventScroll:true});
+ back.disabled=atStart;
+ forward.disabled=atEnd;
  // Replacing the SVG destroys a focused chart mark. Restore only lost focus,
  // never steal it from an intentional chart mark or presentation control.
  if(deckDialog.open&&!deckDialog.contains(document.activeElement))deckStage.focus({preventScroll:true});

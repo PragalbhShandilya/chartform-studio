@@ -11,7 +11,7 @@ const app=readFileSync(join(__dirname,'../app.js'),'utf8');
 const section=(start,end)=>app.slice(app.indexOf(start),app.indexOf(end));
 const controls={applySheet:{}};
 const context=vm.createContext({
- ...statistics,InfographicStudio,categoryTickLines,categoryTickIndices,
+ URL, ...statistics,InfographicStudio,categoryTickLines,categoryTickIndices,
  axislessTypes:['pie','donut','radar','radarFilled','treemap','funnel','box'],
  priceChartTypes:[],chartFonts:{system:'sans-serif'},chartLabelMetrics:{measureText:text=>({width:text.length*6})},
  escape:String,colorHex:()=>false,pointColor:()=> '#1597a5',seriesColor:()=> '#1597a5',
@@ -27,6 +27,7 @@ const context=vm.createContext({
 vm.runInContext(section('function heatmapLabelInk(','function editableGridMarkup(')+
  section('function chartHeight(','function elementPlacement(')+section('function elementPlacement(','const selectedChartObjects=')+
  section('function chartLineColorRuns(','const indicators=')+
+ section('function unverifiedAIDataNotice(','function aiChartSourceChanges(')+section('function safeChartSources(','function fillSourceLinks(')+
  section('function waterfallBalances(','function chartValuesWithRunningBalance(')+
  section('function parseSeriesValue(','function identifyOverlays(')+
  section('function sheetData(','let baseRows='),context);

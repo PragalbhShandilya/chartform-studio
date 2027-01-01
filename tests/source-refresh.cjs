@@ -67,7 +67,7 @@ const vm=require('node:vm'),{readFileSync}=require('node:fs'),{join}=require('no
 const read=name=>readFileSync(join(__dirname,'..',name),'utf8'),app=read('app.js');
 const section=(a,b)=>{const i=app.indexOf(a),j=app.indexOf(b,i+a.length);assert.ok(i>=0&&j>i,a);return app.slice(i,j)};
 const InfographicStudio=require('../infographics.js');
-const context=vm.createContext({InfographicStudio,document:{createElement:()=>({getContext:()=>({measureText:t=>({width:t.length*7})})})},notice(){},undoStack:[],redoStack:[]});
+const context=vm.createContext({InfographicStudio,URL,document:{createElement:()=>({getContext:()=>({measureText:t=>({width:t.length*7})})})},notice(){},undoStack:[],redoStack:[]});
 vm.runInContext([
  read('statistics.js'),read('category-layout.js'),read('motion-build.js'),
  section('const chartNumberFormats=', 'function stored('),
@@ -76,6 +76,8 @@ vm.runInContext([
  section('const shapeGroups=', 'function openNoteContext('),
  section('function chartHeight(', 'const selectedChartObjects='),
  section('const categoryReorderTypes=', 'const indicators='),
+ section('function unverifiedAIDataNotice(', 'function aiChartSourceChanges('),
+ section('function safeChartSources(', 'function fillSourceLinks('),
  section('const overlayLimit=', 'function selectChartOverlay('),
  section('function waterfallBalances(', 'function chartValuesWithRunningBalance('),
  section('function sameTableEntries(', 'function redo(')

@@ -1523,3 +1523,60 @@ for(const [alias,expected] of [
   }
  }
 }
+
+// A model change is configuration, not permission to change the wire contract.
+// Synthetic IDs exercise request assembly only, not actual model capability.
+{
+ const selection={id:'selection-0',name:'Synthetic selection.csv',columns:chart.headers,rows:chart.rows,rowCount:2,complete:true};
+ const supplied={message:'Synthetic supplied chart',chart,dataOrigin:'provided',currentDataUse:'none',datasetReferences:['selection-0'],sources:[],rowSources:[]};
+ const plain={prompt:'Plot these pasted numbers: Q1 24, Q2 31.',destination:'new'};
+ const uploaded={prompt:'Use only the selected file to chart revenue',destination:'new',datasets:[selection]};
+ const composite={prompt:'Widen the bars, then make axis labels 20 px and set chart height to 420 px.',chart,destination:'current'};
+ const plan={steps:[planStep('Widen the bars','increase','barWidth'),planStep('Set axis labels','equals','axisLabelSize',20),planStep('Set chart height','equals','chartHeight',420),planStep('Preserve the source data','preserveData')]};
+ const edit=appearanceReply([appearance('barWidth',.72),appearance('axisLabelSize',20),appearance('chartHeight',420)]);
+ const meeting={meetingRevision:true,prompt:'Propose a clearer title',chart,slides:[{id:'hidden-slide'}],datasets:[selection],conversation:[{role:'user',message:'PRIVATE_HISTORY'}]};
+ const modelIDs=['gpt-6-luna','gpt-6-candidate','test-model'];
+ let referenceContracts;
+ for(const model of modelIDs){
+  const reasoning=model.startsWith('gpt-6-'),contracts=[];
+  async function run(body,reply,expected){
+   const calls=[];
+   const output=await generateChart(body,{key:'synthetic-only',model,fetcher:async(url,opts)=>{
+    assert.equal(url,'https://api.openai.com/v1/responses');const request=JSON.parse(opts.body);calls.push(request);
+    assert.equal(request.model,model);assert.equal(request.store,false);assert.equal(request.text.format.strict,true);
+    assert.equal(request.text.format.schema.additionalProperties,false);
+    assert.deepEqual(request.reasoning,reasoning&&expected[calls.length-1].effort?{effort:expected[calls.length-1].effort}:undefined);
+    assert.equal(request.text.format.name,expected[calls.length-1].name);
+    assert.deepEqual(request.tools?.map(t=>t.type)||[],expected[calls.length-1].tools||[]);
+    const {model:ignoredModel,reasoning:ignoredEffort,...shared}=request;
+    contracts.push(shared.text.format);
+    return mockProviderJSON(request.text.format.name==='chartform_request_plan'?plan:reply);
+   }});
+   assert.equal(calls.length,expected.length);return {output,calls};
+  }
+  const visual={name:'chartform_chart',effort:'high'};
+  const plainResult=await run(plain,{...supplied,datasetReferences:[]},[visual]);
+  assert.deepEqual(plainResult.output.chart.rows,chart.rows);assert.equal(plainResult.calls[0].include,undefined);
+  const fileResult=await run(uploaded,supplied,[{...visual,effort:'medium',tools:['code_interpreter']}]);
+  assert.deepEqual(JSON.parse(fileResult.calls[0].input).datasets[0].rows,chart.rows);
+  assert.equal(fileResult.calls[0].include,undefined);assert.equal(JSON.parse(fileResult.calls[0].input).chart,undefined);
+  const compositeResult=await run(composite,edit,[{name:'chartform_request_plan',effort:'medium'},visual]);
+  assert.equal(JSON.parse(compositeResult.calls[0].input).chart.rows,undefined);
+  assert.deepEqual(compositeResult.output.appearanceEdits,edit.appearanceEdits);
+  const draft=await run(meeting,appearanceReply([appearance('title','Updated title')]),[{name:'chartform_meeting_revision',effort:'low'}]);
+  const draftInput=JSON.parse(draft.calls[0].input);assert.deepEqual(draftInput.chart.rows,[]);assert.deepEqual(draftInput.slides,[]);assert.deepEqual(draftInput.conversation,[]);assert.equal(draftInput.datasets,undefined);assert.doesNotMatch(draft.calls[0].input,/PRIVATE_HISTORY|hidden-slide/);
+  const mapping=await run(mappingPayload,{assignments:[{index:0,slideNumbers:[2]}]},[{name:'meeting_slide_mapping',effort:'low'}]);
+  assert.deepEqual(mapping.output.meetingAssignments,[{index:0,slideNumbers:[2]}]);
+  if(referenceContracts)assert.deepEqual(contracts,referenceContracts);else referenceContracts=contracts;
+  const local=(body)=>generateChart(body,{key:'synthetic-only',model,fetcher:()=>assert.fail('Deterministic route must stay local for every model')});
+  assert.match((await local({...uploaded,prompt:'List columns in the selected file without reading values'})).message,/Quarter, Revenue/);
+  const rank=await local({prompt:'Which quarter had the highest revenue?',chart});assert.equal(rank.chart,null);assert.match(rank.message,/Q2.*31/);
+  for(const [response,pattern] of [[()=>Response.json({status:'completed',output:[null]}),/read the AI reply/],[()=>Response.json({status:'completed',output:[{content:[{type:'refusal',refusal:'PRIVATE_TRACE'}]}]}),/as written/],[()=>Response.json({status:'incomplete',incomplete_details:{reason:'max_output_tokens'}}),/response budget/]]){
+   let calls=0;await assert.rejects(()=>generateChart(plain,{key:'synthetic-only',model,fetcher:async()=>{calls++;return response()}}),e=>pattern.test(e.message)&&!e.message.includes('PRIVATE_TRACE'));assert.equal(calls,1);
+  }
+  let calls=0;
+  const unsupported=await generateChart(uploaded,{key:'synthetic-only',model,fetcher:async()=>{calls++;return mockProviderJSON({...supplied,dataOrigin:'web',sources:[{title:'Unobserved',url:'https://synthetic.invalid/data'}],rowSources:[['https://synthetic.invalid/data'],['https://synthetic.invalid/data']]})}});
+  assert.equal(unsupported.chart,null);assert.equal(unsupported.dataOrigin,'clarification');assert.equal(calls,1);
+ }
+ console.log('PASS offline model-selection matrix: exact schema equality, reasoning effort, tool scope, input isolation, local deterministic routes and fail-closed responses');
+}
