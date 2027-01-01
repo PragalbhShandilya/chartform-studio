@@ -6495,6 +6495,34 @@ function publicResearchClarification(prompt){
  if(!generic.test(request))return '';
  return 'What should the chart measure? Tell me the metric, place or group, and period you want. For example: chart India’s annual population from 2010 to 2020 using World Bank data.';
 }
+// These exact underspecified data commands need a user decision, not a
+// model or guessed source/denominator. Do not retain a hidden follow-up slot.
+function ambiguousDataClarification(prompt,{uploaded=false}={}){
+ const questionFor=q=>{
+  if(/^use (?:the )?latest (?:figures|numbers|data)(?: instead)?$/i.test(q))return 'Which dated source and period should I refresh from?';
+  if(/^convert (?:(?:this|it|the (?:chart|data|values)) )?to percent(?:ages?|s)?$/i.test(q))return 'Percent of which total, or just display existing percentages?';
+  if(/^break (?:this|it|the (?:data|chart)) down by geography$/i.test(q))return 'Which metric and geography column should I use?';
+  if(/^use (?:the )?last quarter['’]s (?:numbers|figures|data)(?: instead)?$/i.test(q))return 'Which exact quarter and year, calendar or fiscal?';
+  if(/^(?:plot|chart|graph|visuali[sz]e) (?:the )?data (?:in|from|using) (?:the )?other (?:file|workbook|spreadsheet)$/i.test(q))return uploaded?'Which exact file and worksheet (if applicable) should I use?':'Which exact file should I use? Attach it first.';
+  return '';
+ };
+ const direct=value=>{
+  const q=value.trim().replace(/[.!?]+$/,'').replace(/\s+/g,' ').replace(/^(?:please |(?:can|could|would) you )+/i,'');
+  const negative=q.match(/^(?:do not|don['’]t|never) (.+)$/i);
+  if(negative&&questionFor(negative[1]))return 'No data changes were made.';
+  return questionFor(q);
+ };
+ const result=direct(prompt);
+ if(result)return result;
+ // Existing exact edit delimiter only. Do not apply part of a mixed request
+ // or send a recognized ambiguous data edit through a hosted fallback.
+ const parts=splitChartEdits(prompt);
+ if(parts.length>1){
+  const question=parts.map(direct).find(Boolean);
+  if(question)return question.endsWith('?')?'Send the other changes separately. '+question:'No data changes were made. Send the other changes separately.';
+ }
+ return '';
+}
 // Ask a short local question for genuinely underspecified, narrowly matched
 // commands. Exact local arithmetic, filtering and annotation routes run first.
 // No source values or prior turns are used to invent a missing choice.
@@ -6562,6 +6590,7 @@ function vagueFollowupAnswer(plan,prompt){
  const q=prompt.trim();
  if(!plan||!q||q.length>150||/[;\r\n?]/.test(q))return null;
  if(plan.kind==='title'){
+  if(typeof chartPrecisionShorthand==='function'&&chartPrecisionShorthand(q))return null;
   // Command-like replies remain commands; never reinterpret them as text.
   if(/^(?:no(?: thanks)?$|yes$|thanks?$|never mind$|nevermind$|please\b|(?:can|could|would) you\b|(?:make|create|build|draw|generate|show|hide|remove|delete|clear|replace|change|set|rename|update|edit|chart|plot|graph|visuali[sz]e|undo|redo|pin|save|filter|sort|calculate|compute|convert|add|enable|disable|what|why|how|which|who|when|where|help|cancel|stop)\b)/i.test(q)||/^["“]|["”]$/.test(q))return null;
   return {command:'Change the '+plan.field+' to “'+q+'”'};
@@ -7265,6 +7294,10 @@ function applyMonthlyAnnotation(plan,project,signal){
 }
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
+ // A new explicitly ambiguous data request is unrelated to any old title or
+ // colour question. The composer consumes the previous one-shot witness.
+ const dataClarification=typeof ambiguousDataClarification==='function'?ambiguousDataClarification(prompt,{uploaded:typeof datasetFiles!=='undefined'&&datasetFiles.size>0}):'';
+ if(dataClarification)return dataClarification;
  const followup=typeof aiContextRequestScopes!=='undefined'&&aiContextRequestScopes.get(signal)?.followup;
  if(followup&&!newSlide){
   const answer=vagueFollowupAnswer(followup.plan,prompt);
