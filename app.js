@@ -12111,6 +12111,7 @@ let showCommandSession=null,showCommandFrame=0,showVoiceSession=null,showLinkedT
 let showVoiceClockStart=null,showVoiceClockFrame=0,showVoiceClockSeconds=-1;
 const showCommandPrompt='Temporary changes only · Try “Switch to a line chart”';
 function clearShowCommand(exit=false){
+ $('presentValues').close();$('presentValues').querySelector('table').replaceChildren();
  globalThis.ChartformMiniReportViewUI?.discard();globalThis.ChartformMiniReportAskUI?.retire(); $('showCommandPanel').removeAttribute('data-mini-report-ask');
  clearLinkedTypeReview();clearLinkedTypeAudience();showCommandSession?.linkedType?.close();globalThis.ChartformPresenterLinkedMetricUI?.clear();
  if(exit)globalThis.ChartformPresenterAudienceUI?.retire();else globalThis.ChartformPresenterAudienceUI?.invalidate();
@@ -12346,7 +12347,26 @@ function renderCommandView(project){
  stage.querySelectorAll('[data-chart-row],[data-hover-value]').forEach(mark=>mark.setAttribute('tabindex','0'));
  deckStage.replaceChildren(stage.firstElementChild);syncShowArrows();
 }
+// Read the plotted table only. This path never starts a command or grants audience access.
+function canCompareSeries(p){
+ return !rehearsal&&commandRoute()&&p&&slideDeck[showing]?.project===p&&!slideDeck[showing].roomId&&!nativeSummaryProject(p)&&
+  ['line','bar'].includes(p.type)&&!p.infographic&&!p.queryAudit&&!p.link&&p.labelColumn===0&&p.comparisonScale==='values'&&
+  Array.isArray(p.headers)&&p.headers.length>2&&p.headers.length<=13&&p.headers.every(h=>typeof h==='string'&&h.trim())&&
+  Array.isArray(p.rows)&&p.rows.length>0&&p.rows.length<=100&&p.rows.every(r=>Array.isArray(r)&&r.length===p.headers.length&&typeof r[0]==='string'&&r.slice(1).every(Number.isFinite));
+}
+$('closeValues').onclick=()=>$('presentValues').close();
+$('presentValues').onclose=()=>{if($('showCommandToggle').getAttribute('aria-controls')==='presentValues')$('showCommandToggle').setAttribute('aria-expanded','false')};
+$('presentValues').onkeydown=e=>e.stopPropagation();
 $('showCommandToggle').onclick=()=>{
+ if(deckDialog.open&&canCompareSeries(showCommandMaster())&&!commandAllowed()){
+  const p=showCommandMaster(),dialog=$('presentValues'),table=dialog.querySelector('table');
+  table.replaceChildren();
+  for(const [i,row] of [p.headers,...p.rows].entries()){
+   const tr=table.insertRow();
+   row.forEach((v,j)=>{const cell=document.createElement(i&&j?'td':'th');if(!i||!j)cell.scope=i?'row':'col';cell.textContent=String(v);tr.append(cell)});
+  }
+  dialog.showModal();$('showCommandToggle').setAttribute('aria-expanded','true');return
+ }
  if(!deckDialog.open||!commandAllowed())return;
  if(!$('showCommandPanel').hidden){globalThis.ChartformMiniReportViewUI?.hidePending();globalThis.ChartformMiniReportAskUI?.retire();clearLinkedTypeReview();globalThis.ChartformPresenterLinkedMetricUI?.hide();clearShowVoice();globalThis.ChartformPresenterMetricUI?.hide();$('showCommandPanel').hidden=true;$('showCommandToggle').setAttribute('aria-expanded','false');deckStage.focus({preventScroll:true});return}
  if(!showCommandSession){const master=showCommandMaster();showCommandSession={master,witness:JSON.stringify(master),index:showing,route:location.hash,view:null,dataOnly:ChartformPresenterChartCommand.dataOnly(master),miniReportAskOnly:!!globalThis.ChartformMiniReportAskUI?.eligible(master)};watchShowCommand(showCommandSession)}
@@ -12404,7 +12424,10 @@ function drawSlide(index,{completeBuild=false}={}){
  if(showPlan?.steps)applyChartBuildPlan(deckStage,showPlan,buildProgress,motionKey(project));
  $('showCount').textContent=(showOrder.indexOf(index)+1)+' / '+showOrder.length;
  $('showCount').title=showScopedProjects?'Original slide '+(index+1):'';
- $('showCommandToggle').hidden=!commandAllowed(project);globalThis.ChartformPresenterAudienceUI?.sync();syncRehearsalSlide();syncShowArrows();
+ const toggle=$('showCommandToggle'),commands=commandAllowed(project),compare=!commands&&canCompareSeries(project);
+ toggle.hidden=!commands&&!compare;toggle.firstChild.textContent=compare?'Values':'Ask';toggle.querySelector('span').hidden=!!compare;
+ toggle.title=compare?'Compare chart values':'Ask or change chart';toggle.setAttribute('aria-label',toggle.title);toggle.setAttribute('aria-controls',compare?'presentValues':'showCommandPanel');
+ globalThis.ChartformPresenterAudienceUI?.sync();syncRehearsalSlide();syncShowArrows();
 }
 function syncShowArrows(){
  const back=$('showBack'),forward=$('showForward'),atStart=showing===showOrder[0]&&showStep===0,atEnd=showing===showOrder.at(-1)&&showStep>=(showPlan?.steps||0);

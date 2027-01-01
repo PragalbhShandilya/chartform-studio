@@ -1346,3 +1346,14 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
  #studioView #floatingPromptForm #floatingPrompt:focus-visible,
  :is(#aiView,#studioView) .cfScopeInline :is(button,summary):focus-visible{outline-color:Highlight}
 }
+
+#presentValues{box-sizing:border-box;width:min(510px,94vw);padding:20px;color:#f4f5fa;background:#191b22;border:1px solid #41444d;border-radius:18px}
+#presentValues::backdrop{background:#06080d99}
+#presentValues h3{margin:0;font:600 21px system-ui}
+#presentValues p{color:#c1c5ce;font:14px/1.5 system-ui}
+#presentValues button{float:right;width:40px;height:40px;background:#30333c;color:white;border:0;border-radius:10px;font-size:22px}
+#presentValues div{max-height:55dvh;overflow:auto}
+#presentValues table{width:100%;font:14px system-ui;font-variant-numeric:tabular-nums;border-collapse:collapse}
+#presentValues :is(th,td){padding:8px;text-align:right;border-bottom:1px solid #343741}
+#presentValues th:first-child{text-align:left}
+#presentValues tr:first-child th{position:sticky;top:0;background:#272b34}
