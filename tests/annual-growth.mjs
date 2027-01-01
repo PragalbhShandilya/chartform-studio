@@ -118,7 +118,9 @@ for(const [i,[a,b,n]] of inputs.entries()){
 // No provider, edit, persistence or rendering API is supplied to this VM.
 const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const block=(start,end)=>{const i=source.indexOf(start),j=source.indexOf(end,i);assert.ok(i>=0&&j>i);return source.slice(i,j)};
-const ui={state:structuredClone(chart),editingInfoChart:null,datasetFiles:new Map([['unrelated.xlsx',{}]]),isBlankAIConversation:()=>false,
+// Mirror the real initial local slide owner and in-memory chat history. The
+// mounted assistant reads them before considering yearly/local calculations.
+const ui={state:structuredClone(chart),slideDeck:[{}],activeSlide:0,chatHistory:[],editingInfoChart:null,datasetFiles:new Map([['unrelated.xlsx',{}]]),isBlankAIConversation:()=>false,
  hasFormulaDrafts:()=>false,hasWorkingDataDraft:()=>false,location:{hash:'#studio'}};
 runInNewContext(readFileSync(new URL('../statistics.js',import.meta.url),'utf8')+'\n'+
  block('function localCagr(','function presentLocalChart(')+block('function requireAppliedChartDrafts(','async function chartAssistant(')+
