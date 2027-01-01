@@ -2723,7 +2723,7 @@ function editMotionPath(track){
  dialog.onclose=()=>{dialog.remove();syncElementMotion()};
  apply.onclick=()=>{
   if(!chartBuildPlan(state,true).tracks.some(t=>t.key===track.key)){notice('This element was removed.');dialog.close();return}
-  update({motion:'build',motionElements:{...state.motionElements,[track.key]:{enabled:true,effect:'path',points,straight:mode.selectedIndex===1}}});
+  update({motion:'build',motionElements:{...state.motionElements,[track.key]:{...state.motionElements?.[track.key],enabled:true,effect:'path',points,straight:mode.selectedIndex===1}}});
   dialog.close();
  };
  document.body.append(dialog);paint();dialog.showModal();
@@ -2738,6 +2738,7 @@ function syncElementMotion(){
  $('liveHold').value=state.liveHold||'brief';
  liveSample();
  const building=state.motion==='build',plan=chartBuildPlan(state,true);
+ const expanded=new Set([...$('elementMotionList').querySelectorAll('li details[open]')].map(d=>d.parentElement.dataset.track));
  $('elementMotionControls').hidden=!building;
  $('previewElementBuild').disabled=$('presentElementBuild').disabled=!plan.steps;
  $('motionDurationLabel').textContent=building?'Seconds per element':'Duration (seconds)';
@@ -2773,6 +2774,37 @@ function syncElementMotion(){
    const edit=document.createElement('button');edit.type='button';edit.textContent='Edit path';
    edit.onclick=()=>editMotionPath(track);item.append(edit);
   }
+  // Keep advanced timing behind each object's disclosure.
+  const timing=document.createElement('details'),summary=document.createElement('summary');
+  const saved=state.motionElements?.[track.key]||{};
+  const begin=document.createElement('select');
+  for(const [value,title] of [['default','Follow sequence'],['click','On click'],['with','With previous'],['after','After previous']])begin.add(new Option(title,value));
+  begin.value=track.begin||'default';
+  const changeTiming=(key,value)=>{
+   const entry={...state.motionElements?.[track.key]};
+   if(value==null)delete entry[key];else entry[key]=value;
+   update({motionElements:{...state.motionElements,[track.key]:entry},...(value==='click'?{motionTrigger:'click',motionSequence:'elements'}:{})})
+  };
+  begin.onchange=()=>changeTiming('begin',begin.value==='default'?null:begin.value);
+  const field=(name,control)=>{const l=document.createElement('label');l.textContent=name;control.setAttribute('aria-label',name+' for '+track.name);l.append(control);timing.append(l)};
+  summary.textContent=(track.enabled?(track.step+1)+' · ':'')+(begin.selectedOptions[0]?.textContent||'Timing')+' · '+(track.seconds||state.motionDuration)+'s';
+  timing.append(summary);field('Start',begin);
+  for(const [key,title,min] of [['seconds','Duration',.1],['delay','Delay',0]]){
+   const input=document.createElement('input');input.type='number';input.min=min;input.max=12;input.step=.01;
+   input.placeholder=key==='seconds'?state.motionDuration:'0';input.value=saved[key]??'';
+   input.onchange=()=>{if(!input.validity.valid){input.value=saved[key]??'';return}changeTiming(key,input.value===''?null:input.valueAsNumber)};
+   field(title,input)
+  }
+  item.append(timing);
+  item.draggable=true;
+  item.ondragstart=e=>{if(e.target!==item)return;e.dataTransfer.setData('application/x-chartform-track',track.key)};
+  item.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-chartform-track'))e.preventDefault()};
+  item.ondrop=e=>{
+   const from=e.dataTransfer.getData('application/x-chartform-track'),order=plan.tracks.map(t=>t.key);
+   if(!order.includes(from)||from===track.key||renderedMotionTracks!==plan.tracks)return;
+   e.preventDefault();e.stopPropagation();order.splice(order.indexOf(from),1);order.splice(index,0,from);update({motionElementOrder:order})
+  };
+  item.dataset.track=track.key;timing.open=expanded.has(track.key);
   list.append(item);
  }
 }
@@ -6272,7 +6304,7 @@ function chatMessage(role,message,remember=true,research,checks){
  if(checks?.length)line.append(chatRequestSummary(checks));
  const log=$('chatLog');
  const follow=role==='user'||studioChatNearEnd(log);
- if(remember&&follow)line.classList.add('chat-message-enter');
+ if(remember&&follow)line.classList.add('chat-message-enter','cf-message-new');
  log.insertBefore(line,$('studioChatProgress'));
  if(remember){
   chatHistory.push({role,message,...(research?{research}:{}),...(checks?.length?{checks}:{} )});
@@ -7571,6 +7603,20 @@ function applyMonthlyAnnotation(plan,project,signal){
 }
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
+ // A question cannot write to a slide. Only an explicit request for an
+ // editable annotation uses the existing overlay placement and undo path.
+ if(!newSlide&&typeof chartTakeaway==='function'&&!isBlankAIConversation()&&!editingInfoChart&&!slideDeck[activeSlide]?.roomId){
+  const add=/^(?:please )?(?:add|insert|place|put) (?:an? |the )?(?:key )?(?:takeaway|insight|inference)(?: (?:bubble|callout|box))?(?: on (?:the |this )?(?:chart|slide))?[.!]?$/i.test(prompt);
+  if(add||/^(?:what stands out|what changed|(?:give me |write |summarize )?(?:the |a |some )?(?:key )?(?:insights?|inferences?|takeaways?)(?: (?:from|for|on) this (?:slide|chart))?)[?.!]?$/i.test(prompt)){
+   const insight=chartTakeaway(state);
+   if(insight&&!add)return insight.message;
+   if(insight?.callout&&add&&insight.callout.length<=100){
+    if(state.overlays?.some(o=>o.text===insight.callout))return 'That takeaway is already on the slide.';
+    const patch=applyAIOverlayEdits({},state,[{type:'text',operation:'add',blockId:'',rowIndex:insight.index,seriesIndex:0,position:'above',lineStyle:'solid',fontSize:15,color:state.color,text:insight.callout}]);
+    signal?.throwIfAborted();update(patch);return insight.message+' I added an editable snapshot of that finding.'
+   }
+  }
+ }
  // A new explicitly ambiguous data request is unrelated to any old title or
  // colour question. The composer consumes the previous one-shot witness.
  const dataClarification=typeof ambiguousDataClarification==='function'?ambiguousDataClarification(prompt,{uploaded:typeof datasetFiles!=='undefined'&&datasetFiles.size>0,blank:typeof isBlankAIConversation==='function'&&isBlankAIConversation()}):'';
@@ -10013,15 +10059,6 @@ bindAIFileDrop($('aiForm'));
 function isQuickReply(prompt){
  return /^(?:hi|hello|hey|good (?:morning|afternoon|evening)|thanks(?: a lot)?|thank you(?: so much)?)(?: there| chartform)?[!?.]*$/i.test(prompt);
 }
-function paceLocalReply(prompt,signal){
- if(!canAnimateAI()||!isQuickReply(prompt))return;
- return new Promise((resolve,reject)=>{
-  const cancel=()=>{clearTimeout(timer);reject(signal.reason);};
-  const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve()},560);
-  signal.addEventListener('abort',cancel,{once:true});
-  if(signal.aborted)cancel();
- });
-}
 // Cancel returns the draft to its owner. An unsent request must not become
 // a message in the history supplied to the next request.
 function withdrawChatDraft(pending,input,historyBefore){
@@ -10062,7 +10099,7 @@ $('aiForm').onsubmit=async event=>{
   setAITaskProgress(label,sources,task);
  };
  try{
-  if(!attachment)await paceLocalReply(prompt,request.signal);
+  request.signal.throwIfAborted();
   const reply=attachment&&monthlyAnnotationIntent(prompt)?'Remove the image attachment and open the existing monthly chart first. No annotation was applied.':attachment&&typeof chartCagrAnswer==='function'&&chartCagrAnswer(prompt,null)?'Remove the image attachment and choose the exact current chart for a local CAGR. No CAGR was calculated.':attachment&&ChartformTwoSourceReconcile.requested(prompt)?'Local file reconciliation is no longer available. No data was sent to AI.':attachment&&ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local unit scale. No chart changes were made.':attachment&&ChartformRatioIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local ratio. No chart changes were made.':attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
   if(state!==before){aiHasResult=true;aiChartDismissed=false;}
   chatMessage('assistant',reply,true,research,checks);
@@ -10215,7 +10252,7 @@ $('promptForm').onsubmit=async e=>{
   if(task?.stage==='verified')checks=task.steps.filter(step=>step.checkable!==false).map(step=>step.description);
   setStudioChatProgress(label,sources,task);
  };
- setStudioChatProgress('Processing request');
+ setStudioChatProgress(isQuickReply(prompt)?'Replying':'Processing request');
  try{
   progress.preview=patch=>previewStudioEdits(patch,request.signal,progress);
   chatMessage('assistant',await assistant(prompt,request.signal,progress),true,research,checks);
@@ -11394,7 +11431,7 @@ function exportBuildControls(project){
   step=target;
   scrubber.value=step;
   scrubber.setAttribute('aria-valuetext',step+' of '+plan.steps+' steps complete');
-  show(plan.steps?step/plan.steps:1);
+  show(plan.stops?.[step]??(plan.steps?step/plan.steps:1));
   previous.disabled=step===0;
   next.disabled=step>=plan.steps;
   renderBuildCue(status,plan,step,${project.motionSequence==='together'},true);
@@ -11404,13 +11441,13 @@ function exportBuildControls(project){
   if(request!==null||step>=plan.steps)return;
   const target=step+1;
   if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){settle(target);return}
-  const from=step/plan.steps,to=target/plan.steps;
+  const from=plan.stops?.[step]??step/plan.steps,to=plan.stops?.[target]??target/plan.steps;
   let started;
   next.disabled=true;
   previous.disabled=true;
   function frame(now){
    started??=now;
-   const fraction=Math.min(1,(now-started)/${duration*1000});
+   const fraction=Math.min(1,(now-started)/(plan.seconds?(to-from)*plan.seconds*1000:${duration*1000}));
    if(fraction===1){settle(target);return}
    show(from+(to-from)*fraction);
    request=requestAnimationFrame(frame);
@@ -11457,7 +11494,7 @@ function settlePresentationBuild(step){
  presentationStepInput.disabled=!total;
  presentationStepInput.value=step;
  presentationStepInput.setAttribute('aria-valuetext',step+' of '+total+' steps complete');
- drawPresentationBuild(total?step/total:1);
+ drawPresentationBuild(presentationBuildPlan.stops?.[step]??(total?step/total:1));
  previousPresentationButton.disabled=step===0;
  $('presentationBuildNext').disabled=step>=total;
  renderBuildCue($('presentationBuildStatus'),presentationBuildPlan,step,presentationBuildProject.motionSequence==='together',true);
@@ -11471,8 +11508,8 @@ function nextPresentationBuild(){
  if(presentationBuildRequest!==null||presentationBuildStep>=presentationBuildPlan.steps)return;
  const target=presentationBuildStep+1;
  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){settlePresentationBuild(target);return}
- const from=presentationBuildStep/presentationBuildPlan.steps,to=target/presentationBuildPlan.steps;
- const duration=Math.max(.1,Math.min(12,Number(presentationBuildProject.motionDuration)||1.5))*1000;
+ const from=presentationBuildPlan.stops?.[presentationBuildStep]??presentationBuildStep/presentationBuildPlan.steps,to=presentationBuildPlan.stops?.[target]??target/presentationBuildPlan.steps;
+ const duration=presentationBuildPlan.seconds?(to-from)*presentationBuildPlan.seconds*1000:Math.max(.1,Math.min(12,Number(presentationBuildProject.motionDuration)||1.5))*1000;
  let start;
  previousPresentationButton.disabled=true;
  $('presentationBuildNext').disabled=true;
@@ -12458,6 +12495,9 @@ $('showCommandForm').onsubmit=event=>{
  }
  clearShowVoice();session.dictationTicket=null;session.turn++;
  $('showQuestion').textContent=command;
+ if(/^(?:what stands out|what changed|(?:key )?(?:takeaways?|insights?))[?.!]?$/i.test(command)){
+  const insight=chartTakeaway(view);if(insight){session.topic=null;presenterReply(session,command,insight.message);return}
+ }
  const survey=ChartformPresenterChartCommand.surveyRequest(command,session.topic);
  if(survey&&/^csat \(%\)$/i.test(view.yTitle)&&['Month','Year'].includes(view.headers[0])){
   session.topic=null;presenterAverage(session,command,survey);return
@@ -12500,7 +12540,7 @@ $('showCommandReset').onclick=()=>{
 };
 function drawSlide(index,{completeBuild=false}={}){
  const direction=deckDialog.open&&index<showing?-1:1;
- clearShowCommand();deckDialog.querySelectorAll('.presenter-ghost').forEach(el=>el.remove());showing=index;
+ cancelPresenterFrame();clearShowCommand();deckDialog.querySelectorAll('.presenter-ghost').forEach(el=>el.remove());showing=index;
  const project=showProject(index);
  deckStage.style.backgroundColor=!rehearsal&&!project.transparentBackground&&/^#[a-f0-9]{6}$/i.test(project.background)?project.background:'';
  laserDot.hidden=true;
@@ -12530,11 +12570,25 @@ function syncShowArrows(){
  // never steal it from an intentional chart mark or presentation control.
  if(deckDialog.open&&!deckDialog.contains(document.activeElement))deckStage.focus({preventScroll:true});
 }
+let presenterFrame=0;
+function cancelPresenterFrame(){cancelAnimationFrame(presenterFrame);presenterFrame=0}
 function stepShow(direction){
+ cancelPresenterFrame();
  const step=showStep+direction;
  if(showPlan?.steps&&step>=0&&step<=showPlan.steps){
   showStep=step;syncShowArrows();
-  applyChartBuildPlan(deckStage,showPlan,step/showPlan.steps,motionKey(showProject(showing)));
+  const plan=showPlan,project=showProject(showing),ease=motionKey(project);
+  const stop=i=>plan.stops?.[i]??i/plan.steps,from=stop(step-direction),to=stop(step);
+  const duration=1000*(plan.seconds?plan.seconds*Math.abs(to-from):Math.min(12,Math.max(.1,+project.motionDuration||1.5)));
+  if(direction<0||matchMedia('(prefers-reduced-motion: reduce)').matches){applyChartBuildPlan(deckStage,plan,to,ease);return}
+  const start=performance.now();
+  const frame=now=>{
+   if(plan!==showPlan||!deckDialog.open)return;
+   const t=Math.min(1,Math.max(0,(now-start)/duration));
+   applyChartBuildPlan(deckStage,plan,from+(to-from)*t,ease);
+   presenterFrame=t<1?requestAnimationFrame(frame):0
+  };
+  presenterFrame=requestAnimationFrame(frame);
  }else if(showNeighbor(direction)!==undefined){
   // Returning across a slide boundary should reveal the completed build.
   drawSlide(showNeighbor(direction),{completeBuild:direction<0});
@@ -12627,6 +12681,7 @@ $('showFull').onclick=async()=>{
 };
 if(!document.fullscreenEnabled)$('showFull').hidden=true;
 deckDialog.onclose=()=>{
+ cancelPresenterFrame();
  if(!deckDialog.open)presenterEdits=null;
  // Native dialog close events can be queued after an immediate reopen.
  // Never clear the newly opened presentation or its selected slide snapshot.
@@ -13998,7 +14053,7 @@ function setMotionPosition(value){
  $('nextBuildElement').disabled=motionRequest!==null||value>=100;
  if(plan){
   const units=plan.tracks.find(t=>t.enabled)?.units;
-  const completed=units?plan.tracks.filter(t=>t.enabled&&t.start+1<=value*units/100+1e-7).length:
+  const completed=plan.stops?plan.stops.filter(t=>t<=value/100+1e-7).length-1:units?plan.tracks.filter(t=>t.enabled&&t.start+1<=value*units/100+1e-7).length:
    Math.min(plan.steps,Math.floor(value*plan.steps/100+1e-7));
   renderBuildCue($('buildStepStatus'),plan,completed,state.motionSequence==='together',motionPresentation);
  }else if($('buildStepStatus').textContent)$('buildStepStatus').replaceChildren();
@@ -14085,15 +14140,16 @@ function advanceBuildElement(){
  if(!motionPresentation||motionRequest!==null)return;
  const plan=chartBuildPlan(state);if(!plan.steps||motionPosition>=100)return;
  const next=Math.min(plan.steps,Math.floor(motionPosition*plan.steps/100+1e-7)+1);
- const target=next/plan.steps*100;
+ const target=plan.stops?(plan.stops.find(t=>t>motionPosition/100+1e-7)??1)*100:next/plan.steps*100;
  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){showMotionPosition(target);return}
  playMotionRange(motionPosition,target);
 }
 function previousBuildElement(){
  if(!motionPresentation||motionPosition<=0)return;
- const {steps}=chartBuildPlan(state);
+ const {steps,stops}=chartBuildPlan(state);
  if(!steps)return;
  pauseMotion();
+ if(stops){showMotionPosition(100*(stops.filter(t=>t<motionPosition/100-1e-7).pop()||0));return}
  const previous=Math.max(0,Math.ceil(motionPosition*steps/100-1e-7)-1);
  showMotionPosition(previous/steps*100);
 }
@@ -19721,7 +19777,23 @@ function paintSlideGroup(){
   },
   Animations(){
    button('Play',click('playMotion'));divider();
-   button('Effects',()=>section('animationPanel'));
+   button('Animation pane',()=>section('animationPanel'));
+   const build=(trigger,sequence)=>{
+    const keys=selection().map(r=>r.info?'block:'+r.item.id:r.key?.startsWith('readout:')?r.key:'overlay:'+r.item.id);
+    const tracks=chartBuildPlan(state,true).tracks;
+    const patch={motion:'build',motionTrigger:trigger,motionSequence:sequence};
+    if(keys.length){
+     const chosen=t=>keys.includes(t.key)||keys.some(k=>k.startsWith('block:')&&['panel:','word:'].some(prefix=>t.key.startsWith(prefix+k.slice(6)+':')));
+     if(!tracks.some(chosen))return notice('Choose a supported object in the Animation pane.');
+     patch.motionElements={...state.motionElements};
+     for(const t of tracks)if(chosen(t)||state.motion!=='build')patch.motionElements[t.key]={...patch.motionElements[t.key],enabled:chosen(t)}
+    }
+    if(state.motion!=='build')Object.assign(patch,{motionDuration:'0.55',...curvePatch('out')});
+    update(patch);section('animationPanel')
+   };
+   button('On click',()=>build('click','elements'));
+   button('Sequence',()=>build('automatic','elements'));
+   button('Together',()=>build('automatic','together'));divider();
    button('Timing',()=>{section('animationPanel');$('advancedMotionTiming').open=true;$('advancedMotionTiming').scrollIntoView({block:'nearest'})});
    button('Slide entrance',()=>{section('animationPanel');$('slideMotion').open=true});
   },
@@ -19845,7 +19917,7 @@ function paintSlideGroup(){
   Chart:['Chart type','Chart advisor','Titles','Axes','Colour rules','Gridlines','Labels','Legend','Calculations','Compare'],
   Format:['Slide colour','Presets','No fill','No line'],
   Arrange:['Group','Ungroup','Parent group','Bring to front','Send to back','Lock / unlock','Match size','Align & distribute'],
-  Animations:['Play','Timing','Effects','Slide entrance'],
+  Animations:['Play','Timing','Animation pane','On click','Sequence','Together','Slide entrance'],
   'Slide Show':['From beginning','From current slide','Choose slides','Speaker notes','Hide slide'],
   Review:['Find & replace','Check layout','Deck preflight','Category change bridge','Create change waterfall','Refresh verified quantity-price chart','Refresh verified raw ratio chart','Snapshot coverage','Calculated source coverage','Mixed source coverage','Chart and table reconciliation','Refresh chart and table','Refresh chart and table from Excel','Executive summary draft','Calculated summary draft','Meeting revisions','Meeting demo']
  };

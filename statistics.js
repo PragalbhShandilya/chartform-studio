@@ -609,3 +609,26 @@ function deterministicComparison(request,chart){
 return (prompt,chart,history,inScope)=>deterministicComparison(resolveComparison(prompt,history,inScope),chart);
 })();
 if(typeof module!=='undefined')module.exports.chartPeriodAnswer=chartPeriodAnswer;
+
+// Read-only findings for complete, single-metric charts. A time comparison
+// requires consecutive explicit years. Otherwise only rank categories.
+function chartTakeaway(p){
+ if(!p||p.infographic||p.complete===false||p.comparisonFiltered||p.labelColumn!==0||p.headers?.length!==2||!['bar','horizontal','line'].includes(p.type)||
+  !Array.isArray(p.rows)||p.rows.length<2||p.rows.length>500||p.rowCount!=null&&p.rowCount!==p.rows.length||
+  !p.rows.every(r=>r.length===2&&typeof r[0]==='string'&&r[0].trim()&&Number.isFinite(r[1])&&Math.abs(r[1])<=1e12&&Math.round(r[1]*100)/100===r[1]))return null;
+ const [category,metric]=p.headers,labels=p.rows.map(r=>r[0]),values=p.rows.map(r=>r[1]);
+ if(new Set(labels.map(x=>x.trim().toLowerCase())).size!==labels.length||!metric||metric.length>55)return null;
+ const rate=/\(%\)$/.test(metric),name=metric.replace(/\s*\(%\)$/,'');
+ const format=n=>n.toLocaleString('en-US',{maximumFractionDigits:2})+(rate?'%':'');
+ const max=Math.max(...values),min=Math.min(...values),hi=values.indexOf(max),lo=values.indexOf(min);
+ if(max===min)return {message:name+' was '+format(max)+' across all '+values.length+' entries.',index:0};
+ if(/^year$/i.test(category)&&labels.every((v,i)=>/^\d{4}$/.test(v)&&(!i||+v===+labels[i-1]+1))){
+  const i=values.length-1,a=values[i-1],b=values[i],delta=Math.round((b-a)*100)/100;
+  const finding=labels[i]+(delta?(delta>0?' rose ':' fell ')+Math.abs(delta)+(rate?' percentage points':''):' was unchanged')+' from '+labels[i-1];
+  const context=i>1&&b<Math.min(...values.slice(0,i))?' That is the lowest result in the period.':i>1&&b>Math.max(...values.slice(0,i))?' That is the highest result in the period.':'';
+  return {message:name+' went from '+format(a)+' in '+labels[i-1]+' to '+format(b)+' in '+labels[i]+(delta&&rate?', '+Math.abs(delta)+' percentage points '+(delta>0?'higher':'lower'):'')+'.'+context,callout:finding,index:i}
+ }
+ if(values.filter(v=>v===max).length>1||values.filter(v=>v===min).length>1)return null;
+ return {message:name+' ranged from '+format(min)+' ('+labels[lo]+') to '+format(max)+' ('+labels[hi]+').',callout:'Highest '+name+' · '+labels[hi],index:hi}
+}
+if(typeof module!=='undefined')module.exports.chartTakeaway=chartTakeaway;

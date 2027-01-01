@@ -1420,3 +1420,21 @@ body :is(#introForm,#finishForm,#aiForm,#floatingPromptForm,#promptForm,#showCom
 .presenter-ghost{position:absolute;inset:0;margin:auto;width:min(100vw,177.77777778dvh);height:min(56.25vw,100dvh);object-fit:contain;pointer-events:none}
 #studioView #slideList button[data-presenter-start]::before{content:"Presenter mode slides";grid-column:1/-1;font:600 12px/1.35 system-ui;white-space:normal;color:#dce4ff;padding:6px 0 3px}
 #studioView #slideList button img{aspect-ratio:16/9}
+/* Anchor to the slide, including its letterbox margins. */
+#deckShow[open] #showCommandPanel:not([hidden]){
+ inset:calc(max(0px,50dvh - 28.125vw) + 14px) calc(max(0px,50vw - 88.888889dvh) + 14px) auto auto;
+ transform:none;width:min(398px,calc(100% - 28px),calc(177.777778dvh - 28px));border-radius:27px
+}
+#deckShow #showCommandPanel .show-command-row{padding:0 1px}
+#deckShow #showCommandPanel #showCommandInput{padding-inline:12px 2px}
+#deckShow #showCommandPanel #showCommandStatus:not(:empty){font-size:17px}
+@media(max-aspect-ratio:1/1){#deckShow[open] #showCommandPanel:not([hidden]){max-height:calc(50dvh + 28.125vw - 32px)}}
+@media(prefers-reduced-motion:no-preference){
+ #chatPanel #chatLog p.cf-message-new,#aiView #aiMessages p.cf-message-new{animation:cfReplyIn .29s cubic-bezier(.2,.72,.25,1) both}
+}
+#elementMotionList li details{margin-top:8px}
+#elementMotionList li summary{font-size:12px;color:var(--muted);cursor:pointer}
+#elementMotionList li details label{display:grid;grid-template-columns:65px minmax(0,1fr);align-items:center;margin:6px 0}
+#elementMotionList li details :is(input,select){width:100%;padding:6px;min-width:0}
+#elementMotionList li[draggable=true]{cursor:grab}
+#elementMotionList li:has(input[type=checkbox]:checked){border-left:3px solid #80cdaa}

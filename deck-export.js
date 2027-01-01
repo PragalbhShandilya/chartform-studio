@@ -550,7 +550,7 @@
  // Automatic cues share a clock, allowing overlapping cascade effects.
  function animationXml({project:p,scale},root,targets,plan,reveal) {
   if (!p.motion || p.motion==='none') return '';
-  const duration=Math.round(Math.min(12,Math.max(.1,+p.motionDuration||1.5))*1000);
+  const defaultDuration=Math.round(Math.min(12,Math.max(.1,+p.motionDuration||1.5))*1000);
   const clicks=p.motionTrigger==='click';
 
   const tracks=plan?plan.tracks.filter(t=>t.enabled):root.children.map((c,i)=>({id:c.id,step:p.motion==='stagger'?i:0,effect:p.motion==='reveal'?'draw':'fade'}));
@@ -584,7 +584,8 @@
    const target='<p:tgtEl><p:spTgt spid="'+id+'">'+sub+'</p:spTgt></p:tgtEl>';
    const path=track.effect==='path'&&track.route?.length;
    const wipe=['rise','draw'].includes(track.effect);
-   const delay=clicks?0:Math.round((track.start??track.step)*duration);
+   const duration=track.seconds?Math.round(track.seconds*1000):defaultDuration;
+   const delay=track.seconds?Math.round((clicks?track.cueDelay:track.start)*1000):clicks?0:Math.round((track.start??track.step)*duration);
    const cue=clicks?track.step:0;
    if(!cues.has(cue))cues.set(cue,[]);
    const node=clicks&&!cues.get(cue).length?'clickEffect':delay?'afterEffect':'withEffect';

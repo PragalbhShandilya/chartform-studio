@@ -141,6 +141,28 @@ function chartBuildPlan(project,includeExtras=false){
  const order=Array.isArray(project.motionElementOrder)?project.motionElementOrder:[];
  const rank=new Map(order.map((key,index)=>[key,index]));
  tracks.sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity));
+ // Explicit cue timing uses seconds, not array indexes. A click starts a
+ // group; "with" uses the preceding start and "after" its end. Groups
+ // cannot overlap the next click. Legacy projects retain uniform timing.
+ const active=tracks.filter(t=>t.enabled);
+ if(active.some(t=>{const s=project.motionElements?.[t.key];return s&&('begin' in Object(s)||'seconds' in Object(s)||'delay' in Object(s))})){
+  let group=-1,base=0,end=0,previous=null;
+  const ends=[],duration=Math.max(.1,Math.min(12,Number(project.motionDuration)||1.5));
+  for(const t of active){
+   const s=project.motionElements?.[t.key]||{};
+   const begin=['with','after','click'].includes(s.begin)?s.begin:'default';
+   const separate=!previous||begin==='click'||begin==='default'&&project.motionSequence!=='together'&&(project.motionTrigger==='click'||project.motionSequence!=='cascade');
+   if(separate){group++;base=end}
+   const offset=separate?base:begin==='after'?previous.start+previous.seconds:
+    begin==='default'&&project.motionSequence==='cascade'?previous.start+previous.seconds*.35:previous.start;
+   t.seconds=Number.isFinite(s.seconds)&&s.seconds>=.1&&s.seconds<=12?s.seconds:duration;
+   t.delay=Number.isFinite(s.delay)&&s.delay>=0&&s.delay<=12?s.delay:0;
+   t.begin=begin;t.step=group;t.start=offset+t.delay;t.cueDelay=t.start-base;
+   end=Math.max(end,t.start+t.seconds);ends[group]=end;previous=t;
+  }
+  for(const t of active)t.units=end;
+  return {tracks,wordLayouts,steps:ends.length,seconds:end,stops:[0,...ends.map(x=>x/end)]}
+ }
  let step=0;
  for(const track of tracks){track.step=track.enabled?(project.motionSequence==='together'?0:step++):-1}
  // Automatic cascade starts the next entrance 35% into the previous
@@ -155,7 +177,7 @@ function chartBuildPlan(project,includeExtras=false){
 // Translate overall progress into progress for one item. Test before its start, midway through and after completion.
 function chartBuildFraction(track,progress,steps,key=[.5,.5]){
  if(!track.enabled||progress>=1)return 1;
- const local=Math.max(0,Math.min(1,progress*(track.units??steps)-(track.start??track.step)));
+ const local=Math.max(0,Math.min(1,(progress*(track.units??steps)-(track.start??track.step))/(track.seconds??1)));
  const [time,value]=key;
  return local<=time?local*value/time:value+(local-time)*(1-value)/(1-time);
 }
@@ -163,6 +185,7 @@ function chartBuildDuration(project){
  const duration=Math.max(.1,Math.min(12,Number(project.motionDuration)||1.5));
  if(project.motion!=='build')return duration;
  const plan=chartBuildPlan(project);
+ if(plan.seconds)return Math.round(plan.seconds*100000)/100000;
  const units=plan.tracks.find(t=>t.enabled)?.units??Math.max(1,plan.steps);
  return Math.round(duration*units*100000)/100000;
 }
@@ -190,7 +213,7 @@ function chartBuildMarkup(content,plan,key,geometry,progress,animated,easing,dur
  const id='cfBuild-'+key.replaceAll(':','-');
  let attributes=' data-build-key="'+key+'" data-build-effect="'+effect+'"';
  let style='';
- const timing='animation-duration:'+duration+'s;animation-delay:'+((track.start??track.step)*duration)+'s;animation-fill-mode:both;animation-timing-function:'+(geometry.ease||'linear(0 0%,'+easing[1]+' '+(easing[0]*100)+'%,1 100%)')+';';
+ const timing='animation-duration:'+(track.seconds??duration)+'s;animation-delay:'+(track.seconds?track.start:(track.start??track.step)*duration)+'s;animation-fill-mode:both;animation-timing-function:'+(geometry.ease||'linear(0 0%,'+easing[1]+' '+(easing[0]*100)+'%,1 100%)')+';';
  if(effect==='path'){
   const offset=motionOffset(track.route,fraction);
   attributes+=' transform="translate('+offset.join(' ')+')"';
