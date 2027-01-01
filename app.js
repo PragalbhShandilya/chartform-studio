@@ -7586,7 +7586,7 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
  return presentLocalChart(explainCreatedChart(state,chart.source==='User-provided data'),layout);
 }
 function unverifiedAIDataNotice(project){
- return project.source==='Unverified AI-generated data'?'Unverified AI-generated data · Verify values before use.':'';
+ return project.source==='Unverified AI-generated data'?'Unverified AI-generated data · Verify values before use.':project.source==='AI-derived data'?'AI-derived data · Verify calculations before use.':'';
 }
 function aiChartSourceChanges(result,payload,permutation){
  if(['web','mixed'].includes(result.dataOrigin))return {
@@ -7613,8 +7613,15 @@ function aiChartSourceChanges(result,payload,permutation){
  };
  const origin=projects.length===1?projects[0]:null;
  const unchanged=origin&&((origin===state&&result.currentDataUse==='unchanged')||sameData(origin));
- const links=[...new Map(projects.flatMap(project=>project.sourceLinks||[]).map(link=>[link.url,link])).values()].slice(0,12);
  const reordered=origin===state&&permutation;
+ // Non-permutation AI changes do not prove their calculations against the
+ // supplied chart. Preserve only safe prior links as references, not evidence
+ // for the new values; retire source rows, retrieval and row-basis proof.
+ if(projects.length&&result.dataOrigin==='provided'&&result.currentDataUse==='derived'&&!unchanged&&!reordered&&!payload.image&&!payload.referenceImage&&result.chart.rows?.some(row=>row.slice(1).some(Number.isFinite))){
+  const references=[...new Map(projects.flatMap(project=>safeChartSources(project).map(link=>({url:new URL(link.url).href,title:link.title}))).map(link=>[link.url,link])).values()].slice(0,12);
+  return {source:'AI-derived data',link:references[0]?.url||'',sourceLinks:references,sourceRows:[],sourceRetrievedAt:'',webDataEdited:references.length>0,sourceNote:'AI-derived values; original sources are references only.',queryAudit:null,dataBases:[],showBases:false};
+ }
+ const links=[...new Map(projects.flatMap(project=>project.sourceLinks||[]).map(link=>[link.url,link])).values()].slice(0,12);
  const referenceNote=references.length?'Based on '+references.map(slide=>'Slide '+slide.number+' · '+slide.title).join(', '):'';
  return {
   ...(unchanged?{rows:origin.rows,headers:origin.headers}:{}),
@@ -9019,7 +9026,7 @@ function renderWebSources(){
  renderOnlineSources(sources,message);
  const warning=unverifiedAIDataNotice(state);
  $('aiSourceLinks').hidden=!sources.length&&!warning;fillSourceLinks($('aiSourceLinks'),sources);
- if(sources.length||warning){const status=document.createElement('p');status.textContent=warning||message;$('aiSourceLinks').append(status);}
+ if(sources.length||warning){const status=document.createElement('p');status.textContent=warning?warning+(state.source==='AI-derived data'&&sources.length?' Original sources are references only.':''):message;$('aiSourceLinks').append(status);}
 
 }
 

@@ -16,13 +16,13 @@ const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const code=source.slice(source.indexOf('function preferredAIFormat('),source.indexOf("for(const id of ['aiContextChoice','studioContextChoice'])"))+
  source.slice(source.indexOf('function clearAIContextChoices('),source.indexOf('async function assistant('));
 const deck=[{project:first},{}];
-const context={...layout,InfographicStudio,state:second,slideDeck:deck,activeSlide:1,editingInfoChart:null,maxProjectSlides:30,chatHistory:[],olderAIConversation:[],TextEncoder,structuredClone,initial:base,
+const context={...layout,InfographicStudio,state:second,slideDeck:deck,activeSlide:1,editingInfoChart:null,maxProjectSlides:30,chatHistory:[],olderAIConversation:[],TextEncoder,structuredClone,URL,initial:base,
  $:()=>({value:'new-chart'}),currentSlideProject:()=>context.state,requireAppliedChartDrafts(){},update(changes){context.state={...context.state,...changes}},
  addProjectSlides(projects){deck.push(...projects.map(project=>({project})));context.state=projects[0];}};
 vm.createContext(context);vm.runInContext(
  source.slice(source.indexOf('function sameTableEntries('),source.indexOf('function update('))+
  source.slice(source.indexOf('function uploadedSourcePrompt('),source.indexOf('function enqueueDatasets('))+code+
- source.slice(source.indexOf('function aiChartSourceChanges('),source.indexOf('async function hostedChartAssistant(')),
+ source.slice(source.indexOf('function aiChartSourceChanges('),source.indexOf('async function hostedChartAssistant(')) + source.slice(source.indexOf('function safeChartSources('),source.indexOf('function fillSourceLinks(')),
  context
 );
 const payload=vm.runInContext("aiRequestPayload('Create a new slide using Slide 1',true)",context);
@@ -49,7 +49,7 @@ assert.equal(reuse.sourceRows,first.sourceRows);
 assert.equal(reuse.sourceRetrievedAt,first.sourceRetrievedAt);
 assert.equal(reuse.webDataEdited,false);
 const combined=context.aiChartSourceChanges({...result,referenceSlides:['slide-1','slide-2'],currentDataUse:'derived'},payload);
-assert.equal(combined.sourceLinks[0],publication);
+assert.deepEqual(JSON.parse(JSON.stringify(combined.sourceLinks[0])),publication);assert.equal(combined.source,'AI-derived data');
 assert.equal(combined.sourceRows.length,0);
 assert.equal(combined.webDataEdited,true);
 assert.equal(first.sourceRows.length,2,'Generating a new slide leaves the referenced slide evidence intact');
