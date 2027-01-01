@@ -897,7 +897,7 @@ console.log('Ordered request checks passed: planning, sequential checks, omitted
  const annotated={...sales,overlays:[original]};
  const {parseChartEdit,applyAIOverlayEdits}=runInNewContext(
   studioCode.slice(studioCode.indexOf('function identifyOverlays('),studioCode.indexOf('function applyState('))+
-  studioCode.slice(studioCode.indexOf('function parseChartEdit('),studioCode.indexOf('function splitChartEdits('))+
+  studioCode.slice(studioCode.indexOf('function chartTypeCommand('),studioCode.indexOf('function splitChartEdits('))+
   studioCode.slice(studioCode.indexOf('function applyAIOverlayEdits('),studioCode.indexOf('async function readHostedChartResponse('))+
   '\n({parseChartEdit,applyAIOverlayEdits})',
   {state:annotated,canonicalOverlayType:type=>type==='ellipse'?'oval':type,overlayEditReply:()=>''},

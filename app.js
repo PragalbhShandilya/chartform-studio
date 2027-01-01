@@ -6351,6 +6351,16 @@ function anchoredOverlayEdit(command,project){
  const rowIndex=matches[0];
  return {type,lineStyle,text,color:'#a6afe0',blockId:block?.id||'',rowIndex,seriesIndex:column===null?null:column-1};
 }
+function chartTypeCommand(command){
+ return command.match(new RegExp('^(?:make|turn|change|switch|convert) (?:this|it|the chart)(?: (?:to|into))? (?:a |an )?('+chartTypeNames+')(?: chart)?[.!]?$','i'));
+}
+function chartDepthCommand(command){
+ return command.match(/^(?:please +)?(?:(?:make|turn|switch|change|convert|set|use|show) +)?(?:(?:this|the|my|these) +)?(?:(?:chart|bars?|columns?|it) +)?(?:(?:to|into|in) +)?(?:a +)?(3[ -]?d|three[- ]dimensional|2[ -]?d|flat)(?: +(?:bar|column)s?)?(?: +chart)?[.!]?$/i);
+}
+function explicitChartDepthCommand(command){
+ // Bare depth descriptions can be valid literal titles. Require an existing verb.
+ return /^(?:please +)?(?:make|turn|switch|change|convert|set|use|show) +/i.test(command)&&chartDepthCommand(command);
+}
 function parseChartEdit(command){
  // Explicit selection commands edit the visible object, even when the
  // project title and the text of a headline are two different fields.
@@ -6405,7 +6415,7 @@ function parseChartEdit(command){
   const mode=/value/i.test(comparison[2])?'none':/previous/i.test(comparison[2])?'previous':'year';
   return {changes:{readout:{plate:true,...state.readout,enabled,mode}},message:enabled?'I added the value display. You can adjust it under Value & comparison in the Inspector.':'I hid the value display.'};
  }
- const depth=command.match(/^(?:please +)?(?:(?:make|turn|switch|change|convert|set|use|show) +)?(?:(?:this|the|my|these) +)?(?:(?:chart|bars?|columns?|it) +)?(?:(?:to|into|in) +)?(?:a +)?(3[ -]?d|three[- ]dimensional|2[ -]?d|flat)(?: +(?:bar|column)s?)?(?: +chart)?[.!]?$/i);
+ const depth=chartDepthCommand(command);
  if(depth){
   const enabled=/^(?:3|three)/i.test(depth[1]);
   return {changes:{type:'bar',columnDepth:enabled},message:enabled?'I applied 3D shading to the columns.':'I switched to flat columns.'};
@@ -6470,7 +6480,7 @@ function parseChartEdit(command){
   const control={grid:'gridlines',legend:'the legend',points:'point markers'}[key];
   return {changes:{[key]:enabled},message:(enabled?'Showed ':'Hid ')+control+'.'};
  }
- const type=command.match(new RegExp('^(?:make|turn|change|switch|convert) (?:this|it|the chart)(?: (?:to|into))? (?:a |an )?('+chartTypeNames+')(?: chart)?[.!]?$','i'));
+ const type=chartTypeCommand(command);
  if(type)return {changes:{type:chartTypeFor(type[1])},message:'I switched the chart to '+type[1].toLowerCase()+' so you can review the same values in a different layout.'};
  const color=command.match(/^(?:set|change) (?:the )?(?:primary )?colou?r(?: to|:)?\s+(#[0-9a-f]{6})$/i);
  if(color)return {changes:{color:color[1]},message:'Updated the primary color.'};
@@ -6594,6 +6604,7 @@ function vagueFollowupAnswer(plan,prompt){
  if(!plan||!q||q.length>150||/[;\r\n?]/.test(q))return null;
  if(plan.kind==='title'){
   if((typeof chartPrecisionShorthand==='function'&&chartPrecisionShorthand(q))||(typeof chartPrecisionCommand==='function'&&chartPrecisionCommand(q)))return null;
+  if((typeof chartTypeCommand==='function'&&chartTypeCommand(q))||(typeof explicitChartDepthCommand==='function'&&explicitChartDepthCommand(q)))return null;
   // Command-like replies remain commands; never reinterpret them as text.
   if(/^(?:no(?: thanks)?$|yes$|thanks?$|never mind$|nevermind$|please\b|(?:can|could|would) you\b|(?:make|create|build|draw|generate|show|hide|remove|delete|clear|replace|change|set|rename|update|edit|chart|plot|graph|visuali[sz]e|undo|redo|pin|save|filter|sort|calculate|compute|convert|add|enable|disable|what|why|how|which|who|when|where|help|cancel|stop)\b)/i.test(q)||/^["“]|["”]$/.test(q))return null;
   return {command:'Change the '+plan.field+' to “'+q+'”'};
