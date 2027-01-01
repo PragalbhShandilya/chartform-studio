@@ -6599,8 +6599,28 @@ function vagueFollowupPlan(prompt,question){
  if(question.startsWith('Which year')&&place.length===1&&!years.length&&place[0][2]&&rest.replace(place[0][0],'').replace(/\b(?:in|for|annual)\b/gi,'').trim()==='')return {kind:'year',metric:metric[0][2],place:place[0][2]};
  return null;
 }
+function bareSortClarification(prompt){
+ return /^(?:please\s+)?sort(?:\s+(?:the|this|current)\s+(?:table|chart))?[.!]?$/i.test(prompt.trim());
+}
+function sortFollowupAnswer(prompt,headers){
+ const q=prompt.trim();
+ if(!q||typeof ChartformExplicitSort==='undefined'||!Array.isArray(headers))return null;
+ // Complete explicit sort requests retain their own established path.
+ if(ChartformExplicitSort.intent(q,headers).kind!=='other')return null;
+ const normalized=value=>value.normalize('NFKC').toLowerCase();
+ const knownHeader=headers.some(h=>typeof h==='string'&&normalized(h)===normalized(q.replace(/^"|"$/g,'')));
+ const direction=/\b(?:ascending|descending)\b/i.test(q);
+ // Direction-only, exact header-only or a header+direction reply has an
+ // unambiguous relationship to the preceding local sort question. Do not
+ // consume independent instructions or exploratory questions.
+ if((!knownHeader&&!direction)||/^(?:how|what|why|when|where|who|which|can|could|would|should|is|are|do|does|make|create|show|hide|change|set|delete|remove|undo|redo|chart|plot|calculate|filter)\b/i.test(q))return null;
+ const command='Sort '+q;
+ const intent=ChartformExplicitSort.intent(command,headers);
+ return intent.kind==='sort'?{sortCommand:command}:{question:intent.message||'Name one exact current numeric column and ascending or descending.'};
+}
 function vagueFollowupAnswer(plan,prompt){
  const q=prompt.trim();
+ if(plan?.kind==='sort')return sortFollowupAnswer(q,state.headers);
  if(!plan||!q||q.length>150||/[;\r\n?]/.test(q))return null;
  if(plan.kind==='title'){
   if((typeof chartPrecisionShorthand==='function'&&chartPrecisionShorthand(q))||(typeof chartPrecisionCommand==='function'&&chartPrecisionCommand(q)))return null;
@@ -7030,7 +7050,11 @@ function applyAIChartChanges(changes,newSlide,verification){
 async function explicitSortAssistant(prompt,signal,newSlide=false,expected=state){
  const command=ChartformExplicitSort.intent(prompt,state.headers);
  if(command.kind==='other')return null;
- if(command.kind==='held')return command.message;
+ if(command.kind==='held'){
+  const canClarify=bareSortClarification(prompt)&&!newSlide&&expected===state&&!isBlankAIConversation()&&!editingInfoChart&&['#ai','#studio'].includes(location.hash)&&['bar','horizontal','line','area'].includes(state.type)&&!state.infographic&&!state.skipPresentation&&!state._panelRowOrder&&!state._panelColumns&&state.complete!==false&&(!Number.isSafeInteger(state.rowCount)||state.rowCount===state.rows?.length)&&!hasFormulaDrafts()&&!hasWorkingDataDraft();
+  if(canClarify&&typeof rememberVagueFollowup==='function')rememberVagueFollowup(signal,command.message,{kind:'sort'});
+  return command.message;
+ }
  if(expected!==state)return 'The original chart changed. No sort was applied.';
  if(newSlide||isBlankAIConversation()||editingInfoChart||!['#ai','#studio'].includes(location.hash))return 'Open one complete ordinary current chart and sort its exact numeric column. No changes were applied.';
  requireAppliedChartDrafts();
@@ -7318,6 +7342,7 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
   if(answer){
    requireCurrentVagueFollowup(signal);
    if(answer.question){if(answer.next)rememberVagueFollowup(signal,answer.question,answer.next);return answer.question;}
+   if(answer.sortCommand)return explicitSortAssistant(answer.sortCommand,signal,false);
    return chartAssistant(answer.command,signal,progress,null,{localOnly:true});
   }
  }

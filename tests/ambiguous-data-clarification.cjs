@@ -11,8 +11,21 @@ const clean=()=>{c.state=structuredClone(original);sent.length=writes.length=rem
  for(const q of ['Use the latest figures; Convert to percentages','Sort Revenue descending; Use the latest figures','Hide legend; Convert to percentages']){clean();const r=await ask(q);A.match(r,/separately/);A.equal((r.match(/\?/g)||[]).length,1);A.deepEqual(writes,[]);A.deepEqual(reads,[]);A.deepEqual(sent,[]);same(c.state,original);}
  for(const q of ['Do not use the latest figures','Don’t convert to percentages','Never use last quarter’s numbers']){clean();A.equal(await ask(q),'No data changes were made.');A.deepEqual(writes,[]);A.deepEqual(sent,[]);}
  clean();const sortHold=await ask('Sort the table');A.match(sortHold,/exact current numeric column and direction/);A.deepEqual(writes,[]);A.deepEqual(sent,[]);
+ A.deepEqual(JSON.parse(JSON.stringify(remembered[0].slice(1))),[sortHold,{kind:'sort'}]);
+ for(const [q,kind] of [['Revenue descending','desc'],['Revenue ascending','asc'],['"Revenue" descending','desc']]){const result=c.sortFollowupAnswer(q,original.headers);A.equal(c.ChartformExplicitSort.intent(result.sortCommand,original.headers).direction,kind,q);}
+ for(const q of ['revenue descending','Region ascending','Unknown descending','Revenue','descending','Revenue descending; Hide legend','Revenue and Profit descending','Revenue descending then Profit ascending'])A.match(c.sortFollowupAnswer(q,original.headers).question,/exact current numeric column/,q);
+ A.match(c.sortFollowupAnswer('Revenue descending',['Region','Revenue','Revenue']).question,/unique exact numeric header/);
+ A.match(c.sortFollowupAnswer('X'.repeat(151)+' descending',original.headers).question,/exact current numeric column/);
+ for(const q of ['Sort Revenue descending','Hide legend','How do I sort Revenue descending?','Profit is good','What is descending?'])A.equal(c.sortFollowupAnswer(q,original.headers),null,q);
+ for(const apply of [()=>{c.blank=true},()=>{c.editingInfoChart=true},()=>{c.state.type='pie'},()=>{c.state.infographic={}},()=>{c.state.rowCount=100}]){clean();c.editingInfoChart=false;apply();await c.explicitSortAssistant('Sort the table',signal,false);A.deepEqual(remembered,[]);}
+ clean();c.editingInfoChart=false;await c.explicitSortAssistant('Sort the table',signal,true);A.deepEqual(remembered,[]);
+
  // Exact reviewed routes keep their entry points; no real review UI in VM.
  c.explicitSortAssistant=(q)=>{exact.push('sort');return c.ChartformExplicitSort.intent(q,c.state.headers).kind};c.explicitRatioAssistant=(q)=>{exact.push('ratio');return c.ChartformRatioIntent.intent(q,c.state.headers).kind};
+ const guard=c.requireCurrentVagueFollowup;c.requireCurrentVagueFollowup=()=>exact.push('owner');
+ for(const q of ['Revenue descending','Revenue ascending']){clean();c.aiContextRequestScopes.set(signal,{include:false,followup:{plan:{kind:'sort'}}});A.equal(await ask(q),'sort');A.deepEqual(exact,['owner','sort']);A.deepEqual(sent,[]);A.deepEqual(writes,[]);}
+ for(const q of ['Revenue','Unknown descending','Region descending','Revenue descending; Hide legend']){clean();c.aiContextRequestScopes.set(signal,{include:true,followup:{plan:{kind:'sort'}}});A.match(await ask(q),/exact current numeric column/);A.deepEqual(exact,['owner']);A.deepEqual(sent,[]);A.deepEqual(writes,[]);}
+ c.requireCurrentVagueFollowup=guard;
  for(const [q,k,reply] of [['Sort Revenue descending','sort','sort'],['Calculate Profit / Revenue as percent per row','ratio','ratio-review']]){clean();A.equal(await ask(q),reply);A.deepEqual(exact,[k]);A.deepEqual(sent,[]);}
  for(const q of ['How do I convert to percentages?','Plot revenue from monthly.xlsx','Use the latest figures from monthly.xlsx for FY2026','Chart Canada GDP in 2020 using World Bank','Convert to percentages of total Revenue','Convert this chart to percentages of total Revenue','Break this down by geography and use Revenue','What does last quarter mean?','Do not use latest figures from monthly.xlsx']){clean();A.equal(c.ambiguousDataClarification(q,{uploaded:true}),'',q);}
  same(c.resolveUploadedScope('Plot revenue from monthly.xlsx',files),{datasets:[files[1].tables[0]],reports:[]});same(c.resolveUploadedScope('Plot the data in the other file',files),{datasets:[],reports:[]});
