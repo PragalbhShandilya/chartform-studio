@@ -6036,6 +6036,7 @@ function parseDatasetPrompt(prompt){
  if(top){limit=Number(top[1]);tail=tail.slice(0,top.index);if(limit<1||limit>500)throw Error('Choose a top count from 1 to 500.')}
  const key=tail.match(/\s+join(?:ing)?\s+on\s+(.+)$/i);
  if(key)tail=tail.slice(0,key.index);
+ const across=/\s+across (?:the |all )?(?:datasets|files|tables)$/i.test(tail);
  tail=tail.replace(/\s+across (?:the |all )?(?:datasets|files|tables)$/i,'');
  const typeMatch=tail.match(/\s+as\s+(?:a |an )?(.+?)(?: chart)?$/i);
  const type=typeMatch?chartTypeFor(typeMatch[1]):'bar';
@@ -6044,7 +6045,7 @@ function parseDatasetPrompt(prompt){
  const operation={total:'sum',avg:'average'}[action.toLowerCase()]||action.toLowerCase();
  const measure=unquoteColumn(rawMeasure),group=unquoteColumn(tail),join=key?unquoteColumn(key[1]):null;
  if(!group||operation!=='count'&&!measure)throw Error(datasetPromptHelp);
- return {operation,measure,group,join,compare:Boolean(comparison),limit,type};
+ return {operation,measure,group,join,compare:Boolean(comparison),limit,type,...(across?{explicitAcross:true}:{})};
 }
 function datasetRevisionAppearance(project){
  const fields=[
@@ -7751,15 +7752,21 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
   }
   const datasetQuery=parseDatasetPrompt(decimals===undefined?prompt:prompt.replace(/(?:\s*[,;]\s*|\s+(?:with|using|to)\s+)(?:up to\s+|exactly\s+)?(?:[0-8]|zero|one|two|three|four|five|six|seven|eight|no)\s+decimal(?:\s+places?|s)[.!]?$/i,''));
   if(datasetQuery){
-   const query={...datasetQuery,...(decimals===undefined?{}:{decimals})};
+   const {explicitAcross,...parsed}=datasetQuery;
+   const query={...parsed,...(decimals===undefined?{}:{decimals})};
    requireAppliedChartDrafts();
    await waitForDatasetImports(signal,progress);
+   if([...datasetFiles.values()].some(entry=>entry.pending))return 'Wait for the uploaded files to finish loading, then try again.';
+   const countRows=query.operation==='count'&&(!query.measure||/^rows?$/i.test(query.measure));
+   const columnKey=value=>String(value??'').trim().toLowerCase();
+   const matches=(table,name)=>table.columns.some(column=>columnKey(column)===columnKey(name));
+   const sources=datasetChartTables().filter(table=>!table.pending&&matches(table,query.group)&&(countRows||matches(table,query.measure)));
+   // Choosing matching headers is not authorization to pool independent sources.
+   // Keep filenames out of chat history; the existing source picker identifies exact files and worksheets.
+   if(!query.join&&!query.compare&&!explicitAcross&&sources.length>1)return sources.length+' uploaded tables match. Choose a file and worksheet in Studio → Datasets → Create chart, or add “across all datasets” to combine them.';
    progress('Calculating from your spreadsheet');
    const types=[...$('datasetChartType').options].map(option=>option.value);
    if(query.join||!types.includes(query.type))return presentLocalChart(await chartFromDatasets(query,signal),layout);
-   const countRows=query.operation==='count'&&(!query.measure||/^rows?$/i.test(query.measure));
-   const matches=(table,name)=>table.columns.some(column=>column.toLowerCase()===name.toLowerCase());
-   const sources=datasetChartTables().filter(table=>matches(table,query.group)&&(countRows||matches(table,query.measure)));
    if(!sources.length)return presentLocalChart(await chartFromDatasets(query,signal),layout);
    const tableSources=sources.map(datasetSourceReference);
    return presentLocalChart(await chartFromDatasets({...query,countRows,tableSources},signal,true),layout);

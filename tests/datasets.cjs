@@ -81,6 +81,9 @@ async function load(send,path,text){await send('load',{path,file:{name:path,size
  assert.deepEqual(await regional('query',{request:oldUndefined}),await regional('query',{request:parsed}));
  const noLimit=vm.runInNewContext(parser+'parseDatasetPrompt("sum Amount by Site")',{chartTypes:['bar']});
  assert.equal(JSON.parse(JSON.stringify(noLimit)).limit,null);
+ assert.equal(noLimit.explicitAcross,undefined);
+ for(const suffix of ['across datasets','across the files','across all tables','across all datasets']){const parsed=vm.runInNewContext(parser+'parseDatasetPrompt('+JSON.stringify('sum Amount by Site '+suffix+' top 2')+')',{chartTypes:['bar']});assert.equal(parsed.explicitAcross,true);assert.equal(parsed.group,'Site');assert.equal(parsed.limit,2);}
+ const unsupportedNamed=vm.runInNewContext(parser+'parseDatasetPrompt("sum Amount by Site using only actual.csv")',{chartTypes:['bar']});assert.equal(unsupportedNamed.explicitAcross,undefined);assert.equal(unsupportedNamed.group,'Site using only actual.csv');
  const explicit=vm.runInNewContext(parser+'parseDatasetPrompt("sum Amount by Site top 2")',{chartTypes:['bar']});
  assert.equal(explicit.limit,2);
  const full=await regional('query',{request:{...noLimit,tableSources:[{path:'actual.csv',table:0}]}});
