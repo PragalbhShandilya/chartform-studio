@@ -11687,6 +11687,18 @@ $('nativePercentDownload').onclick=async()=>{
  }
 };
 
+const exportUnverifiedNotice='Verify AI-generated or AI-derived values before sharing. The export may omit this warning.';
+function infographicExportNeedsVerification(project){
+ const blocks=InfographicStudio.normalize(project?.infographic)?.blocks;
+ if(!blocks)return false;
+ return blocks.some(block=>{
+  const source=block.localTable||project;
+  if(!unverifiedAIDataNotice(source)||!Array.isArray(source.rows))return false;
+  if(!['chart','table','metric','flow','bubbles','wordcloud','timeline'].includes(block.kind))return false;
+  const columns=block.kind==='chart'?InfographicStudio.panelColumns(source,block):[];
+  return source.rows.some(row=>Array.isArray(row)&&(columns.length?columns.some(i=>Number.isFinite(row[i])):row.slice(1).some(Number.isFinite)));
+ });
+}
 function deckExportProjects(){return slideDeck.map((slide,index)=>index===activeSlide?currentSlideProject():slide.project)}
 // Snapshot only the portable slide project model, not the browser/editor runtime.
 // Length-prefixed primitive/key tokens and explicit array lengths/own keys form
@@ -11785,6 +11797,7 @@ function refreshDeckExportScope(){
   $('deckExportHint').textContent=includesSummary?'Executive summary export is unavailable. Choose other slides or present the full deck in Chartform.':'Select slides for PowerPoint or PDF.';
   $('exportFidelityItems').replaceChildren();$('exportFidelity').hidden=true;$('metricAuditOptions').hidden=true;
  }
+ if(!stale&&entries.some(entry=>infographicExportNeedsVerification(entry.project)))$('deckExportHint').textContent+=' '+exportUnverifiedNotice;
 }
 $('openExportRepeatedFacts').onclick=()=>openDeckFactReview($('exports'),'export');
 $('deckExportScope').addEventListener('change',()=>{if(!deckExportBusy){$('exportStatus').textContent='';refreshDeckExportScope()}});
@@ -11806,7 +11819,7 @@ function refreshExportPreview(){
  replay.hidden=animatedMarkup===markup;
  replay.onclick=()=>{$('exportPreviewGraphic').innerHTML=animatedMarkup;};
  $('exportPreviewGraphic').innerHTML=markup;
- $('exportPreviewCaption').textContent=project.transparentBackground?'Transparent preview of current slide':'Current slide preview';
+ $('exportPreviewCaption').textContent=(project.transparentBackground?'Transparent preview of current slide':'Current slide preview')+(infographicExportNeedsVerification(project)?' · '+exportUnverifiedNotice:'');
  refreshDeckExportScope();
 
  for(const url of exportDownloadUrls)URL.revokeObjectURL(url);exportDownloadUrls=[];
