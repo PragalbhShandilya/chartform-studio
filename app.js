@@ -2387,6 +2387,18 @@ function renderWideReportSnapshot(){
  $('wideReportBasis').textContent=m.snapshot+' · '+m.period+' · '+m.metric.unit+' × '+m.metric.scale+' stored units. Category column '+m.category.columnOrdinal+', metric column '+m.metric.columnOrdinal+' · decoded records 2–'+(rows.length+1)+' · '+c.observed+' observed / '+c.missing+' missing / '+c.zero+' zero.';
  $('wideReportHash').textContent='Recorded source '+s.name+' · SHA-256 '+s.sha256;
 }
+function datasetRecipeVersionNotice(audit,tables){
+ const sources=audit?.recipe?.tableSources,validSHA=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+ if(!Array.isArray(sources))return '';
+ const changed=sources.some(source=>source&&typeof source.path==='string'&&Number.isInteger(source.table)&&source.table>=0&&validSHA(source.fingerprint)&&
+  tables.some(table=>!table.pending&&table.path===source.path&&table.index===source.table&&validSHA(table.fingerprint)&&table.fingerprint!==source.fingerprint)&&
+  !tables.some(table=>!table.pending&&table.index===source.table&&table.fingerprint===source.fingerprint));
+ return changed?' A same-name file differs from the recorded source. This chart still shows its saved values.':'';
+}
+function renderAnalysisSources(audit){
+ if($('analysisDetails').hidden||!audit)return;
+ $('analysisSources').textContent='Sources: '+(Array.isArray(audit.sources)?audit.sources.join(', '):'')+datasetRecipeVersionNotice(audit,datasetChartTables());
+}
 function renderAnalysisDetails(){
  renderCalculatedChartSnapshot();renderWideReportSnapshot();renderQuantityPriceChartSnapshot();renderVarianceWaterfallSnapshot();renderSameUnitRatioChartSnapshot();
  const audit=state.queryAudit;
@@ -2433,7 +2445,7 @@ function renderAnalysisDetails(){
  reviseButton.onclick=()=>reopenDatasetCalculation(audit.recipe);
  $('analysisDescription').textContent=audit.operation+' '+(audit.measure||'rows')+' by '+audit.group+(audit.join?' · joined on '+audit.join:'');
  $('analysisCounts').textContent=analysisCoverage(audit)+datasetPoolingNotice(audit);
- $('analysisSources').textContent='Sources: '+(Array.isArray(audit.sources)?audit.sources.join(', '):'');
+ renderAnalysisSources(audit);
  $('analysisHead').innerHTML='<tr>'+audit.columns.map((name,index)=>'<th scope="col">'+escape(index?name+' · n':name)+'</th>').join('')+'</tr>';
  $('analysisRows').innerHTML=audit.groups.map(row=>'<tr>'+row.map((value,index)=>index?'<td>'+escape(value)+'</td>':'<th scope="row">'+escape(value)+'</th>').join('')+'</tr>').join('');
 }
@@ -5369,6 +5381,7 @@ function drawDatasetBin(){
   if(entry.tables?.length||entry.report)item.append(info);
   list.append(item);
  }
+ renderAnalysisSources(state.queryAudit);
  if(focusPath){const selected=Array.from(list.querySelectorAll(focusPrimary?'[data-dataset-create-primary]':'summary')).find(toggle=>toggle.dataset.path===focusPath);selected?.focus()}
 }
 function updateAIDatasetStatus(){

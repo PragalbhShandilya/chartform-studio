@@ -75,6 +75,12 @@ async function load(send,path,text){await send('load',{path,file:{name:path,size
  const regionalRequest={operation:'sum',measure:'Amount',group:'Region',join:'Site'};
  const app=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
  const parser=app.slice(app.indexOf('function unquoteColumn('),app.indexOf('function datasetRevisionAppearance('));
+ const versionHint=vm.runInNewContext(app.slice(app.indexOf('function datasetRecipeVersionNotice('),app.indexOf('function renderAnalysisSources('))+'datasetRecipeVersionNotice');
+ const original={path:'same.csv',table:0,fingerprint:'a'.repeat(64)},record={recipe:{tableSources:[original]}},fresh={path:'same.csv',index:0,fingerprint:'b'.repeat(64),pending:false};
+ assert.match(versionHint(record,[fresh]),/same-name file differs/);
+ for(const [audit,tables] of [[null,[fresh]],[{},[fresh]],[{recipe:{tableSources:[{...original,fingerprint:'invalid'}]}},[fresh]],[record,[]],[record,[{...fresh,pending:true}]],[record,[{...fresh,path:'other.csv'}]],[record,[{...fresh,index:1}]],[record,[{...fresh,fingerprint:'invalid'}]],[record,[{...fresh,fingerprint:original.fingerprint}]],[record,[fresh,{...fresh,path:'original-copy.csv',fingerprint:original.fingerprint}]],[record,[fresh,{...fresh,path:'copy1.csv',fingerprint:original.fingerprint},{...fresh,path:'copy2.csv',fingerprint:original.fingerprint}]]])assert.equal(versionHint(audit,tables),'');
+ assert.match(versionHint(record,[fresh,{...fresh,path:'copy.csv',fingerprint:original.fingerprint,pending:true}]),/same-name file differs/);
+
  const parsed=vm.runInNewContext(parser+'parseDatasetPrompt("compare sum Amount by Region joining on Site")',{chartTypes:['bar']});
  assert.equal(parsed.limit,null,'typed unlimited requests retain a canonical no-limit witness');
  const oldUndefined={...parsed,limit:undefined};
