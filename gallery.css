@@ -1174,18 +1174,20 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 
 /* AI conversation stays readable with a tall draft and a visible result.
    Phones and short tablets scroll the two complete panes, rather than
-   allowing the composer to overlap the chart in two fixed-height tracks. */
+   allowing the composer to overlap the chart in two fixed-height tracks.
+   Cap the chat track against short viewports so its connection note stays
+   above the fold when the available space allows it. */
 #aiView .ai-chat-card #aiForm{min-width:0}
 #aiView #aiForm #aiPrompt:focus-visible{outline:none}
 #aiView .ai-chat-card #aiForm:focus-within{outline:2px solid var(--ui-focus,#d5eaff);outline-offset:2px}
 #aiView .ai-workspace:has(.ai-result:not([hidden])) .ai-chat-card{max-width:none}
 @media(max-width:850px){
- #aiView .ai-workspace:has(.ai-result:not([hidden])){overflow-y:auto;overscroll-behavior:contain;grid-template-rows:minmax(380px,1fr) minmax(280px,1fr);align-content:start}
+ #aiView .ai-workspace:has(.ai-result:not([hidden])){overflow-y:auto;overscroll-behavior:contain;grid-template-rows:minmax(clamp(320px,calc(100dvh - 142px),380px),1fr) minmax(280px,1fr);align-content:start}
  #aiView .ai-workspace:has(.ai-result:not([hidden])) .ai-chat-box{min-height:76px}
  #aiView .ai-workspace:has(.ai-result:not([hidden])) .ai-conversation{height:auto}
 }
 @media(max-width:440px){
- #aiView .ai-workspace:has(.ai-result:not([hidden])){grid-template-rows:minmax(430px,1fr) minmax(280px,1fr)}
+ #aiView .ai-workspace:has(.ai-result:not([hidden])){grid-template-rows:minmax(clamp(370px,calc(100dvh - 160px),430px),1fr) minmax(280px,1fr)}
 }
 
 /* One Studio mic host follows the active composer, beside its actual Send.
