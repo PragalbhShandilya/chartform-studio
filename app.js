@@ -4286,7 +4286,7 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
  const left=plotLeftEdge+(opening?plotSpan/rows.length:0),right=plotLeftEdge+plotSpan+(opening?plotSpan/rows.length:0);
  // Keep the month and year on separate baselines where space is tight.
  const monthlyTicks=['bar','line','area'].includes(type)&&rows.length<=12&&
-  rows.every(([label])=>/^(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)(?: [0-9]{4})?$/i.test(label));
+  rows.every(([label])=>/^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?: [0-9]{4})?$/i.test(label));
  const xLabelY=bottom+Math.max(23,tickSize+6);
  const normalized=type==='normalized',stacked=type==='stacked'||normalized;
  const shares=normalized?rows.map(row=>{
@@ -4448,6 +4448,8 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
   const slot=Math.max(1,Math.min(step*stride,2*(px-14),2*(806-px))-5);
   const measured=period?rankedLabelWidth(text,state,tickSize):0;
   const tickFont=period?Math.max(10,Math.min(tickSize,Math.floor(slot*tickSize/Math.max(1,measured)))):tickSize;
+  if(fullYear&&index!==undefined&&rows.length>9&&rankedLabelWidth(text.split(' ')[0],state,tickSize)>slot)
+   text=text.replace(/^[a-z]+/i,month=>month.slice(0,3));
   const shortDate=fullYear&&index!==undefined&&/^[a-z]{3,4} \d{4}$/i.test(text);
   const parts=shortDate&&rankedLabelWidth(text,state,tickSize)>slot?text.split(' '):period&&measured*tickFont/tickSize<=slot?[text]:full===null?(index===undefined?null:categoryTickLines(text,capacity)):[text];
   body+=label(px,xLabelY-(parts?.length>1?Math.ceil(tickSize/2):0),full??text,'data-chart-edit="xAxis" text-anchor="middle" font-size="'+tickFont+'" fill="'+muted+'"'+categoryDragBinding(state,index,editable),parts);
@@ -6614,6 +6616,11 @@ function aiRequestPayload(prompt,newSlide,datasets=[],reports=[]){
  }
 
  const history=chatHistory.slice(0,chatHistory.at(-1)?.role==='user'&&chatHistory.at(-1)?.message===prompt?-1:chatHistory.length);
+ // A local greeting carries no slide instructions. Keep it in the thread,
+ // but avoid transmitting it or requesting permission to share it.
+ if(history.length===2&&isBlankAIConversation()&&!olderAIConversation?.length&&
+    history[0].role==='user'&&/^(hi|hey|hello)[!?.]*$/i.test(history[0].message)&&
+    history[1].role==='assistant'&&history[1].message==='Hi! What are you working on?')history.length=0;
  let recentStart=Math.max(0,history.length-24),budget=18000;
  const conversation=[];
  for(let i=history.length-1;i>=recentStart;i--){
@@ -6990,6 +6997,7 @@ function monthlyAnnotation(prompt,project){
   if(reposition&&existing.length!==1)throw Error('Choose a single arrow to reposition.');
   return {start,end,overlays,previous:reposition?existing[0]:null};
  }
+ if(dates.some(d=>Boolean(d.year)!==Boolean(dates[0].year)))throw Error('Use the same month and year format throughout the series.');
  const existing=overlays.filter(o=>o.type==='rectangle'&&['dashed','dotted'].includes(o.lineStyle));
  if(include&&existing.length!==1)return null;
  const order=dates.map(({month,year},i)=>({i,key:Number(year||0)*12+month})).sort((a,b)=>a.key-b.key);
@@ -7003,6 +7011,7 @@ function monthlyAnnotation(prompt,project){
  const {i:end,change}=changes[0];
  if(change<=0||changes[1]?.change.toFixed(2)===change.toFixed(2)||Number(change.toFixed(2))===0)
   throw Error('There isn’t one clear increase at two decimal places. Name the month you want to highlight.');
+ if(change>=1e21)throw Error('The percentage is too large for a chart label.');
  const number=change.toFixed(2);
  if(include&&(existing[0].anchorCategory!==rows[end][0]||existing[0].anchorSeries!==headers[1]||
   (include[1]&&Number(include[1])!==Number(number))))throw Error('The largest increase is '+number+'% in '+rows[end][0]+'. Check the box and value.');
@@ -7051,8 +7060,9 @@ function applyMonthlyAnnotation(plan,project){
    const text=overlayPlacementBox(label,project);
    const frame={left:Math.min(bounds.left,text.left),right:Math.max(bounds.right,text.right),
     top:Math.min(bounds.top,text.top),bottom:Math.max(bounds.bottom,text.bottom)};
-   shape={...previous,...overlayAtAnchor({type:'rectangle',rowIndex:end,seriesIndex:0,color:previous?.color||'#13885d',lineStyle:style},frame,project)};
-   reply=category+' had the largest month-over-month increase, +'+number+'%. The box includes the value.';
+   shape={...previous,angle:0,...overlayAtAnchor({type:'rectangle',rowIndex:end,seriesIndex:0,color:previous?.color||'#13885d',lineStyle:style},frame,project)};
+   reply=previous?'The box now surrounds '+category+' and its +'+number+'% label.':
+    category+' had the largest month-over-month increase, +'+number+'%. The box includes the value.';
   }
   if(previous)overlays[overlays.indexOf(previous)]=shape;
   else overlays.push(shape);
@@ -8856,7 +8866,11 @@ if($('aiCloseResult'))$('aiCloseResult').onclick=()=>{
 if($('aiShowResult'))$('aiShowResult').onclick=()=>{
  aiChartDismissed=false;
  renderAIChart();
- $('aiCloseResult').focus({preventScroll:true});
+ const panel=$('aiChartPanel');
+ if(matchMedia('(max-width:850px)').matches){
+  panel.scrollIntoView({block:'start',behavior:canAnimateAI()?'smooth':'instant'});
+ }
+ aiEditResult.focus({preventScroll:true});
 };
 let renderedAIProject=null;
 const aiHoverReadout=document.createElement('div');
@@ -9154,7 +9168,10 @@ function renderAIChart(){
  };
  if(workspace.classList.contains('ai-empty')!==empty||wasHidden!==hideResult)updateAILayout(setLayout);
  $('aiChartActualSize').hidden=true;
- if($('aiShowResult'))$('aiShowResult').hidden=!hasChart||!aiChartDismissed;
+ if($('aiShowResult')){
+  $('aiShowResult').hidden=!hasChart;
+  $('aiShowResult').textContent=aiChartDismissed?'Show chart':'Chart ↓';
+ }
 
  if(aiUndoChart){
   aiUndoChart.title=chartHistoryHint('Undo',undoStack.at(-1));
@@ -9703,6 +9720,7 @@ function placeStudioVoiceHost(open){
 function setChatOpen(open,restoreFocus=false){
  if(chatOpen!==open||!open)globalThis.ChartformConversationLocalSpeech?.cancel('studio');
  if(chatOpen===open)return;
+ if(!open&&$('chatLog').querySelector('section.cfScopeReview'))assistantRequest?.abort();
  const panel=$('chatPanel');
  const composer=$('floatingPromptForm');
  const interrupted=chatAnimation?getComputedStyle(panel):null;

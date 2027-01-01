@@ -1274,6 +1274,7 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 }
 /* Chat-only context check. Details are available in place without a modal
    or a second copy of the raw prompt, chart values or message history. */
+#aiView:has(section.cfScopeReview) #aiStop,#chatPanel:has(section.cfScopeReview) #cancelRequest{display:none}
 :is(#aiMessages,#chatLog):has(>section.cfScopeReview) :is(#studioChatProgress,#aiProgress){display:none}
 :is(#aiMessages,#chatLog)>section.cfScopeReview{
  flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;
@@ -1297,3 +1298,12 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
  #aiView .ai-chat-card #aiForm:focus-within{outline:2px solid Highlight}
  #aiView #aiPrompt::placeholder{color:GrayText}
 }
+
+/* On stacked layouts a chart can start below the fold. Reuse the chart
+   restore control as a shortcut, without moving the user's reading position. */
+@media(min-width:851px){
+ #aiView .ai-workspace:has(.ai-result:not([hidden])) #aiShowResult{display:none}
+}
+#aiView .ai-workspace-tools #aiShowResult{margin-left:auto}
+:is(#aiMessages,#chatLog)>section.cfScopeReview details[open]>summary{margin-bottom:4px}
+:is(#aiMessages,#chatLog)>section.cfScopeReview details p{background:transparent;border:none;margin:0;padding:0}

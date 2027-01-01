@@ -88,7 +88,19 @@
   if(included.length===1)summary='Message only';
   else if(datasets.length===1&&included.length===2)summary=sourceLabels[0]+' · '+(totalRows?plural(totalRows,'data row'):'no data rows');
   else if(reports.length===1&&included.length===2)summary=sourceLabels[0]+' · extracted reference';
-  else summary=plural(included.length-1,'context item');
+  else if(p.meetingMapping||p.meetingRevision)summary=plural(included.length-1,'context item');
+  else{
+   const topics=[];
+   if(chartIncluded)topics.push('chart');
+   if(slides.length)topics.push(plural(slides.length,'slide'));
+   if(messages||older)topics.push('chat history');
+   if(datasets.length)topics.push(plural(datasets.length,'table'));
+   if(reports.length)topics.push(plural(reports.length,'document'));
+   if(image)topics.push('image');
+   if(p.deckPart)topics.push('deck');
+   if(p.reportSlots)topics.push('layout');
+   summary=topics.join(', ');
+  }
   return freeze({state:'prepared',summary,destination:SOURCE,included:freeze(included),omitted:freeze(omitted),canNarrow:Boolean(!p.meetingMapping&&!p.meetingRevision&&(messages||older||slides.length))});
  }
  /* A successful payload resolver must explicitly attest here, not a UI parser.
@@ -187,7 +199,12 @@
      doc.removeEventListener('keydown',escape,true);
      globalThis.removeEventListener('hashchange',routeChanged);
     }
-    signal?.removeEventListener?.('abort',aborted);if(dialog.open)dialog.close();dialog.remove();if(previous?.isConnected)previous.focus?.({preventScroll:true});if(error)reject(error);else resolve(choice);};
+    signal?.removeEventListener?.('abort',aborted);
+    if(dialog.open)dialog.close();
+    dialog.remove();
+    if(previous?.isConnected)previous.focus?.({preventScroll:true});
+    if(error)reject(error);else resolve(choice);
+   };
    const aborted=()=>settle('cancel',signal?.reason||Error('AI request stopped.'));
    cancel.onclick=()=>settle('cancel');send.onclick=()=>settle('send');if(narrow)narrow.onclick=()=>settle('narrow');
    dialog.addEventListener('cancel',event=>{event.preventDefault();settle('cancel')});dialog.addEventListener('close',()=>settle('cancel'));
