@@ -1305,6 +1305,15 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
  #aiView .ai-workspace:has(.ai-result:not([hidden])) #aiShowResult{display:none}
 }
 #aiView .ai-workspace-tools #aiShowResult{margin-left:auto}
+/* History belongs to the window edge, independently of the centred chat
+   column. Reserve its own row beneath navigation, also with a chart open. */
+#aiView .ai-workspace,#aiView.ai-empty .ai-workspace{padding-top:72px}
+#aiView .ai-conversation,#aiView.ai-empty .ai-conversation{position:static}
+#aiView .ai-workspace-tools,#aiView.ai-empty .ai-workspace-tools,
+#aiView .ai-workspace:has(.ai-result:not([hidden])) .ai-workspace-tools{
+ position:absolute;inset:12px clamp(16px,2vw,28px) auto;
+ width:auto;max-width:none;margin:0;padding:0;height:44px;
+}
 :is(#aiMessages,#chatLog)>section.cfScopeReview details[open]>summary{margin-bottom:4px}
 :is(#aiMessages,#chatLog)>section.cfScopeReview details p{background:transparent;border:none;margin:0;padding:0}
 

@@ -27,7 +27,8 @@ const element=tag=>({tag,children:[],append(...items){this.children.push(...item
 const nodes=Object.fromEntries(['webSourcesPanel','webSourceLinks','webSourceCount','webSourceStatus','aiSourceLinks'].map(id=>[id,element(id)]));
 const start=app.indexOf('function safeChartSources('),end=app.indexOf('function aiChartValuesTable(',start);
 assert(start>0&&end>start);
-const render=vm.runInNewContext(app.slice(start,end)+';renderWebSources',{state,$:id=>nodes[id],URL,document:{createElement:element}});
+const warning=app.slice(app.indexOf('function unverifiedAIDataNotice('),app.indexOf('function aiChartSourceChanges('));
+const render=vm.runInNewContext(warning+app.slice(start,end)+';renderWebSources',{state,$:id=>nodes[id],URL,document:{createElement:element}});
 const {webSourcesPanel:panel,webSourceLinks:list,webSourceCount:count,webSourceStatus:status,aiSourceLinks:ai}=nodes;
 render();
 assert.equal(panel.hidden,false);
