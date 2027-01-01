@@ -1317,27 +1317,19 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 :is(#aiMessages,#chatLog)>section.cfScopeReview details[open]>summary{margin-bottom:4px}
 :is(#aiMessages,#chatLog)>section.cfScopeReview details p{background:transparent;border:none;margin:0;padding:0}
 
-/* One optional, non-persisted context choice in the active composer. */
-#chatPanel #promptForm{grid-template-columns:44px minmax(0,1fr) 50px 44px 44px}
-#chatPanel #studioContextChoice{grid-column:3;grid-row:2}
-#chatPanel #studioConversationVoiceHost{grid-column:4;grid-row:2}
-#chatPanel #generate,#chatPanel #cancelRequest{grid-column:5;grid-row:2}
-#studioView #floatingPromptForm{grid-template-columns:44px minmax(0,1fr) 50px 44px 44px}
-#studioView #floatingPromptForm #studioContextChoice{grid-column:3;grid-row:1}
-#studioView #floatingPromptForm #studioConversationVoiceHost{grid-column:4}
-#studioView #floatingPromptForm #floatingSend{grid-column:5}
-:is(#aiView,#studioView) .ai-context-choice{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;width:50px;min-width:50px;min-height:44px;padding:2px;color:var(--muted);background:transparent;border:1px solid transparent;border-radius:10px;font:11px/1 system-ui}
-:is(#aiView,#studioView) .ai-context-choice small{font:10px/1 system-ui;color:inherit}
-:is(#aiView,#studioView) .ai-context-choice[aria-pressed=true]{border-color:var(--ui-focus,#d5eaff);color:var(--text);background:var(--raised)}
+/* Keep voice and send adjacent in both composers. */
+#chatPanel #promptForm{grid-template-columns:44px minmax(0,1fr) 44px 44px}
+#chatPanel #studioConversationVoiceHost{grid-column:3;grid-row:2}
+#chatPanel #generate,#chatPanel #cancelRequest{grid-column:4;grid-row:2}
+#studioView #floatingPromptForm{grid-template-columns:44px minmax(0,1fr) 44px 44px}
+#studioView #floatingPromptForm #studioConversationVoiceHost{grid-column:3}
+#studioView #floatingPromptForm #floatingSend{grid-column:4}
 .cfScopeInline{box-sizing:border-box;flex:none;min-width:0;max-width:100%;max-height:min(36dvh,260px);overflow:auto;padding:10px;margin:4px 0;border:1px solid var(--border,#626c79);border-radius:10px;background:var(--raised,#202630);color:var(--text,#e1e5ec);font:12px/1.4 system-ui;overflow-wrap:anywhere}
 .cfScopeInline :is(p,ul,details){margin:5px 0}.cfScopeInline ul{padding-left:18px}.cfScopeInlineActions{display:flex;flex-wrap:wrap;gap:5px}.cfScopeInlineActions button{min-height:44px;padding:5px 9px;font-size:12px}
-@media(max-width:560px){#studioView #floatingPromptForm #studioContextChoice{grid-row:2}}
 
-#aiView .ai-chat-card #aiForm{grid-template-columns:44px minmax(0,1fr) 50px 44px 44px}
-#aiView #aiContextChoice{grid-column:3;grid-row:2}
-#aiView #aiConversationVoiceHost{grid-column:4;grid-row:2}
-#aiView #aiSend,#aiView #aiStop{grid-column:5;grid-row:2}
-:is(#aiView,#studioView) .ai-context-choice:focus-visible{outline:2px solid var(--blue,#8ebbed);outline-offset:2px}
+#aiView .ai-chat-card #aiForm{grid-template-columns:44px minmax(0,1fr) 44px 44px}
+#aiView #aiConversationVoiceHost{grid-column:3;grid-row:2}
+#aiView #aiSend,#aiView #aiStop{grid-column:4;grid-row:2}
 
 /* Keep the typed message's actual keyboard focus visible, independently of
    the muted composer border. Inset review controls cannot clip at scroll edges. */

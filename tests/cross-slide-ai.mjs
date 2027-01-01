@@ -13,8 +13,8 @@ const second={...base,title:'Costs',rows:[['North',8],['South',12]]};
 const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 // Preserve exact serializers, but leave DOM-only listener installation to the
 // real browser suite; this VM has intentionally synthetic composer elements.
-const code=source.slice(source.indexOf('function preferredAIFormat('),source.indexOf("for(const id of ['aiContextChoice','studioContextChoice'])"))+
- source.slice(source.indexOf('function clearAIContextChoices('),source.indexOf('async function assistant('));
+const code=source.slice(source.indexOf('function preferredAIFormat('),source.indexOf("function captureAIRequestContext("))+
+ source.slice(source.indexOf('function captureAIRequestContext('),source.indexOf('async function assistant('));
 const deck=[{project:first},{}];
 const context={...layout,InfographicStudio,state:second,slideDeck:deck,activeSlide:1,editingInfoChart:null,maxProjectSlides:30,chatHistory:[],olderAIConversation:[],TextEncoder,structuredClone,URL,initial:base,
  $:()=>({value:'new-chart'}),currentSlideProject:()=>context.state,requireAppliedChartDrafts(){},update(changes){context.state={...context.state,...changes}},
@@ -25,6 +25,23 @@ vm.createContext(context);vm.runInContext(
  source.slice(source.indexOf('function aiChartSourceChanges('),source.indexOf('async function hostedChartAssistant(')) + source.slice(source.indexOf('function safeChartSources('),source.indexOf('function fillSourceLinks(')),
  context
 );
+// Two successive follow-ups must see the latest chart and prior turns.
+// The current message appears only once, outside conversation history.
+const quarters={...base,title:'Quarterly results',headers:['Quarter','Revenue','Costs'],
+ rows:[['Q1',100,75],['Q2',125,90],['Q3',155,101],['Q4',148,109]]};
+context.state=quarters;
+context.chatHistory=[{role:'user',message:'Compare revenue and costs'},{role:'assistant',message:'I plotted both series.'}];
+for(const prompt of ['Highlight Q3 revenue','Add an arrow to Q4 costs']){
+ context.chatHistory.push({role:'user',message:prompt});
+ const turn=context.aiRequestPayload(prompt,false);
+ assert.equal(turn.conversation.length,context.chatHistory.length-1);
+ assert.deepEqual(Array.from(turn.chart.rows,row=>Array.from(row)),quarters.rows);
+ assert.equal(turn.chart.title,quarters.title);
+ assert.equal(turn.conversation.at(-1).role,'assistant');
+ context.chatHistory.push({role:'assistant',message:'Edited the chart.'});
+ quarters.title='Revised quarterly results';
+}
+context.state=second;context.chatHistory=[];
 const payload=vm.runInContext("aiRequestPayload('Create a new slide using Slide 1',true)",context);
 assert.equal(payload.destination,'new');assert.equal(payload.slides.length,2);assert.equal(payload.slides[0].rows[0][1],1.234567);
 assert.equal(payload.slides[1].usesActiveChartRows,true);assert.equal(payload.chart.rows[0][1],8);

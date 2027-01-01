@@ -6807,9 +6807,9 @@ function compactAIConversation(previous,older=[]){
  });
  return selected.reverse();
 }
-// One deliberate optional context choice, bound to the actual composer and
-// consumed by its next send. Never persist it or infer it from a prompt.
-const aiContextChoiceTickets=new WeakMap(),aiContextRequestScopes=new WeakMap(),aiTransmittedRequests=new WeakSet();
+// Prepare the active conversation automatically. Review still binds each
+// outgoing request to its exact payload and the current slide and route.
+const aiContextRequestScopes=new WeakMap(),aiTransmittedRequests=new WeakSet();
 let aiContextRouteEpoch=0,aiContextLastRoute=globalThis.location?.hash??'';
 let pendingVagueFollowup=null;
 function clearVagueFollowup(){pendingVagueFollowup=null;}
@@ -6835,25 +6835,15 @@ function noteAIContextHashChange(event){
 }
 const aiContextOwner=()=>({route:location.hash,epoch:aiContextRouteEpoch,chart:state,slide:activeSlide,chat:aiChatId});
 const sameAIContextOwner=(a,b)=>!!a&&!!b&&a.route===b.route&&a.epoch===b.epoch&&a.chart===b.chart&&a.slide===b.slide&&a.chat===b.chat;
-function paintAIContextChoice(button,on){button.setAttribute('aria-pressed',String(on));button.querySelector('small').textContent=on?'On':'Off';button.setAttribute('aria-label',on?'AI context: include current chart, slides and previous chat for next request. Remove context':'AI context: message only. Include current chart, slides and previous chat for next request');button.title=on?'Context selected · review exact scope before sending':'Message only · choose to include current chart, slides and previous chat'}
-for(const id of ['aiContextChoice','studioContextChoice']){const button=$(id);button.addEventListener('click',e=>{if(!e.isTrusted||assistantRequest)return;const active=sameAIContextOwner(aiContextChoiceTickets.get(button),aiContextOwner());if(active){aiContextChoiceTickets.delete(button);paintAIContextChoice(button,false)}else{aiContextChoiceTickets.set(button,aiContextOwner());paintAIContextChoice(button,true)}})}
-function clearAIContextChoices(){for(const id of ['aiContextChoice','studioContextChoice']){const button=$(id);aiContextChoiceTickets.delete(button);paintAIContextChoice(button,false)}}
 function captureAIRequestContext(request,key){
- const button=$(key+'ContextChoice'),owner=aiContextOwner(),include=sameAIContextOwner(aiContextChoiceTickets.get(button),owner)&&button.getAttribute('aria-pressed')==='true';
+ const owner=aiContextOwner();
  const host=$(key==='ai'?'aiForm':'promptForm'),followup=takeVagueFollowup(owner,host);
- clearAIContextChoices();aiContextRequestScopes.set(request.signal,Object.freeze({owner,include,host,blank:!hasAIChart(),followup}));
+ aiContextRequestScopes.set(request.signal,Object.freeze({owner,host,followup}));
 }
 function currentAIRequestContext(signal,context){return !signal?.aborted&&assistantRequest?.signal===signal&&sameAIContextOwner(context.owner,aiContextOwner())&&context.host.isConnected&&!context.host.closest('[hidden],[inert]')}
 function requireCurrentAIResponse(signal){signal?.throwIfAborted?.();const context=aiContextRequestScopes.get(signal);if(context&&!currentAIRequestContext(signal,context))throw Object.assign(Error('AI response context changed. No changes were made.'),{name:'ContextCancelled'})}
 function requireCurrentVagueFollowup(signal){requireCurrentAIResponse(signal);const pending=aiContextRequestScopes.get(signal)?.followup;if(!pending||pending.version!==(typeof explicitSortStateVersion==='number'?explicitSortStateVersion:null)||pending.deck!==(typeof slideDeck==='undefined'?null:slideDeck)||pending.entry!==(typeof slideDeck==='undefined'?null:slideDeck[activeSlide])||pending.panel!==(typeof editingInfoChart==='undefined'?null:editingInfoChart))throw Object.assign(Error('The clarification context changed. No changes were made.'),{name:'ContextCancelled'})}
 
-function scopedAIRequestPayload(prompt,newSlide,datasets,reports,signal){
- const context=aiContextRequestScopes.get(signal);
- if(!context||context.include)return aiRequestPayload(prompt,newSlide,datasets,reports);
- // No chart fields, slide metadata or previous chat are even assembled on
- // this path. Explicitly requested attachments remain separately reviewed.
- return {prompt,outputMode:preferredAIFormat(),destination:newSlide||context.blank?'new':'current',chart:null,conversation:[],slides:[],...(datasets.length?{datasets}:{}),...(reports.length?{reports}:{})};
-}
 function guardedAIContextDispatch(body,signal){
  if(typeof ChartformContextPreview==='undefined')throw Error('AI context review is unavailable. Reload and try again. No request was sent.');
  const context=aiContextRequestScopes.get(signal);
@@ -8319,7 +8309,7 @@ async function generateAIDeck(prompt,plan,signal,progress){
   const outputMode='slide';
   const focus=brief||(reference?.sections[i]?'Follow reference section '+(i+1):i===0?'Executive overview':i===count-1?'Trend and key takeaway':'Comparison '+i);
   const task='Create one '+'landscape slide with editable elements suited to its purpose'+' for this part only: '+focus+'. '+prefix.replace(/\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten)[ -]+slides?\b/gi,'')+(/dark|black background/i.test(prompt)?' Use a dark background.':'');
-  const payload=scopedAIRequestPayload(prompt,true,datasets,reports,signal);
+  const payload=aiRequestPayload(prompt,true,datasets,reports);
   payload.prompt=task.slice(0,6000);payload.outputMode=outputMode;
   payload.deckPart={number:i+1,total:count,brief:prompt,prior:projects.map(p=>p.title),first:projects.length?{headers:projects[0].headers,rows:projects[0].rows.slice(0,60)}:null};
   if(reports.length)payload.reports=reports;
@@ -8374,7 +8364,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
  progress('Processing request');
  const datasets=await aiUploadedDatasetContext(prompt,signal,progress);
  const reports=typeof reportContext==='function'&&typeof datasetFiles!=='undefined'?reportContext(prompt):[];
- const payload=scopedAIRequestPayload(prompt,newSlide,datasets,reports,signal);
+ const payload=aiRequestPayload(prompt,newSlide,datasets,reports);
  async function commitAIEdit(patch,create,verification){
   requireCurrentAIResponse(signal);
   if(progress.preview&&!create){
@@ -8387,8 +8377,6 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   applyAIChartChanges(patch,create,verification);
  }
  const result=await requestChartResult(payload,signal,progress);
- const context=aiContextRequestScopes.get(signal);
- if(context&&!context.include&&!newSlide&&!context.blank&&(result.chart||result.appearanceEdits?.length||result.pointStyleEdits?.length||result.overlayEdits?.length))return 'Your current chart was not included. To change it, choose Context before sending the next request.';
  if(typeof chartGuidanceQuestion==='function'&&chartGuidanceQuestion(prompt)&&
    (result.chart||result.appearanceEdits?.length||result.pointStyleEdits?.length||result.overlayEdits?.length))
   return 'I received an edit instead of instructions. I left your work unchanged.';
@@ -8477,7 +8465,7 @@ function hasActiveAIThread(){
 // Switch between Home, Templates, Studio and AI. Handle leaving the workspace before showing another view.
 // The pages share one document. The hash identifies the destination, while JavaScript decides which view is visible.
 function showRoute(focus=false){
- noteAIContextRoute();clearAIContextChoices();
+ noteAIContextRoute();
  globalThis.ChartformConversationLocalSpeech?.cancelAll();
  invalidateLinkedMetricScope();
  if(traceSession&&location.hash!=='#studio')resetTraceSession();
@@ -9009,7 +8997,7 @@ for(const [value,label] of InfographicStudio.presets)$('slideLayout').add(new Op
 
 // Clear transient selections and undo history when starting a clean workspace.
 function resetWorkingProject(nextChatId=newAIChatId()){
- clearAIContextChoices();clearVagueFollowup();
+ clearVagueFollowup();
  $('prompt').value='';$('floatingPrompt').value='';
  aiChatId=nextChatId;aiChartDismissed=false;
  setAIImage(null);
@@ -9841,7 +9829,7 @@ async function recreateChartImage(prompt,image,signal,newSlide=false){
  if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before recreating a chart.');
  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace to recreate images.');
  const before=state;
- const {conversation,conversationSummary}=scopedAIRequestPayload(prompt,newSlide,[],[],signal);
+ const {conversation,conversationSummary}=aiRequestPayload(prompt,newSlide,[],[]);
  setAITaskProgress('Reading chart labels and values');
  const {referenceImage,referenceName,referenceImageSize,referenceRegions}=image;
  const body=JSON.stringify({prompt,outputMode:preferredAIFormat(),destination:newSlide?'new':'current',image:referenceImage,referenceImageSize,referenceRegions,conversation,conversationSummary});
@@ -9851,7 +9839,6 @@ async function recreateChartImage(prompt,image,signal,newSlide=false){
  requireCurrentAIResponse(signal);
  if(before!==state||hasWorkingDataDraft())throw Error('The current chart changed during this request. Review your edits and try again.');
  if(!result.chart)return result.message;
- const context=aiContextRequestScopes.get(signal);if(context&&!context.include&&!newSlide&&!context.blank)return 'Your current chart was not included. To replace it, choose Context before sending the next request.';
  const fallback=preferredAIFormat()==='infographic'&&!result.chart.infographic?recreateChartImagePage(result.chart):null;
  const recreated={...initial,...result.chart,...(fallback?{infographic:fallback.infographic}:{}),referenceImage,referenceName,projectName:before.projectName,source:'Recreated from a chart image',link:'',sourceNote:'Image recreation · verify extracted values'};
  if(recreated.infographic)recreated.infographic=InfographicStudio.decodeReferenceLineBreaks(recreated.infographic);
@@ -10252,7 +10239,6 @@ function placeStudioVoiceHost(open){
   globalThis.ChartformConversationLocalSpeech?.cancel('studio');
   send.before(host);
  }
- const context=$('studioContextChoice');if(context&&host&&host.parentNode&&context.nextElementSibling!==host)host.before(context);
 }
 function setChatOpen(open,restoreFocus=false){
  if(chatOpen!==open||!open)globalThis.ChartformConversationLocalSpeech?.cancel('studio');

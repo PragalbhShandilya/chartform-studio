@@ -84,7 +84,7 @@ const context=vm.createContext({initial,InfographicStudio,ChartformContextPrevie
 // This pre-existing isolated image flow has no mounted composer receipt.
 // Execute the production empty-private-scope fallback rather than mocking the
 // new functions or evaluating unrelated immediate DOM listener installation.
-vm.runInContext(source.slice(source.indexOf('const aiContextChoiceTickets='),source.indexOf('const aiContextOwner='))+
+vm.runInContext(source.slice(source.indexOf('const aiContextRequestScopes='),source.indexOf('const aiContextOwner='))+
  source.slice(source.indexOf('function requireCurrentAIResponse('),source.indexOf('// This is the browser side of the AI contract.'))+
  source.slice(source.indexOf('function recreateChartImagePage('),source.indexOf('function researchSourceCount(')),context);
 (async()=>{

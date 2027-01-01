@@ -29,7 +29,7 @@ vm.createContext(context);vm.runInContext(code,context);
   undoStack:[],applyState:next=>{updates.push(next);workflow.state=next;}
  };
  vm.createContext(workflow);
- vm.runInContext(source.slice(source.indexOf('function sameTableEntries('),source.indexOf('function chartHistoryHint('))+source.match(/function unquoteColumn[^\n]+/)[0]+'\n'+code+source.slice(source.indexOf('function uploadedSourcePrompt('),source.indexOf('function enqueueDatasets('))+source.slice(source.indexOf('function requestedDecimalPlaces('),source.indexOf("for(const id of ['aiContextChoice','studioContextChoice'])"))+source.slice(source.indexOf('function clearAIContextChoices('),source.indexOf('const docks=')),workflow);
+ vm.runInContext(source.slice(source.indexOf('function sameTableEntries('),source.indexOf('function chartHistoryHint('))+source.match(/function unquoteColumn[^\n]+/)[0]+'\n'+code+source.slice(source.indexOf('function uploadedSourcePrompt('),source.indexOf('function enqueueDatasets('))+source.slice(source.indexOf('function requestedDecimalPlaces('),source.indexOf("function captureAIRequestContext("))+source.slice(source.indexOf('function captureAIRequestContext('),source.indexOf('const docks=')),workflow);
  // No provider reply is queued. Small talk stays local, even with a draft.
  assert.equal(await workflow.assistant('Hi'),'Hi! What would you like to know about this slide?');
  assert.equal(await workflow.assistant('Thanks!'),'You’re welcome!');

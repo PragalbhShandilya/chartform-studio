@@ -29,7 +29,7 @@ const env=vm.createContext({
  freshStudioProject:()=>initial,applyState:p=>{env.state=p;reset++},update:p=>{env.state={...env.state,...p}},
  setAIImage:image=>{env.aiImage=image},hasWorkingDataDraft:()=>false,hasFormulaDrafts:()=>false,
  notice(){},renderSlideStrip(){},selectStudioSection(){},invalidateLinkedMetricScope(){},filterTemplateLibrary(){},renderTemplateLibrary(){},
- noteAIContextRoute(){},clearAIContextChoices(){scopeClears++},clearVagueFollowup(){},setChatOpen(){},stopPlayback(){},pauseMotion(){},fitAIPrompt(){},updateAIDatasetStatus(){},
+ noteAIContextRoute(){scopeClears++},clearVagueFollowup(){},setChatOpen(){},stopPlayback(){},pauseMotion(){},fitAIPrompt(){},updateAIDatasetStatus(){},
  renderAIConversation(){draws++},renderAIChart(){},persistStudioRecovery(){},
  archiveAIChat(){archives++;return true},newAIChatId:()=>String(++ids),
  openDeckProject:p=>{env.state=p},chatMessage:(role,message)=>env.chatHistory.push({role,message}),
@@ -53,7 +53,7 @@ assert.equal(env.undoStack[0],initial);
 assert.equal($('aiPrompt').value,'compare with February');
 assert.equal(storage.get('history'),'existing');
 assert.equal(reset+archives,0);
-assert(draws>=4);assert.equal(scopeClears,9,'Route changes clear one-shot context selection');
+assert(draws>=4);assert.equal(scopeClears,9,'Route changes check context ownership');
 let aborted=false;
 env.assistantRequest={abort(){aborted=true}};
 visit('#intro','#ai');
@@ -113,7 +113,7 @@ const later={role:'assistant',message:'Already completed'};env.chatHistory.push(
 env.withdrawChatDraft(pending,draft,{history:before,older:earlier});assert.equal(env.chatHistory.at(-1),later);
 // The real route epoch and delayed-response guard independently reject
 // an old owner even after its hash is restored before a delayed result.
-const currentCode=source.slice(source.indexOf('let aiContextRouteEpoch='),source.indexOf('function paintAIContextChoice('));
+const currentCode=source.slice(source.indexOf('let aiContextRouteEpoch='),source.indexOf('function captureAIRequestContext('));
 const routeVM=vm.createContext({location:{hash:'#ai'},state:{},activeSlide:0,aiChatId:'thread',URL,aiContextRequestScopes:new WeakMap(),assistantRequest:null});
 vm.runInContext(currentCode,routeVM);vm.runInContext(read('currentAIRequestContext')+'\n'+read('requireCurrentAIResponse'),routeVM);
 const signal={aborted:false,throwIfAborted(){if(this.aborted)throw Error('aborted')}};routeVM.assistantRequest={signal,abort(){signal.aborted=true}};
