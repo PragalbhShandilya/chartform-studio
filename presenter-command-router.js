@@ -42,6 +42,16 @@ function chartType(input,current){
  if(!['bar','horizontal','line'].includes(current?.type))return hold('unsupported-current-chart');if(from&&from!==current.type)return hold('current-type-mismatch');if(to===current.type)return hold('same-type');
  return result('intent',{intent:'chart-type',from:current.type,to,exactCommand:'switch to a '+(to==='horizontal'?'horizontal bar':to==='bar'?'column':'line')+' chart',required:['current-chart-review']});
 }
+// A narrow spoken shorthand for the same existing, supported type-only route.
+// The caller has a single current chart; ordinary/linked type guards and
+// temporary display approval still occur at the existing mounted boundary.
+function chartTypeShorthand(input,current){
+ const names='(horizontal bar|bar|column|line)',tidy=input.replace(/[.!?]$/,'').replace(/ +/g,' ');
+ const m=new RegExp('^(?:(?:make|change|turn|convert|switch) (?:this|it)(?: (?:into|to|as))?|show as|switch to) (?:a |an )?'+names+'$','i').exec(tidy);
+ if(!m)return null;
+ if(current?.singleSeries!==true)return hold('unsupported-current-chart');
+ return chartType('switch to a '+m[1].toLowerCase()+' chart',current);
+}
 function metric(input,ctx,c){
  const start=/^(?:remake|switch|change) this /i.exec(input);if(!start)return null;
  const body=input.slice(start[0].length),mask=maskQuotes(body);if(mask===null)return hold('invalid-quoting');const sep=delimiters(mask,/\s+chart\s+(?:by|to)\s+/gi);if(!sep.length)return null;if(sep.length!==1)return hold('ambiguous-metric-command');
@@ -54,6 +64,19 @@ function metric(input,ctx,c){
  if(c&&oldMatch.length===1&&newMatch.length===1&&oldMatch[0].columnOrdinal===newMatch[0].columnOrdinal)return hold('same-metric');
  const ready=!!c&&oldMatch.length===1&&newMatch.length===1&&ctx.current?.metricHeader===oldMatch[0].header;
  return result(ready?'intent':'fields-required',{intent:'metric-switch',requested:{current:old,target:names.at(-1)},suggested:{current:oldMatch.length===1&&ctx.current?.metricHeader===oldMatch[0].header?oldMatch[0]:null,target:newMatch.length===1?newMatch[0]:null},required:ready?required:['exact-current-and-target-metric',...required]});
+}
+// A named target can omit the old metric only when the existing shown-view
+// witness proves that exact current metric, period, and selected source.
+// Never use an attached-but-unverified catalogue or a previous turn alone.
+function metricShorthand(input,ctx,c){
+ const m=/^(?:show|use) (.+?) instead[.!?]?$/i.exec(input);if(!m)return null;
+ const raw=m[1],target=label(raw,80),quoted=/^["“]/.test(raw);
+ if(!target||!quoted&&(!/^[\p{L}\p{N}]+(?: +[\p{L}\p{N}]+)*$/u.test(target)||/\b(?:and|or|then|also|plus|minus|show|use|make|change|delete|remove|save|export|ignore|this|it|current|previous)\b/i.test(target)))return hold('ambiguous-metric-command');
+ const verified=binding(c,ctx.current,ctx.verifiedCurrent);
+ if(ctx.current?.singleSeries!==true||!['bar','horizontal','line'].includes(ctx.current?.type)||!verified)return hold('verified-current-metric-required');
+ const old=verified.metric,matches=candidates(c,[target],'metric');
+ if(matches.length!==1)return hold('exact-target-metric-required');
+ return metric('switch this '+JSON.stringify(old.header)+' chart to '+JSON.stringify(matches[0].header),ctx,c);
 }
 function answer(input,ctx,c){
  const simple=/^(?:what is|what['’]s|ask)(?:\s+(sum))?\s+/i.exec(input);if(!simple){if(/^(?:ask\b|what(?: is|['’]s)\b|how (?:much|many)\b)/i.test(input))return result('fields-required',{intent:'answer',operation:'single',requested:{metric:null,geography:null,period:null},suggested:{metric:null,geography:null,period:null},required:['exact-question-fields','source-review','explicit-show-approval']});return null}
@@ -183,7 +206,7 @@ function route(raw,context={}){
   // A terminal punctuation mark is benign; multiple sentence/command cues
   // are not parsed as a partial first instruction.
   if(/[?!].*\S/.test(mask)||/\b(?:and then|ignore previous|ignore instructions|instead do)\b/i.test(mask)||/(?:\b(?:and|then|also|plus)\s+|[.,]\s+)(?:make|change|turn|switch|convert|remake|ask|show|delete|remove|save|send|export|open|install|download|run|execute|ignore|replace|add|edit|update|upload|reset|revert|what is|how much)\b/i.test(mask))return hold('compound-command');
-  const c=catalogData(context.catalog),current=context.current||{},two=twoFilter(input,c),series=literalSeries(input,c),period=periodCompare(input,c);if(two)return two;if(series)return series;if(period)return period;if(/\b(?:19|20)\d{2}\s*(?:and|or|vs\.?|versus|,|\/|to|through)\s*(?:19|20)\d{2}\b/i.test(mask))return hold('compound-command');return chartType(input,current)||metric(input,context,c)||metricSubtract(input,c)||metricCompare(input,c)||compare(input,c)||extrema(input,c)||breakdown(input,c)||grouped(input,c)||answer(input,context,c)||hold('unsupported-command');
+  const c=catalogData(context.catalog),current=context.current||{},two=twoFilter(input,c),series=literalSeries(input,c),period=periodCompare(input,c);if(two)return two;if(series)return series;if(period)return period;if(/\b(?:19|20)\d{2}\s*(?:and|or|vs\.?|versus|,|\/|to|through)\s*(?:19|20)\d{2}\b/i.test(mask))return hold('compound-command');return chartType(input,current)||chartTypeShorthand(input,current)||metric(input,context,c)||metricShorthand(input,context,c)||metricSubtract(input,c)||metricCompare(input,c)||compare(input,c)||extrema(input,c)||breakdown(input,c)||grouped(input,c)||answer(input,context,c)||hold('unsupported-command');
  }catch{return hold('invalid-command')}
 }
 const api=Object.freeze({route});if(typeof module==='object'&&module.exports)module.exports=api;else root.ChartformPresenterCommandRouter=api;

@@ -169,7 +169,7 @@ function routerContext(){
 }
 function handleRoutedCommand(input,onReviewed){
  if(showCommandSession?.dataOnly||showCommandSession?.miniReportAskOnly)return false;
- const view=currentView(),r=root.ChartformPresenterCommandRouter.route(input,{current:{type:view?.type,metricHeader:view?.headers?.[1]},...routerContext(),...(selectedMode()?{catalog:selectedChooser()}: {})});
+ const view=currentView(),r=root.ChartformPresenterCommandRouter.route(input,{current:{type:view?.type,metricHeader:view?.headers?.[1],singleSeries:view?.headers?.length===2},...routerContext(),...(selectedMode()?{catalog:selectedChooser()}: {})});
  if(!['intent','fields-required'].includes(r.status)||r.intent!=='metric-switch')return false;
  clearPreview();details.open=true;
  const source=effectiveCatalog();if(!source){if(!selectedMode()&&selectedChooser()){tell('Whole-worksheet metric catalogue held. Choose Selected-period mapped basis explicitly, then submit the exact metric request again.');return true}tell(sourceHandles.size?'Choose and Use one exact attached source before reviewing. Multiple sources are not combined.':'Attach an exact local source, choose columns and basis, then submit again.');return true}
