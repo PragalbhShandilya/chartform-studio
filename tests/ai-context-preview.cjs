@@ -47,6 +47,9 @@ const safe=manifest=>assert.doesNotMatch(JSON.stringify(manifest),/SECRET|finger
  const revision=make({meetingRevision:true,chart:{rows:[],title:'SECRET TITLE'},prompt:'SECRET NOTE'});
  await gate(revision,async manifest=>{safe(manifest);assert.ok(manifest.included.includes('Meeting note excerpt in your message'));return 'send'});assert.equal(sent[4],revision);
  await assert.rejects(()=>gate(make({meetingRevision:true,chart:{rows:[[1]]}}),async()=> 'send'),/Unable to verify/);assert.equal(sent.length,5);
+ let current=false;await assert.rejects(()=>gate(only,async()=>{assert.fail('stale owner must not review')},{current:()=>current}),/context changed/);assert.equal(sent.length,5);
+ current=true;await assert.rejects(()=>gate(only,async()=>{current=false;return 'send'},{current:()=>current}),/context changed/);assert.equal(sent.length,5);
+ let calls=0;await assert.rejects(()=>gate(make(),async()=>{assert.fail('message only has no review')},{current:()=>++calls<4}),/context changed/);assert.equal(sent.length,5);
  console.log('PASS: frozen exact-body dispatch, cancel/abort/unknown scope, explicit second review for narrower context, message-only, meeting mapping and revision.');
  console.log('PASS: prepared ONLY/metadata/ordinary deck/history/reference/image/message, no raw values or prompts, unknown/conflict, stale digest, immutable safe manifest.');
 })().catch(e=>{console.error(e);process.exitCode=1});

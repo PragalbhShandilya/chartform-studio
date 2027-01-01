@@ -6604,6 +6604,34 @@ function compactAIConversation(previous,older=[]){
  });
  return selected.reverse();
 }
+// One deliberate optional context choice, bound to the actual composer and
+// consumed by its next send. Never persist it or infer it from a prompt.
+const aiContextChoiceTickets=new WeakMap(),aiContextRequestScopes=new WeakMap(),aiTransmittedRequests=new WeakSet();
+const aiContextOwner=()=>({route:location.hash,chart:state,slide:activeSlide,chat:aiChatId});
+const sameAIContextOwner=(a,b)=>!!a&&!!b&&a.route===b.route&&a.chart===b.chart&&a.slide===b.slide&&a.chat===b.chat;
+function paintAIContextChoice(button,on){button.setAttribute('aria-pressed',String(on));button.querySelector('small').textContent=on?'On':'Off';button.setAttribute('aria-label',on?'AI context: include current chart, slides and previous chat for next request. Remove context':'AI context: message only. Include current chart, slides and previous chat for next request');button.title=on?'Context selected · review exact scope before sending':'Message only · choose to include current chart, slides and previous chat'}
+for(const id of ['aiContextChoice','studioContextChoice']){const button=$(id);button.addEventListener('click',e=>{if(!e.isTrusted||assistantRequest)return;const active=sameAIContextOwner(aiContextChoiceTickets.get(button),aiContextOwner());if(active){aiContextChoiceTickets.delete(button);paintAIContextChoice(button,false)}else{aiContextChoiceTickets.set(button,aiContextOwner());paintAIContextChoice(button,true)}})}
+function clearAIContextChoices(){for(const id of ['aiContextChoice','studioContextChoice']){const button=$(id);aiContextChoiceTickets.delete(button);paintAIContextChoice(button,false)}}
+function captureAIRequestContext(request,key){
+ const button=$(key+'ContextChoice'),owner=aiContextOwner(),include=sameAIContextOwner(aiContextChoiceTickets.get(button),owner)&&button.getAttribute('aria-pressed')==='true';
+ clearAIContextChoices();aiContextRequestScopes.set(request.signal,Object.freeze({owner,include,host:$(key==='ai'?'aiForm':'promptForm'),blank:!hasAIChart()}));
+}
+function currentAIRequestContext(signal,context){return !signal?.aborted&&assistantRequest?.signal===signal&&sameAIContextOwner(context.owner,aiContextOwner())&&context.host.isConnected&&!context.host.closest('[hidden],[inert]')}
+function scopedAIRequestPayload(prompt,newSlide,datasets,reports,signal){
+ const context=aiContextRequestScopes.get(signal);
+ if(!context||context.include)return aiRequestPayload(prompt,newSlide,datasets,reports);
+ // No chart fields, slide metadata or previous chat are even assembled on
+ // this path. Explicitly requested attachments remain separately reviewed.
+ return {prompt,outputMode:preferredAIFormat(),destination:newSlide||context.blank?'new':'current',chart:null,conversation:[],slides:[],...(datasets.length?{datasets}:{}),...(reports.length?{reports}:{})};
+}
+function guardedAIContextDispatch(body,signal){
+ if(typeof ChartformContextPreview==='undefined')throw Error('AI context review is unavailable. Reload and try again. No request was sent.');
+ const context=aiContextRequestScopes.get(signal);
+ if(!context)return ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher:fetch});
+ const current=()=>currentAIRequestContext(signal,context);
+ const fetcher=(...args)=>{aiTransmittedRequests.add(signal);return fetch(...args)};
+ return ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher,current,review:(manifest,{signal})=>ChartformContextPreview.confirmInline(manifest,{signal,host:context.host,current})});
+}
 // This is the browser side of the AI contract. Follow the matching fields into generateChart in scripts/chart-ai.mjs.
 // Try a blank chat and a follow-up separately. Only the latter should inherit an existing visual.
 function aiRequestPayload(prompt,newSlide,datasets=[],reports=[]){
@@ -7792,7 +7820,7 @@ async function generateAIDeck(prompt,plan,signal,progress){
   const outputMode='slide';
   const focus=brief||(reference?.sections[i]?'Follow reference section '+(i+1):i===0?'Executive overview':i===count-1?'Trend and key takeaway':'Comparison '+i);
   const task='Create one '+'landscape slide with editable elements suited to its purpose'+' for this part only: '+focus+'. '+prefix.replace(/\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten)[ -]+slides?\b/gi,'')+(/dark|black background/i.test(prompt)?' Use a dark background.':'');
-  const payload=aiRequestPayload(prompt,true,datasets,reports);
+  const payload=scopedAIRequestPayload(prompt,true,datasets,reports,signal);
   payload.prompt=task.slice(0,6000);payload.outputMode=outputMode;
   payload.deckPart={number:i+1,total:count,brief:prompt,prior:projects.map(p=>p.title),first:projects.length?{headers:projects[0].headers,rows:projects[0].rows.slice(0,60)}:null};
   if(reports.length)payload.reports=reports;
@@ -7823,8 +7851,7 @@ async function generateAIDeck(prompt,plan,signal,progress){
 
 async function requestChartResult(payload,signal,progress){
  const body=JSON.stringify({...payload,stream:true});
- if(typeof ChartformContextPreview==='undefined')throw Error('AI context review is unavailable. Reload and try again. No request was sent.');
- const response=await ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher:fetch,conversation:globalThis.location?.hash==='#ai'?'aiMessages':'chatLog'});
+ const response=await guardedAIContextDispatch(body,signal);
  const stageLabels={reading:'Processing request',planning:'Breaking down your request',applying:'Working through the plan',searching:'Finding data',sources:'Reading sources',
   calculating:'Calculating and cross-checking data',building:'Building the chart',formatting:'Formatting the chart',verifying:'Checking the requested changes',checked:'Checking each requirement',verified:'Request checks passed',repairing:'Refining the result'};
  const result=await readHostedChartResponse(response,task=>{
@@ -7848,7 +7875,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
  progress('Processing request');
  const datasets=await aiUploadedDatasetContext(prompt,signal,progress);
  const reports=typeof reportContext==='function'&&typeof datasetFiles!=='undefined'?reportContext(prompt):[];
- const payload=aiRequestPayload(prompt,newSlide,datasets,reports);
+ const payload=scopedAIRequestPayload(prompt,newSlide,datasets,reports,signal);
  async function commitAIEdit(patch,create,verification){
   if(progress.preview&&!create){
    const candidate={...state,...patch};
@@ -7859,6 +7886,8 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
   applyAIChartChanges(patch,create,verification);
  }
  const result=await requestChartResult(payload,signal,progress);
+ const context=aiContextRequestScopes.get(signal);
+ if(context&&!context.include&&!newSlide&&!context.blank&&(result.chart||result.appearanceEdits?.length||result.pointStyleEdits?.length||result.overlayEdits?.length))return 'Your current chart was not included. To change it, choose Context before sending the next request.';
  if(typeof chartGuidanceQuestion==='function'&&chartGuidanceQuestion(prompt)&&
    (result.chart||result.appearanceEdits?.length||result.pointStyleEdits?.length||result.overlayEdits?.length))
   return 'I received an edit instead of instructions. I left your work unchanged.';
@@ -7947,6 +7976,7 @@ function hasActiveAIThread(){
 // Switch between Home, Templates, Studio and AI. Handle leaving the workspace before showing another view.
 // The pages share one document. The hash identifies the destination, while JavaScript decides which view is visible.
 function showRoute(focus=false){
+ clearAIContextChoices();
  globalThis.ChartformConversationLocalSpeech?.cancelAll();
  invalidateLinkedMetricScope();
  if(traceSession&&location.hash!=='#studio')resetTraceSession();
@@ -8478,6 +8508,8 @@ for(const [value,label] of InfographicStudio.presets)$('slideLayout').add(new Op
 
 // Clear transient selections and undo history when starting a clean workspace.
 function resetWorkingProject(nextChatId=newAIChatId()){
+ clearAIContextChoices();
+ $('prompt').value='';$('floatingPrompt').value='';
  aiChatId=nextChatId;aiChartDismissed=false;
  setAIImage(null);
  $('aiPrompt').value='';$('aiPrompt').style.height='';
@@ -8819,6 +8851,7 @@ function archiveAIChat(){
 // Archive the current conversation before restoring another thread.
 function switchAIChat(record){
  if(assistantRequest||aiImageLoading)return;
+ if(($('aiPrompt').value.trim()||$('prompt').value.trim()||$('floatingPrompt').value.trim()||aiImage)&&!confirm('Discard the unsent chat draft or image and switch chats?'))return;
  if(hasWorkingDataDraft()){
   $('aiStatus').textContent='Apply or discard pending spreadsheet edits in Studio before switching chats.';
   $('aiChatDrawer').close();
@@ -9305,17 +9338,17 @@ async function recreateChartImage(prompt,image,signal,newSlide=false){
  if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before recreating a chart.');
  if(location.hostname.endsWith('github.io'))throw Error('Open the hosted Chartform AI workspace to recreate images.');
  const before=state;
- const {conversation,conversationSummary}=aiRequestPayload(prompt,newSlide);
+ const {conversation,conversationSummary}=scopedAIRequestPayload(prompt,newSlide,[],[],signal);
  setAITaskProgress('Reading chart labels and values');
  const {referenceImage,referenceName,referenceImageSize,referenceRegions}=image;
  const body=JSON.stringify({prompt,outputMode:preferredAIFormat(),destination:newSlide?'new':'current',image:referenceImage,referenceImageSize,referenceRegions,conversation,conversationSummary});
- if(typeof ChartformContextPreview==='undefined')throw Error('AI context review is unavailable. Reload and try again. No request was sent.');
- const response=await ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher:fetch,conversation:globalThis.location?.hash==='#ai'?'aiMessages':'chatLog'});
+ const response=await guardedAIContextDispatch(body,signal);
  const result=await response.json();
  if(!response.ok)throw Error(result.error||'Could not recreate the chart.');
  signal.throwIfAborted();
  if(before!==state||hasWorkingDataDraft())throw Error('The current chart changed during this request. Review your edits and try again.');
  if(!result.chart)return result.message;
+ const context=aiContextRequestScopes.get(signal);if(context&&!context.include&&!newSlide&&!context.blank)return 'Your current chart was not included. To replace it, choose Context before sending the next request.';
  const fallback=preferredAIFormat()==='infographic'&&!result.chart.infographic?recreateChartImagePage(result.chart):null;
  const recreated={...initial,...result.chart,...(fallback?{infographic:fallback.infographic}:{}),referenceImage,referenceName,projectName:before.projectName,source:'Recreated from a chart image',link:'',sourceNote:'Image recreation · verify extracted values'};
  if(recreated.infographic)recreated.infographic=InfographicStudio.decodeReferenceLineBreaks(recreated.infographic);
@@ -9467,10 +9500,11 @@ function paceLocalReply(prompt,signal){
 }
 // Cancel returns the draft to its owner. An unsent request must not become
 // a message in the history supplied to the next request.
-function withdrawChatDraft(pending,input){
+function withdrawChatDraft(pending,input,historyBefore){
  if(chatHistory.at(-1)!==pending)return;
- chatHistory.pop();
- $('chatLog').querySelectorAll('[data-role]').item(chatHistory.length)?.remove();
+ chatHistory.splice(0,chatHistory.length,...historyBefore.history);olderAIConversation=historyBefore.older;
+ const log=$('chatLog');log.replaceChildren($('studioChatProgress'));
+ for(const entry of chatHistory)chatMessage(entry.role,entry.message,false,entry.research,entry.checks);
  if(!input.value)input.value=pending.message;
  try{workspaceStorage().setItem(historyKey,JSON.stringify(chatHistory))}catch{}
  persistStudioRecovery();
@@ -9491,10 +9525,10 @@ $('aiForm').onsubmit=async event=>{
  const prompt=$('aiPrompt').value.trim();if(!prompt)return;
  const attachment=aiImage,newSlide=aiSlideDestination(prompt,true);
  $('aiPrompt').value='';$('aiPrompt').style.height='';
- setAIRequestActive(true);$('aiStatus').textContent='';chatMessage('user',prompt);
+ setAIRequestActive(true);$('aiStatus').textContent='';const historyBefore={history:chatHistory.slice(),older:olderAIConversation};chatMessage('user',prompt);
  const pending=chatHistory.at(-1);
  renderAIConversation();setAITaskProgress(!attachment&&isQuickReply(prompt)?'Replying':'Processing request');
- const request=new AbortController();assistantRequest=request;const before=state;
+ const request=new AbortController();assistantRequest=request;captureAIRequestContext(request,'ai');const before=state;
  if(aiUndoChart)aiUndoChart.disabled=true;
  if(aiRedoChart)aiRedoChart.disabled=true;
  let research,checks;
@@ -9513,7 +9547,7 @@ $('aiForm').onsubmit=async event=>{
  }
  catch(error){
   if(request.signal.aborted||error.name==='ContextCancelled'){
-   withdrawChatDraft(pending,$('aiPrompt'));fitAIPrompt();
+   if(!aiTransmittedRequests.has(request.signal))withdrawChatDraft(pending,$('aiPrompt'),historyBefore);fitAIPrompt();
    if(!$('aiView').hidden)$('aiPrompt').focus({preventScroll:true});
   }else{
    if(!$('aiPrompt').value){$('aiPrompt').value=prompt;fitAIPrompt()}
@@ -9640,12 +9674,12 @@ $('promptForm').onsubmit=async e=>{
  if(button.disabled||assistantRequest)return;
  const fromIntro=introSubmission;
  introSubmission=false;
- chatMessage('user',prompt);
+ const historyBefore={history:chatHistory.slice(),older:olderAIConversation};chatMessage('user',prompt);
  const pending=chatHistory.at(-1);
  input.value='';
  resizeStudioChatPrompt();
  const request=new AbortController();
- assistantRequest=request;
+ assistantRequest=request;captureAIRequestContext(request,'studio');
  const stop=$('cancelRequest');
  if(document.activeElement===button)input.focus({preventScroll:true});
  stop.hidden=false;
@@ -9664,7 +9698,7 @@ $('promptForm').onsubmit=async e=>{
   if(fromIntro)setChatOpen(false);
  }catch(error){
   if(request.signal.aborted||error.name==='ContextCancelled'){
-   withdrawChatDraft(pending,input);resizeStudioChatPrompt();return;
+   if(!aiTransmittedRequests.has(request.signal))withdrawChatDraft(pending,input,historyBefore);resizeStudioChatPrompt();return;
   }
   const message=error.name==='TimeoutError'?'The request timed out. Try again.':
    error instanceof TypeError?'I couldn’t complete that request. Try again.':error.message;
@@ -9716,11 +9750,12 @@ function placeStudioVoiceHost(open){
   globalThis.ChartformConversationLocalSpeech?.cancel('studio');
   send.before(host);
  }
+ const context=$('studioContextChoice');if(context&&host&&host.parentNode&&context.nextElementSibling!==host)host.before(context);
 }
 function setChatOpen(open,restoreFocus=false){
  if(chatOpen!==open||!open)globalThis.ChartformConversationLocalSpeech?.cancel('studio');
  if(chatOpen===open)return;
- if(!open&&$('chatLog').querySelector('section.cfScopeReview'))assistantRequest?.abort();
+ if(!open&&($('chatLog').querySelector('section.cfScopeReview')||$('chatPanel').querySelector('section.cfScopeInline')))assistantRequest?.abort();
  const panel=$('chatPanel');
  const composer=$('floatingPromptForm');
  const interrupted=chatAnimation?getComputedStyle(panel):null;

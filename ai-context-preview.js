@@ -206,7 +206,7 @@
     if(error)reject(error);else resolve(choice);
    };
    const aborted=()=>settle('cancel',signal?.reason||Error('AI request stopped.'));
-   cancel.onclick=()=>settle('cancel');send.onclick=()=>settle('send');if(narrow)narrow.onclick=()=>settle('narrow');
+   cancel.onclick=e=>{if(e.isTrusted)settle('cancel')};send.onclick=e=>{if(e.isTrusted)settle('send')};if(narrow)narrow.onclick=e=>{if(e.isTrusted)settle('narrow')};
    dialog.addEventListener('cancel',event=>{event.preventDefault();settle('cancel')});dialog.addEventListener('close',()=>settle('cancel'));
    signal?.addEventListener?.('abort',aborted,{once:true});
    if(signal?.aborted){aborted();return;}
@@ -219,6 +219,32 @@
    }catch{settle('cancel',Error('AI context review could not open. No request was sent.'));}
   });
  }
+ // In a real composer, show extra context inline rather than raising a
+ // modal. A trusted explicit approval still applies to this exact body only.
+ function confirmInline(manifest,{signal,host,current=()=>false}={}){
+  if(!tokens.has(manifest)||!host?.isConnected||typeof current!=='function'||!current()||signal?.aborted)return Promise.resolve('cancel');
+  const doc=host.ownerDocument,make=(tag,text,klass)=>{const e=doc.createElement(tag);if(text!=null)e.textContent=text;if(klass)e.className=klass;return e};
+  const box=make('section',null,'cfScopeInline');box.setAttribute('role','region');box.setAttribute('aria-label','Review included AI context');box.append(make('strong','Review included context'),make('p',manifest.destination));
+  const included=make('ul');for(const item of manifest.included)included.append(make('li',item));box.append(included);
+  const omitted=make('details');omitted.append(make('summary','Not included'));const list=make('ul');for(const item of manifest.omitted)list.append(make('li',item));omitted.append(list);box.append(omitted);
+  const controls=make('div',null,'cfScopeInlineActions'),cancel=make('button','Cancel'),send=make('button','Send to AI');cancel.type=send.type='button';controls.append(cancel);
+  const narrow=manifest.canNarrow?make('button','Exclude existing slides & previous chat'):null;if(narrow){narrow.type='button';controls.append(narrow)}controls.append(send);box.append(controls);host.before(box);
+  return new Promise(resolve=>{let settled=false,timer=null,observer=null;const previous=doc.activeElement,settle=choice=>{if(settled)return;settled=true;clearInterval(timer);observer?.disconnect();signal?.removeEventListener?.('abort',abort);box.remove();if(previous?.isConnected)previous.focus?.({preventScroll:true});resolve(choice)},abort=()=>settle('cancel'),live=()=>{try{return tokens.has(manifest)&&box.isConnected&&host.isConnected&&box.nextElementSibling===host&&current()&&!signal?.aborted}catch{return false}};
+   // Protect the reviewed visible text from DOM changes, including a changed
+   // review summary before a genuine click.
+   const exactMarkup=()=>{const copy=box.cloneNode(true);copy.querySelector('details').removeAttribute('open');return copy.outerHTML};const markup=exactMarkup();
+   const changed=records=>records.some(r=>!(r.target===omitted&&r.type==='attributes'&&r.attributeName==='open'));
+   observer=new MutationObserver(records=>{if(changed(records))settle('cancel')});observer.observe(box,{attributes:true,subtree:true,childList:true,characterData:true});
+   const choose=(e,choice)=>{if(!e.isTrusted)return;if(!live()||changed(observer.takeRecords())||exactMarkup()!==markup){settle('cancel');return}settle(choice)};
+   // Opening the accessibility disclosure does not alter scope, but the
+   // exact visible manifest must still match after accounting for open.
+   omitted.addEventListener('toggle',()=>{if(!live())settle('cancel')});
+   cancel.addEventListener('click',e=>{if(e.isTrusted)settle('cancel')});send.addEventListener('click',e=>choose(e,'send'));if(narrow)narrow.addEventListener('click',e=>choose(e,'narrow'));
+   box.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.isTrusted){e.preventDefault();e.stopPropagation();settle('cancel')}});
+   signal?.addEventListener?.('abort',abort,{once:true});timer=setInterval(()=>{if(!live())settle('cancel')},100);
+   if(!live()){settle('cancel');return}cancel.focus({preventScroll:true});
+  });
+ }
  function narrowedBody(body){
   const parsed=JSON.parse(body);
   parsed.slides=[];parsed.conversation=[];delete parsed.conversationSummary;
@@ -227,22 +253,22 @@
  // The caller supplies only the final immutable serialized browser body.
  // A review decision never authorizes a different body or subsequent deck
  // request. A narrower choice produces another exact review, not auto-send.
- async function dispatch(body,{resolution,signal,conversation,review=confirmContext,fetcher=globalThis.fetch}={}){
+ async function dispatch(body,{resolution,signal,review=confirmContext,fetcher=globalThis.fetch,current=()=>true}={}){
   let preparedBody=body,forceReview=false;
   for(let attempt=0;attempt<2;attempt++){
-   signal?.throwIfAborted?.();
+   signal?.throwIfAborted?.();if(current()!==true)throw Object.assign(Error('AI request context changed. No request was sent.'),{name:'ContextCancelled'});
    const manifest=await prepare(preparedBody,{resolution});
-   if(manifest.state!=='prepared')throw Error('Unable to verify AI request context. No request was sent.');
-   const choice=forceReview||manifest.included.length>1?await review(manifest,{signal,conversation}):'send';
-   signal?.throwIfAborted?.();
+   if(manifest.state!=='prepared'||current()!==true)throw Error('Unable to verify AI request context. No request was sent.');
+   const choice=forceReview||manifest.included.length>1?await review(manifest,{signal}):'send';
+   signal?.throwIfAborted?.();if(current()!==true)throw Object.assign(Error('AI request context changed. No request was sent.'),{name:'ContextCancelled'});
    if(choice==='narrow'&&manifest.canNarrow&&!forceReview){preparedBody=narrowedBody(preparedBody);forceReview=true;continue;}
    if(choice!=='send')throw Object.assign(Error('AI request cancelled before sending.'),{name:'ContextCancelled'});
-   if((await checkFresh(manifest,preparedBody)).state!=='prepared')throw Error('AI request context changed. No request was sent.');
-   signal?.throwIfAborted?.();
+   if((await checkFresh(manifest,preparedBody)).state!=='prepared')throw Object.assign(Error('AI request context changed. No request was sent.'),{name:'ContextCancelled'});
+   signal?.throwIfAborted?.();if(current()!==true)throw Object.assign(Error('AI request context changed. No request was sent.'),{name:'ContextCancelled'});
    return fetcher('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:preparedBody,signal});
   }
   throw Error('AI request context needs another review. No request was sent.');
  }
- const api=freeze({prepare,isFresh,checkFresh,render,dispatch});
+ const api=freeze({prepare,isFresh,checkFresh,render,dispatch,confirmInline});
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ChartformContextPreview=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -16,7 +16,7 @@ const $=id=>{
  return elements.get(id);
 };
 const initial={title:'Sample'},project={title:'Monthly report',sourceLinks:[{url:'https://example.org'}],rows:[['Jan',42]]};
-let ids=0,draws=0,archives=0,reset=0;
+let ids=0,draws=0,archives=0,reset=0,scopeClears=0;
 const env=vm.createContext({
  $,URLSearchParams,location:{hostname:'local.github.io',hash:''},window:{scrollTo(){}},document:{},
  traceSession:null,wasWorkspace:false,slideDeck:[{}],removedSlide:null,assistantRequest:null,
@@ -29,7 +29,7 @@ const env=vm.createContext({
  freshStudioProject:()=>initial,applyState:p=>{env.state=p;reset++},update:p=>{env.state={...env.state,...p}},
  setAIImage:image=>{env.aiImage=image},hasWorkingDataDraft:()=>false,hasFormulaDrafts:()=>false,
  notice(){},renderSlideStrip(){},selectStudioSection(){},invalidateLinkedMetricScope(){},filterTemplateLibrary(){},renderTemplateLibrary(){},
- setChatOpen(){},stopPlayback(){},pauseMotion(){},fitAIPrompt(){},updateAIDatasetStatus(){},
+ clearAIContextChoices(){scopeClears++},setChatOpen(){},stopPlayback(){},pauseMotion(){},fitAIPrompt(){},updateAIDatasetStatus(){},
  renderAIConversation(){draws++},renderAIChart(){},persistStudioRecovery(){},
  archiveAIChat(){archives++;return true},newAIChatId:()=>String(++ids),
  openDeckProject:p=>{env.state=p},chatMessage:(role,message)=>env.chatHistory.push({role,message}),
@@ -53,21 +53,21 @@ assert.equal(env.undoStack[0],initial);
 assert.equal($('aiPrompt').value,'compare with February');
 assert.equal(storage.get('history'),'existing');
 assert.equal(reset+archives,0);
-assert(draws>=4);
+assert(draws>=4);assert.equal(scopeClears,9,'Route changes clear one-shot context selection');
 let aborted=false;
 env.assistantRequest={abort(){aborted=true}};
 visit('#intro','#ai');
 assert(aborted);
 assert.equal(env.state,project);
 env.assistantRequest=null;
-env.switchAIChat(null);
+$('prompt').value='studio unsent';$('floatingPrompt').value='floating unsent';env.confirm=()=>false;env.switchAIChat(null);assert.equal(env.state,project);assert.equal($('aiPrompt').value,'compare with February');assert.equal($('prompt').value,'studio unsent');assert.equal($('floatingPrompt').value,'floating unsent');env.confirm=()=>true;env.switchAIChat(null);
 assert.equal(archives,1);
 assert.equal(env.state,initial);
 assert.equal(env.aiHasResult,false);
 assert.equal(env.chatHistory.length,0);
 assert.equal(env.olderAIConversation.length,0);
 assert.notEqual(env.aiChatId,'first');
-assert.equal($('aiPrompt').value,'');
+assert.equal($('aiPrompt').value,'');assert.equal($('prompt').value,'');assert.equal($('floatingPrompt').value,'');
 assert.equal(env.undoStack.length,0);
 env.chatHistory.push({role:'user',message:'Hi'});
 visit('#intro','#ai');
@@ -99,4 +99,16 @@ for(const [history,expected] of [[[],'fresh'],[[turn],'restored']]){
  const id=vm.runInNewContext(init+';aiChatId',{chatHistory:history,newAIChatId:()=> 'fresh',recoveredStudio:{ui:{aiChatId:'restored'}}});
  assert.equal(id,expected,'A blank recovery cannot overwrite an earlier archived chat');
 }
+// A pre-send cancellation restores the exact in-memory prior history/summary,
+// including the oldest turn compacted by the tentative send at the 150-turn cap.
+vm.runInContext(read('withdrawChatDraft'),env);
+const before=Array.from({length:150},(_,i)=>({role:'user',message:'Synthetic turn '+i}));
+const earlier=['Synthetic earlier summary'],pending={role:'user',message:'Synthetic unsent question'};
+env.chatHistory=before.slice(1).concat(pending);env.olderAIConversation=['Tentative compaction'];
+const draft=$('aiPrompt');draft.value='';
+env.workspaceStorage=()=>({setItem(){}});env.chatMessage=()=>{};
+env.withdrawChatDraft(pending,draft,{history:before,older:earlier});
+assert.equal(env.chatHistory[0],before[0]);assert.equal(env.chatHistory.length,150);assert.equal(env.olderAIConversation,earlier);assert.equal(draft.value,pending.message);
+const later={role:'assistant',message:'Already completed'};env.chatHistory.push(later);
+env.withdrawChatDraft(pending,draft,{history:before,older:earlier});assert.equal(env.chatHistory.at(-1),later);
 console.log('PASS AI navigation, chart and text threads, drafts, scope, archives, fresh template and Studio reset');

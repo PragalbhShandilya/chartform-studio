@@ -39,7 +39,12 @@ function fixture(){
  });
  vm.runInContext(section('function uploadedSourcePrompt(','function enqueueDatasets(')+
   section('function aiAppearanceContext(','function hasAIChart(')+
-  section('async function aiUploadedDatasetContext(','function applyAIAppearanceEdits(')+
+  // The pure VM exercises the exact request serializers and fallback dispatch,
+  // not the mounted composer click binding (covered by the browser suites).
+  // Retain all context guards/function definitions; omit only immediate DOM
+  // listener installation between these exact source boundaries.
+  section('async function aiUploadedDatasetContext(','for(const id of [\'aiContextChoice\',\'studioContextChoice\'])')+
+  section('function clearAIContextChoices(','function applyAIAppearanceEdits(')+
   section('async function generateAIDeck(','async function hostedChartAssistant('),context);
  // The full hosted assistant defines subsequent local functions. Extract just
  // its body through the next actual top-level function boundary.

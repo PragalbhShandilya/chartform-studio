@@ -11,7 +11,10 @@ const first={...base,sourceLinks:[publication],sourceRetrievedAt:'2026-11-30T00:
  sourceRows:base.rows.map(()=>[publication.url]),secret:'never transmit',referenceImage:'data:image/png;base64,private'};
 const second={...base,title:'Costs',rows:[['North',8],['South',12]]};
 const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
-const code=source.slice(source.indexOf('function preferredAIFormat('),source.indexOf('async function assistant('));
+// Preserve exact serializers, but leave DOM-only listener installation to the
+// real browser suite; this VM has intentionally synthetic composer elements.
+const code=source.slice(source.indexOf('function preferredAIFormat('),source.indexOf("for(const id of ['aiContextChoice','studioContextChoice'])"))+
+ source.slice(source.indexOf('function clearAIContextChoices('),source.indexOf('async function assistant('));
 const deck=[{project:first},{}];
 const context={...layout,InfographicStudio,state:second,slideDeck:deck,activeSlide:1,editingInfoChart:null,maxProjectSlides:30,chatHistory:[],olderAIConversation:[],TextEncoder,structuredClone,initial:base,
  $:()=>({value:'new-chart'}),currentSlideProject:()=>context.state,requireAppliedChartDrafts(){},update(changes){context.state={...context.state,...changes}},
