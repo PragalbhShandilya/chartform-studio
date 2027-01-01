@@ -1,5 +1,6 @@
 'use strict';
 const A=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),s=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8'),part=(a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)+1));
+const researchRenderer=part('function updateResearchSites(','function updateAIRequestPlan(');A(!/(?:https?:|\.src\s*=|fetch\(|new Image)/.test(researchRenderer));A.match(researchRenderer,/ai-progress-source-mark/);
 const c={indicators:[[/\bgdp\b/i,'GDP-ID','GDP'],[/inflation/i,'INF-ID','Inflation']],countries:[[/\bindia\b/i,'IND','India'],[/\b(us|usa|united states)\b/i,'USA','United States']],Date,location:{hash:'#ai'},URL,state:{},activeSlide:0,aiChatId:'thread',explicitSortStateVersion:0,slideDeck:[{}],editingInfoChart:null,chatHistory:[],aiContextRequestScopes:new WeakMap(),assistantRequest:null};
 vm.createContext(c);vm.runInContext(part('function vagueFollowupPlan(','function conflictingChartEdit(')+part('let aiContextRouteEpoch=','function paintAIContextChoice(')+part('function currentAIRequestContext(','function scopedAIRequestPayload('),c);
 const plan=(p,q)=>c.vagueFollowupPlan(p,q),answer=(p,q)=>c.vagueFollowupAnswer(p,q),json=x=>JSON.parse(JSON.stringify(x));

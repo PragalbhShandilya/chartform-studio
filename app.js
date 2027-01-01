@@ -9572,16 +9572,15 @@ function updateResearchSites(sites,domains){
   site.dataset.domain=domain;
   site.title=domain;
   site.style.setProperty('--source-delay',sites.children.length*130+'ms');
-  const favicon=document.createElement('img');
-  favicon.alt='';
-  favicon.width=16;
-  favicon.height=16;
-  favicon.referrerPolicy='no-referrer';
-  favicon.src='https://www.google.com/s2/favicons?sz=32&domain='+encodeURIComponent(domain);
-  favicon.onerror=()=>favicon.remove();
+  // Render a local source monogram. A remote favicon service would receive
+  // the reviewed source domain without any separate user request.
+  const marker=document.createElement('span');
+  marker.className='ai-progress-source-mark';
+  marker.setAttribute('aria-hidden','true');
+  marker.textContent=domain.match(/[a-z0-9]/i)?.[0]?.toUpperCase()||'·';
   const name=document.createElement('span');
   name.textContent=domain;
-  site.append(favicon,name);
+  site.append(marker,name);
   sites.append(site);
  }
 }

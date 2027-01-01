@@ -1323,7 +1323,7 @@ button.output-action:hover,#studioView button.output-action:hover,button.primary
  background: #202020;
  animation: ai-source-enter 600ms var(--source-delay, 0ms) ease-out both;
 }
-.ai-progress-site img { width: 16px; height: 16px; border-radius: 3px; }
+.ai-progress-site .ai-progress-source-mark { display: inline-grid; flex: 0 0 16px; width: 16px; height: 16px; place-items: center; border: 1px solid #515151; border-radius: 3px; font-size: 10px; line-height: 1; font-weight: 600; }
 .ai-progress-site span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes ai-source-enter {
  0% { opacity: 0; transform: translateY(3px); }
