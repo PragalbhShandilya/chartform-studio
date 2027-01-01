@@ -137,7 +137,7 @@
  }
  // Native modal only contains counts, selected names, and categories.
  // Cancel is the initial focus. No raw payload is ever attached to the DOM.
- function confirmContext(manifest,{signal}={}){
+ function confirmContext(manifest,{signal,conversation}={}){
   const doc=globalThis.document;
   if(!doc?.body||typeof doc.createElement!=='function')throw Error('AI context review is unavailable. No request was sent.');
   if(signal?.aborted)signal.throwIfAborted();
@@ -148,23 +148,58 @@
 .cfScopeReview::backdrop{background:rgba(0,0,0,.55)}.cfScopeReview h2{font:650 18px/1.35 system-ui,sans-serif;margin:0 0 6px;color:inherit}.cfScopeReview p,.cfScopeReview li{font:400 13px/1.45 system-ui,sans-serif;overflow-wrap:anywhere;margin:0}.cfScopeReview ul{padding-left:20px;display:grid;gap:5px;margin:8px 0 14px}.cfScopeReview .cfScopeControls{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:16px}.cfScopeReview button{min-height:36px;padding:7px 10px;font:600 12px/1.3 system-ui,sans-serif;border:1px solid #657184;border-radius:6px;color:#e1e5ec;background:#29313e;cursor:pointer}.cfScopeReview button.cfScopeSend{background:#e5e9ef;color:#141b25}.cfScopeReview button:focus-visible{outline:2px solid #b6c8ff;outline-offset:2px}.cfScopeReview details{font:400 12px/1.4 system-ui,sans-serif;margin:10px 0}.cfScopeReview summary{cursor:pointer}
 `);style.id='cfScopeReviewStyle';doc.head.append(style);
   }
-  const dialog=make('dialog',null,'cfScopeReview');
-  const title=make('h2','Review AI context');title.id='cfScopeReviewHeading';dialog.setAttribute('aria-labelledby',title.id);
-  const summary=make('p',manifest.destination);const body=make('ul');for(const item of manifest.included)body.append(make('li',item));
-  const omitted=make('details');omitted.append(make('summary','Not included'));const list=make('ul');for(const item of manifest.omitted)list.append(make('li',item));omitted.append(list);
-  const controls=make('div',null,'cfScopeControls'),cancel=make('button','Cancel'),send=make('button','Send to AI','cfScopeSend');cancel.type=send.type='button';controls.append(cancel);
+  // A chat request belongs in the thread, beside the message being sent.
+  // Other workflows (for example a meeting review in its own dialog) keep
+  // their existing modal. The exact request still waits for explicit Send.
+  const log=conversation&&doc.getElementById(conversation);
+  const inline=Boolean(log?.getClientRects().length&&!doc.querySelector('dialog[open]'));
+  const dialog=make(inline?'section':'dialog',null,'cfScopeReview');
+  const title=make(inline?'summary':'h2',inline?'Share with AI · '+manifest.summary:'Review AI context');
+  title.id='cfScopeReviewHeading';dialog.setAttribute('aria-labelledby',title.id);
+  const summary=make('p',manifest.destination),body=make('ul');
+  for(const item of manifest.included)body.append(make('li',item));
+  const omitted=make('details');omitted.append(make('summary','Not included'));
+  const list=make('ul');for(const item of manifest.omitted)list.append(make('li',item));omitted.append(list);
+  const controls=make('div',null,'cfScopeControls'),cancel=make('button','Cancel'),send=make('button','Send to AI','cfScopeSend');
+  cancel.type=send.type='button';controls.append(cancel);
   const narrow=manifest.canNarrow?make('button','Exclude existing slides & previous chat'):null;
   if(narrow){narrow.type='button';controls.append(narrow);}
-  controls.append(send);dialog.append(title,summary,body,omitted,controls);doc.body.append(dialog);
+  controls.append(send);
+  if(inline){
+   const details=make('details');
+   details.append(title,summary,body,omitted);
+   if(narrow){details.append(narrow);narrow.className='cfScopeNarrow';}
+   dialog.append(details,controls);
+   log.append(dialog);
+   log.scrollTop=log.scrollHeight;
+  }else{
+   dialog.append(title,summary,body,omitted,controls);
+   doc.body.append(dialog);
+  }
   return new Promise((resolve,reject)=>{
    let settled=false;const previous=doc.activeElement;
-   const settle=(choice,error)=>{if(settled)return;settled=true;signal?.removeEventListener?.('abort',aborted);if(dialog.open)dialog.close();dialog.remove();if(previous?.isConnected)previous.focus?.({preventScroll:true});if(error)reject(error);else resolve(choice);};
+   const routeChanged=()=>settle('cancel');
+   const escape=event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();settle('cancel');}};
+   const settle=(choice,error)=>{
+    if(settled)return;
+    settled=true;
+    if(inline){
+     doc.removeEventListener('keydown',escape,true);
+     globalThis.removeEventListener('hashchange',routeChanged);
+    }
+    signal?.removeEventListener?.('abort',aborted);if(dialog.open)dialog.close();dialog.remove();if(previous?.isConnected)previous.focus?.({preventScroll:true});if(error)reject(error);else resolve(choice);};
    const aborted=()=>settle('cancel',signal?.reason||Error('AI request stopped.'));
    cancel.onclick=()=>settle('cancel');send.onclick=()=>settle('send');if(narrow)narrow.onclick=()=>settle('narrow');
    dialog.addEventListener('cancel',event=>{event.preventDefault();settle('cancel')});dialog.addEventListener('close',()=>settle('cancel'));
    signal?.addEventListener?.('abort',aborted,{once:true});
    if(signal?.aborted){aborted();return;}
-   try{dialog.showModal();cancel.focus({preventScroll:true});}catch{settle('cancel',Error('AI context review could not open. No request was sent.'));}
+   try{
+    if(inline){
+     doc.addEventListener('keydown',escape,true);
+     globalThis.addEventListener('hashchange',routeChanged,{once:true});
+    }else dialog.showModal();
+    cancel.focus({preventScroll:true});
+   }catch{settle('cancel',Error('AI context review could not open. No request was sent.'));}
   });
  }
  function narrowedBody(body){
@@ -175,16 +210,16 @@
  // The caller supplies only the final immutable serialized browser body.
  // A review decision never authorizes a different body or subsequent deck
  // request. A narrower choice produces another exact review, not auto-send.
- async function dispatch(body,{resolution,signal,review=confirmContext,fetcher=globalThis.fetch}={}){
+ async function dispatch(body,{resolution,signal,conversation,review=confirmContext,fetcher=globalThis.fetch}={}){
   let preparedBody=body,forceReview=false;
   for(let attempt=0;attempt<2;attempt++){
    signal?.throwIfAborted?.();
    const manifest=await prepare(preparedBody,{resolution});
    if(manifest.state!=='prepared')throw Error('Unable to verify AI request context. No request was sent.');
-   const choice=forceReview||manifest.included.length>1?await review(manifest,{signal}):'send';
+   const choice=forceReview||manifest.included.length>1?await review(manifest,{signal,conversation}):'send';
    signal?.throwIfAborted?.();
    if(choice==='narrow'&&manifest.canNarrow&&!forceReview){preparedBody=narrowedBody(preparedBody);forceReview=true;continue;}
-   if(choice!=='send')throw Error('AI request cancelled before sending.');
+   if(choice!=='send')throw Object.assign(Error('AI request cancelled before sending.'),{name:'ContextCancelled'});
    if((await checkFresh(manifest,preparedBody)).state!=='prepared')throw Error('AI request context changed. No request was sent.');
    signal?.throwIfAborted?.();
    return fetcher('/api/chart',{method:'POST',headers:{'Content-Type':'application/json'},body:preparedBody,signal});

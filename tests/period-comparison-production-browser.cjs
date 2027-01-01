@@ -26,7 +26,7 @@ const root=path.resolve(__dirname,'..');
   // requires the data-context review. Only approved synthetic dataset sent.
   if(w===320){
    const count=provider.length;await submit(p,route,'Calculate YoY growth in Sales for Jan 2026 using only forecast.xlsx');
-   const review=p.locator('dialog.cfScopeReview[open]');await review.waitFor();assert.match(await review.textContent(),/forecast.xlsx/);assert.doesNotMatch(await review.textContent(),/PRIVATE_DATASET|PRIVATE_HEADER|4242/);assert.equal(provider.length,count);
+   const review=p.locator('dialog.cfScopeReview[open],section.cfScopeReview');await review.waitFor();assert.match(await review.textContent(),/forecast.xlsx/);assert.doesNotMatch(await review.textContent(),/PRIVATE_DATASET|PRIVATE_HEADER|4242/);assert.equal(provider.length,count);
    await review.getByRole('button',{name:'Send to AI',exact:true}).click();await settled(p);assert.equal(provider.length,count+1);const sent=JSON.parse(provider.at(-1).body);assert.deepEqual(sent.datasets.map(t=>t.name),['forecast.xlsx · Approved sheet']);assert.doesNotMatch(provider.at(-1).body,/unrelated.xlsx|PRIVATE_DATASET|PRIVATE_HEADER/);assert.equal(sent.chart,null);assert.equal(await p.evaluate(()=>chatHistory.at(-1).message),'SYNTHETIC explicit uploaded scope response');
   }
   await seed(p,chart);await ask(p,route,yearly,/is 50%/);

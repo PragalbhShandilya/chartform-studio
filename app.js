@@ -4284,6 +4284,9 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
  const {left:plotLeftEdge,right:plotRightEdge,top,bottom}=plot;
  const plotSpan=(plotRightEdge-plotLeftEdge)*rows.length/(rows.length+extraWaterfallSteps);
  const left=plotLeftEdge+(opening?plotSpan/rows.length:0),right=plotLeftEdge+plotSpan+(opening?plotSpan/rows.length:0);
+ // Keep the month and year on separate baselines where space is tight.
+ const monthlyTicks=['bar','line','area'].includes(type)&&rows.length<=12&&
+  rows.every(([label])=>/^(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)(?: [0-9]{4})?$/i.test(label));
  const xLabelY=bottom+Math.max(23,tickSize+6);
  const normalized=type==='normalized',stacked=type==='stacked'||normalized;
  const shares=normalized?rows.map(row=>{
@@ -4381,7 +4384,7 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
  }
  const axisStyle='font-size="'+(state._fluidPanel||state.aiComposition?Math.min(tickSize,16):12)+'" font-weight="650" text-anchor="middle" fill="'+ink+'"';
  const xAxisCenter=(left+right)/2;
- let axisTitles=xTitle?axisHeading('xTitle','xAxis',short(xTitle,90),xAxisCenter,xLabelY+Math.max(20,tickSize+6)):'';
+ let axisTitles=xTitle?axisHeading('xTitle','xAxis',short(xTitle,90),xAxisCenter,xLabelY+Math.max(20,tickSize+6)+(monthlyTicks&&rows.length>9?7:0)):'';
  function verticalAxisTitle(title,yAxisX,key='yTitle'){
   const yAxisCenter=(top+bottom)/2;
   let text=short(title,48),style=axisStyle;
@@ -4431,7 +4434,10 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
   }
  }
  if(fraction(0)>=0&&fraction(0)<=1)body+='<path d="M'+left+' '+y(0)+'H'+right+'" stroke="'+rule+'"/>';
- const tickIndices=categoryTickIndices(rows.length,10);
+ // Eleven months used to drop June because the axis always sampled ten
+ // ticks. Keep a full year's short labels where two lines fit in a slot.
+ const fullYear=monthlyTicks&&step>=Math.max(42,tickSize*3.1);
+ const tickIndices=categoryTickIndices(rows.length,fullYear?12:10);
  const stride=Math.max(1,Math.floor((rows.length-1)/Math.max(1,tickIndices.length-1)));
  function xTick(px,text,index,full=null){
   if(gridVertical)body+='<path d="M'+px+' '+top+'V'+bottom+'" stroke="'+rule+'" stroke-dasharray="2 3"/>';
@@ -4442,7 +4448,8 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
   const slot=Math.max(1,Math.min(step*stride,2*(px-14),2*(806-px))-5);
   const measured=period?rankedLabelWidth(text,state,tickSize):0;
   const tickFont=period?Math.max(10,Math.min(tickSize,Math.floor(slot*tickSize/Math.max(1,measured)))):tickSize;
-  const parts=period&&measured*tickFont/tickSize<=slot?[text]:full===null?(index===undefined?null:categoryTickLines(text,capacity)):[text];
+  const shortDate=fullYear&&index!==undefined&&/^[a-z]{3,4} \d{4}$/i.test(text);
+  const parts=shortDate&&rankedLabelWidth(text,state,tickSize)>slot?text.split(' '):period&&measured*tickFont/tickSize<=slot?[text]:full===null?(index===undefined?null:categoryTickLines(text,capacity)):[text];
   body+=label(px,xLabelY-(parts?.length>1?Math.ceil(tickSize/2):0),full??text,'data-chart-edit="xAxis" text-anchor="middle" font-size="'+tickFont+'" fill="'+muted+'"'+categoryDragBinding(state,index,editable),parts);
  }
  if(numericX){
@@ -6946,6 +6953,114 @@ function localComparison(prompt,history){
 // Route supported edits locally before requesting generation or research from the hosted service.
 // Start here when a question unexpectedly changes a chart. A request may be handled locally before reaching the hosted model.
 // The signal belongs to this turn. Cancellation should stop pending work before it edits the project.
+// Local edits for a single monthly series. Match complete commands only.
+// Treat the value at the top of a column and the month-to-month rate as
+// different quantities. Never substitute one when the other is unknown.
+function monthlyAnnotation(prompt,project){
+ const q=prompt.trim().toLowerCase().replace(/[.!?]+$/,'').replace(/\s+/g,' ').replace(/^please /,'');
+ const box=/^(?:(?:add|draw|put) )?(?:a )?(dotted|dashed) box around (?:the )?(?:highest|largest|biggest) (?:%|percent(?:age)?) (?:change|increase)$/.exec(q);
+ const include=/^include (?:the (?:number|value) of the change|([+-]?\d+(?:\.\d+)?)%?) in the (?:dotted |dashed )?box$/.exec(q);
+ const arrow=/^(?:add an arrow|draw an arrow|the arrow should be|move the arrow)(?: showing the (drop|increase|rise))? from (?:the top of )?([a-z]+(?: \d{4})?)(?: bar)? to (?:the top of )?([a-z]+(?: \d{4})?)(?: bar)?$/.exec(q);
+ if(!box&&!include&&!arrow)return null;
+ const {headers,rows,type,infographic}=project;
+ if(infographic||!['bar','line','horizontal'].includes(type)||headers.length!==2||rows.length<2||rows.length>24)return null;
+ const names='january february march april may june july august september october november december'.split(' ');
+ const parse=label=>{
+  const m=/^([a-z]+)(?: (\d{4}))?$/.exec(String(label).trim().toLowerCase());
+  if(!m)return null;
+  const month=names.findIndex(n=>n===m[1]||n.slice(0,3)===m[1]||(n==='september'&&m[1]==='sept'));
+  return month<0?null:{month,year:m[2]};
+ };
+ const dates=rows.map(row=>parse(row[0]));
+ if(!dates.some(Boolean))return null;
+ if(!dates.every(Boolean))throw Error('Use one month per row so I can match the labels.');
+ const overlays=identifyOverlays(project.overlays);
+ if(arrow){
+  const [start,end]=arrow.slice(2).map(name=>{
+   const date=parse(name);
+   const matches=dates.flatMap(({month,year},i)=>date&&date.month===month&&(!date.year||year===date.year)?[i]:[]);
+   if(matches.length!==1)throw Error('Name two distinct months as shown on the chart, including the year if it repeats.');
+   return matches[0];
+  });
+  const a=rows[start][1],b=rows[end][1];
+  if(start===end||![a,b].every(Number.isFinite))throw Error('Choose two different months with numeric values.');
+  if(arrow[1]&&(arrow[1]==='drop'?a<=b:a>=b))throw Error('The values go in a different direction. Check the two months.');
+  const existing=overlays.filter(o=>o.type==='arrow');
+  const reposition=/^(the arrow|move)/.test(q);
+  if(reposition&&existing.length!==1)throw Error('Choose a single arrow to reposition.');
+  return {start,end,overlays,previous:reposition?existing[0]:null};
+ }
+ const existing=overlays.filter(o=>o.type==='rectangle'&&['dashed','dotted'].includes(o.lineStyle));
+ if(include&&existing.length!==1)return null;
+ const order=dates.map(({month,year},i)=>({i,key:Number(year||0)*12+month})).sort((a,b)=>a.key-b.key);
+ if(order.some(({key},i)=>i&&key!==order[i-1].key+1))throw Error('Use consecutive months with no gaps or duplicates to compare percentage changes.');
+ const changes=order.slice(1).map(({i},j)=>{
+  const base=rows[order[j].i][1],value=rows[i][1];
+  const change=(value-base)/base*100;
+  if(![base,value,change].every(Number.isFinite)||base<=0)throw Error('Every month needs a value and each starting month must be above zero.');
+  return {i,change};
+ }).sort((a,b)=>b.change-a.change);
+ const {i:end,change}=changes[0];
+ if(change<=0||changes[1]?.change.toFixed(2)===change.toFixed(2)||Number(change.toFixed(2))===0)
+  throw Error('There isn’t one clear increase at two decimal places. Name the month you want to highlight.');
+ const number=change.toFixed(2);
+ if(include&&(existing[0].anchorCategory!==rows[end][0]||existing[0].anchorSeries!==headers[1]||
+  (include[1]&&Number(include[1])!==Number(number))))throw Error('The largest increase is '+number+'% in '+rows[end][0]+'. Check the box and value.');
+ return {end,number,overlays,style:box?.[1]||existing[0].lineStyle,previous:include?existing[0]:null};
+}
+// Measure both targets on the same final SVG. Coordinates remain editable
+// slide objects, just like drawing an arrow or a box by hand in Studio.
+function applyMonthlyAnnotation(plan,project){
+ requireAppliedChartDrafts();
+ const {start,end,number,overlays,style,previous}=plan;
+ const category=project.rows[end][0],series=project.headers[1];
+ const host=document.createElement('div');
+ host.setAttribute('aria-hidden','true');
+ host.style.cssText='position:fixed;left:-10000px;top:0;width:820px;visibility:hidden;pointer-events:none';
+ host.innerHTML=svg(-1,project,false,null,true);
+ document.body.append(host);
+ try{
+  const root=host.querySelector('svg');
+  const mark=rowIndex=>{
+   const result=overlayAnchorBounds(root,project,{type:'arrow',rowIndex,seriesIndex:0},true);
+   if(!result?.tip)throw Error('Both months need visible chart marks.');
+   return result;
+  };
+  const bounds=mark(end),unit=overlayUnitY(project);
+  const target={anchorCategory:category,anchorSeries:series};
+  let shape,reply;
+  if(start!==undefined){
+   const a=mark(start).tip,b=bounds.tip;
+   shape={...previous,...target,type:'arrow',x:a.x/8.2,y:a.y/unit,width:(b.x-a.x)/8.2,height:(b.y-a.y)/unit,
+    angle:0,color:previous?.color||'#e34b50',strokeWidth:previous?.strokeWidth||2,lineStyle:previous?.lineStyle||'solid'};
+   reply='The arrow connects '+project.rows[start][0]+' to '+category+'.';
+  }else{
+   const labels=overlays.filter(o=>o.type==='text'&&o.anchorCategory===category&&o.anchorSeries===series&&/%/.test(o.text));
+   let label=labels[0];
+   if(labels.length>1||label&&(!/^(?:change:\s*)?\+?\d+(?:\.\d+)?%$/i.test(label.text)||
+     Number(label.text.match(/\d+(?:\.\d+)?/)[0])!==Number(number)||label.angle||label.autoSize))
+    throw Error('Check the existing percentage label for '+category+' before enclosing it.');
+   if(!label){
+    for(const item of overlays)if(item!==previous){
+     const b=overlayPlacementBox(item,project);
+     if(b)bounds.obstacles.push(b);
+    }
+    label=overlayAtAnchor({type:'text',rowIndex:end,seriesIndex:0,text:'+'+number+'%',fontSize:13,color:'#13885d'},bounds,project);
+    overlays.push(label);
+   }
+   const text=overlayPlacementBox(label,project);
+   const frame={left:Math.min(bounds.left,text.left),right:Math.max(bounds.right,text.right),
+    top:Math.min(bounds.top,text.top),bottom:Math.max(bounds.bottom,text.bottom)};
+   shape={...previous,...overlayAtAnchor({type:'rectangle',rowIndex:end,seriesIndex:0,color:previous?.color||'#13885d',lineStyle:style},frame,project)};
+   reply=category+' had the largest month-over-month increase, +'+number+'%. The box includes the value.';
+  }
+  if(previous)overlays[overlays.indexOf(previous)]=shape;
+  else overlays.push(shape);
+  if(overlays.length>50)throw Error('Remove an annotation before adding another.');
+  if(state!==project||update({overlays:identifyOverlays(overlays)})===false)throw Error('The chart changed or is locked. Check the slide and try again.');
+  return reply;
+ }finally{host.remove();}
+}
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
  if(typeof chartCagrAnswer==='function'){
@@ -6966,6 +7081,10 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
   return hostedChartAssistant(prompt,signal,progress,state,newSlide);
  }
  const blankAI=isBlankAIConversation();
+ if(!newSlide&&!blankAI&&typeof monthlyAnnotation==='function'){
+  const plan=monthlyAnnotation(prompt,state);
+  if(plan)return applyMonthlyAnnotation(plan,state);
+ }
  // Simple conversation never needs to upload a project or spend credits.
  const smallTalk=prompt.trim().replace(/[!?.]+$/,'').toLowerCase();
  if(/^(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| chartform)?$/.test(smallTalk))
@@ -7152,7 +7271,7 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
  progress('Formatting the chart');
  // Start a first chart with neutral axes and readouts. The welcome
  // slide's dollar-millions caption would mislabel unrelated values.
- const defaults=hasAIChart()?{}:{...structuredClone(initial),projectName:state.projectName};
+ const defaults=hasAIChart()?{}:{...structuredClone(initial),subtitle:'',projectName:state.projectName};
  const patch={...defaults,xTitle:'',yTitle:'',...chart,infographic:null,...(decimals===undefined?{}:{decimals})};
  if(layout&&progress.preview){
   patch.infographic=InfographicStudio.resultLayout(layout,{...state,...patch});
@@ -7237,6 +7356,11 @@ function applyPointStyleEdits(changes,base,edits=[]){
  return {...changes,...(blocks?{infographic:{...project.infographic,blocks}}:{pointColors:points})};
 }
 function overlayEditReply(edits,project){
+ // Summarize a batch once. The target of a single edit is still useful.
+ if(edits.length>1&&edits.every(e=>e.type==='text'&&(e.operation||'add')===(edits[0].operation||'add'))){
+  const verb={update:'updated',remove:'removed'}[edits[0].operation]||'added';
+  return 'I '+verb+' '+edits.length+' labels.';
+ }
  return edits.map(edit=>{
   const shape={rectangle:'box',ellipse:'circle',oval:'circle',arrow:'arrow',text:'label'}[edit.type]||'overlay';
   if(edit.operation==='remove')return 'I removed the '+shape+'.';
@@ -7667,7 +7791,7 @@ async function generateAIDeck(prompt,plan,signal,progress){
   const result=await requestChartResult(payload,signal,stage);
   if(!result.chart)throw Error('Slide '+(i+1)+' needs attention. '+result.message);
   const chart=result.chart;
-  let p={...structuredClone(initial),...chart,...aiChartSourceChanges(result,payload,null),aiComposition:true,projectName:state.projectName,readout:null,overlays:[],infographic:chart.infographic?InfographicStudio.normalize(chart.infographic):null};
+  let p={...structuredClone(initial),subtitle:'',...chart,...aiChartSourceChanges(result,payload,null),aiComposition:true,projectName:state.projectName,readout:null,overlays:[],infographic:chart.infographic?InfographicStudio.normalize(chart.infographic):null};
   if(!recoverableProject(p))throw Error('Slide '+(i+1)+' did not match the requested format. No slides were added.');
   // Use a common slide height. Keep the original panel data and formulas,
   // including series indices for non-adjacent comparison columns.
@@ -7690,7 +7814,7 @@ async function generateAIDeck(prompt,plan,signal,progress){
 async function requestChartResult(payload,signal,progress){
  const body=JSON.stringify({...payload,stream:true});
  if(typeof ChartformContextPreview==='undefined')throw Error('AI context review is unavailable. Reload and try again. No request was sent.');
- const response=await ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher:fetch});
+ const response=await ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher:fetch,conversation:globalThis.location?.hash==='#ai'?'aiMessages':'chatLog'});
  const stageLabels={reading:'Processing request',planning:'Breaking down your request',applying:'Working through the plan',searching:'Finding data',sources:'Reading sources',
   calculating:'Calculating and cross-checking data',building:'Building the chart',formatting:'Formatting the chart',verifying:'Checking the requested changes',checked:'Checking each requirement',verified:'Request checks passed',repairing:'Refining the result'};
  const result=await readHostedChartResponse(response,task=>{
@@ -7770,7 +7894,7 @@ async function hostedChartAssistant(prompt,signal,progress,before,newSlide){
    const nextInfographic=Object.hasOwn(result.chart,'infographic')?result.chart.infographic:permutation?state.infographic:undefined;
    const infographic=nextInfographic===undefined?{}:{infographic:mergeInfographicAssets(nextInfographic,newSlide?null:state.infographic,keepMarkColors||!!permutation,permutation,state)};
    const markColors=permutation?chartPermutationColors(state,permutation,result.chart):keepMarkColors?{}:{pointColors:{},categoryColorSlots:[]};
-   const changes={...(payload.chart===null?structuredClone(initial):{}),...result.chart,...infographic,...sourceChanges,...markColors};
+   const changes={...(payload.chart===null?structuredClone(initial):{}),...(payload.chart===null||newSlide?{subtitle:''}:{}),...result.chart,...infographic,...sourceChanges,...markColors};
    if(payload.chart===null||newSlide){
     changes.aiComposition=!payload.image&&!payload.referenceImage;
     changes.fixedTypography=/\b(?:px|font|typography|label size|height)\b/i.test(prompt);
@@ -7805,6 +7929,11 @@ for(const dock of docks)dock.onchange=()=>{
  workspaceLocation(dock.value);
 };
 let wasWorkspace=false,aiHasResult=Boolean(recoveredStudio?.aiHasResult);
+// Studio and AI share the same slide and transcript. Keep the live objects
+// (including follow-up scope and undo), rather than reloading an archive.
+function hasActiveAIThread(){
+ return chatHistory.length>0||aiHasResult||aiImageLoading||Boolean(aiImage||$('aiPrompt').value.trim());
+}
 // Switch between Home, Templates, Studio and AI. Handle leaving the workspace before showing another view.
 // The pages share one document. The hash identifies the destination, while JavaScript decides which view is visible.
 function showRoute(focus=false){
@@ -7814,7 +7943,11 @@ function showRoute(focus=false){
  const fullData=location.hash==='#data';
  const inStudio=location.hash==='#studio'||fullData;
  const inAI=location.hash==='#ai';
- if(wasWorkspace&&!inStudio&&!inAI&&slideDeck.length===1&&!removedSlide)resetWorkingProject();
+ if(wasWorkspace&&!inStudio&&!inAI){
+  assistantRequest?.abort();
+  // Only the standalone, single-slide Studio example resets on leaving.
+  if($('aiView').hidden&&slideDeck.length===1&&!removedSlide&&!hasActiveAIThread())resetWorkingProject();
+ }
  wasWorkspace=inStudio||inAI;
  $('studioView').classList.toggle('full-data',fullData);
  if(fullData){setChatOpen(false);selectStudioSection('data');}
@@ -7830,6 +7963,7 @@ function showRoute(focus=false){
  $('templatesView').hidden=!inTemplates;
  $('homeView').hidden=inStudio||inTemplates||inAI;
  $('aiView').hidden=!inAI;
+ if(inAI&&$('aiPrompt').value)fitAIPrompt();
  if($('homeView').dataset.galleryReady)populateVisibleExamples();
  if(inAI){updateAIDatasetStatus();renderAIConversation();renderAIChart();if(!location.hostname.endsWith('github.io'))fetch('/api/status').then(r=>r.json()).then(status=>{$('aiConnectionNote').hidden=status.ready===true;}).catch(()=>{});}
  if(inTemplates){
@@ -8333,7 +8467,11 @@ for(const option of $('type').options){
 for(const [value,label] of InfographicStudio.presets)$('slideLayout').add(new Option(label,value));
 
 // Clear transient selections and undo history when starting a clean workspace.
-function resetWorkingProject(){
+function resetWorkingProject(nextChatId=newAIChatId()){
+ aiChatId=nextChatId;aiChartDismissed=false;
+ setAIImage(null);
+ $('aiPrompt').value='';$('aiPrompt').style.height='';
+ $('aiStatus').textContent='';
  installSlideDeck(readSlideDeck(null));
  editingInfoChart=null;selectedInfoBlocks.clear();formulaDrafts.clear();
  persistedSheetDraft=null;aiHasResult=false;assistantRequest?.abort();undoStack.length=0;baseline=null;selectedChartObjects.clear();overlayIndex=-1;setOverlayPlacement('');
@@ -8528,19 +8666,40 @@ $('openProjectFile').onclick=()=>pickProjectFile($('savedProjectsDialog'));
 function safeChartSources(project=state){
  return (Array.isArray(project.sourceLinks)?project.sourceLinks:[]).filter(source=>{try{const url=new URL(source.url);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password&&typeof source.title==='string';}catch{return false;}}).slice(0,12);
 }
-function fillSourceLinks(container){
+function fillSourceLinks(container,sources){
  container.replaceChildren();
- for(const source of safeChartSources()){
+ for(const source of sources){
   const link=document.createElement('a');link.href=source.url;link.textContent=source.title||new URL(source.url).hostname;link.target='_blank';link.rel='noopener noreferrer';container.append(link);
  }
 }
+// Treat the active slide's citations as one dataset item. Repeated citations
+// share a row, but separate articles from the same publisher stay distinct.
+function renderOnlineSources(sources,status){
+ const panel=$('webSourcesPanel'),list=$('webSourceLinks'),byURL=new Map();
+ for(const source of sources){
+  if(typeof source.url!=='string')continue;
+  const url=new URL(source.url),title=source.title.trim();
+  if(!byURL.has(url.href)||(!byURL.get(url.href).title&&title))byURL.set(url.href,{url:url.href,title});
+ }
+ const unique=[...byURL.values()];
+ // Rendering an unrelated slide edit must not replace a focused link.
+ if(list.children.length!==unique.length||unique.some(({url,title},i)=>
+   list.children[i].href!==url||list.children[i].textContent!==(title||new URL(url).hostname))){
+  panel.open=false;
+  fillSourceLinks(list,unique);
+ }
+ panel.hidden=!unique.length;
+ $('webSourceCount').textContent=unique.length?String(unique.length):'';
+ $('webSourceStatus').textContent=unique.length?status:'';
+}
 // Keep research citations in the sources panel, separate from conversational replies.
 function renderWebSources(){
- const sources=safeChartSources();$('webSourcesPanel').hidden=!sources.length;fillSourceLinks($('webSourceLinks'));
+ const sources=safeChartSources();
  const retrieved=state.sourceRetrievedAt?new Date(state.sourceRetrievedAt).toLocaleDateString():'';
- $('webSourceStatus').textContent=(state.webDataEdited?'Edited after retrieval; sources are references':retrieved?'Retrieved '+retrieved:'Published sources');
- $('aiSourceLinks').hidden=!sources.length;fillSourceLinks($('aiSourceLinks'));
- if(sources.length){const status=document.createElement('p');status.textContent=$('webSourceStatus').textContent;$('aiSourceLinks').append(status);}
+ const message=state.webDataEdited?'Edited after retrieval; sources are references':retrieved?'Retrieved '+retrieved:'Published sources';
+ renderOnlineSources(sources,message);
+ $('aiSourceLinks').hidden=!sources.length;fillSourceLinks($('aiSourceLinks'),sources);
+ if(sources.length){const status=document.createElement('p');status.textContent=message;$('aiSourceLinks').append(status);}
 }
 
 function aiChartValuesTable(){
@@ -8586,7 +8745,9 @@ if(aiUndoChart)aiUndoChart.onclick=()=>changeAIChartHistory(undo,'Previous chart
 if(aiRedoChart)aiRedoChart.onclick=()=>changeAIChartHistory(redo,'Chart change restored');
 const aiChatArchiveKey='chartform-ai-recent-chats';
 const newAIChatId=()=>globalThis.crypto?.randomUUID?.()||String(Date.now())+Math.random();
-let aiChatId=typeof recoveredStudio?.ui?.aiChatId==='string'?recoveredStudio.ui.aiChatId:newAIChatId();
+// Older Home resets sometimes kept an archived ID but erased its messages.
+// A blank recovery must not mark that archive current or overwrite it.
+let aiChatId=chatHistory.length&&typeof recoveredStudio?.ui?.aiChatId==='string'?recoveredStudio.ui.aiChatId:newAIChatId();
 let aiChartDismissed=false;
 function summarizeAIChat(messages,chartTitle){
  const shorten=text=>{
@@ -8654,18 +8815,13 @@ function switchAIChat(record){
   return;
  }
  if(!archiveAIChat()){$('aiChatDrawer').close();return}
- resetWorkingProject();
- aiChatId=record?.id||newAIChatId();
- setAIImage(null);
- $('aiPrompt').value='';$('aiPrompt').style.height='';
- $('aiStatus').textContent='';
+ resetWorkingProject(record?.id);
  if(record){
   aiHasResult=record.hasResult;
   olderAIConversation=compactAIConversation(record.conversationSummary);
   for(const message of record.messages)chatMessage(message.role,message.message,true,message.research,message.checks);
   openDeckProject(record.project);
  }
- aiChartDismissed=false;
  $('aiChatDrawer').close();
  renderAIConversation();
  renderAIChart();
@@ -8878,10 +9034,11 @@ function updateAILayout(updateLayout){
  aiComposerMotion?.cancel();
  const target=composer.getBoundingClientRect();
  if(!before.width||!target.width)return;
- const dx=before.x-target.x,dy=before.y-target.y,scale=before.width/target.width;
+ // Animate the centre without stretching the input text or its icons.
+ const dx=before.x-target.x+(before.width-target.width)/2,dy=before.y-target.y;
  if(Math.abs(dx)+Math.abs(dy)+Math.abs(before.width-target.width)<1)return;
  aiComposerMotion=composer.animate([
-  {transformOrigin:'top left',transform:'translate('+dx+'px,'+dy+'px) scaleX('+scale+')'},
+  {transform:'translate('+dx+'px,'+dy+'px)'},
   {transformOrigin:'top left',transform:'none'}
  ],aiTransition);
 }
@@ -9041,7 +9198,7 @@ function renderAIChart(){
 function renderAIConversation(){
  const log=$('aiMessages');
  const wasNearEnd=log.scrollHeight-log.scrollTop-log.clientHeight<36;
- const messages=[...log.children].filter(node=>node.id!=='aiProgress');
+ const messages=[...log.children].filter(node=>node.dataset.role);
  let matched=0;
  while(matched<messages.length&&matched<chatHistory.length){
   const node=messages[matched],entry=chatHistory[matched];
@@ -9054,6 +9211,7 @@ function renderAIConversation(){
   for(const entry of chatHistory.slice(matched)){
    const message=document.createElement('p');
    message.dataset.role=entry.role;
+   if(!replaced&&chatHistory.length-matched===1)message.classList.add('cf-message-new');
    message.textContent=entry.message;
    if(entry.research){
     message.dataset.research=JSON.stringify(entry.research);
@@ -9135,7 +9293,7 @@ async function recreateChartImage(prompt,image,signal,newSlide=false){
  const {referenceImage,referenceName,referenceImageSize,referenceRegions}=image;
  const body=JSON.stringify({prompt,outputMode:preferredAIFormat(),destination:newSlide?'new':'current',image:referenceImage,referenceImageSize,referenceRegions,conversation,conversationSummary});
  if(typeof ChartformContextPreview==='undefined')throw Error('AI context review is unavailable. Reload and try again. No request was sent.');
- const response=await ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher:fetch});
+ const response=await ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher:fetch,conversation:globalThis.location?.hash==='#ai'?'aiMessages':'chatLog'});
  const result=await response.json();
  if(!response.ok)throw Error(result.error||'Could not recreate the chart.');
  signal.throwIfAborted();
@@ -9276,6 +9434,30 @@ function bindAIFileDrop(form){
  });
 }
 bindAIFileDrop($('aiForm'));
+// Briefly show the existing typing indicator for instant conversational
+// replies. Never simulate source searches, hold an edit, or delay a stop.
+function isQuickReply(prompt){
+ return /^(?:hi|hello|hey|good (?:morning|afternoon|evening)|thanks(?: a lot)?|thank you(?: so much)?)(?: there| chartform)?[!?.]*$/i.test(prompt);
+}
+function paceLocalReply(prompt,signal){
+ if(!canAnimateAI()||!isQuickReply(prompt))return;
+ return new Promise((resolve,reject)=>{
+  const cancel=()=>{clearTimeout(timer);reject(signal.reason);};
+  const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve()},560);
+  signal.addEventListener('abort',cancel,{once:true});
+  if(signal.aborted)cancel();
+ });
+}
+// Cancel returns the draft to its owner. An unsent request must not become
+// a message in the history supplied to the next request.
+function withdrawChatDraft(pending,input){
+ if(chatHistory.at(-1)!==pending)return;
+ chatHistory.pop();
+ $('chatLog').querySelectorAll('[data-role]').item(chatHistory.length)?.remove();
+ if(!input.value)input.value=pending.message;
+ try{workspaceStorage().setItem(historyKey,JSON.stringify(chatHistory))}catch{}
+ persistStudioRecovery();
+}
 function setAIRequestActive(active){
  $('aiSend').disabled=active;
  aiEditResult.disabled=active;
@@ -9292,7 +9474,9 @@ $('aiForm').onsubmit=async event=>{
  const prompt=$('aiPrompt').value.trim();if(!prompt)return;
  const attachment=aiImage,newSlide=aiSlideDestination(prompt,true);
  $('aiPrompt').value='';$('aiPrompt').style.height='';
- setAIRequestActive(true);$('aiStatus').textContent='';chatMessage('user',prompt);renderAIConversation();setAITaskProgress('Processing request');
+ setAIRequestActive(true);$('aiStatus').textContent='';chatMessage('user',prompt);
+ const pending=chatHistory.at(-1);
+ renderAIConversation();setAITaskProgress(!attachment&&isQuickReply(prompt)?'Replying':'Processing request');
  const request=new AbortController();assistantRequest=request;const before=state;
  if(aiUndoChart)aiUndoChart.disabled=true;
  if(aiRedoChart)aiRedoChart.disabled=true;
@@ -9303,6 +9487,7 @@ $('aiForm').onsubmit=async event=>{
   setAITaskProgress(label,sources,task);
  };
  try{
+  if(!attachment)await paceLocalReply(prompt,request.signal);
   const reply=attachment&&typeof chartCagrAnswer==='function'&&chartCagrAnswer(prompt,null)?'Remove the image attachment and choose the exact current chart for a local CAGR. No CAGR was calculated.':attachment&&ChartformTwoSourceReconcile.requested(prompt)?'Local file reconciliation is no longer available. No data was sent to AI.':attachment&&ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local unit scale. No chart changes were made.':attachment&&ChartformRatioIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local ratio. No chart changes were made.':attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
   if(state!==before){aiHasResult=true;aiChartDismissed=false;}
   chatMessage('assistant',reply,true,research,checks);
@@ -9310,12 +9495,13 @@ $('aiForm').onsubmit=async event=>{
   $('aiStatus').textContent='';
  }
  catch(error){
-  if(!$('aiPrompt').value){$('aiPrompt').value=prompt;fitAIPrompt()}
-  if(request.signal.aborted){
-   $('aiStatus').textContent='Request stopped';
-   $('aiPrompt').focus();
+  if(request.signal.aborted||error.name==='ContextCancelled'){
+   withdrawChatDraft(pending,$('aiPrompt'));fitAIPrompt();
+   if(!$('aiView').hidden)$('aiPrompt').focus({preventScroll:true});
+  }else{
+   if(!$('aiPrompt').value){$('aiPrompt').value=prompt;fitAIPrompt()}
+   chatMessage('assistant',error.message);
   }
-  else{chatMessage('assistant',error.message);$('aiStatus').textContent='Request needs attention';}
  }
  finally{assistantRequest=null;setAITaskProgress('');setAIRequestActive(false);renderAIConversation();renderAIChart();archiveAIChat();}
 };
@@ -9438,6 +9624,7 @@ $('promptForm').onsubmit=async e=>{
  const fromIntro=introSubmission;
  introSubmission=false;
  chatMessage('user',prompt);
+ const pending=chatHistory.at(-1);
  input.value='';
  resizeStudioChatPrompt();
  const request=new AbortController();
@@ -9459,8 +9646,10 @@ $('promptForm').onsubmit=async e=>{
   chatMessage('assistant',await assistant(prompt,request.signal,progress),true,research,checks);
   if(fromIntro)setChatOpen(false);
  }catch(error){
-  const message=request.signal.aborted?'Request stopped.':
-   error.name==='TimeoutError'?'The request timed out. Try again.':
+  if(request.signal.aborted||error.name==='ContextCancelled'){
+   withdrawChatDraft(pending,input);resizeStudioChatPrompt();return;
+  }
+  const message=error.name==='TimeoutError'?'The request timed out. Try again.':
    error instanceof TypeError?'I couldn’t complete that request. Try again.':error.message;
   chatMessage('assistant',message);
  }finally{
@@ -14178,7 +14367,19 @@ function startGalleryTemplate(name){
  return 'Opened “'+(chart?chart[2]:layout[1])+'” with editable sample data.';
 }
 function openTemplateProject(project){
- if(hasFormulaDrafts()){notice('Apply or discard formula edits before opening a template');return;}formulaDrafts.clear();
+ if(hasFormulaDrafts()){notice('Apply or discard formula edits before opening a template');return;}
+ // Browsing the gallery is reversible. Choosing a template outside the
+ // workspace starts a new single-slide project, never a patch to the old chat.
+ if(!wasWorkspace&&slideDeck.length===1&&!removedSlide&&hasActiveAIThread()){
+  if(assistantRequest||aiImageLoading||hasWorkingDataDraft()){
+   $('aiStatus').textContent='Finish the current request or data edits before choosing a template.';
+   location.hash='ai';return;
+  }
+  if((aiImage||$('aiPrompt').value.trim())&&!confirm('Discard the unsent AI draft and start from this template?'))return;
+  if(!archiveAIChat()){location.hash='ai';return}
+  resetWorkingProject();
+ }
+ formulaDrafts.clear();
  selectedInfoBlocks.clear();
  update({...project,projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName});
  selectStudioSection(project.infographic?'infographicPanel':'data');

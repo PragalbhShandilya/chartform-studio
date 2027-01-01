@@ -3072,6 +3072,25 @@ button.primary:not(:disabled):is(:hover, :focus-visible) {
  align-items:start;
 }
 #datasetList { margin:0; }
+/* Online citations share the uploaded-file column, never the slide canvas. */
+#datasetPanel .dataset-items { min-width:0; }
+#webSourcesPanel { margin:0 0 6px; padding:0; border:0; min-width:0; }
+#webSourcesPanel[hidden] { display:none; }
+#webSourcesPanel > summary {
+ min-height:44px; padding:9px 12px; border-radius:9px; gap:9px;
+ background:var(--control); font-size:14px; font-weight:550; color:var(--text);
+}
+#webSourcesPanel > summary:hover { background:var(--hover); }
+#webSourceCount { color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+#webSourceStatus { margin:10px 12px 4px; font-size:12px; line-height:1.45; color:var(--muted); }
+#webSourceLinks a {
+ display:flex; justify-content:space-between; align-items:center; gap:12px;
+ min-height:42px; padding:10px 12px; border-radius:8px; overflow-wrap:anywhere;
+ color:var(--text); font-size:13px; line-height:1.45; text-decoration:none;
+}
+#webSourceLinks a::after { content:'↗'; flex:none; color:var(--muted); }
+#webSourceLinks a:is(:hover,:focus-visible) { background:var(--hover); text-decoration:underline; text-underline-offset:3px; }
+#webSourceLinks a:focus-visible { outline:2px solid var(--ice-focus); outline-offset:1px; }
 @media(max-width:1100px) {
  #studioView:not(.full-data) .layout {
   display:grid;
