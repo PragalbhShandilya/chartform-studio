@@ -6510,12 +6510,22 @@ function publicResearchClarification(prompt){
 }
 // These exact underspecified data commands need a user decision, not a
 // model or guessed source/denominator. Do not retain a hidden follow-up slot.
-function ambiguousDataClarification(prompt,{uploaded=false}={}){
+function ambiguousDataClarification(prompt,{uploaded=false,blank=false}={}){
  const questionFor=q=>{
   if(/^use (?:the )?latest (?:figures|numbers|data)(?: instead)?$/i.test(q))return 'Which dated source and period should I refresh from?';
   if(/^convert (?:(?:this|it|(?:this|the(?: current)?|current) (?:chart|data|values)) )?to percent(?:ages?|s)?$/i.test(q))return 'Percent of which total, or just display existing percentages?';
   if(/^break (?:this|it|the (?:data|chart)) down by geography$/i.test(q))return 'Which metric and geography column should I use?';
   if(/^use (?:the )?last quarter['’]s (?:numbers|figures|data)(?: instead)?$/i.test(q))return 'Which exact quarter and year, calendar or fiscal?';
+  if(/^use (?:the )?last year(?:['’]s (?:numbers|figures|data))?(?: instead)?$/i.test(q))return 'Which exact year and dated source should I use?';
+  const place=/^(?:use (?:the )?(.+) instead|just show (?:the )?(.+))$/i.exec(q);
+  if(place&&typeof countries!=='undefined'){
+   const name=place[1]||place[2],matches=countries.filter(([pattern])=>pattern.test(name)&&name.replace(pattern,'').trim()==='');
+   if(matches.length===1){
+    const label=matches[0][2];
+    return blank?'Which metric, source and period should I use for '+label+'?':'Filter the current data to '+label+' or use a different source?';
+   }
+  }
+
   if(/^(?:plot|chart|graph|visuali[sz]e) (?:the )?data (?:in|from|using) (?:the )?other (?:file|workbook|spreadsheet)$/i.test(q))return uploaded?'Which exact file and worksheet (if applicable) should I use?':'Which exact file should I use? Attach it first.';
   return '';
  };
@@ -7334,7 +7344,7 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
  signal?.throwIfAborted();
  // A new explicitly ambiguous data request is unrelated to any old title or
  // colour question. The composer consumes the previous one-shot witness.
- const dataClarification=typeof ambiguousDataClarification==='function'?ambiguousDataClarification(prompt,{uploaded:typeof datasetFiles!=='undefined'&&datasetFiles.size>0}):'';
+ const dataClarification=typeof ambiguousDataClarification==='function'?ambiguousDataClarification(prompt,{uploaded:typeof datasetFiles!=='undefined'&&datasetFiles.size>0,blank:typeof isBlankAIConversation==='function'&&isBlankAIConversation()}):'';
  if(dataClarification)return dataClarification;
  const followup=typeof aiContextRequestScopes!=='undefined'&&aiContextRequestScopes.get(signal)?.followup;
  if(followup&&!newSlide){
