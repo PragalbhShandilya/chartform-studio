@@ -2291,6 +2291,7 @@ function spreadsheetCsv(columns,records){
  };
  return '\uFEFF'+[columns, ...records].map(row => row.map(field).join(',')).join('\r\n');
 }
+function datasetPoolingNotice(audit){return audit?.compare===false&&!audit.join&&Array.isArray(audit.sources)&&audit.sources.length>1?' Rows pooled. Units, periods and record overlap were not verified.':'';}
 function analysisCoverage(audit){
  const keys=['inputRows','usedRows','missingMeasure','missingGroup','unmatched'];
  if(!audit||!keys.every(key=>Number.isSafeInteger(audit[key])&&audit[key]>=0))return '';
@@ -2431,7 +2432,7 @@ function renderAnalysisDetails(){
  reviseButton.hidden=!audit.recipe;
  reviseButton.onclick=()=>reopenDatasetCalculation(audit.recipe);
  $('analysisDescription').textContent=audit.operation+' '+(audit.measure||'rows')+' by '+audit.group+(audit.join?' · joined on '+audit.join:'');
- $('analysisCounts').textContent=analysisCoverage(audit);
+ $('analysisCounts').textContent=analysisCoverage(audit)+datasetPoolingNotice(audit);
  $('analysisSources').textContent='Sources: '+(Array.isArray(audit.sources)?audit.sources.join(', '):'');
  $('analysisHead').innerHTML='<tr>'+audit.columns.map((name,index)=>'<th scope="col">'+escape(index?name+' · n':name)+'</th>').join('')+'</tr>';
  $('analysisRows').innerHTML=audit.groups.map(row=>'<tr>'+row.map((value,index)=>index?'<td>'+escape(value)+'</td>':'<th scope="row">'+escape(value)+'</th>').join('')+'</tr>').join('');
@@ -6077,7 +6078,7 @@ async function chartFromDatasets(query,signal,saveRecipe=false,revise=false){
  const groupCount=result.rows.length;
  const coverage=analysisCoverage({...result.audit,displayedGroups:groupCount,omittedGroups:result.omitted});
  return 'I '+(revise?'updated':'created')+' “'+title+'”.'+sourceNote+
-  ' The chart shows '+groupCount+' '+(groupCount===1?'group':'groups')+'. '+coverage;
+  ' The chart shows '+groupCount+' '+(groupCount===1?'group':'groups')+'. '+coverage+datasetPoolingNotice(result.audit);
 }
 let datasetChartAbort;
 function datasetChartTables(){return [...datasetFiles].flatMap(([path,entry])=>(entry.tables||[]).map((table,index)=>({...table,path,index,fingerprint:entry.fingerprint,pending:entry.pending})))}
@@ -6106,6 +6107,11 @@ function selectedDatasetChartTables(selected){
  }
  return tables.filter(table=>JSON.stringify([table.path,table.index])===selected);
 }
+function refreshDatasetChartRules(){
+ const selected=$('datasetChartSource').value,base=$('datasetChartOperation').value==='count'?'Choosing Rows counts all rows with a nonblank group. A selected column counts its nonblank cells, including text. Analysis details records the contributing rows and exclusions':'Blank groups are excluded; numeric calculations exclude blank or nonnumeric values. Analysis details records the contributing rows and exclusions';
+ const pooled=selectedDatasetChartTables(selected).length>1&&!(selected==='original'&&originalDatasetJoin)&&$('datasetChartCombine').value==='pool';
+ $('datasetChartRules').textContent=base+(pooled?'. Check units, periods and overlapping records before pooling. Chartform does not verify these.':'');
+}
 function refreshDatasetChartFields(){
  const selected=$('datasetChartSource').value;
  const tables=selectedDatasetChartTables(selected);
@@ -6127,7 +6133,7 @@ function refreshDatasetChartFields(){
  combine.disabled=Boolean(join);
  if(join)combine.value=tables.length>2?'compare':'pool';
  $('datasetChartCombineField').hidden=tables.length<2;
- $('datasetChartRules').textContent=$('datasetChartOperation').value==='count'?'Choosing Rows counts all rows with a nonblank group. A selected column counts its nonblank cells, including text. Analysis details records the contributing rows and exclusions':'Blank groups are excluded; numeric calculations exclude blank or nonnumeric values. Analysis details records the contributing rows and exclusions';
+ refreshDatasetChartRules();
  $('datasetChartScope').textContent=tables.length?tables.length+' '+(tables.length===1?'table':'tables')+' · '+factTables.reduce((sum,table)=>sum+table.count,0).toLocaleString()+(join?' data rows · Joined on '+join:' source rows'+(tables.length>1?' · Only common columns are available':'')):'No available source tables';
  let importNotes=$('datasetChartImportNotes');if(!importNotes){importNotes=document.createElement('p');importNotes.id='datasetChartImportNotes';importNotes.className='dataset-import-note';$('datasetChartScope').after(importNotes)}
  importNotes.textContent=[...new Set(tables.flatMap(table=>table.notices||[]))].join(' ');
@@ -6205,6 +6211,7 @@ function reopenDatasetCalculation(recipe,status){
  openDatasetChart(tableSources[0].path,{...recipe,tableSources});
 }
 $('datasetChartSource').onchange=$('datasetChartOperation').onchange=refreshDatasetChartFields;
+$('datasetChartCombine').onchange=refreshDatasetChartRules;
 $('closeDatasetChart').onclick=()=>$('datasetChartDialog').close();
 $('datasetChartDialog').addEventListener('close',()=>datasetChartAbort?.abort());
 $('datasetChartForm').onsubmit=async event=>{
