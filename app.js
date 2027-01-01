@@ -6533,7 +6533,7 @@ function ambiguousDataClarification(prompt,{uploaded=false,blank=false}={}){
   if(/^break (?:this|it|the (?:data|chart)) down by geography$/i.test(q))return 'Which metric and geography column should I use?';
   if(/^use (?:the )?last quarter['’]s (?:numbers|figures|data)(?: instead)?$/i.test(q))return 'Which exact quarter and year, calendar or fiscal?';
   if(/^use (?:the )?last year(?:['’]s (?:numbers|figures|data))?(?: instead)?$/i.test(q))return 'Which exact year and dated source should I use?';
-  const place=/^(?:use (?:the )?(.+) instead|just show (?:the )?(.+))$/i.exec(q);
+  const place=/^(?:use (?:the )?(.+) instead|(?:just )?show (?:the )?(.+))$/i.exec(q);
   if(place&&typeof countries!=='undefined'){
    const name=place[1]||place[2],matches=countries.filter(([pattern])=>pattern.test(name)&&name.replace(pattern,'').trim()==='');
    if(matches.length===1){
@@ -6569,7 +6569,7 @@ function vagueCommandClarification(prompt,{blank=false,uploaded=false,overlays=[
  const request=prompt.trim().replace(/[.!?]+$/,'').replace(/\s+/g,' ').replace(/^(?:please |(?:can|could|would) you )+/i,'');
  if(/^(?:(?:make|create|build|draw|generate|show)(?: me)? (?:an? |the )?(?:(?:bar|line|pie|area|scatter|donut) )?(?:chart|graph|infographic)|(?:chart|plot|graph|visuali[sz]e))$/i.test(request))return 'What should the chart show? You can name a metric or paste the values.';
  if(/^(?:make|create|build|generate|design|prepare|add) (?:me )?(?:(?:an?|the) )?(?:(?:new|another|separate) )?(?:presentation|deck|slide|slides|slideshow)$/i.test(request))return 'What should the presentation cover?';
- if(/^(?:make|improve|polish|fix|clean up|redesign|update|change) (?:it|this|that|(?:the|my|this|current) (?:chart|slide|deck|presentation))(?: (?:better|nicer|cleaner|prettier|more professional|more readable|look better))?$/i.test(request)||/^(?:make it|make this) (?:look|feel) (?:better|nicer|more professional)$/i.test(request))return blank?'What would you like to create or improve?':'What would you like to change: the layout, colours, labels or data?';
+ if(/^(?:make|improve|polish|fix|clean up|redesign|update|change) (?:it|this|that|(?:the|my|this|current) (?:chart|slide|deck|presentation))(?: (?:better|nicer|cleaner|clearer|prettier|more professional|more readable|look better))?$/i.test(request)||/^(?:make it|make this) (?:look|feel) (?:better|nicer|clearer|more professional)$/i.test(request))return blank?'What would you like to create or improve?':'What would you like to change: the layout, colours, labels or data?';
  if(/^(?:same as (?:before|last time|the previous (?:one|chart|slide))|(?:do|use|make) (?:it|the same)(?: (?:again|as before|like before))?|(?:do|make) it like (?:before|last time))$/i.test(request))return 'Which earlier chart or change should I repeat?';
  if(/^(?:set|change|rename|update|edit) (?:the )?(?:title|subtitle|[xy]-axis title)(?: to|:)?$/i.test(request))return blank?'Which existing chart should I rename?':'What should the new text say?';
  if(/^(?:set|change|update) (?:the )?(?:primary )?colou?r(?: to|:)?$/i.test(request))return blank?'Which existing chart should I recolour?':'Which colour should I use?';
