@@ -10,21 +10,21 @@ const project={headers:['Month','Orders'],type:'bar',rows:'Jan Feb Mar Apr May J
 const original=structuredClone(project);
 let result,removed=0;
 const context=vm.createContext({
- state:project,crypto,requireAppliedChartDrafts(){},svg:()=>'',overlayUnitY:()=>5,chartHeight:()=>500,
+ state:project,crypto,structuredClone,slideDeck:[{}],activeSlide:0,location:{hash:'#studio'},editingInfoChart:false,chartCanvasHeight:()=>500,requireAppliedChartDrafts(){},svg:()=>'',overlayUnitY:()=>5,chartHeight:()=>500,
  canonicalOverlayType:t=>t,centeredShape:t=>t==='rectangle',overlayTextWidth:()=>48,
  document:{createElement:()=>({style:{},setAttribute(){},querySelector:()=>({}),remove(){removed++}}),body:{append(){}}},
  overlayAnchorBounds(_root,p,{rowIndex:i}){return {left:60+i*60,right:100+i*60,top:400-p.rows[i][1],bottom:400,tip:{x:80+i*60,y:400-p.rows[i][1]},obstacles:[]}},
  update(patch){result=patch.overlays}
 });
-vm.runInContext(['identifyOverlays','monthlyAnnotation','applyMonthlyAnnotation','overlayPlacementBox','anchoredTextPosition','overlayAtAnchor','overlayEditReply'].map(slice).join('\n'),context);
-const plan=(prompt,p=project)=>context.monthlyAnnotation(prompt,p);
-const high='add a dotted box around the highest % change';
+vm.runInContext(['identifyOverlays','monthlyAnnotationLabel','monthlyAnnotationIntent','monthlyAnnotationDecimal','monthlyAnnotationRate','monthlyAnnotationPercent','monthlyAnnotationPlan','applyMonthlyAnnotation','overlayPlacementBox','anchoredTextPosition','overlayAtAnchor','overlayEditReply'].map(slice).join('\n'),context);
+const plan=(prompt,p=project)=>context.monthlyAnnotationPlan(context.monthlyAnnotationIntent(prompt),p);
+const high='add a dotted box around the largest positive month-over-month percentage increase';
 assert.equal(plan(high).end,6);
 assert.equal(plan(high).number,'17.95');
 assert.equal(plan(high,{...project,rows:[...project.rows].reverse()}).end,4);
 assert.equal(plan('find the highest % change online'),null);
 assert.equal(plan('add a dotted box around the highest sales'),null);
-assert.equal(plan(high,{...project,headers:[...project.headers,'Prices']}),null);
+assert.throws(()=>plan(high,{...project,headers:[...project.headers,'Prices']}));
 for(const rows of [
  [['Jan',0],['Feb',20]],[['Jan',10],['Feb',null]],[['Jan',10],['Mar',11]],
  [['Jan',10],['Jan',11]],[['Jan',10],['Feb',11],['Mar',12.1]],[['Jan',10],['Feb',8]],

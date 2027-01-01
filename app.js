@@ -6999,119 +6999,147 @@ function localComparison(prompt,history){
 // Route supported edits locally before requesting generation or research from the hosted service.
 // Start here when a question unexpectedly changes a chart. A request may be handled locally before reaching the hosted model.
 // The signal belongs to this turn. Cancellation should stop pending work before it edits the project.
-// Local edits for a single monthly series. Match complete commands only.
-// Treat the value at the top of a column and the month-to-month rate as
-// different quantities. Never substitute one when the other is unknown.
-function monthlyAnnotation(prompt,project){
- const q=prompt.trim().toLowerCase().replace(/[.!?]+$/,'').replace(/\s+/g,' ').replace(/^please /,'');
- const box=/^(?:(?:add|draw|put) )?(?:a )?(dotted|dashed) box around (?:the )?(?:highest|largest|biggest) (?:%|percent(?:age)?) (?:change|increase)$/.exec(q);
- const include=/^include (?:the (?:number|value) of the change|([+-]?\d+(?:\.\d+)?)%?) in the (?:dotted |dashed )?box$/.exec(q);
- const arrow=/^(?:add an arrow|draw an arrow|the arrow should be|move the arrow)(?: showing the (drop|increase|rise))? from (?:the top of )?([a-z]+(?: \d{4})?)(?: bar)? to (?:the top of )?([a-z]+(?: \d{4})?)(?: bar)?$/.exec(q);
- if(!box&&!include&&!arrow)return null;
- const {headers,rows,type,infographic}=project;
- if(infographic||!['bar','line','horizontal'].includes(type)||headers.length!==2||rows.length<2||rows.length>24)return null;
- const names='january february march april may june july august september october november december'.split(' ');
- const parse=label=>{
-  const m=/^([a-z]+)(?: (\d{4}))?$/.exec(String(label).trim().toLowerCase());
-  if(!m)return null;
-  const month=names.findIndex(n=>n===m[1]||n.slice(0,3)===m[1]||(n==='september'&&m[1]==='sept'));
-  return month<0?null:{month,year:m[2]};
- };
- const dates=rows.map(row=>parse(row[0]));
- if(!dates.some(Boolean))return null;
- if(!dates.every(Boolean))throw Error('Use one month per row so I can match the labels.');
- const overlays=identifyOverlays(project.overlays);
- if(arrow){
-  const [start,end]=arrow.slice(2).map(name=>{
-   const date=parse(name);
-   const matches=dates.flatMap(({month,year},i)=>date&&date.month===month&&(!date.year||year===date.year)?[i]:[]);
-   if(matches.length!==1)throw Error('Name two distinct months as shown on the chart, including the year if it repeats.');
-   return matches[0];
-  });
-  const a=rows[start][1],b=rows[end][1];
-  if(start===end||![a,b].every(Number.isFinite))throw Error('Choose two different months with numeric values.');
-  if(arrow[1]&&(arrow[1]==='drop'?a<=b:a>=b))throw Error('The values go in a different direction. Check the two months.');
-  const existing=overlays.filter(o=>o.type==='arrow');
-  const reposition=/^(the arrow|move)/.test(q);
-  if(reposition&&existing.length!==1)throw Error('Choose a single arrow to reposition.');
-  return {start,end,overlays,previous:reposition?existing[0]:null};
- }
- if(dates.some(d=>Boolean(d.year)!==Boolean(dates[0].year)))throw Error('Use the same month and year format throughout the series.');
- const existing=overlays.filter(o=>o.type==='rectangle'&&['dashed','dotted'].includes(o.lineStyle));
- if(include&&existing.length!==1)return null;
- const order=dates.map(({month,year},i)=>({i,key:Number(year||0)*12+month})).sort((a,b)=>a.key-b.key);
- if(order.some(({key},i)=>i&&key!==order[i-1].key+1))throw Error('Use consecutive months with no gaps or duplicates to compare percentage changes.');
- const changes=order.slice(1).map(({i},j)=>{
-  const base=rows[order[j].i][1],value=rows[i][1];
-  const change=(value-base)/base*100;
-  if(![base,value,change].every(Number.isFinite)||base<=0)throw Error('Every month needs a value and each starting month must be above zero.');
-  return {i,change};
- }).sort((a,b)=>b.change-a.change);
- const {i:end,change}=changes[0];
- if(change<=0||changes[1]?.change.toFixed(2)===change.toFixed(2)||Number(change.toFixed(2))===0)
-  throw Error('There isn’t one clear increase at two decimal places. Name the month you want to highlight.');
- if(change>=1e21)throw Error('The percentage is too large for a chart label.');
- const number=change.toFixed(2);
- if(include&&(existing[0].anchorCategory!==rows[end][0]||existing[0].anchorSeries!==headers[1]||
-  (include[1]&&Number(include[1])!==Number(number))))throw Error('The largest increase is '+number+'% in '+rows[end][0]+'. Check the box and value.');
- return {end,number,overlays,style:box?.[1]||existing[0].lineStyle,previous:include?existing[0]:null};
+// Exact annotation of two existing month marks or a uniquely greatest positive
+// month-over-month percentage increase. Recognize intent before checking scope:
+// an unsupported explicit local request must never turn into a hosted edit.
+function monthlyAnnotationLabel(value){
+ if(typeof value!=='string')return null;
+ const m=/^([a-z]+)(?: (\d{4}))?$/i.exec(value.trim());
+ if(!m)return null;
+ const names='january february march april may june july august september october november december'.split(' '),name=m[1].toLowerCase();
+ const month=names.findIndex(n=>n===name||n.slice(0,3)===name||(n==='september'&&name==='sept'));
+ return month<0||m[2]&&Number(m[2])===0?null:{month,year:m[2]||null};
 }
-// Measure both targets on the same final SVG. Coordinates remain editable
-// slide objects, just like drawing an arrow or a box by hand in Studio.
-function applyMonthlyAnnotation(plan,project){
- requireAppliedChartDrafts();
- const {start,end,number,overlays,style,previous}=plan;
- const category=project.rows[end][0],series=project.headers[1];
- const host=document.createElement('div');
- host.setAttribute('aria-hidden','true');
- host.style.cssText='position:fixed;left:-10000px;top:0;width:820px;visibility:hidden;pointer-events:none';
- host.innerHTML=svg(-1,project,false,null,true);
- document.body.append(host);
+function monthlyAnnotationIntent(prompt){
+ if(typeof prompt!=='string'||prompt.length>220)return null;
+ const q=prompt.trim().toLowerCase().replace(/[.!?]+$/,'').replace(/\s+/g,' ').replace(/^please /,'');
+ const box=/^(?:(?:add|draw|put) )?(?:a )?(dotted|dashed) box around (?:the )?(?:highest|largest|biggest) (?:positive )?(?:month[- ]over[- ]month |month[- ]on[- ]month |mom )?(?:%|percent(?:age)?) (?:change|increase)$/.exec(q);
+ if(box)return /(?:month[- ](?:over|on)[- ]month|\bmom\b) /.test(q)&&/increase$/.test(q)?{kind:'box',style:box[1]}:{kind:'hold',reason:'Specify the largest positive month-over-month percentage increase, not the largest volume or an ambiguous percentage change.'};
+ const include=/^include (?:the (?:number|value) of the change|([+-]?\d+(?:\.\d+)?)%?) in the (?:dotted |dashed )?box$/.exec(q);
+ if(include)return {kind:'include',number:include[1]||null};
+ const arrow=/^(?:add an arrow|draw an arrow|the arrow should be|move the arrow)(?: showing the (drop|increase|rise))? from (?:the top of )?([a-z]+(?: \d{4})?)(?: bar)? to (?:the top of )?([a-z]+(?: \d{4})?)(?: bar)?$/.exec(q);
+ if(arrow&&(monthlyAnnotationLabel(arrow[2])||monthlyAnnotationLabel(arrow[3])))return {kind:'arrow',direction:arrow[1]||null,from:arrow[2],to:arrow[3],reposition:/^(the arrow|move)/.test(q)};
+ return null;
+}
+// Compare the canonical stored decimal values as exact rational differences,
+// not rounded JS percentages. No claimed precision beyond the stored values.
+function monthlyAnnotationDecimal(value){
+ if(typeof value==='number'&&(!Number.isFinite(value)||Object.is(value,-0)))throw Error('Use finite stored numeric values.');
+ const s=String(value),m=/^([+-]?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(s);
+ if(!m||s.length>100)throw Error('Use finite stored numeric values.');
+ const scale=(m[3]||'').length-Number(m[4]||0);
+ if(!Number.isSafeInteger(scale)||Math.abs(scale)>400)throw Error('The stored numeric range is unsupported.');
+ let n=BigInt(m[2]+(m[3]||''))*(m[1]==='-'?-1n:1n);
+ return scale<0?{n:n*10n**BigInt(-scale),scale:0}:{n,scale};
+}
+function monthlyAnnotationRate(base,value){
+ if(typeof base!=='number'||typeof value!=='number'||!Number.isFinite(base)||!Number.isFinite(value)||base<=0||Object.is(value,-0))throw Error('Every month needs a finite numeric value and each starting month must be above zero.');
+ const a=monthlyAnnotationDecimal(base),b=monthlyAnnotationDecimal(value),scale=Math.max(a.scale,b.scale);
+ const A=a.n*10n**BigInt(scale-a.scale),B=b.n*10n**BigInt(scale-b.scale);
+ return {n:(B-A)*100n,d:A};
+}
+function monthlyAnnotationPercent(r){
+ // Show at least two decimal places, increase precision for a tiny positive
+ // result. Mark every rounded number as approximate.
+ for(let digits=2;digits<=6;digits++){
+  const factor=10n**BigInt(digits),scaled=r.n*factor,q=scaled/r.d,rem=scaled%r.d,rounded=q+(rem*2n>=r.d?1n:0n);
+  if(rounded===0n)continue;
+  const text=rounded.toString().padStart(digits+1,'0');
+  return {number:text.slice(0,-digits)+'.'+text.slice(-digits),approx:rem!==0n};
+ }
+ throw Error('The positive increase is too small to label at the supported precision.');
+}
+function monthlyAnnotationPlan(intent,project){
+ if(!intent)return null;
+ if(intent.kind==='hold')throw Error(intent.reason);
+ if(!project||project.infographic||project.portableExecutiveSummary||project.showBases||project.comparisonAnnotation!=null||project.skipPresentation||
+  !['bar','line','horizontal'].includes(project.type)||!Array.isArray(project.headers)||project.headers.length!==2||
+  !Array.isArray(project.rows)||project.rows.length<2||project.rows.length>24||project.rows.some(r=>!Array.isArray(r)||r.length!==2))
+  throw Error('Open a visible single-series monthly bar, horizontal bar or line chart with 2–24 rows.');
+ const {headers,rows}=project,dates=rows.map(row=>monthlyAnnotationLabel(row[0]));
+ if(!dates.every(Boolean))throw Error('Every category must be one explicit month label.');
+ const yearMode=dates[0].year!==null;
+ if(dates.some(d=>(d.year!==null)!==yearMode))throw Error('Use a consistent year on every month or omit the year from every month.');
+ const keys=dates.map(d=>Number(d.year||0)*12+d.month);
+ if(new Set(keys).size!==keys.length)throw Error('Month labels must be unique, including a year when a month repeats.');
+ const overlays=Array.isArray(project.overlays)?structuredClone(project.overlays):[];
+ if(intent.kind==='arrow'){
+  const match=name=>{const date=monthlyAnnotationLabel(name);const rows=dates.flatMap((d,i)=>date&&d.month===date.month&&(!date.year||date.year===d.year)?[i]:[]);if(rows.length!==1)throw Error('Name two uniquely identified existing months, including the year when needed.');return rows[0]};
+  const start=match(intent.from),end=match(intent.to),a=rows[start][1],b=rows[end][1];
+  if(start===end||![a,b].every(v=>typeof v==='number'&&Number.isFinite(v)&&!Object.is(v,-0)))throw Error('Choose two different months with finite numeric values.');
+  if(intent.direction&&(intent.direction==='drop'?a<=b:a>=b))throw Error('The values go in a different direction. Check the two months.');
+  const arrows=overlays.filter(o=>o.type==='arrow');
+  if(intent.reposition&&arrows.length!==1)throw Error('Choose a single existing arrow to reposition.');
+  return {kind:'arrow',start,end,overlays,previous:intent.reposition?arrows[0]:null};
+ }
+ const ordered=keys.map((key,i)=>({key,i})).sort((a,b)=>a.key-b.key);
+ if(ordered.some(({key},i)=>i&&key!==ordered[i-1].key+1))throw Error('Use consecutive months with no gaps or ambiguous year rollovers.');
+ const rates=ordered.slice(1).map(({i},j)=>({i,...monthlyAnnotationRate(rows[ordered[j].i][1],rows[i][1])}));
+ const compare=(a,b)=>{const delta=a.n*b.d-b.n*a.d;return delta<0n?1:delta>0n?-1:0};
+ rates.sort(compare);const best=rates[0];
+ if(best.n<=0n||rates[1]&&compare(best,rates[1])===0)throw Error('There is no uniquely greatest positive month-over-month percentage increase.');
+ const formatted=monthlyAnnotationPercent(best);
+ const boxes=overlays.filter(o=>o.type==='rectangle'&&['dashed','dotted'].includes(o.lineStyle));
+ let previous=null;
+ if(intent.kind==='include'){
+  if(boxes.length!==1)throw Error('Choose a single existing dotted or dashed box around the verified month.');
+  previous=boxes[0];
+  if(previous.anchorCategory!==rows[best.i][0]||previous.anchorSeries!==headers[1])throw Error('The existing box is not anchored to the verified month.');
+  if(intent.number!==null){const q=monthlyAnnotationDecimal(intent.number);if(q.n*best.d!==best.n*10n**BigInt(q.scale))throw Error('The supplied percentage does not equal the exact stored-value calculation.');}
+ }
+ return {kind:'box',end:best.i,...formatted,overlays,style:intent.style||previous.lineStyle,previous};
+}
+// Preflight real chart mark geometry on a detached SVG. Both endpoints are
+// actual visible tips; no guessed bars, alternative metric, or hosted fallback.
+function applyMonthlyAnnotation(plan,project,signal){
+ requireAppliedChartDrafts();signal?.throwIfAborted();
+ const owner=slideDeck[activeSlide],route=location.hash,slot=activeSlide;
+ if(!owner||owner.roomId||state!==project||editingInfoChart||globalThis.StudioArrange?.blocked(project,{overlays:project.overlays}))throw Error('Open an editable local chart and unlock its annotations.');
+ const category=project.rows[plan.end][0],series=project.headers[1],overlays=plan.overlays,previous=plan.previous;
+ const host=document.createElement('div');host.setAttribute('aria-hidden','true');host.style.cssText='position:fixed;left:-10000px;top:0;width:820px;visibility:hidden;pointer-events:none';host.innerHTML=svg(-1,project,false,null,true);document.body.append(host);
  try{
-  const root=host.querySelector('svg');
-  const mark=rowIndex=>{
-   const result=overlayAnchorBounds(root,project,{type:'arrow',rowIndex,seriesIndex:0},true);
-   if(!result?.tip)throw Error('Both months need visible chart marks.');
-   return result;
-  };
-  const bounds=mark(end),unit=overlayUnitY(project);
-  const target={anchorCategory:category,anchorSeries:series};
-  let shape,reply;
-  if(start!==undefined){
-   const a=mark(start).tip,b=bounds.tip;
-   shape={...previous,...target,type:'arrow',x:a.x/8.2,y:a.y/unit,width:(b.x-a.x)/8.2,height:(b.y-a.y)/unit,
-    angle:0,color:previous?.color||'#e34b50',strokeWidth:previous?.strokeWidth||2,lineStyle:previous?.lineStyle||'solid'};
-   reply='The arrow connects '+project.rows[start][0]+' to '+category+'.';
+  const root=host.querySelector('svg'),unit=overlayUnitY(project),height=chartCanvasHeight(project);
+  if(!root||!Number.isFinite(unit)||unit<=0||!Number.isFinite(height)||height<=0)throw Error('The chart geometry is not available.');
+  const inside=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&x<=820&&y>=0&&y<=height;
+  const valid=b=>b&&inside(b.left,b.top)&&inside(b.right,b.bottom)&&b.right>=b.left&&b.bottom>=b.top;
+  const mark=i=>{const r=overlayAnchorBounds(root,project,{type:'arrow',rowIndex:i,seriesIndex:0},true);if(!valid(r)||!r.tip||!inside(r.tip.x,r.tip.y))throw Error('Each requested month needs a visible, unclipped chart mark.');return r};
+  const bounds=mark(plan.end),target={anchorCategory:category,anchorSeries:series};let shape,reply;
+  if(plan.kind==='arrow'){
+   const a=mark(plan.start).tip,b=bounds.tip;if(Math.hypot(a.x-b.x,a.y-b.y)<1)throw Error('The two visible marks cannot be separated safely.');
+   shape={...previous,...target,type:'arrow',x:a.x/8.2,y:a.y/unit,width:(b.x-a.x)/8.2,height:(b.y-a.y)/unit,angle:0,color:previous?.color||'#e34b50',strokeWidth:previous?.strokeWidth||2,lineStyle:previous?.lineStyle||'solid'};
+   reply='The editable arrow connects '+project.rows[plan.start][0]+' to '+category+'.';
   }else{
+   const display=(plan.approx?'≈ ':'')+'+'+plan.number+'%';
    const labels=overlays.filter(o=>o.type==='text'&&o.anchorCategory===category&&o.anchorSeries===series&&/%/.test(o.text));
    let label=labels[0];
-   if(labels.length>1||label&&(!/^(?:change:\s*)?\+?\d+(?:\.\d+)?%$/i.test(label.text)||
-     Number(label.text.match(/\d+(?:\.\d+)?/)[0])!==Number(number)||label.angle||label.autoSize))
-    throw Error('Check the existing percentage label for '+category+' before enclosing it.');
+   if(labels.length>1||label&&(label.text!==display||label.angle||label.autoSize))throw Error('Check the existing percentage label before boxing it.');
    if(!label){
-    for(const item of overlays)if(item!==previous){
-     const b=overlayPlacementBox(item,project);
-     if(b)bounds.obstacles.push(b);
-    }
-    label=overlayAtAnchor({type:'text',rowIndex:end,seriesIndex:0,text:'+'+number+'%',fontSize:13,color:'#13885d'},bounds,project);
-    overlays.push(label);
+    for(const item of overlays)if(item!==previous){const b=overlayPlacementBox(item,project);if(b)bounds.obstacles.push(b);}
+    label=overlayAtAnchor({type:'text',rowIndex:plan.end,seriesIndex:0,text:display,fontSize:13,color:'#13885d'},bounds,project);overlays.push(label);
    }
-   const text=overlayPlacementBox(label,project);
-   const frame={left:Math.min(bounds.left,text.left),right:Math.max(bounds.right,text.right),
-    top:Math.min(bounds.top,text.top),bottom:Math.max(bounds.bottom,text.bottom)};
-   shape={...previous,angle:0,...overlayAtAnchor({type:'rectangle',rowIndex:end,seriesIndex:0,color:previous?.color||'#13885d',lineStyle:style},frame,project)};
-   reply=previous?'The box now surrounds '+category+' and its +'+number+'% label.':
-    category+' had the largest month-over-month increase, +'+number+'%. The box includes the value.';
+   const text=overlayPlacementBox(label,project);if(!valid(text))throw Error('The exact percentage label would be clipped.');
+   const frame={left:Math.min(bounds.left,text.left),right:Math.max(bounds.right,text.right),top:Math.min(bounds.top,text.top),bottom:Math.max(bounds.bottom,text.bottom)};
+   shape={...previous,...overlayAtAnchor({type:'rectangle',rowIndex:plan.end,seriesIndex:0,color:previous?.color||'#13885d',lineStyle:plan.style},frame,project),angle:0};
+   const placed=overlayPlacementBox(shape,project);
+   if(!valid(placed)||placed.left>frame.left||placed.right<frame.right||placed.top>frame.top||placed.bottom<frame.bottom)throw Error('The box would clip the chart mark or percentage label.');
+   reply=category+' has the largest positive month-over-month percentage increase: '+display+' from the stored chart values.';
   }
-  if(previous)overlays[overlays.indexOf(previous)]=shape;
-  else overlays.push(shape);
+  if(previous)overlays[overlays.indexOf(previous)]=shape;else overlays.push(shape);
   if(overlays.length>50)throw Error('Remove an annotation before adding another.');
-  if(state!==project||update({overlays:identifyOverlays(overlays)})===false)throw Error('The chart changed or is locked. Check the slide and try again.');
+  signal?.throwIfAborted();
+  if(state!==project||slideDeck[slot]!==owner||activeSlide!==slot||location.hash!==route||update({overlays:identifyOverlays(overlays)})===false)throw Error('The chart changed or is locked. Check the slide and try again.');
   return reply;
  }finally{host.remove();}
 }
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
+ const monthly=typeof monthlyAnnotationIntent==='function'?monthlyAnnotationIntent(prompt):null;
+ if(monthly){
+  if(newSlide||isBlankAIConversation())return 'Open the existing monthly chart first. No annotation was applied.';
+  try{return applyMonthlyAnnotation(monthlyAnnotationPlan(monthly,state),state,signal)}
+  catch(error){signal?.throwIfAborted();return 'Held: '+error.message+' No annotation was applied.'}
+ }
+
  if(typeof chartCagrAnswer==='function'){
   const answer=localCagr(prompt,newSlide,state);
   if(answer)return answer;
@@ -7130,10 +7158,6 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
   return hostedChartAssistant(prompt,signal,progress,state,newSlide);
  }
  const blankAI=isBlankAIConversation();
- if(!newSlide&&!blankAI&&typeof monthlyAnnotation==='function'){
-  const plan=monthlyAnnotation(prompt,state);
-  if(plan)return applyMonthlyAnnotation(plan,state);
- }
  // Simple conversation never needs to upload a project or spend credits.
  const smallTalk=prompt.trim().replace(/[!?.]+$/,'').toLowerCase();
  if(/^(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there| chartform)?$/.test(smallTalk))
@@ -9552,7 +9576,7 @@ $('aiForm').onsubmit=async event=>{
  };
  try{
   if(!attachment)await paceLocalReply(prompt,request.signal);
-  const reply=attachment&&typeof chartCagrAnswer==='function'&&chartCagrAnswer(prompt,null)?'Remove the image attachment and choose the exact current chart for a local CAGR. No CAGR was calculated.':attachment&&ChartformTwoSourceReconcile.requested(prompt)?'Local file reconciliation is no longer available. No data was sent to AI.':attachment&&ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local unit scale. No chart changes were made.':attachment&&ChartformRatioIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local ratio. No chart changes were made.':attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
+  const reply=attachment&&monthlyAnnotationIntent(prompt)?'Remove the image attachment and open the existing monthly chart first. No annotation was applied.':attachment&&typeof chartCagrAnswer==='function'&&chartCagrAnswer(prompt,null)?'Remove the image attachment and choose the exact current chart for a local CAGR. No CAGR was calculated.':attachment&&ChartformTwoSourceReconcile.requested(prompt)?'Local file reconciliation is no longer available. No data was sent to AI.':attachment&&ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local unit scale. No chart changes were made.':attachment&&ChartformRatioIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local ratio. No chart changes were made.':attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
   if(state!==before){aiHasResult=true;aiChartDismissed=false;}
   chatMessage('assistant',reply,true,research,checks);
   if(attachment&&aiImage===attachment&&state!==before)setAIImage(null);
