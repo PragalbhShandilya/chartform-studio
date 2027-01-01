@@ -41,7 +41,7 @@ try{
  const start=async value=>evaluate(`(()=>{window.testResult=null;window.testRequest=new AbortController();requestChartResult(${JSON.stringify(value)},window.testRequest.signal,()=>{}).then(result=>window.testResult=result.message,error=>window.testResult=error.message);return true})()`);
  const modal=()=>evaluate('Boolean(document.querySelector("dialog.cfScopeReview[open]"))');
  const waitModal=()=>poll(modal,'context review dialog');
- const click=label=>evaluate(`Array.from(document.querySelectorAll('dialog.cfScopeReview[open] button')).find(button=>button.textContent===${JSON.stringify(label)}).click()`);
+ const click=async label=>{const point=await evaluate(`(()=>{const b=Array.from(document.querySelectorAll('dialog.cfScopeReview[open] button')).find(button=>button.textContent===${JSON.stringify(label)});b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);for(const type of ['mousePressed','mouseReleased'])await call('Input.dispatchMouseEvent',{type,x:point.x,y:point.y,button:'left',clickCount:1});};
  const result=()=>poll(()=>evaluate('window.testResult'),'request settled');
  const reviewText=()=>evaluate('document.querySelector("dialog.cfScopeReview[open]").textContent');
  const escape=async()=>{for(const type of ['keyDown','keyUp'])await call('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});};
