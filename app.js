@@ -6487,6 +6487,114 @@ function publicResearchClarification(prompt){
  if(!generic.test(request))return '';
  return 'What should the chart measure? Tell me the metric, place or group, and period you want. For example: chart India’s annual population from 2010 to 2020 using World Bank data.';
 }
+// Ask a short local question for genuinely underspecified, narrowly matched
+// commands. Exact local arithmetic, filtering and annotation routes run first.
+// No source values or prior turns are used to invent a missing choice.
+function vagueCommandClarification(prompt,{blank=false,uploaded=false,overlays=[],selected=new Set()}={}){
+ const request=prompt.trim().replace(/[.!?]+$/,'').replace(/\s+/g,' ').replace(/^(?:please |(?:can|could|would) you )+/i,'');
+ if(/^(?:(?:make|create|build|draw|generate|show)(?: me)? (?:an? |the )?(?:(?:bar|line|pie|area|scatter|donut) )?(?:chart|graph|infographic)|(?:chart|plot|graph|visuali[sz]e))$/i.test(request))return 'What should the chart show? You can name a metric or paste the values.';
+ if(/^(?:make|create|build|generate|design|prepare|add) (?:me )?(?:(?:an?|the) )?(?:(?:new|another|separate) )?(?:presentation|deck|slide|slides|slideshow)$/i.test(request))return 'What should the presentation cover?';
+ if(/^(?:make|improve|polish|fix|clean up|redesign|update|change) (?:it|this|that|(?:the|my|this|current) (?:chart|slide|deck|presentation))(?: (?:better|nicer|cleaner|prettier|more professional|more readable|look better))?$/i.test(request)||/^(?:make it|make this) (?:look|feel) (?:better|nicer|more professional)$/i.test(request))return blank?'What would you like to create or improve?':'What would you like to change: the layout, colours, labels or data?';
+ if(/^(?:same as (?:before|last time|the previous (?:one|chart|slide))|(?:do|use|make) (?:it|the same)(?: (?:again|as before|like before))?|(?:do|make) it like (?:before|last time))$/i.test(request))return 'Which earlier chart or change should I repeat?';
+ if(/^(?:set|change|rename|update|edit) (?:the )?(?:title|subtitle|[xy]-axis title)(?: to|:)?$/i.test(request))return blank?'Which existing chart should I rename?':'What should the new text say?';
+ if(/^(?:set|change|update) (?:the )?(?:primary )?colou?r(?: to|:)?$/i.test(request))return blank?'Which existing chart should I recolour?':'Which colour should I use?';
+ if(/^(?:delete|remove|clear|replace) (?:it|this|that|everything)$/i.test(request))return 'Which specific chart, slide or object do you want to remove or replace?';
+ if(/^(?:chart|plot|graph|visuali[sz]e|show) (?:the |my )?(?:revenue|profits?|sales|growth|performance|costs?|expenses?|margin|population|gdp|inflation)$/i.test(request))return blank&&!uploaded?'What source or values should I use for this metric?':'How should I group the metric, for example by region or period?';
+ if(/^\b(?:chart|plot|graph|visuali[sz]e|show) (?:the |my |our |this )?(?:data|dataset|spreadsheet|workbook|excel|csv|file)$/i.test(request))return blank&&!uploaded?'Which data would you like to chart? Upload a file or paste values.':'Which metric and grouping should the chart use?';
+ if(!uploaded&&/^(?:chart|plot|graph|visuali[sz]e|show|create a chart of) [\w -]+ (?:from|using) (?:my|our|the uploaded|the attached) (?:spreadsheet|workbook|excel(?: file)?|csv(?: file)?|file)$/i.test(request))return 'Which file should I use? Attach it or paste the values.';
+ if(/^(?:chart|plot|graph|visuali[sz]e)\b/i.test(request)&&/\b(?:growth|margin|rate)\s+(?:for|by|in)\s+\w+(?:\s+\w+){0,4}$/i.test(request)&&!/\b(?:annual|monthly|quarterly|revenue|sales|profit|population|gdp|inflation|unemployment|interest|percentage|%|[12]\d{3})\b/i.test(request))return 'Which kind of growth, margin or rate should I measure?';
+ // The explicit World Bank annual connector currently throws incomplete
+ // inputs into hosted research. Ask instead, without querying either source.
+ if(/^(?:chart|plot|graph|visuali[sz]e)\b/i.test(request)&&/\b(?:using|from|with) (?:the )?world\s*bank$/i.test(request)&&!/[;:\n]/.test(prompt)&&typeof indicators!=='undefined'&&typeof countries!=='undefined'){
+  const metrics=indicators.filter(([pattern])=>pattern.test(request));
+  const places=countries.filter(([pattern])=>pattern.test(request.replace(/\bworld\s*bank\b/gi,' ')));
+  if(metrics.length>1)return 'Which World Bank indicator should I chart first?';
+  const subject=request.replace(/^(?:chart|plot|graph|visuali[sz]e)\s+/i,'').replace(/\s+(?:using|from|with) (?:the )?world\s*bank$/i,'').replace(/\s+(?:in|from|since|for) (?:19|20)\d{2}(?:\s+to\s+(?:19|20)\d{2})?$/i,'').trim();
+  if(!metrics.length&&places.length===1&&(places[0][0].test(subject)&&subject.replace(places[0][0],'').trim()===''))return 'Which World Bank indicator should the chart measure?';
+  if(metrics.length===1&&!places.length&&/^(?:annual )?(?:gdp|inflation|population|unemployment|life expectancy|consumer prices?)$/i.test(subject))return 'Which country or region should I use?';
+  if(metrics.length===1&&places.length&&!/\b(?:19|20)\d{2}\b/.test(request)&&!/\b(?:monthly|quarterly|weekly|daily)\b/i.test(request))return 'Which year or year range should I use?';
+ }
+ // An unqualified shape style/removal is safe only for a unique selected or
+ // existing shape. Keep exact object commands on their ordinary local path.
+ const shape=request.match(/^(?:(?:remove|delete) (?:the |that )?(circle|ellipse|oval|box|rectangle|arrow|overlay)|(?:make|turn|change|set) (?:the |that )?(circle|ellipse|oval|box|rectangle|arrow|overlay) (?:to )?(?:dotted|dashed|solid|#[0-9a-f]{6}|red|blue|green|yellow|orange|purple|pink|black|white|teal)(?: in colou?r)?)$/i);
+ if(shape){
+  const name=(shape[1]||shape[2]).toLowerCase(),type={circle:'oval',ellipse:'oval',box:'rectangle'}[name]||name;
+  const matches=overlays.filter(item=>type==='overlay'||canonicalOverlayType(item.type)===type),chosen=matches.filter(item=>selected.has('overlay:'+overlays.indexOf(item)));
+  if(!blank&&(chosen.length>1||chosen.length===0&&matches.length>1))return 'Which '+name+' should I change? Select the specific object and send the command again.';
+  if(blank||!matches.length)return 'Which existing '+name+' should I change? Open the chart and select it first.';
+ }
+ return '';
+}
+// Bounded local follow-up grammar: never infer a missing source or value
+// from chat history. The answer must fit the specific question we just asked.
+function vagueFollowupPlan(prompt,question){
+ const q=prompt.trim().replace(/[.!?]+$/,'').replace(/\s+/g,' ').replace(/^(?:please |(?:can|could|would) you )+/i,'');
+ if(question==='What should the new text say?'){
+  const field=/^(?:set|change|rename|update|edit) (?:the )?(title|subtitle|[xy]-axis title)(?: to|:)?$/i.exec(q)?.[1]?.toLowerCase();
+  if(field)return {kind:'title',field};
+ }
+ if(question==='Which colour should I use?')return {kind:'colour'};
+ if(question.startsWith('What should the chart show?'))return {kind:'create'};
+ if(!['Which country or region should I use?','Which year or year range should I use?'].includes(question)||typeof indicators==='undefined'||typeof countries==='undefined')return null;
+ const metric=indicators.filter(([pattern])=>pattern.test(q));
+ const place=countries.filter(([pattern])=>pattern.test(q.replace(/\bworld\s*bank\b/gi,' ')));
+ if(metric.length!==1||!metric[0][2])return null;
+ const match=q.match(/\b(?:19|20)\d{2}\b(?:\s+(?:to|through)\s+\b(?:19|20)\d{2}\b)?/i);
+ const years=q.match(/\b(?:19|20)\d{2}\b/g)||[];
+ // Match only the simple complete annual query shape and known source. Do
+ // not discard modifiers, compare multiple places, or turn an unsupported
+ // country into an implied global series.
+ const subject=q.replace(/^(?:chart|plot|graph|visuali[sz]e)\s+/i,'').replace(/\s+(?:using|from|with) (?:the )?world\s*bank$/i,'').replace(/\s+(?:in|from|for|since) (?:19|20)\d{2}(?:\s+(?:to|through)\s+(?:19|20)\d{2})?$/i,'').trim();
+ const rest=subject.replace(metric[0][0],'').replace(/^annual\s*$/i,'').trim();
+ if(question.startsWith('Which country')&&place.length===0&&rest===''&&years.length<=2&&(!years.length||match&&years.every(y=>match[0].includes(y)))&&!(/\b(?:from|since) (?:19|20)\d{2}\b/i.test(q)&&years.length!==2))return {kind:'country',metric:metric[0][2],years:years.length?match[0]:''};
+ if(question.startsWith('Which year')&&place.length===1&&!years.length&&place[0][2]&&rest.replace(place[0][0],'').replace(/\b(?:in|for|annual)\b/gi,'').trim()==='')return {kind:'year',metric:metric[0][2],place:place[0][2]};
+ return null;
+}
+function vagueFollowupAnswer(plan,prompt){
+ const q=prompt.trim();
+ if(!plan||!q||q.length>150||/[;\r\n?]/.test(q))return null;
+ if(plan.kind==='title'){
+  // Command-like replies remain commands; never reinterpret them as text.
+  if(/^(?:no(?: thanks)?$|yes$|thanks?$|never mind$|nevermind$|please\b|(?:can|could|would) you\b|(?:make|create|build|draw|generate|show|hide|remove|delete|clear|replace|change|set|rename|update|edit|chart|plot|graph|visuali[sz]e|undo|redo|pin|save|filter|sort|calculate|compute|convert|add|enable|disable|what|why|how|which|who|when|where|help|cancel|stop)\b)/i.test(q)||/^["“]|["”]$/.test(q))return null;
+  return {command:'Change the '+plan.field+' to “'+q+'”'};
+ }
+ if(plan.kind==='colour'){
+  const colours={red:'#ff0000',blue:'#0000ff',green:'#008000',orange:'#ffa500',purple:'#800080',black:'#000000',white:'#ffffff',teal:'#008080',yellow:'#ffff00',pink:'#ffc0cb'};
+  const color=Object.hasOwn(colours,q.toLowerCase())?colours[q.toLowerCase()]:(/^#[0-9a-f]{6}$/i.test(q)?q.toLowerCase():'');
+  return color?{command:'Set the primary color to '+color}:null;
+ }
+ if(plan.kind==='create'){
+  if(/^(?:revenue|profits?|sales|growth|performance|costs?|expenses?|margin|population|gdp|inflation)$/i.test(q))return {question:'Which source or values should I use for '+q+', and how should I group it?'};
+  if(/^(?:bar|line|pie|area|scatter|donut) chart$/i.test(q))return {question:'Which metric or values should the '+q.toLowerCase()+' show?'};
+  return null;
+ }
+ if(plan.kind==='country'){
+  const matches=countries.filter(([pattern,,label])=>pattern.test(q)&&q.replace(pattern,'').trim()===''&&label);
+  if(matches.length!==1)return null;
+  const place=matches[0][2];
+  if(!plan.years)return {question:'Which year or year range should I use for '+place+' '+plan.metric+'?',next:{kind:'year',metric:plan.metric,place}};
+  return {command:'Chart '+place+' '+plan.metric+' in '+plan.years+' using World Bank'};
+ }
+ if(plan.kind==='year'){
+  const years=/^((?:19|20)\d{2})(?:\s*(?:to|through|[-–])\s*((?:19|20)\d{2}))?$/i.exec(q);
+  if(!years)return null;
+  const start=+years[1],end=+(years[2]||years[1]);
+  if(start>end||end>new Date().getFullYear())return {question:'Which valid year or year range should I use?',next:plan};
+  return {command:'Chart '+plan.place+' '+plan.metric+' in '+start+(end===start?'':' to '+end)+' using World Bank'};
+ }
+ return null;
+}
+function conflictingChartEdit(edits){
+ const seen=new Map();
+ // Only conflicting explicit scalar settings. Ordered per-object operations,
+ // additions and compound readouts keep their established semantics.
+ for(const edit of edits)for(const [key,value] of Object.entries(edit.changes||{})){
+  if(value!==null&&typeof value==='object')continue;
+  if(seen.has(key)&&!Object.is(seen.get(key),value))return key;
+  seen.set(key,value);
+ }
+ return '';
+}
 function preferredAIFormat(){
  return 'slide';
 }
@@ -6608,12 +6716,25 @@ function compactAIConversation(previous,older=[]){
 // consumed by its next send. Never persist it or infer it from a prompt.
 const aiContextChoiceTickets=new WeakMap(),aiContextRequestScopes=new WeakMap(),aiTransmittedRequests=new WeakSet();
 let aiContextRouteEpoch=0,aiContextLastRoute=globalThis.location?.hash??'';
+let pendingVagueFollowup=null;
+function clearVagueFollowup(){pendingVagueFollowup=null;}
+function rememberVagueFollowup(signal,question,plan){
+ const context=aiContextRequestScopes.get(signal);
+ if(!plan||!context||!currentAIRequestContext(signal,context)||chatHistory.at(-1)?.role!=='user')return;
+ pendingVagueFollowup=Object.freeze({plan:Object.freeze(plan),question,owner:context.owner,host:context.host,user:chatHistory.at(-1),version:typeof explicitSortStateVersion==='number'?explicitSortStateVersion:null,deck:typeof slideDeck==='undefined'?null:slideDeck,entry:typeof slideDeck==='undefined'?null:slideDeck[activeSlide],panel:typeof editingInfoChart==='undefined'?null:editingInfoChart,expires:Date.now()+120000});
+}
+function takeVagueFollowup(owner,host){
+ const pending=pendingVagueFollowup;clearVagueFollowup();
+ if(!pending||Date.now()>pending.expires||pending.host!==host||!sameAIContextOwner(pending.owner,owner)||pending.version!==(typeof explicitSortStateVersion==='number'?explicitSortStateVersion:null)||pending.deck!==(typeof slideDeck==='undefined'?null:slideDeck)||pending.entry!==(typeof slideDeck==='undefined'?null:slideDeck[activeSlide])||pending.panel!==(typeof editingInfoChart==='undefined'?null:editingInfoChart)||chatHistory.at(-3)!==pending.user||chatHistory.at(-2)?.role!=='assistant'||chatHistory.at(-2)?.message!==pending.question||chatHistory.at(-1)?.role!=='user')return null;
+ return pending;
+}
 function noteAIContextRoute(){
  if(aiContextLastRoute===location.hash)return;
- aiContextLastRoute=location.hash;aiContextRouteEpoch++;
+ aiContextLastRoute=location.hash;aiContextRouteEpoch++;clearVagueFollowup();
  if(assistantRequest&&aiContextRequestScopes.has(assistantRequest.signal))assistantRequest.abort();
 }
 function noteAIContextHashChange(event){
+ if(new URL(event.oldURL).hash!==new URL(event.newURL).hash)clearVagueFollowup();
  const context=assistantRequest&&aiContextRequestScopes.get(assistantRequest.signal);
  if(context&&new URL(event.oldURL).hash===context.owner.route&&new URL(event.newURL).hash!==context.owner.route){aiContextRouteEpoch++;assistantRequest.abort()}
 }
@@ -6624,10 +6745,13 @@ for(const id of ['aiContextChoice','studioContextChoice']){const button=$(id);bu
 function clearAIContextChoices(){for(const id of ['aiContextChoice','studioContextChoice']){const button=$(id);aiContextChoiceTickets.delete(button);paintAIContextChoice(button,false)}}
 function captureAIRequestContext(request,key){
  const button=$(key+'ContextChoice'),owner=aiContextOwner(),include=sameAIContextOwner(aiContextChoiceTickets.get(button),owner)&&button.getAttribute('aria-pressed')==='true';
- clearAIContextChoices();aiContextRequestScopes.set(request.signal,Object.freeze({owner,include,host:$(key==='ai'?'aiForm':'promptForm'),blank:!hasAIChart()}));
+ const host=$(key==='ai'?'aiForm':'promptForm'),followup=takeVagueFollowup(owner,host);
+ clearAIContextChoices();aiContextRequestScopes.set(request.signal,Object.freeze({owner,include,host,blank:!hasAIChart(),followup}));
 }
 function currentAIRequestContext(signal,context){return !signal?.aborted&&assistantRequest?.signal===signal&&sameAIContextOwner(context.owner,aiContextOwner())&&context.host.isConnected&&!context.host.closest('[hidden],[inert]')}
 function requireCurrentAIResponse(signal){signal?.throwIfAborted?.();const context=aiContextRequestScopes.get(signal);if(context&&!currentAIRequestContext(signal,context))throw Object.assign(Error('AI response context changed. No changes were made.'),{name:'ContextCancelled'})}
+function requireCurrentVagueFollowup(signal){requireCurrentAIResponse(signal);const pending=aiContextRequestScopes.get(signal)?.followup;if(!pending||pending.version!==(typeof explicitSortStateVersion==='number'?explicitSortStateVersion:null)||pending.deck!==(typeof slideDeck==='undefined'?null:slideDeck)||pending.entry!==(typeof slideDeck==='undefined'?null:slideDeck[activeSlide])||pending.panel!==(typeof editingInfoChart==='undefined'?null:editingInfoChart))throw Object.assign(Error('The clarification context changed. No changes were made.'),{name:'ContextCancelled'})}
+
 function scopedAIRequestPayload(prompt,newSlide,datasets,reports,signal){
  const context=aiContextRequestScopes.get(signal);
  if(!context||context.include)return aiRequestPayload(prompt,newSlide,datasets,reports);
@@ -7133,6 +7257,15 @@ function applyMonthlyAnnotation(plan,project,signal){
 }
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
  signal?.throwIfAborted();
+ const followup=typeof aiContextRequestScopes!=='undefined'&&aiContextRequestScopes.get(signal)?.followup;
+ if(followup&&!newSlide){
+  const answer=vagueFollowupAnswer(followup.plan,prompt);
+  if(answer){
+   requireCurrentVagueFollowup(signal);
+   if(answer.question){if(answer.next)rememberVagueFollowup(signal,answer.question,answer.next);return answer.question;}
+   return chartAssistant(answer.command,signal,progress,null,{localOnly:true});
+  }
+ }
  const monthly=typeof monthlyAnnotationIntent==='function'?monthlyAnnotationIntent(prompt):null;
  if(monthly){
   if(newSlide||isBlankAIConversation())return 'Open the existing monthly chart first. No annotation was applied.';
@@ -7151,6 +7284,8 @@ async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestinati
  if(ChartformRatioIntent.intent(prompt,state.headers).kind!=='other')return explicitRatioAssistant(prompt,signal,newSlide);
  if(ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other')return explicitUnitScaleAssistant(prompt,signal,newSlide);
  if(typeof chartGuidanceQuestion==='function'&&chartGuidanceQuestion(prompt))return hostedChartAssistant(prompt,signal,progress,state,false);
+ const clarification=typeof vagueCommandClarification==='function'?vagueCommandClarification(prompt,{blank:isBlankAIConversation(),uploaded:typeof datasetFiles!=='undefined'&&datasetFiles.size>0,overlays:state.overlays||[],selected:typeof selectedChartObjects==='undefined'?new Set():selectedChartObjects}):'';
+ if(clarification){if(!newSlide&&typeof rememberVagueFollowup==='function')rememberVagueFollowup(signal,clarification,vagueFollowupPlan(prompt,clarification));return clarification;}
  const deckPlan=requestedDeck(prompt);
  if(deckPlan)return generateAIDeck(prompt,deckPlan,signal,progress);
  if(typeof datasetFiles!=='undefined'&&[...datasetFiles.keys()].some(path=>/\.(docx|pptx|txt|md)$/i.test(path))&&/\b(?:pptx?|docx?|word|reports?|reference|uploaded|attached|powerpoint)\b/i.test(prompt)){
@@ -7262,7 +7397,7 @@ function requireAppliedChartDrafts(){
  if(hasFormulaDrafts())throw Error('Apply or discard pending formula edits before sending a chart request.');
  if(hasWorkingDataDraft())throw Error('Apply or discard pending spreadsheet edits before sending a chart request.');
 }
-async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlide=false,deckRequest=false}={}){
+async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlide=false,deckRequest=false,localOnly=false}={}){
  signal?.throwIfAborted();
  const dimensionalColumns=/\b(?:3[ -]?d|three[- ]dimensional) +(?:bars?|columns?|chart)\b/i.test(prompt);
  const decimals=requestedDecimalPlaces(prompt);
@@ -7280,6 +7415,8 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
    const edits=[first,...commands.slice(1).map(parseChartEdit)];
    const unsupported=edits.indexOf(null);
    if(unsupported>=0)throw Error('Could not apply edit '+(unsupported+1)+': “'+commands[unsupported].slice(0,120)+'”. No edits applied.');
+   const conflict=conflictingChartEdit(edits);
+   if(conflict)return 'These instructions conflict. Which setting should I keep? No edits applied.';
    const changes=Object.assign({},...edits.map(edit=>edit.changes));
    const overlays=edits.flatMap(edit=>edit.overlay?[edit.overlay]:[]);
    if(overlays.length){
@@ -7300,6 +7437,7 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
    const pointStyleEdits=edits.flatMap(edit=>edit.pointStyleEdit?[edit.pointStyleEdit]:[]);
    const patch=applyPointStyleEdits(overlayChanges,state,pointStyleEdits);
    if(progress.preview)await progress.preview(patch);
+   if(localOnly)requireCurrentVagueFollowup(signal);
    update(patch);
    return [...new Set(edits.map(edit=>edit.message))].join(' ');
   }
@@ -7335,6 +7473,7 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
  }
  catch(error){
   if(signal?.aborted)throw error;
+  if(localOnly)return 'I couldn’t complete that exact local request. Please check the source or try again.';
   return hostedChartAssistant(prompt,signal,progress,before,false);
  }
  signal?.throwIfAborted();
@@ -7351,6 +7490,7 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
   if(state.readout?.enabled)patch.readout={...state.readout,enabled:false};
  }
  if(progress.preview)await progress.preview(patch);
+ if(localOnly)requireCurrentVagueFollowup(signal);
  update(patch);
  return presentLocalChart(explainCreatedChart(state,chart.source==='User-provided data'),layout);
 }
@@ -8545,7 +8685,7 @@ for(const [value,label] of InfographicStudio.presets)$('slideLayout').add(new Op
 
 // Clear transient selections and undo history when starting a clean workspace.
 function resetWorkingProject(nextChatId=newAIChatId()){
- clearAIContextChoices();
+ clearAIContextChoices();clearVagueFollowup();
  $('prompt').value='';$('floatingPrompt').value='';
  aiChatId=nextChatId;aiChartDismissed=false;
  setAIImage(null);

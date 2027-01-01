@@ -29,7 +29,7 @@ const env=vm.createContext({
  freshStudioProject:()=>initial,applyState:p=>{env.state=p;reset++},update:p=>{env.state={...env.state,...p}},
  setAIImage:image=>{env.aiImage=image},hasWorkingDataDraft:()=>false,hasFormulaDrafts:()=>false,
  notice(){},renderSlideStrip(){},selectStudioSection(){},invalidateLinkedMetricScope(){},filterTemplateLibrary(){},renderTemplateLibrary(){},
- noteAIContextRoute(){},clearAIContextChoices(){scopeClears++},setChatOpen(){},stopPlayback(){},pauseMotion(){},fitAIPrompt(){},updateAIDatasetStatus(){},
+ noteAIContextRoute(){},clearAIContextChoices(){scopeClears++},clearVagueFollowup(){},setChatOpen(){},stopPlayback(){},pauseMotion(){},fitAIPrompt(){},updateAIDatasetStatus(){},
  renderAIConversation(){draws++},renderAIChart(){},persistStudioRecovery(){},
  archiveAIChat(){archives++;return true},newAIChatId:()=>String(++ids),
  openDeckProject:p=>{env.state=p},chatMessage:(role,message)=>env.chatHistory.push({role,message}),
