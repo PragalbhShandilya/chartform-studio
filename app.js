@@ -6031,7 +6031,7 @@ function parseDatasetPrompt(prompt){
  const request=prompt.match(/^(?:chart |plot |show )?(compare\s+)?(sum|total|average|avg|count|min|max)\s*(.*?)\s+by\s+(.+?)\s*[.!]?$/i);
  if(!request)return null;
  const [,comparison,action,rawMeasure,remainder]=request;
- let tail=remainder,limit;
+ let tail=remainder,limit=null;
  const top=tail.match(/\s+top\s+(\d+)$/i);
  if(top){limit=Number(top[1]);tail=tail.slice(0,top.index);if(limit<1||limit>500)throw Error('Choose a top count from 1 to 500.')}
  const key=tail.match(/\s+join(?:ing)?\s+on\s+(.+)$/i);

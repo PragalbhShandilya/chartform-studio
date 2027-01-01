@@ -76,6 +76,17 @@ async function load(send,path,text){await send('load',{path,file:{name:path,size
  const app=fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
  const parser=app.slice(app.indexOf('function unquoteColumn('),app.indexOf('function datasetRevisionAppearance('));
  const parsed=vm.runInNewContext(parser+'parseDatasetPrompt("compare sum Amount by Region joining on Site")',{chartTypes:['bar']});
+ assert.equal(parsed.limit,null,'typed unlimited requests retain a canonical no-limit witness');
+ const oldUndefined={...parsed,limit:undefined};
+ assert.deepEqual(await regional('query',{request:oldUndefined}),await regional('query',{request:parsed}));
+ const noLimit=vm.runInNewContext(parser+'parseDatasetPrompt("sum Amount by Site")',{chartTypes:['bar']});
+ assert.equal(JSON.parse(JSON.stringify(noLimit)).limit,null);
+ const explicit=vm.runInNewContext(parser+'parseDatasetPrompt("sum Amount by Site top 2")',{chartTypes:['bar']});
+ assert.equal(explicit.limit,2);
+ const full=await regional('query',{request:{...noLimit,tableSources:[{path:'actual.csv',table:0}]}});
+ assert.deepEqual(full,await regional('query',{request:{...noLimit,limit:undefined,tableSources:[{path:'actual.csv',table:0}]}}));
+ const limited=await regional('query',{request:{...explicit,tableSources:[{path:'actual.csv',table:0}]}});
+ assert.equal(limited.rows.length,2);assert.equal(limited.omitted,2);assert.equal(full.rows.length,4);
  const joined=await regional('query',{request:parsed});
  assert.deepEqual(joined.rows,[['East',null,50],['North',100,120],['West',40,null]]);
  assert.deepEqual([joined.audit.inputRows,joined.audit.usedRows,joined.audit.unmatched],[7,6,1]);
