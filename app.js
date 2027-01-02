@@ -1244,6 +1244,17 @@ const InfographicStudio=(()=>{
      const shallow=['line','step','area'].includes(b.chartType)&&!mini.xTitle&&!mini.dataLabels;
      mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*820/chartWidth,shallow?230:340,760,480));
     }
+    // A dense, image-recreated portrait ranking needs the panel's tall
+    // physical plotting area, not a letterboxed landscape chart. This is a
+    // transient render-only adaptation; ordinary Slides and edited framed
+    // layouts keep their own saved geometry.
+    if(doc.format==='portrait'&&project.source==='Recreated from a chart image'&&project.referenceImage&&
+       b.chartType==='horizontal'&&mini.rows.length>12&&mini.rows.length<=60&&!positioned&&
+       !placedLegend&&availableHeight>chartWidth*1.35){
+     mini._referenceTallPanel=true;
+     mini._fluidPanel=true;
+     mini._panelChartHeight=Math.round(clamp(cropTop+availableHeight*790/chartWidth,760,2400,760));
+    }
     let chart=renderChart(mini,markBuild&&animated,markBuild?progress:null);
     if(b.chartOptions?.categoryOrder||order.length!==project.rows.length){
      chart=chart.replace(/data-chart-row="(\d+)"/g,(attribute,index)=>order[index]===undefined?attribute:'data-chart-row="'+order[index]+'"');
@@ -3412,7 +3423,7 @@ function presentationLayout(project){
 }
 function chartCanvasHeight(project){
  if(project[widescreenPlot])return 820*9/16;
- const panelHeight=proportionSetting(project._panelChartHeight,230,760);
+ const panelHeight=proportionSetting(project._panelChartHeight,230,project._referenceTallPanel===true&&project._panelWidth&&project.type==='horizontal'?2400:760);
  if(panelHeight!==undefined)return panelHeight;
  if(project.projectKind==='slide'&&!project._panelWidth){
   return 820*9/16-(project.showBases?72:0)-(project.comparisonAnnotation!=null?ChartformComparisonAnnotationUI.bandHeight:0)
@@ -3621,7 +3632,7 @@ function chartPlotBounds(project,legend,xTitle,yTitle){
  if(project.type==='horizontal'&&project.showYAxis!==false){
   const size=chartTickSize(project),padding=yTitle?52:30;
   const limit=bounds&&(position==='left'||position==='right')?270:416;
-  for(const i of categoryTickIndices(project.rows.length,project.aiComposition?60:12)){
+  for(const i of categoryTickIndices(project.rows.length,project.aiComposition||project._referenceTallPanel?60:12)){
    const name=String(project.rows[i][0]);
    left=Math.max(left,Math.min(limit,padding+rankedLabelWidth(name,project,size)));
   }

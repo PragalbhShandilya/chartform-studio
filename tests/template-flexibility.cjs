@@ -46,6 +46,42 @@ vm.runInContext([
 
 const { initial, chartProjects } = vm.runInContext('({initial, chartProjects:templateEntries.map(projectFromTemplate)})', context);
 const infographicProjects = InfographicStudio.galleryPresets.map(([id]) => InfographicStudio.example(id, initial));
+
+// Dense vertical image rankings stay editable, and the nested horizontal chart
+// uses its actual panel aspect instead of hiding rows/labels in a letterbox.
+// Synthetic labels and values only; reference benchmark images stay outside git.
+{
+ const rows=Array.from({length:39},(_,i)=>['Company '+String(i+1).padStart(2,'0'),39-i+.25]);
+ const ranking={...initial,source:'Recreated from a chart image',referenceImage:'data:image/png;base64,dGVzdA==',
+  projectKind:'infographic',title:'Dense reference',headers:['Company','Market cap'],rows,
+  type:'horizontal',background:'#ffffff',color:'#031735',motion:'none',legend:false,markers:[],overlays:[],
+  infographic:{format:'portrait',blocks:[{id:'dense-reference-chart',kind:'chart',title:'',chartType:'horizontal',
+   x:224,y:105,width:372,height:900,series:1,color:'#031735',fill:'#ffffff',transparentBackground:true,
+   chartOptions:{dataLabels:true,dataLabelSize:'20',dataLabelPosition:'outsideEnd',axisLabelSize:22,valueMin:0,valueMax:50,xTitle:'USD billions',legend:false}}]}};
+ const sourceBefore=JSON.stringify(ranking);
+ function measure(project){
+  const markup=context.svg(-1,project,false,null,true);
+  const box=markup.match(/<svg[^>]+viewBox="20 84 790 (\d+)"/);
+  assert.ok(box,'nested chart viewBox');
+  return {height:Number(box[1]),categories:(markup.match(/data-chart-edit="yAxis"[^>]*>\s*<title>Company /g)||[]).length,
+   values:(markup.match(/class="data-label"/g)||[]).length,
+   marks:(markup.match(/data-chart-row="\d+"/g)||[]).length,markup};
+ }
+ const dense=measure(ranking);
+ assert.ok(dense.height>1700&&dense.height<=2400,dense.height);
+ assert.equal(dense.categories,rows.length);
+ assert.equal(dense.values,rows.length);
+ assert.equal(dense.marks,rows.length);
+ const changed=measure({...ranking,rows:rows.map((r,i)=>i?r:[r[0],44.25])});
+ assert.notEqual(changed.markup,dense.markup);
+ assert.equal(JSON.stringify(ranking),sourceBefore,'rendering does not edit the source project');
+ const ordinary=measure({...ranking,source:'User draft',referenceImage:''});
+ assert.ok(ordinary.height<760,'ordinary infographic panel retains previous geometry');
+ const slide=context.svg(-1,{...ranking,infographic:null,projectKind:'slide',referenceImage:''},false,null,true);
+ assert.doesNotMatch(slide,/viewBox="0 0 820 \d{4}"/,'ordinary slide never uses the tall reference height');
+ console.log('Dense image ranking fills the portrait panel with 39 editable categories, marks and values; ordinary layouts unchanged.');
+}
+
 const editColor = '#d139b7';
 const overlayColor = '#185fc9';
 const geometryAttributes = /\b(?:d|points|x|y|cx|cy|r|rx|ry|width|height|transform|viewBox|data-plot)="([^"]*)"/g;
