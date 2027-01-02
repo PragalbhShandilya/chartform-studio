@@ -1438,3 +1438,21 @@ body :is(#introForm,#finishForm,#aiForm,#floatingPromptForm,#promptForm,#showCom
 #elementMotionList li details :is(input,select){width:100%;padding:6px;min-width:0}
 #elementMotionList li[draggable=true]{cursor:grab}
 #elementMotionList li:has(input[type=checkbox]:checked){border-left:3px solid #80cdaa}
+#studioView #dataTools[hidden],#studioView .summary-comparison-panel[hidden]{display:none!important}
+#chatPanel .requested-data-action{align-self:flex-start;margin:6px 16px 12px;border-radius:16px;padding:10px 16px}
+
+
+.voice-launch{width:100%;margin-top:8px;min-height:40px}
+.voice-turn{position:fixed;z-index:10005;right:16px;top:80px;width:min(318px,calc(100vw - 32px));max-height:calc(100dvh - 104px);overflow:auto;box-sizing:border-box;padding:16px;color:#f6f7fa;background:#18191f;border:1px solid #ffffff25;border-radius:18px;box-shadow:0 12px 48px #0006;font:14px/1.4 system-ui;text-align:left}
+.voice-turn header,.voice-turn label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.voice-turn header{margin-bottom:14px}.voice-turn header strong{font-size:16px}
+.voice-turn p{font-size:13px;color:#c2c6d1;margin:10px 0}
+.voice-turn button,.voice-turn select{min-height:40px;max-width:100%;border-radius:10px}
+.voice-turn [data-go]{width:100%;background:#e4dcff;color:#191824;font-weight:600}
+.voice-turn [role=status]{color:#fff;margin-bottom:0}
+.voice-turn[data-phase=listening] [role=status]:before,.voice-turn[data-phase=speaking] [role=status]:before{content:'';display:inline-block;border-radius:50%;background:#bda8ff;width:9px;height:9px;margin-right:7px;animation:voicepulse 1s ease-in-out infinite alternate}
+@keyframes voicepulse{to{opacity:.35;transform:scale(.72)}}
+.voice-turn:is([data-phase=waiting],[data-phase=listening],[data-phase=speaking],[data-phase=transcribing]) :is(label,p:not([role=status])){display:none}
+.voice-turn[data-phase=waiting] [data-go],.voice-turn[data-phase=speaking] [data-go]{display:none}
+@media(prefers-reduced-motion:reduce){.voice-turn [role=status]:before{animation:none!important}}
+@media(max-width:760px){.voice-turn{top:8px;right:8px;width:calc(100vw - 16px);max-height:55dvh}.voice-turn[data-phase=waiting] [role=status]{display:none}.voice-turn[data-phase=waiting] header{margin:0}}

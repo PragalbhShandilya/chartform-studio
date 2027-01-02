@@ -54,7 +54,7 @@ async function run(){
  const readiness=(config,identity='fixture')=>worker.fetch(new Request(origin+'/api/status',{headers:{'oai-authenticated-user-id':identity}}),config);
  async function checkReadiness(config,identity,shown,ready=true){
   const r=await readiness(config,identity);assert.equal(r.status,200);
-  assert.deepEqual(await r.json(),{ready});
+  assert.deepEqual(await r.json(),{ready,transcriptionReady:ready});
   assert.equal(r.headers.get('X-Chartform-Native-Draft'),shown?'1':null);
  }
  for(const mode of [undefined,'','off','unknown','ENABLED',' enabled ']){

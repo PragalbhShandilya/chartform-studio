@@ -2263,7 +2263,7 @@ function renderDataSummary(){
 $('downloadSummary').onclick=()=>{
  const header=['Series','Count','Missing','Mean','Minimum','Q1','Median','Q3','Maximum','Sample SD'];
  const rows=chartDataSummary().map(item=>[item.name,...summaryColumns.map(key=>item[key]===null?'':Number.isFinite(item[key])?item[key]:'Out of range')]);
- const csv=[header,...rows].map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join('\r\n');
+ const csv=spreadsheetCsv(header,rows);
  download(csv,'text/csv;charset=utf-8','csv','data-summary');
 };
 function valuesWithContributingCounts(headers, rows, audit){
@@ -2483,7 +2483,7 @@ function render(){
  renderSlideStrip();
  syncInfographicControls();
  renderAnalysisDetails();
- renderDataSummary();
+
  for(const k of [...chartTextFields,...styleKeys.filter(key=>!['color','seriesColors'].includes(key))]){if(typeof state[k]==='boolean')$(k).checked=state[k];else if($(k).value!==String(state[k]??''))$(k).value=state[k]??''}
  if(sheetRows!==state.rows||sheetHeaders!==state.headers){
   $('csv').value=csvText();
@@ -6897,6 +6897,7 @@ function captureAIRequestContext(request,key){
  const owner=aiContextOwner();
  const host=$(key==='ai'?'aiForm':'promptForm'),followup=takeVagueFollowup(owner,host);
  aiContextRequestScopes.set(request.signal,Object.freeze({owner,host,followup}));
+ globalThis.ChartformVoiceConversation?.bind(request,host);
 }
 function currentAIRequestContext(signal,context){return !signal?.aborted&&assistantRequest?.signal===signal&&sameAIContextOwner(context.owner,aiContextOwner())&&context.host.isConnected&&!context.host.closest('[hidden],[inert]')}
 function requireCurrentAIResponse(signal){signal?.throwIfAborted?.();const context=aiContextRequestScopes.get(signal);if(context&&!currentAIRequestContext(signal,context))throw Object.assign(Error('AI response context changed. No changes were made.'),{name:'ContextCancelled'})}
@@ -7601,7 +7602,63 @@ function applyMonthlyAnnotation(plan,project,signal){
   return reply;
  }finally{host.remove();}
 }
+// Surface just the requested operation. Move its real button so trusted
+// user gestures, file selection, source checks and approvals stay intact.
+const studioDataActions=[
+ [/^(?:build|make|create) (?:an? )?excel (?:mini )?report$/,'openExcelMiniReport'],
+ [/^refresh (?:my |the )?excel (?:mini )?report$/,'openExcelMiniReportRefresh'],
+ [/^(?:make |build |create )?(?:a )?grouped (?:csv(?: chart)?|chart from csv)$/,'openLongPivot'],
+ [/^(?:make |build |create )?(?:two|2) (?:csv charts|charts from csv)$/,'openWideReport'],
+ [/^(?:check |review |verify )?(?:the )?world bank(?: source| data)?$/,'openKnownWorldBank'],
+ [/^(?:check |review |verify )?(?:the )?linked metric$/,'openLinkedMetric'],
+ [/^(?:check |review |verify )?(?:the )?calculated excel(?: file| workbook)?$/,'openCalculatedXlsx'],
+ [/^(?:check |review |verify )?quantity (?:×|x|times|\*) (?:unit )?price$/,'openQuantityPriceReview'],
+ [/^(?:make|create|build) (?:a )?quantity (?:×|x|times|\*) (?:unit )?price chart$/,'openQuantityPriceChart'],
+ [/^(?:check |review |verify )?same[ -]unit ratio$/,'openSameUnitRatioReview'],
+ [/^(?:make|create|build) (?:a )?(?:raw |same[ -]unit )?ratio chart$/,'openSameUnitRatioChart'],
+ [/^refresh (?:the |this )?(?:chart |data )?from (?:the |my )?dataset$/,'openSourceRefresh'],
+ [/^refresh calculated chart$/,'openCalculatedRefresh'],[/^refresh two wide charts$/,'openWideRefresh'],[/^refresh grouped chart$/,'openLongPivotRefresh'],[/^refresh two grouped charts$/,'openLongPivotBatch']
+];
+let restoreDataAction=null;
+function studioDataAction(input){
+ restoreDataAction?.();
+ const q=input.toLowerCase().trim().replace(/[.!?]+$/,'').replace(/^(please |can you |could you )/,'');
+ const id=studioDataActions.find(([pattern])=>pattern.test(q))?.[1];
+ if(!id)return null;
+ const action=$(id);
+ if(!action||action.disabled||action.hidden)return 'That workflow needs a compatible chart and its original source.';
+ const placeholder=document.createComment('Studio data action'),parent=action.parentElement;
+ const original=action.textContent,label=action.getAttribute('aria-label')||original;
+ parent.insertBefore(placeholder,action);action.textContent=label;
+ $('promptForm').before(action);action.classList.add('requested-data-action');
+ restoreDataAction=()=>{action.classList.remove('requested-data-action');action.textContent=original;placeholder.replaceWith(action);restoreDataAction=null};
+ return 'Choose “'+label+'” to check the source before making changes.'
+}
+
 async function assistant(prompt,signal,progress=()=>{},newSlide=aiSlideDestination(prompt)){
+ signal?.throwIfAborted();
+ if(typeof studioDataAction==='function'&&location.hash==='#studio'){
+  const action=studioDataAction(prompt);if(action)return action
+ }
+ if(!newSlide&&typeof chartDataQuestion==='function'&&!isBlankAIConversation()&&!editingInfoChart){
+  const q=prompt.trim().replace(/[!.?]+$/,'');
+  if(/^(?:download|export) (?:the )?(?:data )?(?:summary|comparison)(?: as)? csv$/i.test(q)){
+   if(hasWorkingDataDraft())return 'Apply or discard the draft before downloading.';
+   if(/summary/i.test(q))$('downloadSummary').click();
+   else{
+    const rows=[],previous=chatHistory.at(-3);
+    if(previous?.role==='user')chartDataQuestion(previous.message,state,rows);
+    if(!rows.length)return 'Compare two labels first, then ask for a comparison CSV.';
+    const csv=spreadsheetCsv(['Series','From label','From','To label','To','Change','Change unit','Relative change (%)'],rows);
+    download(csv,'text/csv;charset=utf-8','csv','point-comparison');
+    return 'I requested a comparison CSV for '+rows[0][1]+' and '+rows[0][3]+' using current values.'
+   }
+   return 'I requested the CSV download.'
+  }
+  const answer=chartDataQuestion(prompt,state);
+  if(answer)return hasWorkingDataDraft()?'Apply the pending grid changes first so I use the right numbers.':answer;
+ }
+
  signal?.throwIfAborted();
  // A question cannot write to a slide. Only an explicit request for an
  // editable annotation uses the existing overlay placement and undo path.
@@ -10098,7 +10155,7 @@ $('aiForm').onsubmit=async event=>{
  setAIRequestActive(true);$('aiStatus').textContent='';const historyBefore={history:chatHistory.slice(),older:olderAIConversation};chatMessage('user',prompt);
  const pending=chatHistory.at(-1);
  renderAIConversation();setAITaskProgress(!attachment&&isQuickReply(prompt)?'Replying':'Processing request');
- const request=new AbortController();assistantRequest=request;captureAIRequestContext(request,'ai');const before=state;
+ const request=new AbortController();assistantRequest=request;captureAIRequestContext(request,'ai');let voiceReply;const before=state;
  if(aiUndoChart)aiUndoChart.disabled=true;
  if(aiRedoChart)aiRedoChart.disabled=true;
  let research,checks;
@@ -10111,7 +10168,7 @@ $('aiForm').onsubmit=async event=>{
   request.signal.throwIfAborted();
   const reply=attachment&&monthlyAnnotationIntent(prompt)?'Remove the image attachment and open the existing monthly chart first. No annotation was applied.':attachment&&typeof chartCagrAnswer==='function'&&chartCagrAnswer(prompt,null)?'Remove the image attachment and choose the exact current chart for a local CAGR. No CAGR was calculated.':attachment&&ChartformTwoSourceReconcile.requested(prompt)?'Local file reconciliation is no longer available. No data was sent to AI.':attachment&&ChartformUnitScaleIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local unit scale. No chart changes were made.':attachment&&ChartformRatioIntent.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local ratio. No chart changes were made.':attachment&&ChartformExplicitAggregate.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the exact current chart for a local aggregate. No aggregate was calculated.':attachment&&ChartformExplicitFilter.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit filter. No changes were applied.':attachment&&ChartformExplicitSort.intent(prompt,state.headers).kind!=='other'?'Remove the image attachment and choose the existing current chart for an explicit sort. No changes were applied.':attachment?await recreateChartImage(prompt,attachment,request.signal,newSlide):await assistant(prompt,request.signal,progress,newSlide);
   if(state!==before){aiHasResult=true;aiChartDismissed=false;}
-  chatMessage('assistant',reply,true,research,checks);
+  chatMessage('assistant',reply,true,research,checks);voiceReply=reply;
   if(attachment&&aiImage===attachment&&state!==before)setAIImage(null);
   $('aiStatus').textContent='';
  }
@@ -10124,7 +10181,7 @@ $('aiForm').onsubmit=async event=>{
    chatMessage('assistant',error.message);
   }
  }
- finally{assistantRequest=null;setAITaskProgress('');setAIRequestActive(false);renderAIConversation();renderAIChart();archiveAIChat();}
+ finally{assistantRequest=null;setAITaskProgress('');setAIRequestActive(false);renderAIConversation();renderAIChart();archiveAIChat();globalThis.ChartformVoiceConversation?.complete(request,voiceReply);}
 };
 // Let multiline prompts grow without expanding past the chat viewport.
 function fitAIPrompt(){
@@ -10249,7 +10306,7 @@ $('promptForm').onsubmit=async e=>{
  input.value='';
  resizeStudioChatPrompt();
  const request=new AbortController();
- assistantRequest=request;captureAIRequestContext(request,'studio');
+ assistantRequest=request;captureAIRequestContext(request,'studio');let voiceReply;
  const stop=$('cancelRequest');
  if(document.activeElement===button)input.focus({preventScroll:true});
  stop.hidden=false;
@@ -10264,7 +10321,8 @@ $('promptForm').onsubmit=async e=>{
  setStudioChatProgress(isQuickReply(prompt)?'Replying':'Processing request');
  try{
   progress.preview=patch=>previewStudioEdits(patch,request.signal,progress);
-  chatMessage('assistant',await assistant(prompt,request.signal,progress),true,research,checks);
+  voiceReply=await assistant(prompt,request.signal,progress);
+  chatMessage('assistant',voiceReply,true,research,checks);
   if(fromIntro)setChatOpen(false);
  }catch(error){
   if(request.signal.aborted||error.name==='ContextCancelled'){
@@ -10282,6 +10340,7 @@ $('promptForm').onsubmit=async e=>{
   stop.hidden=true;
   button.hidden=false;
   button.disabled=false;
+  globalThis.ChartformVoiceConversation?.complete(request,voiceReply);
   if(!$('studioView').hidden&&!chatOpen&&fromIntro)$('preview').focus({preventScroll:true});
  }
 };
@@ -10322,6 +10381,7 @@ function placeStudioVoiceHost(open){
  }
 }
 function setChatOpen(open,restoreFocus=false){
+ if(!open)restoreDataAction?.();
  if(chatOpen!==open||!open)globalThis.ChartformConversationLocalSpeech?.cancel('studio');
  if(chatOpen===open)return;
  if(!open&&($('chatLog').querySelector('section.cfScopeReview')||$('chatPanel').querySelector('section.cfScopeInline')))assistantRequest?.abort();
@@ -10405,7 +10465,7 @@ function focusDataEditorHeading(id){
  try{heading.focus({preventScroll:true});heading.scrollIntoView({block:'start',behavior:'instant'})}
  finally{heading.style.scrollMarginTop=prior}
 }
-$('jumpDataTools').onclick=()=>focusDataEditorHeading('dataToolsHeading');
+
 $('backToDataGrid').onclick=()=>focusDataEditorHeading('dataHeading');
 document.querySelectorAll('[data-workspace]').forEach(button=>button.onclick=()=>{
  const target=button.dataset.workspace;
@@ -12442,7 +12502,7 @@ function renderCommandView(project){
 function canCompareSeries(p){
  return !rehearsal&&commandRoute()&&p&&slideDeck[showing]?.project===p&&!slideDeck[showing].roomId&&!nativeSummaryProject(p)&&
   ['line','bar'].includes(p.type)&&!p.infographic&&!p.queryAudit&&!p.link&&p.labelColumn===0&&p.comparisonScale==='values'&&
-  Array.isArray(p.headers)&&p.headers.length>2&&p.headers.length<=13&&p.headers.every(h=>typeof h==='string'&&h.trim())&&
+  Array.isArray(p.headers)&&p.headers.length>=2&&p.headers.length<=13&&p.headers.every(h=>typeof h==='string'&&h.trim())&&
   Array.isArray(p.rows)&&p.rows.length>0&&p.rows.length<=100&&p.rows.every(r=>Array.isArray(r)&&r.length===p.headers.length&&typeof r[0]==='string'&&r.slice(1).every(Number.isFinite));
 }
 // Answers stay on this screen. Never add private answers to the audience
@@ -12511,6 +12571,8 @@ $('showCommandForm').onsubmit=event=>{
  if(survey&&/^csat \(%\)$/i.test(view.yTitle)&&['Month','Year'].includes(view.headers[0])){
   session.topic=null;presenterAverage(session,command,survey);return
  }
+ const stats=chartDataQuestion(command,view);
+ if(stats){session.topic=null;presenterReply(session,command,stats);return}
  const local=ChartformPresenterChartCommand.answer(view,command,session.topic?.survey?null:session.topic);
  session.topic=local?.context||null;
  if(local){presenterReply(session,command,local.text);return}
@@ -14301,7 +14363,7 @@ $('downloadPointComparison').onclick=()=>{
   const i=index+1,result=chartPointComparison(from[i],to[i],scale);
   return [project.headers[i],result.from??'',result.to??'',result.difference??'',result.relative??''];
  });
- const csv=[headers,...rows].map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join('\r\n');
+ const csv=spreadsheetCsv(headers,rows);
  download(csv,'text/csv;charset=utf-8','csv','point-comparison');
 };
 function pinReference(){
@@ -20049,13 +20111,31 @@ function paintSlideGroup(){
  document.addEventListener('keydown',e=>{if(e.key==='Escape')requestAnimationFrame(sync)});
 })();
 
-// Voice only fills the ordinary existing conversation draft; it never sends it.
+// Ordinary dictation is draft-only. Conversation mode has its own explicit start.
 document.addEventListener('DOMContentLoaded',()=>{
  const speech=globalThis.ChartformConversationLocalSpeech;if(!speech)return;
  const scope=()=>[location.hash,aiChatId,activeSlide,state];
  speech.mount({key:'ai',host:$('aiConversationVoiceHost'),input:$('aiPrompt'),scope,current:()=>location.hash==='#ai'&&!$('aiView').hidden&&!assistantRequest&&!$('deckShow').open});
  placeStudioVoiceHost(chatOpen);
  speech.mount({key:'studio',host:$('studioConversationVoiceHost'),input:$('prompt'),alternateInput:$('floatingPrompt'),scope:()=>[...scope(),chatOpen],current:()=>location.hash==='#studio'&&!$('studioView').hidden&&!assistantRequest&&!$('deckShow').open&&(chatOpen?!$('chatPanel').hidden&&!$('chatPanel').inert:!$('floatingPromptForm').inert&&$('floatingPromptForm').getClientRects().length>0)});
+ const conversation=globalThis.ChartformVoiceConversation;
+ for(const key of ['ai','studio']){
+  const view=$(key+'View'),host=$(key+'ConversationVoiceHost').querySelector('.conversation-voice-popover');
+  conversation?.mount({key,host,owner:scope,busy:()=>!!assistantRequest||key==='ai'&&!!(aiImage||aiImageLoading),
+   valid:()=>location.hash==='#'+key&&!view.hidden&&!$('deckShow').open&&(key!=='studio'||chatOpen),
+   openChat(){
+    speech.cancelAll();
+    if(key==='studio'&&!chatOpen){
+     const draft=$('floatingPrompt');
+     if(draft.value&&!$('prompt').value){$('prompt').value=draft.value;draft.value=''}
+     setChatOpen(true);resizeStudioChatPrompt();
+    }
+   }});
+ }
+ conversation?.mount({key:'presenter',host:$('showVoicePanel').querySelector('.presenter-voice'),
+  owner:()=>[location.hash,showCommandSession,showing],busy:()=>!!assistantRequest,
+  valid:()=>$('deckShow').open&&!$('showCommandPanel').hidden&&!!showCommandSession&&commandScopeCurrent(showCommandSession),
+  openChat:()=>clearShowVoice()});
  // Homepage dictation is the same private draft-only component. The existing
  // submit handlers still own explicit navigation and any hosted AI request.
  for(const key of ['intro','finish']){

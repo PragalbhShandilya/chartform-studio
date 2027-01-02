@@ -57,7 +57,7 @@ try{
  const unreadRequest=new Request('https://synthetic.invalid/api/chart',{method:'POST',body:JSON.stringify({...scoped,prompt:'List columns in forecast.xlsx'})});
  assert.equal((await worker.fetch(unreadRequest,env)).status,401);assert.equal(unreadRequest.bodyUsed,false);
  assert.deepEqual(captures,[],'Missing or malformed identity must never reach the provider or metadata handler');
- const status=await authRequest('/api/status',undefined,'synthetic-only','GET');assert.equal(status.status,200);assert.deepEqual(await status.json(),{ready:true});
+ const status=await authRequest('/api/status',undefined,'synthetic-only','GET');assert.equal(status.status,200);assert.deepEqual(await status.json(),{ready:true,transcriptionReady:true});
  // Rejected requests did not consume any signed-in rate budget. Existing
  // origin and body length checks remain ahead of provider execution.
  const otherOrigin=await worker.fetch(new Request('https://synthetic.invalid/api/chart',{method:'POST',headers:{origin:'https://elsewhere.invalid','oai-authenticated-user-id':'synthetic-only'},body:JSON.stringify(scoped)}),env);assert.equal(otherOrigin.status,403);

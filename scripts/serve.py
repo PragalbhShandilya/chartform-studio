@@ -134,6 +134,8 @@ ASSETS = {
             "presenter-permetric-schema.js",
             "presenter-source-preflight-ui.js",
             "conversation-local-speech-ui.js",
+            "voice-session.js",
+            "voice-conversation.js",
             "variance-bridge.js",
             "variance-bridge-ui.js",
             "variance-waterfall.js",

@@ -632,3 +632,40 @@ function chartTakeaway(p){
  return {message:name+' ranged from '+format(min)+' ('+labels[lo]+') to '+format(max)+' ('+labels[hi]+').',callout:'Highest '+name+' · '+labels[hi],index:hi}
 }
 if(typeof module!=='undefined')module.exports.chartTakeaway=chartTakeaway;
+
+// Studio and Presenter share the same descriptive statistics as the editor.
+// Resolve complete label pairs rather than guessing a row from a date fragment.
+function chartDataQuestion(input,p,comparisonRows){
+ if(!p?.headers?.length||!p.rows?.length||p.complete===false||p.rowCount>p.rows.length||p.labelColumn!==0||p.infographic||typeof input!=='string')return null;
+ if(p.headers.length<2||!Array.isArray(p.rows)||!p.rows.every(row=>Array.isArray(row)&&row.length===p.headers.length&&row.slice(1).every(n=>n===null||Number.isFinite(n))))return null;
+ const clean=x=>String(x).toLowerCase().trim().replace(/[’‘]/g,"'").replace(/\s+/g,' ');
+ const q=clean(input).replace(/[?.!]+$/,'').replace(/^(?:please |can you |could you )/,'').replace(/^(?:what(?:'s| is| was| are)|show me|tell me|calculate|give me|find) (?:the )?/,'');
+ const cols=p.headers.slice(1),format=x=>x===null?'not available':Number.isFinite(x)?Number(x.toPrecision(8)).toString():'out of range';
+ const fields={count:'count',missing:'missing','missing values':'missing',mean:'mean',average:'mean',minimum:'min',min:'min',q1:'q1','first quartile':'q1',median:'median',q3:'q3','third quartile':'q3',maximum:'max',max:'max','sample sd':'sd','sample standard deviation':'sd','standard deviation':'sd'};
+ const all=/^(?:data summary|summary statistics|descriptive statistics|summarize (?:the |this )?(?:chart )?data|summarise (?:the |this )?data)$/.test(q);
+ const field=Object.keys(fields).find(f=>q===f||cols.some(c=>[f+' of '+clean(c),f+' for '+clean(c),f+' '+clean(c),clean(c)+' '+f].includes(q)));
+ if(all||field){
+  const chosen=cols.map((c,j)=>({c,j})).filter(({c})=>all||q===field||[field+' of '+clean(c),field+' for '+clean(c),field+' '+clean(c),clean(c)+' '+field].includes(q));
+  if(chosen.length>12)return 'Which single column should I summarize?';
+  return chosen.map(({c,j})=>{
+   const r=chartSeriesStatistics(p.rows.map(row=>row[j+1]));
+   return c+' · '+(all?'Count '+r.count+', missing '+r.missing+', mean '+format(r.mean)+', median '+format(r.median)+', range '+format(r.min)+' to '+format(r.max)+', Q1 '+format(r.q1)+', Q3 '+format(r.q3)+', sample SD '+format(r.sd):field+' '+format(r[fields[field]])+(r.missing?' ('+r.missing+' missing)':''))
+  }).join('\n')
+ }
+ const match=q.match(/^(?:compare |(?:percentage |percent |relative )?(?:difference|change) (?:between|from) )(.+?) (?:to|and|vs\.?|versus|with) (.+)$/);
+ if(!match)return null;
+ const resolve=k=>p.rows.filter(r=>clean(r[0])===k);
+ const a=resolve(match[1]),b=resolve(match[2]);
+ if(!a.length||!b.length)return null;
+ if(a.length!==1||b.length!==1)return 'The labels repeat. I need two unique labels to compare.';
+ if(cols.length>12)return 'Choose one series to compare.';
+ return cols.map((name,i)=>{
+  const scale=['fraction','percent'].includes(p.comparisonScale)?p.comparisonScale:/\(%\)$/.test(name)?'percent':'values';
+  const r=chartPointComparison(a[0][i+1],b[0][i+1],scale),suffix=r.rate?'%':'';
+  // A download uses these same labels and values, never an unrelated hidden selection.
+  comparisonRows?.push([name,a[0][0],r.from,b[0][0],r.to,r.difference,r.rate?'percentage points':'values',r.relative]);
+  if(r.from===null||r.to===null||r.difference===null)return name+' · The endpoints are missing or out of range.';
+  return name+' · '+format(r.from)+suffix+' → '+format(r.to)+suffix+', '+(r.difference>0?'+':'')+format(r.difference)+(r.rate?' percentage points':'')+(r.relative===null?' (relative change unavailable)':', '+(r.relative>0?'+':'')+Number(r.relative.toFixed(2))+'% relative change')
+ }).join('\n')
+}
+if(typeof module!=='undefined')module.exports.chartDataQuestion=chartDataQuestion;

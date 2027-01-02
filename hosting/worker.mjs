@@ -39,11 +39,13 @@ async function limitedText(request,limit,strict=false){
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url),path=url.pathname;
  const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
+ if(path==='/api/transcribe')return transcribeVoice(request,env,json);
  if(path==='/api/share')return sharedProject(request,env,json);
  if(path==='/api/status'){
   const owner=hostedAIUser(request);
   if(!owner)return json({error:'Sign in to the Chartform workspace first'},401);
-  const status=json({ready:Boolean(env.OPENAI_API_KEY)});
+  const ready=Boolean(env.OPENAI_API_KEY);
+  const status=json({ready,transcriptionReady:ready});
   if(env.OPENAI_API_KEY&&nativeMeetingAllowed(owner,env))status.headers.set('X-Chartform-Native-Draft','1');
   return status;
  }
@@ -59,9 +61,7 @@ export default {async fetch(request,env,ctx){
   const owner=hostedAIUser(request);
   if(!owner)return json({error:'Sign in to the Chartform workspace first'},401);
   if(nativeDraft&&!nativeMeetingAllowed(owner,env))return json({error:'Native meeting drafts are unavailable.'},403);
-  const now=Date.now(),recent=(requests.get(owner)||[]).filter(time=>now-time<3600000);
-  if(recent.length>=20)return json({error:'Please wait before sending more AI requests'},429);
-  recent.push(now);requests.set(owner,recent);
+  if(!takeAIRequest(owner))return json({error:'Please wait before sending more AI requests'},429);
   try{
    const input=await limitedText(request,nativeDraft?32768:200000,nativeDraft);
    if(!input)return json({error:'Request is too large'},413);
@@ -90,6 +90,72 @@ export default {async fetch(request,env,ctx){
  const asset=assets[path==='/'?'/index.html':path];if(!asset)return new Response('Not found',{status:404});
  return new Response(request.method==='HEAD'?null:asset.content,{headers:{'Content-Type':asset.type+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'}});
 }};
+
+function takeAIRequest(owner){
+ const now=Date.now(),recent=(requests.get(owner)||[]).filter(time=>now-time<3600000);
+ if(recent.length>=20)return false;
+ recent.push(now);requests.set(owner,recent);
+ return true;
+}
+
+// The audio stays request-local and uses the same trusted workspace identity
+// and allowance as chart generation.
+async function transcribeVoice(request,env,json){
+ if(request.method!=='POST')return json({error:'Use POST'},405);
+ if(request.headers.get('origin')!==new URL(request.url).origin||
+    request.headers.get('X-Chartform-Voice')!=='consent')return json({error:'Transcription requires same-origin consent'},403);
+ const owner=hostedAIUser(request);
+ if(!owner)return json({error:'Sign in to the Chartform workspace first'},401);
+ if(!env.OPENAI_API_KEY)return json({error:'Hosted transcription is unavailable'},503);
+ const type=/^audio\/(webm|mp4|ogg)(?:\s*;\s*codecs\s*=\s*(?:"[a-z0-9., _-]+"|[a-z0-9._-]+))?$/i.exec(request.headers.get('content-type')||'');
+ if(!type)return json({error:'Use WebM, MP4 or Ogg audio'},415);
+ const limit=2*1024*1024;
+ if(Number(request.headers.get('content-length'))>limit)return json({error:'Recording exceeds 2 MB'},413);
+ if(!takeAIRequest(owner))return json({error:'Please wait before sending more AI requests'},429);
+ const signal=AbortSignal.any([request.signal,AbortSignal.timeout(12000)]);
+ const reader=request.body?.getReader();
+ if(!reader)return json({error:'Recording is empty'},400);
+ const cancel=()=>{reader.cancel().catch(()=>{});};
+ const chunks=[];
+ let size=0;
+ try{
+  signal.throwIfAborted();
+  signal.addEventListener('abort',cancel,{once:true});
+  while(true){
+   const {done,value}=await reader.read();
+   signal.throwIfAborted();
+   if(done)break;
+   size+=value.byteLength;
+   if(size>limit){cancel();return json({error:'Recording exceeds 2 MB'},413);}
+   chunks.push(value);
+  }
+ }catch{
+  return json({error:'Recording could not be read'},signal.aborted?408:400);
+ }finally{
+  signal.removeEventListener('abort',cancel);
+  reader.releaseLock();
+ }
+ if(!size)return json({error:'Recording is empty'},400);
+ const format=type[1].toLowerCase(),form=new FormData();
+ form.append('file',new Blob(chunks,{type:'audio/'+format}),'recording.'+format);
+ form.append('model','gpt-transcribe');
+ try{
+  const response=await fetch('https://api.openai.com/v1/audio/transcriptions',{
+   method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY},
+   body:form,signal,redirect:'error'
+  });
+  if(response.ok){
+   const payload=await limitedText(response,32768,true);
+   signal.throwIfAborted();
+   const text=payload&&JSON.parse(payload.text)?.text;
+   if(typeof text==='string'&&text.trim()&&text.length<=12000)return json({text:text.trim()});
+  }else{
+   response.body?.cancel().catch(()=>{});
+  }
+ }catch{/* Provider errors may include sensitive details. */}
+ return signal.aborted?json({error:'Transcription was interrupted'},408):
+  json({error:'Recording could not be transcribed'},502);
+}
 
 // Links are capabilities scoped to people who already have access to this Site.
 // Use the platform identity, never an editor name or owner flag supplied by a browser.

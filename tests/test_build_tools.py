@@ -422,8 +422,8 @@ assert.equal((await request('/.env.local')).status, 404);
 assert.equal((await request('/', {method: 'POST'})).status, 405);
 assert.equal((await request('/api/status', {}, {OPENAI_API_KEY: 'test'})).status, 401);
 const signed = {'oai-authenticated-user-id': 'synthetic-owner'};
-assert.deepEqual(await (await request('/api/status', {headers: signed})).json(), {ready: false});
-assert.deepEqual(await (await request('/api/status', {headers: signed}, {OPENAI_API_KEY: 'test'})).json(), {ready: true});
+assert.deepEqual(await (await request('/api/status', {headers: signed})).json(), {ready: false, transcriptionReady: false});
+assert.deepEqual(await (await request('/api/status', {headers: signed}, {OPENAI_API_KEY: 'test'})).json(), {ready: true, transcriptionReady: true});
 assert.equal((await request('/api/chart')).status, 405);
 assert.equal((await request('/api/chart', {
     method: 'POST', headers: {origin: 'https://elsewhere.example'}, body: '{}',

@@ -94,6 +94,8 @@ function answer(p,input,last=null){
  if(rr.length>2||cc.length>2||rr.length===2&&cc.length===2)return null;
  if(!q&&!rr.length&&!cc.length)return null;
  if(!cc.length)return clarify('Which series should I use — '+series.join(', ')+'?');
+ // A common annual metric can be compared across years. Never subtract unrelated columns.
+ if(cc.length===2&&(!metric.trim()||cc[0]===cc[1]||!cc.every(i=>/^\d{4}$/.test(series[i-1]))))return clarify('I need two distinct years for the same metric and unit.');
  const col=cc[0],suffix=series.length>1?' in '+series[col-1]:'';
  const compare=(a,b,start,end)=>{
   const diff=b-a,amount=Math.abs(diff);
