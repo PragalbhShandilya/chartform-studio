@@ -1,11 +1,15 @@
 """Build the Chartform hosting Worker and its embedded browser assets."""
 
 import argparse
+import base64
+import hashlib
+import gzip
 import json
 import re
 import shutil
 from pathlib import Path
 
+from pdf_vendor import pdf_vendor_assets
 from version_assets import ROOT, versioned_assets, versioned_metric_worker, versioned_formula_review, versioned_audience_html, versioned_linked_metric, versioned_remote_html
 
 CLIENT_ASSETS = (
@@ -18,6 +22,7 @@ CLIENT_ASSETS = (
     "pptx-import.js",
     "pptx-deck-import.js",
     "pdf-deck-import.js",
+    "pdfjs-deck-import.mjs",
     "deck-preflight.js",
     "deck-preflight-ui.js",
     "repeated-facts.js",
@@ -247,6 +252,7 @@ CONTENT_TYPES = {
     ".css": "text/css",
     ".txt": "text/plain",
     ".js": "text/javascript",
+    ".mjs": "text/javascript",
 }
 AI_IMPORTS = {
     "import MetricFormulas from '../metric-formulas.js';",
@@ -307,6 +313,18 @@ def build(root: Path, output_dir: Path) -> Path:
         }
         for name in CLIENT_ASSETS
     }
+    for name, (mime, binary, raw) in pdf_vendor_assets(root).items():
+        # The vendor package is lazy. Keep compressible assets compact in the
+        # Worker isolate and inflate only the exact requested, pinned asset.
+        compressed = base64.b64encode(gzip.compress(raw, compresslevel=6, mtime=0)).decode("ascii")
+        plain = base64.b64encode(raw).decode("ascii") if binary else raw.decode("utf-8")
+        if len(compressed) < len(plain):
+            assets["/" + name] = {"content": compressed, "type": mime, "binary": binary, "gzip": True}
+        else:
+            assets["/" + name] = {"content": plain, "type": mime, "binary": binary}
+    adapter_hash = hashlib.sha256((root / "pdfjs-deck-import.mjs").read_bytes()).hexdigest()[:12]
+    if "./pdfjs-deck-import.mjs?v=" + adapter_hash not in source("pdf-deck-import.js"):
+        raise ValueError("PDF.js lazy adapter version is stale")
     # JSON string escaping preserves asset text through JavaScript parsing.
     # Escape '<' as well so embedded HTML cannot close a script around the bundle.
     asset_json = json.dumps(assets, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c")
@@ -338,7 +356,7 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
     output_path = build(ROOT, args.output_dir)
-    print(f"Built Chartform hosting Worker with {len(CLIENT_ASSETS)} client assets at {output_path}")
+    print(f"Built Chartform hosting Worker with {len(CLIENT_ASSETS)} core client assets and 201 lazy PDF.js assets at {output_path}")
 
 
 if __name__ == "__main__":

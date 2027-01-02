@@ -89,7 +89,8 @@ export default {async fetch(request,env,ctx){
  if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});
  // Only serve paths included in the build-time client asset map.
  const asset=assets[path==='/'?'/index.html':path];if(!asset)return new Response('Not found',{status:404});
- return new Response(request.method==='HEAD'?null:asset.content,{headers:{'Content-Type':asset.type+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'}});
+ let payload=null;if(request.method!=='HEAD'){const decode=value=>{if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(value);const str=atob(value),bytes=new Uint8Array(str.length);for(let i=0;i<str.length;i++)bytes[i]=str.charCodeAt(i);return bytes};if(asset.gzip){const compressed=decode(asset.content);payload=new ReadableStream({start(controller){controller.enqueue(compressed);controller.close()}}).pipeThrough(new DecompressionStream('gzip'))}else payload=asset.binary?decode(asset.content):asset.content}
+ return new Response(payload,{headers:{'Content-Type':asset.type+(asset.type.startsWith('text/')?'; charset=utf-8':''),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'}});
 }};
 
 function takeAIRequest(owner){

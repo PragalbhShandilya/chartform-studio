@@ -12,6 +12,7 @@ from collections import deque
 from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from pdf_vendor import pdf_vendor_assets
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,6 +62,7 @@ ASSETS = {
             "pptx-import.js",
             "pptx-deck-import.js",
             "pdf-deck-import.js",
+            "pdfjs-deck-import.mjs",
             "deck-preflight.js",
             "deck-preflight-ui.js",
             "repeated-facts.js",
@@ -269,6 +271,7 @@ ASSETS = {
         )
     },
 }
+ASSETS.update({"/" + name: (name, mime) for name, (mime, _, _) in pdf_vendor_assets(ROOT).items()})
 
 
 def load_environment(root, environ=None):
@@ -476,7 +479,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
         except OSError:
             self._reply(500, b"Could not read the Chartform asset.")
             return
-        self._reply(200, content, content_type + "; charset=utf-8")
+        self._reply(200, content, content_type + ("; charset=utf-8" if content_type.startswith("text/") else ""))
 
     def do_GET(self):
         if self.path == "/api/status":

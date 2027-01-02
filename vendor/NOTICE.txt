@@ -31,3 +31,12 @@ Source: https://registry.npmjs.org/jspdf/-/jspdf-4.2.1.tgz
 Distribution file: package/dist/jspdf.umd.min.js
 SHA-256: e6551fcdc32f09d6853b2c5126d18d01d9447e0da618a41a11ebeee0f6c20d54
 The redistributed jsPDF bundle is unmodified and retains its bundled notices.
+
+Mozilla PDF.js -- https://github.com/mozilla/pdf.js
+Copyright Mozilla Foundation and contributors. Apache License, Version 2.0.
+Version: pdfjs-dist 6.5.438 (legacy browser build)
+Source: https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-6.5.438.tgz
+SHA-512 integrity: vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==
+License and bundled CMap, ICC, font, image-decoder notices retained in vendor/pdfjs-6.5.438/.
+Selected upstream assets are unmodified; per-file SHA-256 and media types in vendor/pdfjs-6.5.438/assets.json.
+No viewer, QuickJS scripting sandbox, or remote CDN is included. Chartform's adapter is separate.

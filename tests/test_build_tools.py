@@ -2,6 +2,7 @@
 """Regression checks for asset versioning and the self-contained hosting Worker."""
 
 import hashlib
+import shutil
 import json
 import subprocess
 import sys
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from build_host import CLIENT_ASSETS, build, bundle_ai
+from pdf_vendor import PREFIX, pdf_vendor_assets
 from version_assets import VERSIONED_ASSETS, AUDIENCE_ASSETS, REMOTE_ASSETS
 
 
@@ -263,6 +265,7 @@ class BuildHostTests(unittest.TestCase):
                 target = source / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes((ROOT / name).read_bytes())
+            shutil.copytree(ROOT / PREFIX, source / PREFIX)
             worker_path = source / "metric-dependencies-worker.js"
             worker_before = worker_path.read_bytes()
             old_version = hashlib.sha256(worker_before).hexdigest()[:12].encode()
@@ -374,6 +377,11 @@ for (const asset of indexAssets) {
     if (body !== await readFile(join(process.argv[3], asset.path), 'utf8')) assetFailures.push(asset.path + ': byte mismatch');
 }
 assert.deepEqual(assetFailures, [], 'Versioned index asset serving failures');
+const pdfManifest=JSON.parse(await readFile(join(process.argv[3],'vendor/pdfjs-6.5.438/assets.json'),'utf8'));
+for(const entry of pdfManifest.files){const response=await request('/'+entry.path);assert.equal(response.status,200);assert.equal(response.headers.get('Content-Type').split(';')[0],entry.mime);const bytes=Buffer.from(await response.arrayBuffer());assert.equal(createHash('sha256').update(bytes).digest('hex'),entry.sha256);}
+assert.equal((await request('/vendor/pdfjs-6.5.438/assets.json')).status,404);
+assert.equal((await request('/vendor/pdfjs-6.5.438/legacy/build/pdf.sandbox.min.mjs')).status,404);
+assert.equal((await request('/pdfjs-deck-import.mjs')).headers.get('Content-Type'),'text/javascript; charset=utf-8');
 
 
 const app = await (await request('/app.js')).text();
