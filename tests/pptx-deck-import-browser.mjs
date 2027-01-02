@@ -14,10 +14,10 @@ try{
  const bytes=await source.eval(`(async()=>{
   const gen=new PptxGenJS();gen.layout='LAYOUT_WIDE';
   const a=gen.addSlide();a.addText('Independent title',{x:1,y:.5,w:11,h:.7,fontFace:'Arial',fontSize:28,bold:true,color:'112233'});
-  a.addShape(gen.ShapeType.rect,{x:1,y:1.5,w:2,h:1,fill:{color:'336699'},line:{color:'224466'}});
+  a.addShape(gen.ShapeType.rect,{x:1,y:1.5,w:2,h:1,fill:{color:'336699'},line:{color:'224466'}});a.addShape(gen.ShapeType.line,{x:1,y:3.5,w:9,h:0,line:{color:'112233',width:1}});
   a.addImage({data:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/X7kAAAAASUVORK5CYII=',x:4,y:2,w:1.5,h:1.5});
   const b=gen.addSlide();b.addText('Verified sales',{x:1,y:.5,w:11,h:.7,fontFace:'Arial',fontSize:24,color:'112233'});
-  b.addChart(gen.ChartType.bar,[{name:'Revenue',labels:['North','South','West'],values:[3,0,4]}],{x:1,y:1.5,w:11,h:5,barDir:'col',grouping:'clustered',showLegend:true,showTitle:true,title:'Revenue',valAxisLabelFormatCode:'0',showValue:true});
+  b.addChart(gen.ChartType.bar,[{name:'Revenue',labels:['North','South','West'],values:[3,0,4]}],{x:1,y:1.5,w:11,h:5,barDir:'col',grouping:'clustered',showLegend:true,showTitle:true,title:'Revenue',valAxisLabelFormatCode:'0"%"',valAxisMinVal:0,valAxisMaxVal:100,dataLabelFormatCode:'0.0"%"',showValue:true});
   const c=gen.addSlide();c.addText('Table',{x:1,y:.5,w:11,h:.7,fontSize:24,color:'112233'});c.addTable([['Region','Sales'],['North','120'],['South','0']],{x:1,y:2,w:8,h:3,colW:[4,4],rowH:.8,fontSize:16,fill:'FFFFFF',color:'111111'});
   gen.addSlide();
   return gen.write({outputType:'base64'});
@@ -27,9 +27,9 @@ try{
  assert.equal(result.slides.length,4);assert.match(result.slides[0].title,/Independent title/);
  console.log(JSON.stringify(result.slides.map(s=>({title:s.title,blocks:s.project.infographic.blocks.map(b=>b.kind),warnings:s.warnings}))));
  assert.ok(result.slides[0].project.infographic.blocks.some(b=>b.kind==='text'&&b.body==='Independent title'));
- assert.ok(result.slides[0].project.infographic.blocks.some(b=>b.kind==='shape'&&b.fill==='#336699'));
+ assert.ok(result.slides[0].project.infographic.blocks.some(b=>b.kind==='shape'&&b.fill==='#336699'));assert.ok(result.slides[0].project.infographic.blocks.some(b=>b.kind==='shape'&&b.shapeType==='line'&&b.lineDirection==='horizontal'));
  assert.ok(result.slides[0].project.infographic.blocks.some(b=>b.kind==='image'&&b.asset.startsWith('data:image/png;base64,')));
- const chart=result.slides[1].project.infographic.blocks.find(b=>b.kind==='chart');assert.ok(chart,JSON.stringify(result.slides[1].warnings));assert.deepEqual(chart.localTable.rows,[['North',3],['South',0],['West',4]]);
+ const chart=result.slides[1].project.infographic.blocks.find(b=>b.kind==='chart');assert.ok(chart,JSON.stringify(result.slides[1].warnings));assert.deepEqual(chart.localTable.rows,[['North',3],['South',0],['West',4]]);assert.equal(chart.chartOptions.literalPercentAxisDecimals,0);assert.equal(chart.chartOptions.literalPercentLabelDecimals,1);
  const table=result.slides[2].project.infographic.blocks.find(b=>b.kind==='table');assert.ok(table,JSON.stringify(result.slides[2].warnings));assert.equal(table.localTable,undefined);assert.deepEqual(result.slides[2].project.rows,[['North',120],['South',0]]);
  assert.ok(result.slides[3].warnings.some(w=>w.includes('empty slide')));
  // Independently mutate a copy only: hidden shape must not appear, external image is never fetched or copied.
@@ -39,6 +39,8 @@ try{
  const relations=parser.parseFromString(await z.file(rel).async('string'),'application/xml'),image=[...relations.getElementsByTagNameNS('*','Relationship')].find(r=>r.getAttribute('Type').endsWith('/image'));image.setAttribute('Target','https://example.invalid/remote.png');image.setAttribute('TargetMode','External');z.file(rel,serializer.serializeToString(relations));
  return PptxDeckImport.inspect(new File([await z.generateAsync({type:'uint8array'})],'unsafe.pptx'))})()`);
  assert.ok(unsafe.slides[0].warnings.some(w=>w.includes('Hidden or ambiguous')));assert.ok(!unsafe.slides[0].project.infographic.blocks.some(b=>b.kind==='image'));
+ const rejected=await source.eval(`(async()=>{const f=await fetch('${base}/fixtures/mixed.pptx').then(r=>r.arrayBuffer()),z=await JSZip.loadAsync(f),parser=new DOMParser(),serializer=new XMLSerializer(),p='ppt/charts/chart1.xml',doc=parser.parseFromString(await z.file(p).async('string'),'application/xml');doc.getElementsByTagNameNS('*','valAx')[0].getElementsByTagNameNS('*','numFmt')[0].setAttribute('formatCode','0%');z.file(p,serializer.serializeToString(doc));return PptxDeckImport.inspect(new File([await z.generateAsync({type:'uint8array'})],'scaled.pptx'))})()`);
+ assert.equal(rejected.slides.length,4);assert.ok(!rejected.slides[1].project.infographic.blocks.some(b=>b.kind==='chart'));assert.ok(rejected.slides[1].warnings.some(w=>w.includes('axis units')));
  const corrupt=await source.eval(`(async()=>{const f=await fetch('${base}/fixtures/mixed.pptx').then(r=>r.arrayBuffer()),z=await JSZip.loadAsync(f),parser=new DOMParser(),serializer=new XMLSerializer(),part='ppt/charts/chart1.xml',doc=parser.parseFromString(await z.file(part).async('string'),'application/xml'),cache=doc.getElementsByTagNameNS('*','numCache')[0];cache.getElementsByTagNameNS('*','pt')[0].getElementsByTagNameNS('*','v')[0].textContent='999';z.file(part,serializer.serializeToString(doc));const p='ppt/slides/slide2.xml',slide=parser.parseFromString(await z.file(p).async('string'),'application/xml');slide.documentElement.setAttribute('show','0');z.file(p,serializer.serializeToString(slide));return PptxDeckImport.inspect(new File([await z.generateAsync({type:'uint8array'})],'corrupt.pptx'))})()`);
  assert.equal(corrupt.slides.length,4);assert.equal(corrupt.slides[1].project.skipPresentation,true);assert.ok(!corrupt.slides[1].project.infographic.blocks.some(b=>b.kind==='chart'));assert.ok(corrupt.slides[1].warnings.some(w=>/differs/.test(w)),JSON.stringify(corrupt.slides[1].warnings));
 
@@ -49,7 +51,7 @@ try{
  await imp.eval('document.querySelector("#pptxDeckImport [data-ack]").click();document.querySelector("#pptxDeckImport [data-import]").click()');
  await poll(()=>imp.eval('ChartformDeck.getSlideCount()===4&&!document.querySelector("#pptxDeckImport[open]")'),'editable deck');
  const live=await imp.eval('ChartformDeck.getSlides().map(s=>({rows:s.project.rows,blocks:s.project.infographic.blocks.map(b=>b.kind),h:s.height}))');
- assert.equal(live.length,4);assert.deepEqual(live[1].rows,[['North',3],['South',0],['West',4]]);
+ assert.equal(live.length,4);assert.deepEqual(live[1].rows,[['North',3],['South',0],['West',4]]);assert.ok(await imp.eval('ChartformDeck.getSlides()[1].svg.includes(">100%</text>")'));assert.ok(await imp.eval('ChartformDeck.getSlides()[1].svg.includes(">3.0%</text>")'));
  await imp.eval('update({infographic:{...state.infographic,blocks:state.infographic.blocks.map(b=>b.kind==="text"?{...b,body:"Edited heading"}:b)}})');
  assert.ok(await imp.eval('ChartformDeck.getSlides()[0].svg.includes("Edited heading")'));
  await imp.eval('document.querySelector("#slideList").children[2].click();document.querySelector("#ribbonChart").click();[...document.querySelectorAll("#slideCommands button")].find(b=>b.textContent.trim()==="Data").click()');

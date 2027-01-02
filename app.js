@@ -214,7 +214,7 @@ const InfographicStudio=(()=>{
   const booleans=['fullFrame','keepInk','fitMarks','signMarks','divergingProfile','splitScale','profileCurrency','profileLogos','columnDepth','grid','gridHorizontal','gridVertical','points','legend','dataLabels','showBases','showXAxis','showYAxis','waterfallTotal','scatterTrendline','scatterResiduals','histogramPercent','treemapManualOrder','compactPanel','comboSecondaryAxis'];
   const strings=['subtitle','dataLabelRotation','donutCenterLabel','xTitle','yTitle','secondaryTitle','secondaryMin','secondaryMax','valueMin','valueMax','xMin','xMax','baseCaption','legendPosition','dataLabelPosition','dataLabelContent','dataLabelSize','dataLabelDensity','motionDuration','motionTrigger','motionSequence','motionKeyTime','motionKeyValue','heatmapLimit','histogramMin','histogramMax','waterfallOpening'];
   if(Number.isInteger(Number(value.histogramBinCount))&&Number(value.histogramBinCount)>0&&Number(value.histogramBinCount)<=40)output.histogramBinCount=Number(value.histogramBinCount);
-  for(const [key,[min,max]] of Object.entries({decimals:[0,8],labelColumn:[0,8],donutHoleRatio:[.3,.85],roundStartAngle:[-360,360],barWidth:[.2,.9],axisLabelSize:[10,24],chartHeight:[320,480]})){
+  for(const [key,[min,max]] of Object.entries({decimals:[0,8],literalPercentAxisDecimals:[0,8],literalPercentLabelDecimals:[0,8],labelColumn:[0,8],donutHoleRatio:[.3,.85],roundStartAngle:[-360,360],barWidth:[.2,.9],axisLabelSize:[10,24],chartHeight:[320,480]})){
    const item=value[key];
    if(item===''){output[key]='';continue;}
    if(typeof item!=='number'&&typeof item!=='string')continue;
@@ -1911,6 +1911,15 @@ function chartNumber(value,project,notation='standard'){
  if(!chartNumberFormats.has(key))chartNumberFormats.set(key,new Intl.NumberFormat(undefined,{notation,maximumFractionDigits:decimals,signDisplay:'negative'}));
  return chartNumberFormats.get(key).format(value);
 }
+// Exact literal suffix imported from verified PowerPoint chart format codes.
+// Unlike Intl percent notation, this never multiplies the underlying number.
+function chartImportedPercent(value,project,key){
+ const precision=project?.[key];
+ if(!['bar','horizontal','line'].includes(project?.type)||!Number.isInteger(precision)||precision<0||precision>8||!Number.isFinite(value))return null;
+ const key='imported-literal-percent:'+precision;
+ if(!chartNumberFormats.has(key))chartNumberFormats.set(key,new Intl.NumberFormat(undefined,{minimumFractionDigits:precision,maximumFractionDigits:precision,signDisplay:'negative'}));
+ return chartNumberFormats.get(key).format(value)+'%';
+}
 // Base project fields for imports, AI and resets. The Studio welcome chart overrides these in freshStudioProject.
 const initial = {
  projectKind:'slide',
@@ -3163,7 +3172,7 @@ function chartDataLabelText(project,record){
  const {value,category,series}=record;
  const share=['share','categoryShare'].includes(project.dataLabelContent)&&Number.isFinite(record.share);
  const cumulative=project.dataLabelContent==='runningTotal'&&Number.isFinite(record.runningTotal);
- const formatted=chartNumber(share?record.share:cumulative?record.runningTotal:value,project)+(share||record.percentageValue?'%':'');
+ const formatted=!share&&!cumulative&&!record.percentageValue&&chartImportedPercent(value,project,'literalPercentLabelDecimals')||chartNumber(share?record.share:cumulative?record.runningTotal:value,project)+(share||record.percentageValue?'%':'');
  const text=project.dataLabelContent==='category'?category:['categoryValue','categoryShare'].includes(project.dataLabelContent)?category+' · '+formatted:
   project.dataLabelContent==='seriesValue'?(project.headers[series+1]||'Value')+' · '+formatted:formatted;
  return String(text).slice(0,120);
@@ -4417,9 +4426,9 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
  };
  // The precision of bar labels may be zero. If compact ticks collide (e.g. 1,800
  // and 2,400 both become 2K), use unabridged axis text for this scale.
- const axisTicks=Array.from({length:ticks+1},(_,i)=>num(tickValue(i)));
+ const axisTicks=Array.from({length:ticks+1},(_,i)=>chartImportedPercent(tickValue(i),state,'literalPercentAxisDecimals')||num(tickValue(i)));
  const tickText=new Set(axisTicks).size===axisTicks.length?i=>axisTicks[i]:
-  i=>chartNumber(tickValue(i),{decimals:8},Math.abs(tickValue(i))>=1e9?'scientific':'standard');
+  i=>chartImportedPercent(tickValue(i),state,'literalPercentAxisDecimals')!==null?chartImportedPercent(tickValue(i),{...state,literalPercentAxisDecimals:8},'literalPercentAxisDecimals'):chartNumber(tickValue(i),{decimals:8},Math.abs(tickValue(i))>=1e9?'scientific':'standard');
  const short=(str,n)=>String(str).length>n?String(str).slice(0,n-1)+'…':str;
  const label=(x,y,t,attrs='',lines=null)=>{
   const axis=attrs.includes('data-chart-edit="xAxis"')?'xAxis':attrs.includes('data-chart-edit="yAxis"')?'yAxis':y>bottom&&y<canvasHeight-10?'xAxis':x<left&&y>=top-6&&y<=bottom+8?'yAxis':null;
@@ -4932,7 +4941,7 @@ function renderSpecialChart({state,rows,headers,type,series,left,right,top,botto
   for(let i=0;i<=ticks;i++){
    const px=start+i/ticks*(right-start);
    if(gridVertical||tickValue(i)===0)axes+='<path d="M'+px+' '+top+'V'+bottom+'" stroke="'+rule+'"/>';
-   axes+=label(px,xLabelY,num(tickValue(i)),'data-chart-edit="xAxis" font-size="'+size+'" fill="'+muted+'" text-anchor="middle"');
+   axes+=label(px,xLabelY,chartImportedPercent(tickValue(i),state,'literalPercentAxisDecimals')||num(tickValue(i)),'data-chart-edit="xAxis" font-size="'+size+'" fill="'+muted+'" text-anchor="middle"');
   }
   // Base label density on measured space. Count the gap to the next
   // printed row when wrapping, rather than assuming exactly twelve ticks.

@@ -23,8 +23,10 @@
  function geometry(node,scale){
   const xfrm=node.localName==='graphicFrame'?child(node,'xfrm',P):child(child(node,'spPr',P),'xfrm',A),off=child(xfrm,'off',A),ext=child(xfrm,'ext',A);
   const x=nval(off,'x'),y=nval(off,'y'),w=nval(ext,'cx'),h=nval(ext,'cy'),rotation=nval(xfrm,'rot');
-  if(![x,y,w,h].every(Number.isSafeInteger)||w<=0||h<=0||[attr(xfrm,'flipH'),attr(xfrm,'flipV')].some(v=>v!==null&&v!=='0'&&v!=='false'))fail('Missing, invalid, or flipped object geometry');
+  const isLine=node.localName==='sp'&&attr(child(child(node,'spPr',P),'prstGeom',A),'prst')==='line';
+  if(![x,y,w,h].every(Number.isSafeInteger)||w<0||h<0||(!w&&!h)||(!isLine&&(!w||!h))||[attr(xfrm,'flipH'),attr(xfrm,'flipV')].some(v=>v!==null&&v!=='0'&&v!=='false'))fail('Missing, invalid, or flipped object geometry');
   const box={x:x*scale,width:w*scale,y:y*scale,height:h*scale};
+  if(isLine){if(!h){box.y-=.5;box.height=1;box.lineDirection='horizontal'}else if(!w){box.x-=.5;box.width=1;box.lineDirection='vertical'}else box.lineDirection='down'}
   if(Number.isFinite(rotation))box.rotation=((rotation/60000+180)%360+360)%360-180;
   return box;
  }
@@ -61,7 +63,7 @@
   if(fill||stroke){
    const shapeType=({rect:'rectangle',roundRect:'rectangle',ellipse:'ellipse',line:'line'})[type];
    if(!shapeType||child(props,'custGeom',A)||child(props,'gradFill',A)||child(props,'blipFill',A))warnings.push('Unsupported shape appearance omitted');
-   else b.push({...box,kind:'shape',shapeType,fill:fill||'#ffffff',fillOpacity:fill?1:0,stroke:stroke||null,strokeWidth:stroke?(Number.isFinite(nval(line,'w'))?nval(line,'w')*scale:1):0,cornerRadius:type==='roundRect'?8:0,transparentBackground:!fill,...(type==='line'?{lineDirection:'down'}:{})});
+   else b.push({...box,kind:'shape',shapeType,fill:fill||'#ffffff',fillOpacity:fill?1:0,stroke:stroke||null,strokeWidth:stroke?(Number.isFinite(nval(line,'w'))?nval(line,'w')*scale:1):0,cornerRadius:type==='roundRect'?8:0,transparentBackground:!fill,...(type==='line'?{lineDirection:box.lineDirection||'down'}:{})});
   }else if(!body||child(props,'gradFill',A)||child(props,'blipFill',A)||child(child(props,'solidFill',A),'schemeClr',A)||child(line,'solidFill',A))warnings.push('Unsupported or inherited shape appearance omitted');
   if(body){const t=renderText(body,box,scale,warnings);if(t)b.push(t)}
   return b;
@@ -120,13 +122,13 @@
     try{
      if(node.namespaceURI!==P||!['pic','sp','graphicFrame'].includes(node.localName))fail('Unsupported object '+node.localName);
      if(node.localName==='pic'?!pictureVisible(node):!api.objectVisible(node))fail('Hidden or ambiguous object omitted');
-     let box;try{box=geometry(node,scale)}catch(error){if(node.localName!=='sp'||!placeholderKey(node))throw error;box=await inheritedGeometry(zip,rels,slidePath,node,scale,api);warnings.push('Placeholder position rebuilt from original layout or master')}let items;
+     let box;try{box=geometry(node,scale)}catch(error){if(node.localName!=='sp'||!placeholderKey(node)||child(child(node,'spPr',P),'xfrm',A))throw error;box=await inheritedGeometry(zip,rels,slidePath,node,scale,api);warnings.push('Placeholder position rebuilt from original layout or master')}let items;
      if(node.localName==='sp')items=shape(node,box,scale,warnings);
      else if(node.localName==='pic'){const image=await picture(zip,rels,slidePath,node,box,warnings,api);if(image.asset.length>imageBudget)fail('Entire-deck embedded image budget exceeded');imageBudget-=image.asset.length;items=[image]}
      else{
       const chart=all(node,'chart','http://schemas.openxmlformats.org/drawingml/2006/chart');
       if(chart.length===1){
-       const target=api.related(rels,slidePath,relation(chart[0]),'chart'),result=await api.chartProject(zip,target,budget,{revisionOnly:true});
+       const target=api.related(rels,slidePath,relation(chart[0]),'chart'),result=await api.chartProject(zip,target,budget,{revisionOnly:true,literalPercentDisplay:true});
        const p=result.project;warnings.push(...result.warnings,'Native chart design rebuilt; verified data retained');
        const {headers,rows,type,title,...options}=p;
        items=[{...box,kind:'chart',chartType:type,title,chartOptions:{...options,fullFrame:true},localTable:{headers,rows,source:'Imported native PowerPoint chart'},transparentBackground:true}];

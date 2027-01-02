@@ -141,6 +141,13 @@
   return {cells,categoryHeader};
  }
  const plainNumberFormat=code=>!code||/^(?:General|0(?:\.0+)?|#,##0(?:\.0+)?)$/i.test(code);
+ // An explicitly quoted percent is a literal suffix, never Excel's ×100
+ // percentage conversion. Only the object-deck importer may opt in.
+ function literalPercentPrecision(node){
+  const match=/^0(?:\.(0{1,8}))?"%"$/.exec(val(node,'formatCode')||'');
+  return match&&val(node,'sourceLinked')==='0'?(match[1]?.length||0):null;
+ }
+
  async function seriesValues(node,workbook,kind){
   const ref=unique(kids(node).filter(n=>['strRef','numRef','multiLvlStrRef'].includes(n.localName)),'Chart requires a standard embedded workbook reference');
   const numeric=ref.localName==='numRef',multi=ref.localName==='multiLvlStrRef',cache=child(ref,numeric?'numCache':multi?'multiLvlStrCache':'strCache'),formula=child(ref,'f')?.textContent;
@@ -158,7 +165,7 @@
    const label=String(value);if(label.length>160||/[\u0000-\u001f]/.test(label))fail('Unsupported chart label');return label;
   });
  }
- async function chartProject(zip,chartPath,budget,{revisionOnly=false}={}){
+ async function chartProject(zip,chartPath,budget,{revisionOnly=false,literalPercentDisplay=false}={}){
   const root=await zip.xml(chartPath),chart=child(root,'chart'),plot=child(chart,'plotArea');if(root.localName!=='chartSpace'||!plot)fail('Invalid native chart');
   const group=unique(kids(plot).filter(n=>/Chart$/.test(n.localName)),'Exactly one chart type is supported');
   const groupType=group.localName;let type;
@@ -172,7 +179,8 @@
   // OOXML display units change visible magnitudes without changing stored workbook values.
   // Never infer or convert units from labels/declarations, including malformed or unknown settings.
   if(all(root,'dispUnits').length)fail('Chart display units scale stored values; remove display scaling in PowerPoint before editing or refreshing this chart');
-  if(!circular&&!plainNumberFormat(val(child(valueAxis,'numFmt'),'formatCode')))fail('Unsupported axis units or custom numeric formatting');
+  const valueFormat=child(valueAxis,'numFmt'),literalAxis=literalPercentDisplay&&!circular?literalPercentPrecision(valueFormat):null;
+  if(!circular&&!plainNumberFormat(val(valueFormat,'formatCode'))&&literalAxis===null)fail('Unsupported axis units or custom numeric formatting');
   if(child(child(valueAxis,'scaling'),'logBase'))fail('Logarithmic axes are not supported');
   if(val(child(child(valueAxis,'scaling'),'orientation'))==='maxMin'||type!=='horizontal'&&val(child(child(catAxis,'scaling'),'orientation'))==='maxMin')fail('Reversed axes are unsupported');
   const external=unique(kids(root,'externalData'),'Native chart must have one embedded workbook');
@@ -214,6 +222,17 @@
   if(circular)for(const x of labelNodes){const pointLabels=kids(x,'dLbl'),ids=new Set();for(const point of pointLabels){const raw=val(child(point,'idx')),i=Number(raw);if(!/^\d+$/.test(raw||'')||!Number.isInteger(i)||i<0||i>=labels.length||ids.has(i)||kids(point,'idx').length!==1||kids(point).some(n=>!['idx','numFmt','spPr','txPr','showLegendKey','showVal','showCatName','showSerName','showPercent','showBubbleSize','showLeaderLines','dLblPos','separator','delete'].includes(n.localName))||bool(point,'showBubbleSize'))fail('Custom data labels are unsupported');ids.add(i)}}
 
   const dataLabels=labelNodes.some(x=>bool(x,'showVal'));
+  let literalLabels=null;
+  if(literalPercentDisplay&&!circular&&dataLabels){
+   const activeFormats=labelNodes.filter(x=>bool(x,'showVal')).map(x=>child(x,'numFmt')).filter(Boolean);
+   const literals=activeFormats.map(literalPercentPrecision);
+   // The supported source formatting is an explicit, consistent literal
+   // suffix; never reinterpret genuine percentages or mixed formats.
+   if(literals.some(v=>v!==null)){
+    if(literals.some(v=>v===null||v!==literals[0]))fail('Mixed literal-percent label formats are unsupported');
+    literalLabels=literals[0];
+   }else if(activeFormats.some(x=>!plainNumberFormat(val(x,'formatCode'))))fail('Unsupported data-label numeric formatting');
+  }
   const background=directRGB(child(root,'spPr'));
   if(!categoryHeader&&!xTitle)warnings.push('Category column has no workbook header; named Category');
   const header=categoryHeader||xTitle||'Category';if(names.some(n=>n.toLowerCase()===header.toLowerCase()))fail('Category and series names must be distinct');
@@ -221,7 +240,7 @@
   const decimalPlaces=value=>{const [base,exp='0']=String(value).toLowerCase().split('e');return Math.max(0,(base.split('.')[1]?.length||0)-Number(exp))};
   const precision=Math.max(0,...columns.flat().filter(v=>v!==null).map(decimalPlaces));
   const decimals=Math.min(8,precision);if(precision>8)warnings.push('Chart display rounds to 8 decimals; workbook values remain unchanged');
-  const project={type,title,decimals,headers:[header,...names],rows:labels.map((label,i)=>[label,...columns.map(c=>c[i])]),xTitle,yTitle,legend:!!legend,legendPosition,grid,gridHorizontal:grid,gridVertical:false,dataLabels,showXAxis:!bool(catAxis,'delete'),showYAxis:!bool(valueAxis,'delete'),points:type==='line'&&series.some(s=>val(child(child(s,'marker'),'symbol'))!=='none'),color:colors[0]||'#7f9cff',seriesColors:Object.fromEntries(Object.entries(colors).filter(([i])=>i!=='0')),pointColors,...(background?{background}:{}),...(min!=null?{valueMin:finite(min)}:{}),...(max!=null?{valueMax:finite(max)}:{})};
+  const project={type,title,decimals,...(literalAxis===null?{}:{literalPercentAxisDecimals:literalAxis}),...(literalLabels===null?{}:{literalPercentLabelDecimals:literalLabels}),headers:[header,...names],rows:labels.map((label,i)=>[label,...columns.map(c=>c[i])]),xTitle,yTitle,legend:!!legend,legendPosition,grid,gridHorizontal:grid,gridVertical:false,dataLabels,showXAxis:!bool(catAxis,'delete'),showYAxis:!bool(valueAxis,'delete'),points:type==='line'&&series.some(s=>val(child(child(s,'marker'),'symbol'))!=='none'),color:colors[0]||'#7f9cff',seriesColors:Object.fromEntries(Object.entries(colors).filter(([i])=>i!=='0')),pointColors,...(background?{background}:{}),...(min!=null?{valueMin:finite(min)}:{}),...(max!=null?{valueMax:finite(max)}:{})};
   return {project,warnings};
  }
  async function inspectSlide(zip,path,index,budget,root){
