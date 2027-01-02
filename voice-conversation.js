@@ -79,7 +79,7 @@
       input.focus({ preventScroll: true });
       return;
     }
-    phase(turn, 'waiting', 'Review the request in chat if prompted.');
+    phase(turn, 'waiting', 'Allow AI project access if prompted.');
     turn.submitting = true;
     try {
       input.form.requestSubmit();
@@ -204,7 +204,7 @@
         <p>Hosted transcription sends up to 25 seconds of audio to OpenAI and may incur usage costs.</p>
         <p>${presenter
           ? 'Your transcript goes into the presenter draft for review.'
-          : 'An empty composer sends each transcript to chat, which may use the AI provider and edit slides. Drafts stay open for review. On-device listening resumes after a spoken reply. Hosted recording requires Start each time. Choose End to stop.'}</p>
+          : 'An empty composer sends each transcript to chat, which may share the authorized project and conversation with OpenAI and edit slides. Drafts stay open for review. On-device listening resumes after a spoken reply. Hosted recording requires Start each time. Choose End to stop.'}</p>
         <button type="button" data-go>Start speaking</button><p role="status"></p>`;
       parent.append(panel);
       const turn = {
@@ -245,12 +245,12 @@
           event.stopImmediatePropagation();
           end();
           if (launch.isConnected) launch.focus({ preventScroll: true });
-        } else if (event.key !== 'Tab' && !panel.contains(event.target) && !event.target.closest?.('.cfScopeInline')) {
+        } else if (event.key !== 'Tab' && !panel.contains(event.target) && !event.target.closest?.('.cfProjectConsent')) {
           end();
         }
       }, { ...options, capture: true });
       document.addEventListener('pointerdown', (event) => {
-        if (event.isTrusted && !panel.contains(event.target) && !event.target.closest?.('.cfScopeInline')) end();
+        if (event.isTrusted && !panel.contains(event.target) && !event.target.closest?.('.cfProjectConsent')) end();
       }, { ...options, capture: true });
       turn.watch = root.setInterval(() => {
         if (!safe(turn)) end();

@@ -1953,6 +1953,15 @@ if(recoverableProject(recoveredProject))state={...structuredClone(initial),...re
 if(!recoverableProject(baseline))baseline=null;
 const maxProjectSlides=30;
 let slideDeck=[{}],activeSlide=0,removedSlide=null;
+let aiProjectConsentScope=Object.freeze({});
+function refreshAIProjectConsentControls(){
+ const granted=globalThis.ChartformContextPreview?.hasProjectConsent?.(aiProjectConsentScope)===true;
+ for(const id of ['aiRevokeProjectContext','studioRevokeProjectContext']){const button=$(id);if(button)button.hidden=!granted;}
+}
+function renewAIProjectConsent(){
+ globalThis.ChartformContextPreview?.revokeProjectConsent?.(aiProjectConsentScope);
+ aiProjectConsentScope=Object.freeze({});refreshAIProjectConsentControls();
+}
 // Keep selection in deck order, independent of click order. The active slide
 // is always a member and the range anchor stays fixed while Shift is held.
 let slideRange=null,rangeAnchor=null;
@@ -1989,7 +1998,8 @@ function readSlideDeck(deck,readProject){
  }
  return {active:deck.active,slides:deck.slides.map((project,index)=>index===deck.active?{}:{project:readProject(project)})};
 }
-function installSlideDeck({active,slides}){
+function installSlideDeck({active,slides},preserveAIProjectConsent=false){
+ if(!preserveAIProjectConsent)renewAIProjectConsent();
  invalidateLinkedMetricScope();
  explicitSortStateVersion++;
  window.chartformDisconnect?.();
@@ -6878,8 +6888,8 @@ function compactAIConversation(previous,older=[]){
  });
  return selected.reverse();
 }
-// Prepare the active conversation automatically. Review still binds each
-// outgoing request to its exact payload and the current slide and route.
+// Prepare the active conversation automatically. Project consent and the
+// exact payload remain bound to the current project, slide and route.
 const aiContextRequestScopes=new WeakMap(),aiTransmittedRequests=new WeakSet();
 let aiContextRouteEpoch=0,aiContextLastRoute=globalThis.location?.hash??'';
 let pendingVagueFollowup=null;
@@ -6917,12 +6927,11 @@ function requireCurrentAIResponse(signal){signal?.throwIfAborted?.();const conte
 function requireCurrentVagueFollowup(signal){requireCurrentAIResponse(signal);const pending=aiContextRequestScopes.get(signal)?.followup;if(!pending||pending.version!==(typeof explicitSortStateVersion==='number'?explicitSortStateVersion:null)||pending.deck!==(typeof slideDeck==='undefined'?null:slideDeck)||pending.entry!==(typeof slideDeck==='undefined'?null:slideDeck[activeSlide])||pending.panel!==(typeof editingInfoChart==='undefined'?null:editingInfoChart))throw Object.assign(Error('The clarification context changed. No changes were made.'),{name:'ContextCancelled'})}
 
 function guardedAIContextDispatch(body,signal){
- if(typeof ChartformContextPreview==='undefined')throw Error('AI context review is unavailable. Reload and try again. No request was sent.');
- const context=aiContextRequestScopes.get(signal);
- if(!context)return ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher:fetch});
- const current=()=>currentAIRequestContext(signal,context);
- const fetcher=(...args)=>{aiTransmittedRequests.add(signal);return fetch(...args)};
- return ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher,current,review:(manifest,{signal})=>ChartformContextPreview.confirmInline(manifest,{signal,host:context.host,current})});
+ if(typeof ChartformContextPreview==='undefined')throw Error('AI project consent is unavailable. Reload and try again. No request was sent.');
+ const context=aiContextRequestScopes.get(signal),projectKey=aiProjectConsentScope,route=location.hash;
+ const current=()=>!signal?.aborted&&projectKey===aiProjectConsentScope&&location.hash===route&&(!context||currentAIRequestContext(signal,context));
+ const fetcher=(...args)=>{if(context)aiTransmittedRequests.add(signal);return fetch(...args)};
+ return ChartformContextPreview.dispatch(body,{resolution:'resolved',signal,fetcher,current,review:(manifest,{signal})=>ChartformContextPreview.confirmProject(manifest,{signal,projectKey,current,onGrant:refreshAIProjectConsentControls})});
 }
 // This is the browser side of the AI contract. Follow the matching fields into generateChart in scripts/chart-ai.mjs.
 // Try a blank chat and a follow-up separately. Only the latter should inherit an existing visual.
@@ -8481,7 +8490,7 @@ async function generateAIDeck(prompt,plan,signal,progress){
  for(let i=0;i<projects.length;i++)projects[i]=deckMotion(projects[i],prefix+' '+(plan.outline[i]?prompt.slice(plan.outline[i].index,plan.outline[i+1]?.index):''),i);
  if(before!==state)throw Error('The project changed while preparing the slides. No slides were added.');
  requireAppliedChartDrafts();
- if(blank){installSlideDeck({active:0,slides:projects.map(project=>({project}))});showSlide(0)}
+ if(blank){installSlideDeck({active:0,slides:projects.map(project=>({project}))},true);showSlide(0)}
  else addProjectSlides(projects);
  return 'I built '+count+' slides'+(reports.length?' using '+reports.map(r=>r.name).join(', ')+' as reference':'')+(reused?' with the original object layout and spreadsheet-linked values':reference?.sections[0]?.layout?' with an approximate layout':'')+'. '+projects.map((p,i)=>(i+1)+'. '+(p.title?.trim()||p.infographic?.blocks.find(b=>b.kind==='text'&&b.body&&!b.body.includes('{{'))?.body?.slice(0,72)||p.headers?.[1]||'Slide '+(i+1))).join(' · ')+'. Use Present to walk through the deck.';
 }
@@ -9522,6 +9531,8 @@ function switchAIChat(record){
  persistStudioRecovery();
  $('aiPrompt').focus();
 }
+for(const id of ['aiRevokeProjectContext','studioRevokeProjectContext']){const button=$(id);if(button)button.onclick=()=>{renewAIProjectConsent();assistantRequest?.abort();if(location.hash==='#ai')$('aiStatus').textContent='AI project access revoked.';else notice('AI project access revoked.');};}
+refreshAIProjectConsentControls();
 if($('aiOpenChats')){
  $('aiOpenChats').onclick=()=>{
   const list=$('aiRecentChats');
@@ -10397,7 +10408,6 @@ function setChatOpen(open,restoreFocus=false){
  if(!open)restoreDataAction?.();
  if(chatOpen!==open||!open)globalThis.ChartformConversationLocalSpeech?.cancel('studio');
  if(chatOpen===open)return;
- if(!open&&($('chatLog').querySelector('section.cfScopeReview')||$('chatPanel').querySelector('section.cfScopeInline')))assistantRequest?.abort();
  const panel=$('chatPanel');
  const composer=$('floatingPromptForm');
  const interrupted=chatAnimation?getComputedStyle(panel):null;
@@ -15397,6 +15407,7 @@ function openTemplateProject(project){
   if(!archiveAIChat()){location.hash='ai';return}
   resetWorkingProject();
  }
+ if(!wasWorkspace&&slideDeck.length===1&&!removedSlide)renewAIProjectConsent();
  formulaDrafts.clear();
  selectedInfoBlocks.clear();
  update({...project,projectName:state.projectName,referenceImage:state.referenceImage,referenceName:state.referenceName});
@@ -18545,7 +18556,7 @@ function mergeShared(base,mine,theirs,sharedWins=null,field='',path=[]){
   if(!room)return;
   paintPointers();lastPoint=null;clearTimeout(pointerTimer);pointerTimer=null;
   endDrag(true);clearPreviews();clearTimeout(watchTimer);watchTimer=null;
-  const id=room.room;room=null;
+  const id=room.room;room=null;renewAIProjectConsent();
   history.replaceState(history.state,'',url(null));
   badges();status();dialog.close();
   send({op:'leave',room:id}).catch(()=>{});
@@ -18574,6 +18585,7 @@ function mergeShared(base,mine,theirs,sharedWins=null,field='',path=[]){
    return {roomId:s.id,project:normalizeProjectFileSlide(structuredClone(s.project))};
   });
   const changed=entries[focus]!==slideDeck[activeSlide];
+  if(joining||entries.length!==slideDeck.length||entries.some((entry,index)=>entry!==slideDeck[index]))renewAIProjectConsent();
   const sameSlide=!joining&&before[activeSlide]?.id===slides[focus].id;
   slideDeck=entries;activeSlide=focus;slideRange=rangeAnchor=null;removedSlide=null;
   if(changed){
@@ -18731,6 +18743,7 @@ function mergeShared(base,mine,theirs,sharedWins=null,field='',path=[]){
      if(JSON.stringify(snapshot())!==JSON.stringify(before)||busy())throw Error('Studio changed. Try joining again');
      receive(data.slides,true);
     }
+    if(!joining)renewAIProjectConsent();
     room={...data,base:joining?snapshot():before,hues:new Map()};
     history.replaceState(history.state,'',url(data.room));
     presence(data);status('Changes saved');

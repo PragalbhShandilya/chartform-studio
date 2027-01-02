@@ -39,28 +39,20 @@ try{
  await poll(()=>evaluate('typeof ChartformContextPreview!=="undefined" && typeof requestChartResult==="function"'),'Chartform ready');
  const payload={prompt:'SYNTHETIC_PROMPT_PRIVATE',destination:'current',outputMode:'chart',chart:{title:'SECRET_ACTIVE_TITLE',headers:['Category','SECRET_HEADER'],rows:[['SECRET_ACTIVE_VALUE',77331]]},slides:[{active:false,rows:[['SECRET_SIBLING',98765]],title:'SECRET_SIBLING_TITLE'}],conversation:[{role:'user',message:'SECRET_HISTORY'}],conversationSummary:[{role:'assistant',message:'SECRET_OLDER'}],datasets:[{id:'dataset-0',name:'Synthetic Forecast.xlsx · North',columns:['SECRET_HEADER'],rows:[['SECRET_CELL']],rowCount:1,complete:true}]};
  const start=async value=>evaluate(`(()=>{window.testResult=null;window.testRequest=new AbortController();requestChartResult(${JSON.stringify(value)},window.testRequest.signal,()=>{}).then(result=>window.testResult=result.message,error=>window.testResult=error.message);return true})()`);
- const modal=()=>evaluate('Boolean(document.querySelector("dialog.cfScopeReview[open]"))');
+ const modal=()=>evaluate('Boolean(document.querySelector("dialog.cfProjectConsent[open]"))');
  const waitModal=()=>poll(modal,'context review dialog');
- const click=async label=>{const point=await evaluate(`(()=>{const b=Array.from(document.querySelectorAll('dialog.cfScopeReview[open] button')).find(button=>button.textContent===${JSON.stringify(label)});b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);for(const type of ['mousePressed','mouseReleased'])await call('Input.dispatchMouseEvent',{type,x:point.x,y:point.y,button:'left',clickCount:1});};
+ const click=async label=>{const point=await evaluate(`(()=>{const b=Array.from(document.querySelectorAll('dialog.cfProjectConsent[open] button')).find(button=>button.textContent===${JSON.stringify(label)});b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);for(const type of ['mousePressed','mouseReleased'])await call('Input.dispatchMouseEvent',{type,x:point.x,y:point.y,button:'left',clickCount:1});};
  const result=()=>poll(()=>evaluate('window.testResult'),'request settled');
- const reviewText=()=>evaluate('document.querySelector("dialog.cfScopeReview[open]").textContent');
+ const reviewText=()=>evaluate('document.querySelector("dialog.cfProjectConsent[open]").textContent');
  const escape=async()=>{for(const type of ['keyDown','keyUp'])await call('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});};
- await start(payload);await waitModal();assert.equal(sent.length,0);
- assert.equal(await evaluate('document.activeElement.textContent'),'Cancel');
- assert.match(await reviewText(),/Synthetic Forecast.xlsx · North/);assert.match(await reviewText(),/Previous chat/);assert.doesNotMatch(await reviewText(),/SECRET_|SYNTHETIC_PROMPT_PRIVATE|77331|98765/);
+ await start(payload);await waitModal();assert.equal(sent.length,0);assert.equal(await evaluate('document.activeElement.textContent'),'Cancel');assert.match(await reviewText(),/OpenAI/);assert.match(await reviewText(),/current slides, chart data, chat history, and selected files/);assert.doesNotMatch(await reviewText(),/SECRET_|SYNTHETIC_PROMPT_PRIVATE|77331|98765/);
  await escape();assert.match(await result(),/cancelled/);assert.equal(sent.length,0);assert.equal(await modal(),false);
- await start(payload);await waitModal();await click('Send to AI');assert.equal(await result(),'Synthetic acknowledgement');assert.equal(sent[0],JSON.stringify({...payload,stream:true}));
- await start(payload);await waitModal();await click('Exclude existing slides & previous chat');await waitModal();assert.equal(sent.length,1);assert.doesNotMatch(await reviewText(),/Previous chat ·|sibling slide/);
- await click('Send to AI');assert.equal(await result(),'Synthetic acknowledgement');
- const narrowed=JSON.parse(sent[1]);assert.deepEqual(narrowed.chart,payload.chart);assert.deepEqual(narrowed.datasets,payload.datasets);assert.deepEqual(narrowed.slides,[]);assert.deepEqual(narrowed.conversation,[]);assert.equal(narrowed.conversationSummary,undefined);assert.doesNotMatch(sent[1],/SECRET_SIBLING|SECRET_HISTORY|SECRET_OLDER/);
- await start(payload);await waitModal();await evaluate('window.testRequest.abort()');assert.match(await result(),/abort/i);assert.equal(sent.length,2);assert.equal(await modal(),false);
- // Message-only dispatch does not show a confirmation modal.
+ await start(payload);await waitModal();await click('Allow for this project');assert.equal(await result(),'Synthetic acknowledgement');assert.equal(sent[0],JSON.stringify({...payload,stream:true}));
+ await start(payload);assert.equal(await result(),'Synthetic acknowledgement');assert.equal(sent[1],JSON.stringify({...payload,stream:true}));assert.equal(await modal(),false);
+ // A project grant is not portable. Explicit renewal requires consent again.
+ await evaluate('renewAIProjectConsent()');await start(payload);await waitModal();await evaluate('window.testRequest.abort()');assert.match(await result(),/abort|cancelled/i);assert.equal(sent.length,2);assert.equal(await modal(),false);
  await start({prompt:'Hello',destination:'new',chart:null,slides:[],conversation:[]});assert.equal(await result(),'Synthetic acknowledgement');assert.equal(sent.length,3);assert.equal(await modal(),false);
- // Actual modal remains within the small viewport with scrollable content,
- // accessible controls and no leak into its rendered text.
- await call('Page.navigate',{url:base+'/#studio'});await poll(()=>evaluate('typeof ChartformContextPreview!=="undefined"&&document.querySelector("#studioView")&&!document.querySelector("#studioView").hidden'),'Studio');
- await call('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
- await start(payload);await waitModal();const bounds=await evaluate(`(()=>{const d=document.querySelector('dialog.cfScopeReview'),r=d.getBoundingClientRect();return {x:r.left,y:r.top,right:r.right,bottom:r.bottom,w:innerWidth,h:innerHeight,sw:d.scrollWidth,cw:d.clientWidth}})()`);assert.ok(bounds.x>=-1&&bounds.y>=-1&&bounds.right<=bounds.w+1&&bounds.bottom<=bounds.h+1&&bounds.sw<=bounds.cw+1,JSON.stringify(bounds));
- await click('Cancel');assert.match(await result(),/cancelled/);assert.equal(sent.length,3);assert.deepEqual(errors,[]);
- console.log('PASS: actual Chartform native modal on AI and Studio, cancel before send, exact frozen bytes, explicit narrower re-review, abort, message-only, 320px reflow, no secret in UI, loopback-only mock API.');
+ await call('Page.navigate',{url:base+'/#studio'});await poll(()=>evaluate('typeof ChartformContextPreview!=="undefined"&&document.querySelector("#studioView")&&!document.querySelector("#studioView").hidden'),'Studio');await call('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
+ await start(payload);await waitModal();const bounds=await evaluate(`(()=>{const d=document.querySelector('dialog.cfProjectConsent'),r=d.getBoundingClientRect();return {x:r.left,y:r.top,right:r.right,bottom:r.bottom,w:innerWidth,h:innerHeight,sw:d.scrollWidth,cw:d.clientWidth}})()`);assert.ok(bounds.x>=-1&&bounds.y>=-1&&bounds.right<=bounds.w+1&&bounds.bottom<=bounds.h+1&&bounds.sw<=bounds.cw+1,JSON.stringify(bounds));await click('Cancel');assert.match(await result(),/cancelled/);assert.equal(sent.length,3);assert.deepEqual(errors,[]);
+ console.log('PASS actual one-time project consent on non-composer paths, exact full context, no repeated review, revoke, cancel, abort, message-only, narrow viewport, loopback-only mock API.');
 }finally{ws?.close();chrome.kill();await sleep(350);server.close();await fs.rm(profile,{recursive:true,force:true})}

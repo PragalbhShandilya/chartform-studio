@@ -1,0 +1,9 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {slideIntent}=require('../presenter-smart-pointer.js');
+for(const [expected,cases] of [
+ [1,['Next slide, please','Please advance to the next slide','Hey Chartform, next slide','Let’s move to the next slide','Can you go to the next slide?','Could we move on to the next slide?','Go forward one slide','Show me the next slide','Move on to the next slide now','Now, go to the next slide','Proceed to the next slide','Go to next slide']],
+ [-1,['Previous slide, please','Chartform, previous slide','Go back one slide','Take me back one slide','Return to the previous slide','Move back to the prior slide','Can you go back to the previous slide?','Show me the previous slide']],
+ [null,['Next slide','Previous slide','The next slide shows profits','Don’t go to the next slide','Do not go to the next slide','Never go back one slide','We will go to the next slide later','We are about to move to the next slide','I said go to the next slide','He asked us to go to the next slide','If we go to the next slide','When we go to the next slide','Should we go to the next slide?','Go to the next slide?','Go to the next slide, unless it is missing','Go to the next slide and then back','Go to the next slide tomorrow','Go to the next slide, maybe','Um, go to the next slide I guess','"Go back one slide"','“Next slide, please”','\'go back one slide\'','Show me the next slide in the report','Next slide contains profit','Let’s not move to the next slide','Chartform, do not go to the next slide','Advance two slides','Next','Slide','What is on the next slide?','Go to the next slide\\u0000','Please go to the next slide or back','']]
+]) for(const text of cases)assert.equal(slideIntent(text),expected,text);
+if(require.main===module)console.log('Voice navigation grammar passed');

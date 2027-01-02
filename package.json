@@ -11,6 +11,8 @@
     "check:chart-advisor-browser": "node tests/chart-advisor-browser.cjs",
     "check:comparison-annotation-browser": "node tests/comparison-annotation-browser.cjs",
     "check:brand-mapping-browser": "node tests/studio-brand-mapping-browser.cjs",
+    "check:smart-pointer-browser": "node tests/presenter-smart-pointer-navigation.cjs && node tests/presenter-smart-pointer-browser.cjs",
+    "check:phone-remote": "node tests/presenter-remote-host.mjs && node tests/presenter-remote-browser.cjs",
     "check:context-browser": "node tests/ai-context-gate-browser.mjs",
     "check:calculated-xlsx-review-browser": "node tests/xlsx-formula-review-browser.cjs",
     "check:linked-metric-review-browser": "node tests/linked-metric-review-browser.cjs",

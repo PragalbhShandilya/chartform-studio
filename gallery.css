@@ -1269,33 +1269,11 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 }
 @media(prefers-reduced-motion:no-preference){
  @keyframes cfReplyIn{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
- #aiView #aiMessages>.cf-message-new,#aiView #aiProgress:not([hidden]),section.cfScopeReview{
+ #aiView #aiMessages>.cf-message-new,#aiView #aiProgress:not([hidden]){
   animation:cfReplyIn .29s cubic-bezier(.2,.72,.25,1) both;
  }
  #aiView.ai-empty #aiHeading{animation:cfReplyIn .44s cubic-bezier(.2,.72,.25,1) both}
 }
-/* Chat-only context check. Details are available in place without a modal
-   or a second copy of the raw prompt, chart values or message history. */
-#aiView:has(section.cfScopeReview) #aiStop,#chatPanel:has(section.cfScopeReview) #cancelRequest{display:none}
-:is(#aiMessages,#chatLog):has(>section.cfScopeReview) :is(#studioChatProgress,#aiProgress){display:none}
-:is(#aiMessages,#chatLog)>section.cfScopeReview{
- flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;
- width:100%;max-width:100%;max-height:none;overflow:visible;box-shadow:none;
- color:inherit;background:transparent;border:0;border-top:1px solid #ffffff21;
- border-radius:0;padding:10px 2px 4px;margin:0;overflow-wrap:anywhere;
-}
-:is(#aiMessages,#chatLog)>section.cfScopeReview>details{
- flex:1 1 185px;min-width:0;margin:0;font-size:13px;
-}
-:is(#aiMessages,#chatLog)>section.cfScopeReview>details[open]{flex-basis:100%}
-:is(#aiMessages,#chatLog)>section.cfScopeReview summary{color:inherit;font-weight:550;padding:9px 0}
-:is(#aiMessages,#chatLog)>section.cfScopeReview :is(p,li){font-size:13px;line-height:1.55;color:#c4c6d1;max-width:100%}
-:is(#aiMessages,#chatLog)>section.cfScopeReview .cfScopeControls{margin:0;gap:8px;align-items:center}
-:is(#aiMessages,#chatLog)>section.cfScopeReview button{
- font-family:inherit;line-height:1.3;font-size:13px;border-radius:12px;padding:8px 13px;
- min-height:42px;color:inherit;background:transparent;border:1px solid #ffffff26;white-space:normal;
-}
-:is(#aiMessages,#chatLog)>section.cfScopeReview button.cfScopeSend{background:#e3e4fe;color:#16151d}
 @media(forced-colors:active){
  #aiView .ai-chat-card #aiForm:focus-within{outline:2px solid Highlight}
  #aiView #aiPrompt::placeholder{color:GrayText}
@@ -1316,8 +1294,6 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
  position:absolute;inset:12px clamp(16px,2vw,28px) auto;
  width:auto;max-width:none;margin:0;padding:0;height:44px;
 }
-:is(#aiMessages,#chatLog)>section.cfScopeReview details[open]>summary{margin-bottom:4px}
-:is(#aiMessages,#chatLog)>section.cfScopeReview details p{background:transparent;border:none;margin:0;padding:0}
 
 /* Keep voice and send adjacent in both composers. */
 #chatPanel #promptForm{grid-template-columns:44px minmax(0,1fr) 44px 44px}
@@ -1326,8 +1302,6 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 #studioView #floatingPromptForm{grid-template-columns:44px minmax(0,1fr) 44px 44px}
 #studioView #floatingPromptForm #studioConversationVoiceHost{grid-column:3}
 #studioView #floatingPromptForm #floatingSend{grid-column:4}
-.cfScopeInline{box-sizing:border-box;flex:none;min-width:0;max-width:100%;max-height:min(36dvh,260px);overflow:auto;padding:10px;margin:4px 0;border:1px solid var(--border,#626c79);border-radius:10px;background:var(--raised,#202630);color:var(--text,#e1e5ec);font:12px/1.4 system-ui;overflow-wrap:anywhere}
-.cfScopeInline :is(p,ul,details){margin:5px 0}.cfScopeInline ul{padding-left:18px}.cfScopeInlineActions{display:flex;flex-wrap:wrap;gap:5px}.cfScopeInlineActions button{min-height:44px;padding:5px 9px;font-size:12px}
 
 #aiView .ai-chat-card #aiForm{grid-template-columns:44px minmax(0,1fr) 44px 44px}
 #aiView #aiConversationVoiceHost{grid-column:3;grid-row:2}
@@ -1336,15 +1310,13 @@ dialog:not(#deckShow,#datasetViewer,#aiChatDrawer) :is(.dialog-header,.compariso
 /* Keep the typed message's actual keyboard focus visible, independently of
    the muted composer border. Inset review controls cannot clip at scroll edges. */
 #aiView #aiForm #aiPrompt:focus-visible,
-#studioView #chatPanel #promptForm #prompt:focus-visible,
-:is(#aiView,#studioView) .cfScopeInline :is(button,summary):focus-visible{
+#studioView #chatPanel #promptForm #prompt:focus-visible{
  outline:2px solid var(--ui-focus,#d5eaff);outline-offset:-2px;border-radius:6px;
 }
 @media(forced-colors:active){
  #aiView #aiForm #aiPrompt:focus-visible,
  #studioView #chatPanel #promptForm #prompt:focus-visible,
- #studioView #floatingPromptForm #floatingPrompt:focus-visible,
- :is(#aiView,#studioView) .cfScopeInline :is(button,summary):focus-visible{outline-color:Highlight}
+ #studioView #floatingPromptForm #floatingPrompt:focus-visible{outline-color:Highlight}
 }
 /* Live presentations use one prompt. Workbook setup stays out of the live view. */
 #deckShow #showCommandPanel > :is(details,#showCrossWorkbookSetup,#showAnswerSetup,#showMetricSetup,#showMiniReportAsk,#showMiniReportView){display:none!important}
@@ -1456,3 +1428,22 @@ body :is(#introForm,#finishForm,#aiForm,#floatingPromptForm,#promptForm,#showCom
 .voice-turn[data-phase=waiting] [data-go],.voice-turn[data-phase=speaking] [data-go]{display:none}
 @media(prefers-reduced-motion:reduce){.voice-turn [role=status]:before{animation:none!important}}
 @media(max-width:760px){.voice-turn{top:8px;right:8px;width:calc(100vw - 16px);max-height:55dvh}.voice-turn[data-phase=waiting] [role=status]{display:none}.voice-turn[data-phase=waiting] header{margin:0}}
+
+/* Speech-driven pointer is separate from the slide SVG and all exports. */
+#deckShow.rehearsing #showSmartPointer{display:none}
+#deckShow #showSmartPointer[aria-pressed=true]{background:#9b272d;color:#fff}
+#deckShow.smart-pointer-active:not(.rehearsing) nav[aria-label="Presentation controls"]{opacity:1;pointer-events:auto}
+#showSmartPointerOverlay:not([hidden]){position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:11;overflow:hidden;color:#ff5952;filter:drop-shadow(0 1px 2px #0009)}
+#showSmartPointerOverlay .smart-pointer-trace{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:smart-pointer-draw .42s ease-out forwards}
+@keyframes smart-pointer-draw{to{stroke-dashoffset:0}}
+#showSmartPointerStatus:not([hidden]){position:absolute;right:10px;top:10px;z-index:16;padding:6px 10px;border-radius:12px;background:#101118e8;color:#fff;font:500 12px system-ui;max-width:calc(100% - 20px);pointer-events:none}
+@media(prefers-reduced-motion:reduce){#showSmartPointerOverlay .smart-pointer-trace{animation:none;stroke-dashoffset:0}}
+
+#showSmartPointerOverlay[hidden]{display:none!important}
+
+#showSmartPointerOverlay .smart-pointer-head{fill:white;stroke:#ff5952;stroke-width:2;animation:smart-pointer-head-fade .7s ease-out forwards}@keyframes smart-pointer-head-fade{0%,60%{opacity:1}100%{opacity:0}}
+
+#showPhoneRemotePanel{border-top:1px solid #465369;margin-top:12px;padding-top:10px}
+#showPhoneRemotePanel[hidden],#showPhoneRemoteLink[hidden],#showPhoneRemoteBadge[hidden]{display:none!important}
+#showPhoneRemoteLink:not([hidden]){display:block;width:100%;min-width:0;padding:8px 10px;font:12px system-ui;background:#202a3a;color:#fff;border:1px solid #465369;border-radius:8px;margin:8px 0}
+#deckShow #showPhoneRemoteBadge:not([hidden]){position:absolute;left:10px;top:10px;z-index:16;height:auto;min-height:32px;width:auto;min-width:0;padding:6px 10px;font:500 12px system-ui;color:#fff;background:#101118dc;border-radius:12px}

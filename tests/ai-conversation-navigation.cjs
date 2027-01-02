@@ -16,7 +16,7 @@ const $=id=>{
  return elements.get(id);
 };
 const initial={title:'Sample'},project={title:'Monthly report',sourceLinks:[{url:'https://example.org'}],rows:[['Jan',42]]};
-let ids=0,draws=0,archives=0,reset=0,scopeClears=0;
+let ids=0,draws=0,archives=0,reset=0,scopeClears=0,consentRenewals=0;
 const env=vm.createContext({
  $,URLSearchParams,location:{hostname:'local.github.io',hash:''},window:{scrollTo(){}},document:{},
  traceSession:null,wasWorkspace:false,editingInfoChart:null,baseline:null,slideDeck:[{}],removedSlide:null,assistantRequest:null,
@@ -29,7 +29,7 @@ const env=vm.createContext({
  freshStudioProject:()=>initial,sameTableEntries:(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b),applyState:p=>{env.state=p;reset++},update:p=>{env.state={...env.state,...p}},
  setAIImage:image=>{env.aiImage=image},hasWorkingDataDraft:()=>false,hasFormulaDrafts:()=>false,
  notice(){},initHomeShowcase(){},renderSlideStrip(){},selectStudioSection(){},invalidateLinkedMetricScope(){},filterTemplateLibrary(){},renderTemplateLibrary(){},
- noteAIContextRoute(){scopeClears++},clearVagueFollowup(){},setChatOpen(){},stopPlayback(){},pauseMotion(){},fitAIPrompt(){},updateAIDatasetStatus(){},
+ noteAIContextRoute(){scopeClears++},renewAIProjectConsent(){consentRenewals++},clearVagueFollowup(){},setChatOpen(){},stopPlayback(){},pauseMotion(){},fitAIPrompt(){},updateAIDatasetStatus(){},
  renderAIConversation(){draws++},renderAIChart(){},persistStudioRecovery(){},
  archiveAIChat(){archives++;return true},newAIChatId:()=>String(++ids),
  openDeckProject:p=>{env.state=p},chatMessage:(role,message)=>env.chatHistory.push({role,message}),
@@ -52,7 +52,7 @@ assert.equal(env.aiHasResult,true);
 assert.equal(env.undoStack[0],initial);
 assert.equal($('aiPrompt').value,'compare with February');
 assert.equal(storage.get('history'),'existing');
-assert.equal(reset+archives,0);
+assert.equal(reset+archives,0);assert.equal(consentRenewals,0,'Ordinary route changes keep the project identity');
 assert(draws>=4);assert.equal(scopeClears,9,'Route changes check context ownership');
 let aborted=false;
 env.assistantRequest={abort(){aborted=true}};
@@ -88,7 +88,7 @@ assert.equal(env.chatHistory.length,0,'A new template must not inherit an unrela
 assert.notEqual(env.aiChatId,'first');
 assert.equal($('aiPrompt').value,'');
 assert.equal(env.state.sourceLinks,undefined);
-assert.equal(env.state.title,'Template');
+assert.equal(env.state.title,'Template');assert.equal(consentRenewals,1,'A standalone template starts a fresh consent scope');
 visit('#studio','#intro','#studio');
 assert.equal(env.state.title,'Template','Ordinary navigation retains even an untouched chosen template');
 const noReset=reset;
