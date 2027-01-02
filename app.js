@@ -3388,7 +3388,17 @@ function readoutLayer(project,height,hoverIndex,editable=false,animate=null){
  });
  return output+'</g>';
 }
+// Reflow standard plots on a temporary widescreen canvas. Keep authored
+// layouts, dense rankings and non-chart slides intact inside the same frame.
+const widescreenPlot=Symbol('widescreen plot');
+function presentationLayout(project){
+ if(!['line','bar','horizontal','area'].includes(project.type)||project.infographic||project.showBases||project.comparisonAnnotation||
+    project._panelWidth||project.chartFrame||project.rows?.length>12||project.chartHeight||project.overlays?.length||project.markers?.length||
+    Object.keys(project.elementPositions||{}).length||Object.keys(project.legendPositions||{}).length)return project;
+ return {...project,[widescreenPlot]:true}
+}
 function chartCanvasHeight(project){
+ if(project[widescreenPlot])return 820*9/16;
  const panelHeight=proportionSetting(project._panelChartHeight,230,760);
  if(panelHeight!==undefined)return panelHeight;
  if(!['bar','horizontal'].includes(project.type))return 480;
@@ -3608,8 +3618,11 @@ function chartPlotBounds(project,legend,xTitle,yTitle){
   const y=o.y*overlayUnitY(project);
   return o.type==='text'&&o.text?.includes('{{hover')&&y<chartCanvasHeight(project)*.48?Math.max(edge,y+28):edge;
  },0);
- const topMinimum=Math.max(liveBottom,project._fluidPanel?114:chartCanvasHeight(project)<480?112:132);
- const bottom=chartCanvasHeight(project)-(xTitle?67:47)-extraLabelSize*2;
+ // Reserve the same title, legend and axis lanes across ordinary slides.
+ const wide=project[widescreenPlot]===true;
+ if(wide)left=Math.max(120,left);
+ const topMinimum=Math.max(liveBottom,wide?132:project._fluidPanel?114:chartCanvasHeight(project)<480?112:132);
+ const bottom=chartCanvasHeight(project)-(xTitle?67:47)-Math.max(wide?10:0,extraLabelSize*2);
  const bottomLegendGap=(xTitle||project.type==='box'?56:41)+extraLabelSize*2;
  const secondaryAxisSpace=hasComboSecondaryAxis(project)&&project.showYAxis!==false?62+extraLabelSize*4:0;
  return {
@@ -12493,7 +12506,7 @@ function animatePresenterChart(previous,current){
 function renderCommandView(project){
  const previous=deckStage.firstElementChild;
  globalThis.ChartformPresenterAudienceUI?.invalidate();
- const markup=svg(-1,project,false,null,false,null);const stage=document.createElement('div');stage.innerHTML=markup;
+ const markup=svg(-1,presentationLayout(project),false,null,false,null);const stage=document.createElement('div');stage.innerHTML=markup;
  if(stage.children.length!==1||stage.firstElementChild.localName!=='svg'||!stage.querySelector('[data-chart-row]'))throw Error('Invalid chart view');
  stage.querySelectorAll('[data-chart-row],[data-hover-value]').forEach(mark=>mark.setAttribute('tabindex','0'));
  deckStage.replaceChildren(stage.firstElementChild);syncShowArrows();animatePresenterChart(previous,deckStage.firstElementChild);
@@ -12536,12 +12549,26 @@ async function presenterAverage(session,question,request){
   const bytes=await record.blob.arrayBuffer(),hash=await crypto.subtle.digest('SHA-256',bytes);
   if(!current())return;
   if(candidates().length!==1||datasetFiles.get(path)!==entry||entry.pending||entry.importFailed||entry.fingerprint!==sha||Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')!==sha)throw Error();
-  const result=ChartformPresenterChartCommand.surveyAverage(view,new TextDecoder('utf-8',{fatal:true}).decode(bytes),year,filter);
-  if(!result)throw Error();
-  session.topic=request;
-  const prefix=[filter,year].filter(Boolean).join(' · '),n=result.count.toLocaleString('en-US');
-  const answer=measure==='count'?n+' responses':measure==='rate'?result.csat+'% CSAT across '+n+' responses':result.average+' out of 5 across '+n+' responses. '+result.csat+'% rated 4 or 5';
-  presenterReply(session,question,(prefix?prefix+' · ':'')+answer+'.');
+  if(request.basis&&request.basis!==sha){presenterReply(session,question,'The survey changed. Ask the full question again.');return}
+  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  const read=y=>ChartformPresenterChartCommand.surveyAverage(view,text,y,request.filters||filter);
+  const result=read(year),baseline=request.compare?read(request.compare):null;
+  if(!result||request.compare&&!baseline){
+   presenterReply(session,question,'I couldn’t verify this group against the survey and slide. Check the year, channel, issue or resolution.');return
+  }
+  session.topic={...request,basis:sha};
+  const number=n=>n.toLocaleString('en-US');
+  const describe=r=>measure==='count'?number(r.count)+' responses':measure==='rate'?r.csat+'% CSAT ('+number(r.satisfied)+' of '+number(r.count)+')':r.average+' out of 5 across '+number(r.count)+' responses. '+r.csat+'% rated 4 or 5';
+  let answer=[filter,year||'All survey years',describe(result)].filter(Boolean).join(' · ');
+  if(baseline){
+   // Subtract raw shares, never the rounded numbers displayed on screen.
+   const value=r=>measure==='count'?r.count:measure==='rate'?100*r.satisfied/r.count:r.total/r.count;
+   const diff=value(result)-value(baseline);
+   const amount=diff===0?'no change':(diff>0?'up ':'down ')+(Math.abs(diff)<.005?'less than 0.01':Math.abs(diff).toFixed(measure==='count'?0:2))+
+    (measure==='rate'?' percentage points':measure==='count'?' responses':' rating points');
+   answer+='. '+request.compare+' · '+describe(baseline)+'. '+year+' vs '+request.compare+' · '+amount
+  }
+  presenterReply(session,question,answer+'.');
   $('showQuestion').textContent=question+' · '+path.split('/').pop();
  }catch{if(current())presenterReply(session,question,held)}
 }
@@ -12568,8 +12595,11 @@ $('showCommandForm').onsubmit=event=>{
   const insight=chartTakeaway(view);if(insight){session.topic=null;presenterReply(session,command,insight.message);return}
  }
  const survey=ChartformPresenterChartCommand.surveyRequest(command,session.topic);
- if(survey&&/^csat \(%\)$/i.test(view.yTitle)&&['Month','Year'].includes(view.headers[0])){
+ if(survey&&['CSAT (%)','Responses (%)','Unresolved responses (%)'].includes(view.yTitle)&&['Month','Year','Channel','Issue','Rating'].includes(view.headers[0])){
   session.topic=null;presenterAverage(session,command,survey);return
+ }
+ if(session.topic?.survey&&/^(?:of those|among those|how many of (?:them|those)|what about|how about|and |only |compare that)/i.test(command)){
+  presenterReply(session,command,'I couldn’t match that follow-up to the same group. Name the channel, issue or resolution you want to change.');return
  }
  const stats=chartDataQuestion(command,view);
  if(stats){session.topic=null;presenterReply(session,command,stats);return}
@@ -12619,7 +12649,7 @@ function drawSlide(index,{completeBuild=false}={}){
  showStep=completeBuild?(showPlan?.steps||0):0;
  const buildProgress=showPlan?.steps?showStep/showPlan.steps:null;
  const autoplay=!showPlan&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
- deckStage.innerHTML=nativeSummaryProject(project)?nativeSummaryMarkup(project,index):svg(-1,project,autoplay,buildProgress,false,showPlan);
+ deckStage.innerHTML=nativeSummaryProject(project)?nativeSummaryMarkup(project,index):svg(-1,presentationLayout(project),autoplay,buildProgress,false,showPlan);
  slideEntrance(deckStage.firstElementChild,project,direction);
  deckStage.querySelectorAll('[data-chart-row],[data-hover-value]').forEach(mark=>mark.setAttribute('tabindex','0'));
  if(showPlan?.steps)applyChartBuildPlan(deckStage,showPlan,buildProgress,motionKey(project));

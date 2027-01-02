@@ -22,3 +22,32 @@ assert.equal(surveyAverage(p,csv,'2026'),null);
 for(const data of [csv.replace('5,100','5,0'),csv.replace('4,100','3,0'),csv.replace('4,100',',100'),csv.replace('Channel','Year'),csv.replace('2024-12','2024-13'),csv+'\n2026,2026-01,5,100,Phone,Resolved'])assert.equal(surveyAverage(p,data),null);
 assert.equal(JSON.stringify(p),before);
 console.log('PASS slide questions, follow-ups, survey weighting, mismatches and immutable inputs');
+
+// Follow-up questions can narrow, change a single filter, change the
+// measurement or compare years without dropping the rest of the cohort.
+const raw=csv.replace('Resolution','Resolution,Issue').replaceAll('resolved\n','resolved,Delivery\n').replaceAll('Resolved','Resolved,Technical issue');
+const phone=surveyRequest('What was the average rating for phone in 2025?');
+const narrowed=surveyRequest('Of those, how many were resolved technical issues?',phone);
+assert.deepEqual(narrowed.filters,{channel:'phone',resolution:'resolved',issue:'technical issue'});
+assert.equal(narrowed.year,'2025');
+assert.equal(surveyAverage(p,raw,'2025',narrowed.filters),null);
+const changed=surveyRequest('What about chat?',narrowed);
+const rate=surveyRequest('What was their CSAT?',changed);
+assert.equal(rate.measure,'rate');
+assert.deepEqual(rate.filters,{...narrowed.filters,channel:'chat'});
+assert.equal(surveyAverage(p,raw,rate.year,rate.filters).csat,'100.00');
+assert.equal(surveyRequest('Compare that with 2024',rate).compare,'2024');
+assert.equal(surveyRequest('And 2023?',rate).year,'2023');
+for(const request of ['Of those, how many were chat responses?','Of those, how many were resolved or unresolved?','What about phone and chat?','And excluding billing?'])assert.equal(surveyRequest(request,phone),null);
+assert.equal(surveyRequest('What about phone?'),null);
+const byChannel={...p,headers:['Channel','2025'],rows:[['Phone',0],['Chat',100],['Email',100]]};
+const yearOnly=raw.split('\n').filter(l=>!l.startsWith('2024,')).join('\n');
+assert.equal(surveyAverage(byChannel,yearOnly,'2025',rate.filters).count,1);
+assert.equal(surveyAverage({...byChannel,rows:byChannel.rows.slice(1)},yearOnly),null);
+assert.equal(surveyAverage({...byChannel,rows:[['Phone',100],...byChannel.rows.slice(1)]},yearOnly),null);
+console.log('PASS survey follow-ups, filter isolation and category validation');
+const pair=surveyRequest('Compare that with 2024',{...rate,basis:'survey-A'});
+assert.equal(surveyRequest('What about phone?',pair).compare,'2024');
+assert.equal(surveyRequest('And 2023?',pair).compare,undefined);
+assert.equal(surveyRequest('How many?',pair).basis,'survey-A');
+assert.equal(surveyRequest('What was their CSAT?'),null);
