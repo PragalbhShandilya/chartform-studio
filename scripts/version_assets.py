@@ -15,6 +15,7 @@ VERSIONED_ASSETS = (
     "deck-review.js",
     "pptx-import.js",
     "pptx-deck-import.js",
+    "pdf-deck-import.js",
     "deck-preflight.js",
     "deck-preflight-ui.js",
     "repeated-facts.js",

@@ -1927,7 +1927,7 @@ const initial = {
 // Working state and demo library survive refresh only within that tab.
 function workspaceStorage(){
  const params=new URLSearchParams(location.search);
- return params.get('qa')==='isolated'||params.get('demo')==='meeting'||params.get('import')==='pptx'||['pptx','xlsx-notes-two-target','xlsx-native-table','xlsx-native-chart-table','xlsx-generated-percent','xlsx-native-calculated','xlsx-native-two-calculated','xlsx-native-quantity-price','xlsx-native-raw-ratio','xlsx-native-workbook-meeting-title','meeting-plan','meeting-copy'].includes(params.get('revise'))?sessionStorage:localStorage;
+ return params.get('qa')==='isolated'||params.get('demo')==='meeting'||['pptx','pdf'].includes(params.get('import'))||['pptx','xlsx-notes-two-target','xlsx-native-table','xlsx-native-chart-table','xlsx-generated-percent','xlsx-native-calculated','xlsx-native-two-calculated','xlsx-native-quantity-price','xlsx-native-raw-ratio','xlsx-native-workbook-meeting-title','meeting-plan','meeting-copy'].includes(params.get('revise'))?sessionStorage:localStorage;
 }
 function stored(key,fallback){try{return JSON.parse(workspaceStorage().getItem(key))??fallback}catch{return fallback}}
 // Read this tab’s session before installing the slide deck so a refresh keeps unsaved edits.
