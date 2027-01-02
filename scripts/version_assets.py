@@ -14,6 +14,7 @@ VERSIONED_ASSETS = (
     "studio-arrange.js",
     "deck-review.js",
     "pptx-import.js",
+    "pptx-deck-import.js",
     "deck-preflight.js",
     "deck-preflight-ui.js",
     "repeated-facts.js",
