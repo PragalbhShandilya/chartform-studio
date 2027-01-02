@@ -42,7 +42,15 @@ open.addEventListener('click',e=>{if(!trusted(e)||!live())return;panel.hidden=!p
 create.addEventListener('click',start);end.addEventListener('click',e=>{if(trusted(e))stop()});
 copy.addEventListener('click',async e=>{if(!trusted(e)||!host||!field.value||field.hidden)return;try{await navigator.clipboard.writeText(field.value);say('Link copied. Open it on your phone.')}catch{field.focus();field.select();say('Select and copy the link to your phone.')}});
 badge.addEventListener('click',e=>{if(trusted(e)&&host)stop()});
-function leave(){stop();panel.hidden=true;open.setAttribute('aria-expanded','false')}
+function collapse(){panel.hidden=true;open.setAttribute('aria-expanded','false')}
+// Close the nested panel before the outer options, without disconnecting.
+panel.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||e.isComposing)return;
+ e.preventDefault();e.stopPropagation();collapse();open.focus({preventScroll:true})
+});
+const options=q('showAudiencePanel');
+if(options)new MutationObserver(()=>{if(options.hidden)collapse()}).observe(options,{attributes:true,attributeFilter:['hidden']});
+function leave(){stop();collapse()}
 dialog.addEventListener('close',()=>{if(!dialog.open)leave()});dialog.addEventListener('cancel',e=>{if(e.target===dialog)leave()});
 q('showClose').addEventListener('click',leave,true);root.addEventListener('hashchange',leave);root.addEventListener('pagehide',leave);document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')leave()});
 render();

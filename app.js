@@ -12553,7 +12553,7 @@ function presenterTableRequest(session,command){
  const named=command.match(/^from (.+?\.(?:csv|xlsx?)(?: · [^,]+)?),\s*(.+)$/i);
  const question=named?named[2]:command;
  const last=named?null:session.topic?.table;
- const follow=last&&/^(?:what about|how about|and |now |instead |only |of those|among those|for those|compare (?:that|it|this)|break |group |by |use |chart |plot |graph |show (?:that|it|this) as)/i.test(question);
+ const follow=last&&(/^(?:what about|how about|and |now |instead |only |of those|among those|for those|compare (?:that|it|this)|break |group |by |use |chart |plot |graph |show (?:that|it|this) as)/i.test(question)||/ (?:for|among|of) (?:these|those|the same)\b/i.test(question));
  if(!named&&!engine.wants(question,follow))return false;
  const sources=()=>datasetChartTables().filter(t=>/\.(?:csv|xlsx?)$/i.test(t.path));
  const tables=sources();
@@ -12684,6 +12684,7 @@ $('showCommandForm').onsubmit=event=>{
   const intent=ChartformPresenterCommandRouter.route(command,{current:{type:view.type,metricHeader:view.headers?.[1],singleSeries:view.headers?.length===2}});
   const type=ChartformPresenterChartCommand.parse(intent.intent==='chart-type'&&intent.status==='intent'?intent.exactCommand:command);
   if(type&&(!type.from||type.from===view.type)&&view.headers.length===2&&view.motion==='none'){
+   if(!presenterEdits||slideDeck.length+presenterEdits.copies.length>=maxProjectSlides){presenterReply(session,command,'The deck is full. No change made.');return}
    if(type.to===view.type){presenterReply(session,command,'That chart type is already shown.');return}
    const changed={...view,type:type.to};
    try{renderCommandView(changed)}catch{presenterReply(session,command,'I couldn’t render that change.');return}session.view=changed;

@@ -33,3 +33,7 @@ assert.throws(()=>query({...t,rows:[...t.rows,['2025','North','Online','A','',3,
 assert.throws(()=>query({...t,rows:[...t.rows,['2025','North','Online','West',10,5,2]]},'sum revenue in west'));
 assert.equal(JSON.stringify(t),original);
 console.log('PASS dynamic columns, aggregates, comparisons, distinct views, safe failures and immutable data');
+assert.match(query(t,'What was average lead time for those orders?',grouped.plan).text,/Average Lead time 3 across 2 rows/);
+assert.match(query(t,'total cost for the same rows',a.plan).text,/3.33 across 2 rows/);
+assert.throws(()=>query(t,'total cost for those orders'));
+assert.match(query(t,'what about West?',a.plan).text,/5 across 1 row\.$/);

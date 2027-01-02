@@ -8,6 +8,7 @@ const fail=message=>{throw new Error(message)};
 const operators={sum:'Sum',total:'Sum',mean:'Average',average:'Average',median:'Median',minimum:'Minimum',maximum:'Maximum',min:'Minimum',max:'Maximum',count:'Count'};
 const ops=Object.keys(operators);
 const edit=/^(?:please )?(?:chart|plot|graph|draw|create|make|show (?:that|it|this) as)\b/;
+const rowCount=n=>n+(n===1?' row':' rows');
 function wants(input,last){
  const s=key(input);
  return !!last||/\b(?:total|sum|average|mean|median|minimum|maximum|count|how many|breakdown|break down|group by|dataset columns)\b/.test(s)||edit.test(s)&&/\bby\b/.test(s)
@@ -37,12 +38,18 @@ function query(table,input,last){
  const lookup=name=>{const i=names.indexOf(key(name));if(i<0)fail('Which column? Available fields include '+columns.slice(0,9).join(', ')+'.');return i};
  let q=key(input).replace(/[?.!]+$/,'').replace(/^please /,'');
  if(q==='dataset columns')return {text:columns.join(', ')};
+ // Explicit references retain the cohort, even if the metric changes.
+ const scoped=/ (?:for|among|of) (?:those|these|the same)(?: orders| records| transactions| responses| rows)?$/.test(q);
+ if(scoped){
+  if(!last)fail('Which rows? Ask the full question first.');
+  q=q.replace(/ (?:for|among|of) (?:those|these|the same)(?: orders| records| transactions| responses| rows)?$/,'')
+ }
  const draw=edit.test(q),type=/\bline(?: chart)?\b/.test(q)?'line':/\bhorizontal bar\b/.test(q)?'horizontal':'bar';
  if(draw)q=q.replace(/^(?:chart|plot|graph|draw|create|make|show) (?:me )?/,'').replace(/(?:^| )(?:as |into )?(?:an? )?(?:horizontal bar|bar|column|line) chart(?: of)?(?: |$)/,' ').trim();
  let plan={op:'',metric:-1,filters:[],group:-1},compare=null;
- const follow=last&&/^(?:what about|how about|and|now|instead|only|of those|among those|for those|compare (?:that|it|this)|break (?:that|it|this) down|group (?:that|it|this)|that|it|this|by|use)\b/.test(q);
+ const follow=last&&(scoped||/^(?:what about|how about|and|now|instead|only|of those|among those|for those|compare (?:that|it|this)|break (?:that|it|this) down|group (?:that|it|this)|that|it|this|by|use)\b/.test(q));
  if(follow){
-  plan={...last,filters:last.filters.map(x=>[...x])};
+  plan=scoped?{...plan,filters:last.filters.map(x=>[...x])}:{...last,filters:last.filters.map(x=>[...x])};
   if(/^compare /.test(q)){compare=q.replace(/^compare (?:that|it|this) (?:with|to) /,'');q=''}
   else q=q.replace(/^(?:break (?:that|it|this) down|group (?:it|this|that)|what about|how about|and|now|instead|only|of those|among those|for those|that|it|this|use)\b,? */,'');
  }
@@ -104,11 +111,11 @@ function query(table,input,last){
   const pairs=conditions(compare);
   if(pairs.length!==1||!plan.filters.some(([k,v])=>k===pairs[0][0]&&v!==pairs[0][1])||plan.group!==-1)fail('Compare one different value of an active filter on an ungrouped result.');
   const other=select(merge(plan.filters,pairs)),a=summarize(selected),b=summarize(other);
-  return {plan,text:label+title+' '+format(a)+' ('+selected.length+' rows) vs '+pairs[0][1]+' '+format(b)+' ('+other.length+' rows). Difference '+format(a-b)+(b>0?' ('+format((a-b)/b*100)+'%)':'')+'.'}
+  return {plan,text:label+title+' '+format(a)+' ('+rowCount(selected.length)+') vs '+pairs[0][1]+' '+format(b)+' ('+rowCount(other.length)+'). Difference '+format(a-b)+(b>0?' ('+format((a-b)/b*100)+'%)':'')+'.'}
  }
  if(plan.group<0){
   if(draw)fail('Which column should I group the chart by?');
-  return {plan,text:label+title+' '+format(summarize(selected))+' across '+selected.length+' rows.'}
+  return {plan,text:label+title+' '+format(summarize(selected))+' across '+rowCount(selected.length)+'.'}
  }
  const groups=new Map();
  for(const row of selected){
@@ -120,7 +127,7 @@ function query(table,input,last){
  }
  const data=[...groups].map(([name,group])=>[name,summarize(group)]);
  const heading=title+' by '+columns[plan.group];
- const text=label+heading+' · '+selected.length+' rows. '+data.slice(0,6).map(([k,v])=>k+' '+format(v)).join(', ')+(data.length>6?' (first 6 of '+data.length+')':'')+'.';
+ const text=label+heading+' · '+rowCount(selected.length)+'. '+data.slice(0,6).map(([k,v])=>k+' '+format(v)).join(', ')+(data.length>6?' (first 6 of '+data.length+')':'')+'.';
  return {plan,text,chart:draw?{type,title:heading,subtitle:scope,yTitle:title,headers:[columns[plan.group],title],rows:data}:null}
 }
 // Narrow visual commands only. Text and arbitrary style strings never
