@@ -36,7 +36,7 @@ function multiReplayFactory(testFactory){
  // No browser override or alternative evaluator. This is the exact local
  // production worker asset used by the existing dataset import path.
  check(testFactory===undefined&&typeof root.Worker==='function','isolated-dataset-worker-required');
- return ()=>new root.Worker('./datasets-worker.js?v=b4c32e3a654e')
+ return ()=>new root.Worker('./datasets-worker.js?v=f38d4f67de4c')
 }
 async function replayStoredCurrent(o,sha,request,guard,selectedName,stored){
  const recipe=o.m.queryAudit.recipe,t=recipe.tableSources[0],query={...recipe,tableSources:[{path:replayPath,table:t.table,fingerprint:sha}]},result=await request('query',{request:query});guard();

@@ -29,8 +29,19 @@ const csv=()=>{let lines=['Year,Region,Channel,Product,Revenue,Cost,Lead time'];
  // An unqualified request with two sources must not silently choose or pool.
  await q('datasetFiles').setInputFiles({name:'Mixed.csv',mimeType:'text/csv',buffer:Buffer.from('Year,Revenue,Region,Currency,Scale\n2025,120,US,USD,1\n2025,100,EU,EUR,1\n2025,2,US,USD,1000')});
  await p.waitForFunction(()=>datasetFiles.get('Mixed.csv')?.tables?.length&&!datasetFiles.get('Mixed.csv').pending&&recoveryFilesPending===0);
+ // Existing repository-only synthetic fixture has two visible worksheets
+ // and one hidden worksheet. Never expose its hidden sheet to Presenter.
+ await q('datasetFiles').setInputFiles({name:'Quarterly.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:require('node:fs').readFileSync(path.join(__dirname,'fixtures','presenter-preflight-multi','base.xlsx'))});
+ await p.waitForFunction(()=>datasetFiles.get('Quarterly.xlsx')?.tables?.length===3&&!datasetFiles.get('Quarterly.xlsx').pending&&recoveryFilesPending===0);
+ assert.deepEqual(await p.evaluate(()=>datasetFiles.get('Quarterly.xlsx').tables.map(t=>t.presenterVisible)),[true,true,false]);
  await q('presentDeck').click();await q('deckShow').waitFor();const gateBefore=await p.evaluate(()=>JSON.stringify(deckExportProjects()));
  await ask('total revenue in 2025','Name one source first');
+ await ask('From Quarterly.xlsx, total revenue in 2026','Name one source first');
+ await ask('From Quarterly.xlsx · PrivateHidden, total revenue','Name one source first');
+ await ask('From Quarterly.xlsx · All, total revenue in 2026','210 across 2 rows');
+ await ask('What was total profit for those rows?','39 across 2 rows');
+ await ask('From Quarterly.xlsx · FY2026, total revenue in UK','90 across 1 row');
+ await ask('What was total profit for those rows?','15 across 1 row');
  await ask('From Mixed.csv, total revenue in 2025','different Currency');
  await ask('From Mixed.csv, Chart total revenue by region','different Currency');
  await ask('From Mixed.csv, total revenue where currency = USD and scale = 1','120 across 1 row');

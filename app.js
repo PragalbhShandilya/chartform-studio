@@ -5339,7 +5339,7 @@ let datasetWorker,datasetRequestNumber=0,datasetQueue=Promise.resolve();
 // The worker replies later. A request ID connects each reply to the caller even if a second import finishes first.
 function datasetRequest(action,payload){
  if(!datasetWorker){
-  datasetWorker=new Worker('./datasets-worker.js?v=b4c32e3a654e');
+  datasetWorker=new Worker('./datasets-worker.js?v=f38d4f67de4c');
   datasetWorker.onmessage=({data})=>{
    const pending=datasetRequests.get(data.id);
    if(!pending)return;
@@ -12627,7 +12627,7 @@ function presenterTableRequest(session,command){
  const last=named?null:session.topic?.table;
  const follow=last&&(/^(?:what about|how about|and |now |instead |only |of those|among those|for those|compare (?:that|it|this)|break |group |by |use |chart |plot |graph |show (?:that|it|this) as)/i.test(question)||/ (?:for|among|of) (?:these|those|the same)\b/i.test(question));
  if(!named&&!engine.wants(question,follow))return false;
- const sources=()=>datasetChartTables().filter(t=>/\.(?:csv|xlsx?)$/i.test(t.path));
+ const sources=()=>datasetChartTables().filter(t=>t.presenterVisible===true&&/\.(?:csv|xlsx?)$/i.test(t.path));
  const tables=sources();
  if(!tables.length&&!named&&!last)return false;
  const held=text=>{presenterReply(session,command,text);return true};
@@ -12641,7 +12641,7 @@ function presenterTableRequest(session,command){
  if(!table.count||table.count>50000||table.count*table.columns.length>600000)return held('Use a smaller table for live questions. No partial result was calculated.');
  const turn=session.turn,view=showViewProject();
  const current=()=>showCommandSession===session&&session.turn===turn&&view===showViewProject()&&commandScopeCurrent(session)&&!$('showCommandPanel').hidden;
- const unchanged=()=>datasetFiles.get(table.path)===entry&&entry.fingerprint===fingerprint&&!entry.pending&&!entry.importFailed&&entry.tables?.[table.index]?.columns===table.columns;
+ const unchanged=()=>datasetFiles.get(table.path)===entry&&entry.fingerprint===fingerprint&&!entry.pending&&!entry.importFailed&&entry.tables?.[table.index]?.columns===table.columns&&entry.tables[table.index].presenterVisible===true;
  const rows=[];
  presenterReply(session,command,'Checking '+table.name+'…');
  (async()=>{

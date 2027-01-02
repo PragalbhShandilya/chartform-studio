@@ -76,7 +76,7 @@ function normalizeExcelSheet(sheet,workbook,sheetName){
 }
 async function readTables(file, path) {
  if (/\.csv$/i.test(file.name)) {
-  return [makeTable(path, path, csvRows(await file.text()))];
+  return [{...makeTable(path, path, csvRows(await file.text())),presenterVisible:true}];
  }
  if (!/\.xlsx?$/i.test(file.name)) throw Error('Choose CSV, XLSX, or XLS files.');
  if (typeof XLSX === 'undefined') {
@@ -85,8 +85,12 @@ async function readTables(file, path) {
  }
  const workbook = XLSX.read(await file.arrayBuffer(), { sheetRows: maxRows + 2,cellNF:true,cellFormula:true,sheetStubs:true });
  const tables = [], skipped = [];
- for (const sheetName of workbook.SheetNames) {
+ for (const [sheetIndex,sheetName] of workbook.SheetNames.entries()) {
   const sheet = workbook.Sheets[sheetName];
+  // Presenter must not surface a hidden or unverified worksheet. The
+  // general Datasets bin retains its existing import/editor behavior.
+  const meta=workbook.Workbook?.Sheets?.[sheetIndex];
+  const presenterVisible=meta?.name===sheetName&&meta.Hidden===0;
   if (!sheet['!ref']) continue;
   const range = XLSX.utils.decode_range(sheet['!fullref'] || sheet['!ref']);
   if (range.e.r - range.s.r > maxRows || range.e.c - range.s.c >= maxColumns ||
@@ -97,7 +101,7 @@ async function readTables(file, path) {
   const normalized=normalizeExcelSheet(sheet,workbook,sheetName);
   const records = XLSX.utils.sheet_to_json(sheet, { header: 1, raw:true, defval: '', blankrows: false });
   if (records.length < 2) continue;
-  try { tables.push({...makeTable(path, path + ' · ' + sheetName, records),notices:normalized.notices,dateCount:normalized.dateCount}); }
+  try { tables.push({...makeTable(path, path + ' · ' + sheetName, records),notices:normalized.notices,dateCount:normalized.dateCount,presenterVisible}); }
   catch (error) { skipped.push(sheetName + ': ' + error.message); }
  }
  if (!tables.length) throw Error(skipped.join('; ') || 'No worksheets with headers and data were found.');
@@ -296,7 +300,7 @@ self.onmessage = async ({ data }) => {
    if (cells > maxCells) throw Error('The dataset bin is full (4 million loaded cells). Remove a file first.');
    if (lastView?.table.source === path) lastView = null;
    files.set(path, tables);
-   result = { tables: tables.map(({ name, columns, rows,notices,dateCount }) => ({ name, columns, count: rows.length,notices:notices||[],dateCount:dateCount||0 })), skipped: tables.skipped };
+   result = { tables: tables.map(({ name, columns, rows,notices,dateCount,presenterVisible }) => ({ name, columns, count: rows.length,notices:notices||[],dateCount:dateCount||0,presenterVisible:presenterVisible===true })), skipped: tables.skipped };
   } else if (action === 'remove') {
    if (lastView?.table.source === path) lastView = null;
    files.delete(path);

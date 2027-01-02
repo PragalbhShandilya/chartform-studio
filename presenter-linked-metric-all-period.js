@@ -36,7 +36,7 @@ function replayFactory(testFactory){
  // No browser override or alternative evaluator. This is the exact local
  // production worker asset used by the existing dataset import path.
  check(testFactory===undefined&&typeof root.Worker==='function','isolated-dataset-worker-required');
- return ()=>new root.Worker('./datasets-worker.js?v=b4c32e3a654e')
+ return ()=>new root.Worker('./datasets-worker.js?v=f38d4f67de4c')
 }
 async function exactOriginal(o,guard,runReplay){
  guard();const raw=await nativeRead.call(o.file);guard();check(raw.byteLength===o.size&&root.crypto?.subtle,'original-source-required');
