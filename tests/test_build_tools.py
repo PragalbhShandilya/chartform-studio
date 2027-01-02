@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from build_host import CLIENT_ASSETS, build, bundle_ai
-from version_assets import VERSIONED_ASSETS, AUDIENCE_ASSETS
+from version_assets import VERSIONED_ASSETS, AUDIENCE_ASSETS, REMOTE_ASSETS
 
 
 class VersionAssetsTests(unittest.TestCase):
@@ -39,6 +39,11 @@ class VersionAssetsTests(unittest.TestCase):
             audience_path = root / "presenter-audience.html"
             audience_html = b'<script src="./presenter-audience-window.js?v=old"></script>\r\n'
             audience_path.write_bytes(audience_html)
+            for name in REMOTE_ASSETS:
+                (root / name).write_bytes(b"// Remote bytes\r\n")
+            remote_path = root / "presenter-remote.html"
+            remote_html = b'<script src="./presenter-remote-phone.js?v=old"></script>\r\n'
+            remote_path.write_bytes(remote_html)
             (root / "studio-recovery.js").write_bytes(recovery)
             linked_worker = b"importScripts('./aggregate-arithmetic.js', './metric-formulas.js', './metric-dependencies.js');\r\n"
             (root / "metric-dependencies-worker.js").write_bytes(linked_worker)
@@ -105,10 +110,13 @@ class VersionAssetsTests(unittest.TestCase):
             self.assertEqual(selected_sheet_replay_path.read_bytes(), selected_sheet_replay)
             self.assertEqual(selected_all_period_replay_path.read_bytes(), selected_all_period_replay)
             self.assertEqual(audience_path.read_bytes(), audience_html)
+            self.assertEqual(remote_path.read_bytes(), remote_html)
 
             subprocess.run(command, check=True, capture_output=True)
             audience_version = hashlib.sha256((root / "presenter-audience-window.js").read_bytes()).hexdigest()[:12].encode()
             self.assertEqual(audience_path.read_bytes(), audience_html.replace(b"v=old", b"v="+audience_version))
+            remote_version = hashlib.sha256((root / "presenter-remote-phone.js").read_bytes()).hexdigest()[:12].encode()
+            self.assertEqual(remote_path.read_bytes(), remote_html.replace(b"v=old", b"v="+remote_version))
             worker_version = hashlib.sha256(worker).hexdigest()[:12].encode()
             self.assertEqual(metric_replay_path.read_bytes(), metric_replay.replace(b"v=old", b"v="+worker_version))
             expected_linked = linked_worker
@@ -248,7 +256,7 @@ class BuildHostTests(unittest.TestCase):
             source = temporary / "source"
             extra = (
                 "scripts/chart-design-guide.mjs", "scripts/chart-capabilities.mjs",
-                "scripts/chart-ai.mjs", "hosting/native-meeting.js", "hosting/worker.mjs",
+                "scripts/chart-ai.mjs", "hosting/native-meeting.js", "hosting/worker.mjs", "hosting/presenter-remote.js",
                 "metric-formulas.js", "metric-dependencies.js", "infographics.js",
             )
             for name in set(CLIENT_ASSETS) | set(VERSIONED_ASSETS) | set(extra):

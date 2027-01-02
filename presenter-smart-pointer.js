@@ -23,13 +23,43 @@ function match(spoken,candidates){
  if(best&&tied&&best.c.kind==='mark'){const same=candidates.filter(c=>c.kind==='text'&&norm(c.label).join(' ')===norm(best.c.label).join(' '));if(same.length===1)return same[0]}
  return null;
 }
-const api=Object.freeze({match,norm});
+// Interpret only a complete, immediate navigation request; never search
+// narration for keywords. Quoted, conditional, negative, future or mixed
+// utterances consequently fail closed. A separate wake word is optional.
+function slideIntent(value){
+ if(typeof value!=='string'||value.length>180||/[\p{Cc}\p{Cf}\p{Cs}"“”«»‘]/u.test(value))return null;
+ let phrase=value.normalize('NFKC').replace(/’/g,"'").trim().toLowerCase().replace(/\s+/gu,' ');
+ const addressed=/^(?:hey )?chart\s*form(?:,\s*|\s+)/.test(phrase);
+ if(addressed)phrase=phrase.replace(/^(?:hey )?chart\s*form(?:,\s*|\s+)/,'');
+ // Only sentence-final punctuation and a single optional courtesy comma
+ // are accepted. Never strip internal punctuation, quotation marks or words.
+ const question=phrase.endsWith('?');
+ phrase=phrase.replace(/[.!?]$/,'').trim();
+ const courtesy=/,? please$/.test(phrase)||phrase.startsWith('please ');
+ phrase=phrase.replace(/^please\s+/,'').replace(/,? please$/,'');
+ const immediate=/\bnow$/.test(phrase)||phrase.startsWith('now ');
+ phrase=phrase.replace(/^now,?\s+/,'').replace(/ now$/,'');
+ // A short noun phrase is ambiguous unless addressed or expressly directed.
+ if(!question&&(addressed||courtesy||immediate)){
+  if(/^(?:the )?next slide$/.test(phrase))return 1;
+  if(/^(?:the )?(?:previous|prior) slide$/.test(phrase))return -1;
+ }
+ const polite=/^(?:can|could|would|will) you /.test(phrase)||/^(?:can|could) we /.test(phrase);
+ if(question&&!polite)return null;
+ phrase=phrase.replace(/^(?:(?:can|could|would|will) you |(?:can|could) we |let(?:'s| us) )/,'');
+ // Direct imperatives and proposals that specify exactly one neighbouring
+ // slide. Preserve the regular Presenter arrow's build/slide semantics.
+ if(/^(?:(?:go|move|advance|proceed|switch|jump|move on|go on) (?:to |onto )?(?:the )?next slide|(?:go|move|advance) (?:forward )?(?:one|a|1) slide|(?:show|take) (?:me |us )?(?:to )?(?:the )?next slide)$/.test(phrase))return 1;
+ if(/^(?:(?:go|move|return|switch|jump|go back|move back) (?:to |onto )?(?:the )?(?:previous|prior) slide|(?:go|move) back (?:one|a|1) slide|(?:show|take) (?:me |us )?(?:back )?(?:to )?(?:the )?(?:previous|prior) slide|take (?:me|us) back (?:one|a|1) slide)$/.test(phrase))return -1;
+ return null;
+}
+const api=Object.freeze({match,norm,slideIntent});
 if(typeof module==='object'&&module.exports){module.exports=api;return}
 root.ChartformSmartPointer=api;
 const dialog=document.getElementById('deckShow'),stage=document.getElementById('deckStage'),button=document.getElementById('showSmartPointer'),overlay=document.getElementById('showSmartPointerOverlay'),status=document.getElementById('showSmartPointerStatus');
 if(!dialog||!stage||!button||!overlay||!status)return;
 const ns='http://www.w3.org/2000/svg',svg=(name,attrs)=>{const e=document.createElementNS(ns,name);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,String(v));return e};
-let r=null,phase='off',epoch=0,sessionTimer=null,eraseTimer=null,activeNode=null,activeKind=null,slide=null,armed=false,locale='',lastFinal=-1;
+let r=null,phase='off',epoch=0,sessionTimer=null,eraseTimer=null,activeNode=null,activeKind=null,slide=null,armed=false,navArmed=false,locale='',lastFinal=-1;
 const readyContext=()=>dialog.open&&!dialog.classList.contains('rehearsing')&&document.visibilityState==='visible'&&['#studio','#ai'].includes(location.hash)&&stage.firstElementChild?.localName==='svg';
 const preferred=()=>root.ChartformPresenterLocalSpeech?.preferredLanguage(navigator.languages,navigator.language)||'';
 const eligible=()=>root.ChartformPresenterLocalSpeech?.supportsLocal({SpeechRecognition:root.SpeechRecognition,secureContext:root.isSecureContext})===true;
@@ -48,8 +78,19 @@ function paint(next,text=''){
 function stop(message=''){
  epoch++;if(sessionTimer!==null)clearTimeout(sessionTimer);sessionTimer=null;
  const old=r;r=null;if(old){for(const k of ['onstart','onresult','onerror','onend','onnomatch','onspeechstart','onspeechend'])try{old[k]=null}catch{}try{old.abort()}catch{}}
- slide=null;armed=false;lastFinal=-1;clear();paint('off',message);
+ slide=null;armed=false;navArmed=false;lastFinal=-1;clear();paint('off',message);
 }
+// External presentation controls may stop the local recognizer, but a remote
+// request never obtains local activation, checks speech or starts listening.
+root.ChartformSmartPointerUI=Object.freeze({
+ active:()=>phase==='listening'||phase==='starting',
+ remoteRequest(){
+  if(phase!=='off'){stop();return 'stopped'}
+  if(!readyContext())return 'unavailable';
+  paint('off','Phone requests Smart Pointer. Select its icon here to start the local microphone.');
+  return 'local-start-required';
+ }
+});
 function live(node){
  if(!node?.isConnected||!stage.contains(node))return null;
  for(let e=node;e&&e!==stage;e=e.parentElement){const s=getComputedStyle(e);if(s.display==='none'||s.visibility!=='visible'||Number(s.opacity)<=0.01||e.hasAttribute('hidden'))return null}
@@ -88,7 +129,7 @@ function show(c){
  clear();if(!c)return;activeNode=c.node;activeKind=c.kind;overlay.removeAttribute('hidden');render();
  if(activeNode)eraseTimer=setTimeout(clear,3500);
 }
-function checkSlide(){const next=stage.firstElementChild;if(next!==slide){slide=next;armed=false;clear()}}
+function checkSlide(){const next=stage.firstElementChild;if(next!==slide){slide=next;armed=false;navArmed=false;clear()}}
 const watcher=new MutationObserver(checkSlide);watcher.observe(stage,{childList:true});
 async function probe(){
  if(!readyContext()||!eligible()){stop('On-device speech unavailable. Use the manual pointer.');return}
@@ -106,20 +147,38 @@ function start(){
  try{
   const recognition=new C();r=recognition;recognition.processLocally=true;recognition.lang=locale;recognition.continuous=true;recognition.interimResults=false;recognition.maxAlternatives=1;
   if(recognition.processLocally!==true||recognition.lang!==locale||recognition.continuous!==true||recognition.interimResults!==false||recognition.maxAlternatives!==1||typeof recognition.start!=='function'||typeof recognition.abort!=='function'){stop('Local speech unavailable.');return}
-  slide=stage.firstElementChild;armed=true;lastFinal=-1;
+  slide=stage.firstElementChild;armed=true;navArmed=false;lastFinal=-1;
   const current=()=>{if(ticket!==epoch||r!==recognition)return false;if(!readyContext()||recognition.processLocally!==true||preferred()!==locale){stop();return false}checkSlide();return true};
-  recognition.onstart=()=>{if(current())paint('listening','Smart pointer · listening locally')};
-  recognition.onspeechstart=()=>{if(current())armed=true};
+  recognition.onstart=()=>{if(current())paint('listening','Smart pointer · listening locally. Say “Next slide, please” to navigate.')};
+  recognition.onspeechstart=()=>{if(current()&&phase==='listening'){armed=true;navArmed=true}};
   recognition.onresult=event=>{
    if(!current()||phase!=='listening')return;
    const results=event.results,index=event.resultIndex;if(!results||!Number.isInteger(index)||index<0||index>=results.length||results.length>10000)return;
-   let transcript='';for(let i=Math.max(index,lastFinal+1);i<results.length;i++){
+   if(index<=lastFinal){navArmed=false}
+   const first=Math.max(index,lastFinal+1),single=results.length===first+1;
+   let transcript='',confidence,finals=0;for(let i=first;i<results.length;i++){
     const item=results[i];if(item?.isFinal!==true)continue;
-    lastFinal=i;const value=item.length===1?item[0]?.transcript:null;
+    lastFinal=i;finals++;const value=item.length===1?item[0]?.transcript:null;
     if(typeof value!=='string'||value.length>1000||/[\p{Cc}\p{Cf}\p{Cs}]/u.test(value))continue;
-    transcript=value;
+    transcript=value;confidence=item[0]?.confidence;
    }
-   if(!armed||!transcript)return;show(match(transcript,targets()));
+   // One fresh speech-start + singleton confirmed final per navigation.
+   // Disarm on any final, even rejected speech, to avoid acting on fragments
+   // of the same utterance or a final replayed after a slide/build change.
+   const mayNavigate=navArmed&&single&&finals===1&&(confidence===undefined||Number.isFinite(confidence)&&confidence>=.55&&confidence<=1);
+   if(finals)navArmed=false;
+   if(!armed||!transcript)return;
+   const direction=mayNavigate?slideIntent(transcript):null;
+   if(direction!==null){
+    const arrow=document.getElementById(direction===1?'showForward':'showBack');
+    // Avoid navigation behind active Presenter panels or nested dialogs.
+    if(!readyContext()||dialog.querySelector('dialog[open]')||!document.getElementById('showCommandPanel')?.hidden||!document.getElementById('showAudiencePanel')?.hidden)return;
+    armed=false;clear();
+    if(arrow&&!arrow.disabled&&!arrow.hidden){arrow.click();checkSlide();paint('listening',(direction===1?'Advanced':'Returned')+' · listening locally')}
+    else paint('listening','Presentation boundary · listening locally');
+    return;
+   }
+   show(match(transcript,targets()));
   };
   recognition.onerror=()=>{if(current())stop('Local speech stopped. Use the manual pointer or try again.')};
   recognition.onend=()=>{if(ticket===epoch&&r===recognition)stop('Smart pointer stopped. Click to restart.')};

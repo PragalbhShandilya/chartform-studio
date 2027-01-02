@@ -41,6 +41,7 @@ export default {async fetch(request,env,ctx){
  const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
  if(path==='/api/transcribe')return transcribeVoice(request,env,json);
  if(path==='/api/share')return sharedProject(request,env,json);
+ if(path==='/api/presenter-remote')return presenterRemote(request,hostedAIUser(request),env,json,limitedText);
  if(path==='/api/status'){
   const owner=hostedAIUser(request);
   if(!owner)return json({error:'Sign in to the Chartform workspace first'},401);

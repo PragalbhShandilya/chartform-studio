@@ -6,7 +6,7 @@ import re
 import shutil
 from pathlib import Path
 
-from version_assets import ROOT, versioned_assets, versioned_metric_worker, versioned_formula_review, versioned_audience_html, versioned_linked_metric
+from version_assets import ROOT, versioned_assets, versioned_metric_worker, versioned_formula_review, versioned_audience_html, versioned_linked_metric, versioned_remote_html
 
 CLIENT_ASSETS = (
     "index.html",
@@ -59,6 +59,10 @@ CLIENT_ASSETS = (
     "presenter-audience-ui.js",
     "presenter-audience-window.js",
     "presenter-audience.html",
+    "presenter-remote.html",
+    "presenter-remote.css",
+    "presenter-remote-phone.js",
+    "presenter-remote-host.js",
     "presenter-audience.css",
     "presenter-command-router.js",
     "presenter-local-speech.js",
@@ -283,6 +287,7 @@ def build(root: Path, output_dir: Path) -> Path:
     versioned = {
         "index.html": html.decode("utf-8"),
         "presenter-audience.html": versioned_audience_html(root).decode("utf-8"),
+        "presenter-remote.html": versioned_remote_html(root).decode("utf-8"),
         "app.js": app.decode("utf-8"),
         "metric-dependencies-worker.js": versioned_metric_worker(root).decode("utf-8"),
         "xlsx-formula-review.js": versioned_formula_review(root).decode("utf-8"),
@@ -312,6 +317,7 @@ def build(root: Path, output_dir: Path) -> Path:
             bundle_ai(source("scripts/chart-ai.mjs")),
             f"const assets = {asset_json};",
             commonjs_module("nativeMeeting", source("hosting/native-meeting.js")),
+            commonjs_module("presenterRemote", source("hosting/presenter-remote.js")),
             source("hosting/worker.mjs"),
         )
     )
