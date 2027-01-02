@@ -1428,3 +1428,17 @@ body :is(#introForm,#finishForm,#aiForm,#floatingPromptForm,#promptForm,#showCom
 .voice-turn[data-phase=waiting] [data-go],.voice-turn[data-phase=speaking] [data-go]{display:none}
 @media(prefers-reduced-motion:reduce){.voice-turn [role=status]:before{animation:none!important}}
 @media(max-width:760px){.voice-turn{top:8px;right:8px;width:calc(100vw - 16px);max-height:55dvh}.voice-turn[data-phase=waiting] [role=status]{display:none}.voice-turn[data-phase=waiting] header{margin:0}}
+
+/* Speech-driven pointer is separate from the slide SVG and all exports. */
+#deckShow.rehearsing #showSmartPointer{display:none}
+#deckShow #showSmartPointer[aria-pressed=true]{background:#9b272d;color:#fff}
+#deckShow.smart-pointer-active:not(.rehearsing) nav[aria-label="Presentation controls"]{opacity:1;pointer-events:auto}
+#showSmartPointerOverlay:not([hidden]){position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:11;overflow:hidden;color:#ff5952;filter:drop-shadow(0 1px 2px #0009)}
+#showSmartPointerOverlay .smart-pointer-trace{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:smart-pointer-draw .42s ease-out forwards}
+@keyframes smart-pointer-draw{to{stroke-dashoffset:0}}
+#showSmartPointerStatus:not([hidden]){position:absolute;right:10px;top:10px;z-index:16;padding:6px 10px;border-radius:12px;background:#101118e8;color:#fff;font:500 12px system-ui;max-width:calc(100% - 20px);pointer-events:none}
+@media(prefers-reduced-motion:reduce){#showSmartPointerOverlay .smart-pointer-trace{animation:none;stroke-dashoffset:0}}
+
+#showSmartPointerOverlay[hidden]{display:none!important}
+
+#showSmartPointerOverlay .smart-pointer-head{fill:white;stroke:#ff5952;stroke-width:2;animation:smart-pointer-head-fade .7s ease-out forwards}@keyframes smart-pointer-head-fade{0%,60%{opacity:1}100%{opacity:0}}

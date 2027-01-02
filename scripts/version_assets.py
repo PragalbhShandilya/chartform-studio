@@ -56,6 +56,7 @@ VERSIONED_ASSETS = (
     "presenter-audience-ui.js",
     "presenter-command-router.js",
     "presenter-local-speech.js",
+    "presenter-smart-pointer.js",
     "presenter-metric-swap.js",
     "presenter-mapped-metric.js",
     "presenter-metric-swap-ui.js",
