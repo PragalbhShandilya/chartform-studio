@@ -217,6 +217,18 @@ async function check() {
  const donut=await nativeLabelFixture({...pieData,type:'donut',dataLabels:false});expectFlags(donut.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/)[0],{showVal:0,showCatName:0,showSerName:0,showPercent:0});
  const barLabels=await nativeLabelFixture({...pieData,type:'bar',dataLabelContent:'categoryValue',decimals:2});for(const group of barLabels.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g)){expectFlags(group,{showVal:1,showCatName:1,showSerName:0,showPercent:0});assert.match(group,/<c:numFmt formatCode="#,##0\.##"/);assert.match(group,/<c:separator> · <\/c:separator>/)}
  const seriesLabels=await nativeLabelFixture({...pieData,type:'line',dataLabelContent:'seriesValue'});for(const group of seriesLabels.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g))expectFlags(group,{showVal:1,showCatName:0,showSerName:1,showPercent:0});
+ // Imported chart literal percent suffix is explicitly quoted; OOXML
+ // must preserve the raw values without Excel's ×100 percent scaling.
+ const imported={...pieData,type:'bar',title:'Imported satisfaction',headers:['Month','CSAT (0–100)'],rows:[['January',75.72254335260115],['February',0],['March',100]],dataLabelContent:'value',literalPercentAxisDecimals:0,literalPercentLabelDecimals:1,valueMin:0,valueMax:100};
+ const nested={...imported,title:'Imported nested chart',infographic:{format:'widescreen',blocks:[{id:'native-percent',kind:'chart',title:'CSAT',chartType:'bar',x:30,y:30,width:730,height:395,localTable:{headers:imported.headers,rows:imported.rows},chartOptions:{fullFrame:true,dataLabels:true,dataLabelContent:'value',literalPercentAxisDecimals:0,literalPercentLabelDecimals:1,valueMin:0,valueMax:100}}]}};
+ for(const fixture of [imported,nested]){
+  const literal=await nativeLabelFixture(fixture),axis=literal.chart.match(/<c:valAx>[\s\S]*?<\/c:valAx>/)[0];
+  assert.match(axis,/<c:numFmt formatCode="0&quot;%&quot;" sourceLinked="0"\/>/);assert.match(axis,/<c:max val="100"/);assert.match(axis,/<c:min val="0"/);
+  for(const group of literal.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g)){expectFlags(group,{showVal:1,showCatName:0,showSerName:0,showPercent:0});assert.match(group,/<c:numFmt formatCode="0\.0&quot;%&quot;" sourceLinked="0"\/>/)}
+  assert.match(literal.chart,/<c:numCache>[\s\S]*?<c:v>75\.72254335260115<\/c:v>[\s\S]*?<c:v>0<\/c:v>[\s\S]*?<c:v>100<\/c:v>/);
+  for(const [cell,value] of [['B2',75.72254335260115],['B3',0],['B4',100]])assert.ok(literal.sheet.includes('<c r="'+cell+'"><v>'+value+'</v>'));
+ }
+ console.log('Verified literal-percent native export: quoted axis and label formats, original raw caches and workbook values.');
  const normalizedData={...pieData,type:'normalized',title:'Recorded value shares',headers:['Region','Revenue','Plan'],rows:[['North',20,60],['South',30,70]],dataLabelContent:'share'};
  assert.equal(labelContext.chartDataLabelText(normalizedData,{value:20,category:'North',series:0,share:25}),'25%');
  const normalized=await nativeLabelFixture(normalizedData),normAxis=normalized.chart.match(/<c:valAx>[\s\S]*?<\/c:valAx>/)[0];assert.match(normalized.chart,/<c:grouping val="percentStacked"/);assert.match(normAxis,/<c:max val="1"/);assert.match(normAxis,/<c:min val="0"/);assert.match(normAxis,/<c:numFmt formatCode="0%"/);assert.match(normAxis,/<c:majorUnit val="0.2"/);for(const group of normalized.chart.match(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g))expectFlags(group,{showVal:0,showCatName:0,showSerName:0,showPercent:0});

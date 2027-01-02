@@ -60,6 +60,11 @@
   diamond:'diamond',roundRect:'roundRect',ellipse:'ellipse',line:'line',triangle:'triangle',hexagon:'hexagon'};
  const noFill = {color:'FFFFFF',transparency:100};
  const noLine = {type:'none'};
+ // Only explicit imported literal-percent formats are eligible here. Quoting
+ // the percent sign keeps source values (0–100 in a CSAT chart) unscaled.
+ const nativeLiteralPercentCode=(type,precision)=>['bar','horizontal','line'].includes(type)&&Number.isInteger(precision)&&precision>=0&&precision<=8?'0'+(precision?'.'+'0'.repeat(precision):'')+'"%"':null;
+ const formatAttribute=value=>value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[ch]);
+
  // Shared by the native exporter and its preflight, so a drawing fallback
  // is never advertised as a native editable chart with a data workbook.
  function nativeChartPlan(source,b){
@@ -124,7 +129,9 @@
   if(enabled&&!supportsRich&&content!=='value'){show=false;notices.push('Requested native label content is unsupported; labels omitted. Use PDF for exact labels')}
   const percent=show&&wantsShare&&round;
   const decimals=Number.isInteger(model.decimals)&&model.decimals>=0&&model.decimals<=8?model.decimals:2;
-  const labelPlan={showVal:show&&content!=='category'&&!percent,showCatName:show&&['category','categoryValue','categoryShare'].includes(content),showSerName:show&&content==='seriesValue',showPercent:percent,format:(percent?'0':'#,##0')+(decimals?'.'+'#'.repeat(decimals):'')+(percent?'%':''),hiddenPoints:round?(series[0]?.values||[]).flatMap((v,i)=>v>0?[]:[i]):[],verify:supportsRich&&show};
+  const literalAxisFormat=nativeLiteralPercentCode(type,model.literalPercentAxisDecimals);
+  const literalLabelFormat=show&&content!=='category'&&!wantsShare?nativeLiteralPercentCode(type,model.literalPercentLabelDecimals):null;
+  const labelPlan={showVal:show&&content!=='category'&&!percent,showCatName:show&&['category','categoryValue','categoryShare'].includes(content),showSerName:show&&content==='seriesValue',showPercent:percent,format:literalLabelFormat||(percent?'0':'#,##0')+(decimals?'.'+'#'.repeat(decimals):'')+(percent?'%':''),literalPercent:!!literalLabelFormat,hiddenPoints:round?(series[0]?.values||[]).flatMap((v,i)=>v>0?[]:[i]):[],verify:supportsRich&&show};
   if(kind==='scatter'||kind==='bubble'){
    const bubble=kind==='bubble';if(series.length<(bubble?2:1))return skip('Insufficient numeric plot series');
    const numeric=model.rows.every(row=>String(row[0]??'').trim()!==''&&Number.isFinite(Number(row[0])));
@@ -133,7 +140,7 @@
    const x={name:clean(model.headers[0]),values:model.rows.map((row,i)=>numeric?Number(row[0]):i+1)};
    series=bubble?[x,{...series[0],sizes:series[1].values}]:[x,...series];
   }
-  return {type,kind,model,labels,series,round,options,labelPlan,notice:notices.join(' · ')};
+  return {type,kind,model,labels,series,round,options,labelPlan,literalAxisFormat,notice:notices.join(' · ')};
  }
  function exportReview(slides){
   const result={nativeCharts:0,nativeTables:0,drawingVisuals:0,metricCards:0,formulaCards:0,liveText:0,items:[]};
@@ -185,7 +192,7 @@
   }
   function chart(source,b,frame) {
    const plan=nativeChartPlan(source,b);if(plan.reason)return false;
-   const {type,kind,model,labels,series,round,options,labelPlan}=plan;
+   const {type,kind,model,labels,series,round,options,labelPlan,literalAxisFormat}=plan;
    const palette = ['749BFF','76E7C0','FFAA65','CC9AFF','E96F92'];
    const single = round || (kind==='bar' && series.length===1);
    const colors = (single?labels:series).map((_,i)=>{
@@ -214,6 +221,7 @@
     gapSizePct:65,radarStyle:type==='radarFilled'?'filled':'marker',holeSize:Math.round((model.donutHoleRatio||.58)*100),
     lineDataSymbol:kind==='scatter'||model.points?'circle':'none',showLine:true,lineSize:2.5
    };
+   if(literalAxisFormat)settings.valAxisLabelFormatCode=literalAxisFormat;
    if (Number.isFinite(model.valueMin)) settings.valAxisMinVal=model.valueMin;
    if (Number.isFinite(model.valueMax)) settings.valAxisMaxVal=model.valueMax;
    // 100%-stacked OOXML stores the proportion axis in [0,1], not [0,100].
@@ -277,7 +285,7 @@
    put(frame,title||source.title||type,o=>{
     if(comboGroups)page.addChart(comboGroups,{...settings,...comboAxes,...o});
     else page.addChart(kind==='combo'?'bar':kind,series,{...settings,...o});
-   },{chart:true,dualAxis:!!comboAxes,labelPlan,...(['bar','horizontal','line','combo','stacked','normalized'].includes(type)?{categoryHeader:clean(model.headers[0])}:{})});
+   },{chart:true,dualAxis:!!comboAxes,labelPlan,literalAxisFormat,...(['bar','horizontal','line','combo','stacked','normalized'].includes(type)?{categoryHeader:clean(model.headers[0])}:{})});
    return true;
   }
 
@@ -867,7 +875,8 @@
      count++;const flags=new Set();
      block=block.replace(/<c:(showVal|showCatName|showSerName|showPercent) val="[01]"\s*\/>/g,(_,key)=>{flags.add(key);return '<c:'+key+' val="'+(plan[key]?1:0)+'"/>'});
      if(plan.verify&&!keys.every(key=>flags.has(key)))throw exportLabelError();
-     block=block.replace(/(<c:numFmt\b[^>]*formatCode=")[^"]*(")/g,(_,left,right)=>left+plan.format+right);
+     block=block.replace(/(<c:numFmt\b[^>]*formatCode=")[^"]*(")/g,(_,left,right)=>left+formatAttribute(plan.format)+right);
+     if(plan.literalPercent&&!block.includes('<c:numFmt formatCode="'+formatAttribute(plan.format)+'" sourceLinked="0"/>'))throw exportLabelError();
      // Combined category/series + value labels should match the Studio's
      // visible middle-dot separator, rather than Excel's default newline.
      block=block.replace(/<c:separator>[\s\S]*?<\/c:separator>/g,'');
@@ -904,7 +913,9 @@
     for(const [i,item] of charts.entries()){
      if(!item.categoryHeader&&!item.dualAxis&&!item.labelPlan)continue;
      const refId=chartIds?chartIds[i]:attribute(chartEls[i],'r:id'),chartName=await related(slideName,refId,'chart');let chartXML=await archive.file(chartName).async('string');
-     if(item.dualAxis)chartXML=verifyDualAxisXML(chartXML);if(item.labelPlan)chartXML=verifyLabelXML(chartXML,item.labelPlan);archive.file(chartName,chartXML);
+     if(item.dualAxis)chartXML=verifyDualAxisXML(chartXML);
+     if(item.literalAxisFormat){const axes=chartXML.match(/<c:valAx>[\s\S]*?<\/c:valAx>/g)||[],expected='<c:numFmt formatCode="'+formatAttribute(item.literalAxisFormat)+'" sourceLinked="0"/>';if(axes.length!==1||axes[0].split(expected).length!==2)throw exportLabelError();}
+     if(item.labelPlan)chartXML=verifyLabelXML(chartXML,item.labelPlan);archive.file(chartName,chartXML);
      if(!item.categoryHeader)continue;
      const external=chartXML.match(/<c:externalData\b[^>]*>/)?.[0];if(!external)throw Error('Missing generated chart workbook');
      const workbookName=await related(chartName,attribute(external,'r:id'),'package');
