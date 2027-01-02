@@ -80,17 +80,17 @@
   if(child(fill,'srcRect',A))warnings.push('Picture cropping may differ');
   return {...box,kind:'image',asset:'data:image/'+(png?'png':'jpeg')+';base64,'+b64(bytes),imageFit:'contain',transparentBackground:true};
  }
- function table(node,box,scale,warnings){
+ function table(node,box,scale,warnings,allowNative){
   const tbl=all(node,'tbl',A)[0],grid=child(tbl,'tblGrid',A),widths=kids(grid,'gridCol',A).map(c=>nval(c,'w')),rows=kids(tbl,'tr',A),heights=rows.map(r=>nval(r,'h'));
   if(!tbl||!rows.length||!widths.length||widths.length>12||rows.length>48||[...widths,...heights].some(v=>!Number.isSafeInteger(v)||v<=0)||rows.some(r=>kids(r,'tc',A).length!==widths.length||kids(r,'tc',A).some(c=>['rowSpan','gridSpan','hMerge','vMerge'].some(k=>attr(c,k)!==null&&attr(c,k)!=='1'&&attr(c,k)!=='0'&&attr(c,k)!=='false')||['rowSpan','gridSpan'].some(k=>attr(c,k)!==null&&attr(c,k)!=='1')||['hMerge','vMerge'].some(k=>['1','true'].includes(attr(c,k))))))fail('Merged or malformed table not supported');
   const matrix=rows.map(r=>kids(r,'tc',A).map(c=>text(child(c,'txBody',A))));
   if(matrix.some(r=>r.some(v=>v.length>2000)))fail('Table cell exceeds editable object limit');
   const numeric=matrix.length>1&&widths.length>=2&&widths.length<=9&&matrix[0].every(v=>v.trim())&&matrix.slice(1).every(r=>r[0].trim()&&r.slice(1).every(v=>v===''||number(v)!==null));
-  if(numeric){
+  if(numeric&&allowNative){
    warnings.push('Table values retained; table formatting rebuilt');
    return [{...box,kind:'table',localTable:{headers:matrix[0],rows:matrix.slice(1).map(r=>[r[0],...r.slice(1).map(v=>v===''?null:number(v))]),source:'Imported PowerPoint table'},tableColumnWidths:widths.map(w=>w/widths.reduce((a,b)=>a+b,0)),fontSize:12,color:'#151515',tableHeaderFill:'#eeeeee',tableGridColor:'#dadada',transparentBackground:true}];
   }
-  warnings.push('Text table reconstructed as individually editable cells');
+  warnings.push(numeric?'Additional numeric table reconstructed as individually editable cells; first table uses slide worksheet':'Text table reconstructed as individually editable cells');
   const totalW=widths.reduce((a,b)=>a+b,0),totalH=heights.reduce((a,b)=>a+b,0),objects=[];
   let y=box.y;for(let i=0;i<rows.length;i++){let x=box.x,h=box.height*heights[i]/totalH;for(let j=0;j<widths.length;j++){const w=box.width*widths[j]/totalW,c=kids(rows[i],'tc',A)[j],body=child(c,'txBody',A);
     const cell={x,y,width:w,height:h};const fill=rgb(child(c,'tcPr',A));
@@ -113,7 +113,7 @@
    const slidePath=api.related(links,path,relation(id),'slide');if(seen.has(slidePath))fail('Duplicate slide relationship');seen.add(slidePath);
    const root=await zip.xml(slidePath),tree=child(child(root,'cSld',P),'spTree',P);
    if(!tree||root.namespaceURI!==P||root.localName!=='sld'||!api.objectVisible(tree))fail('Invalid slide object tree at slide '+(i+1));
-   const rels=await api.relationships(zip,slidePath),warnings=[],blocks=[];
+   const rels=await api.relationships(zip,slidePath),warnings=[],blocks=[];let nativeTableAdded=false;
    if(Math.abs(sx/sy-820/height)>.001)warnings.push('Original aspect ratio mapped to nearest supported Chartform layout');
    const add=b=>{if(blocks.length+b.length>80){warnings.push('Object count exceeds 80; additional objects omitted');return}blocks.push(...b)};
    for(const [j,node] of kids(tree).filter(x=>!['nvGrpSpPr','grpSpPr','extLst'].includes(x.localName)).entries()){
@@ -130,7 +130,7 @@
        const p=result.project;warnings.push(...result.warnings,'Native chart design rebuilt; verified data retained');
        const {headers,rows,type,title,...options}=p;
        items=[{...box,kind:'chart',chartType:type,title,chartOptions:{...options,fullFrame:true},localTable:{headers,rows,source:'Imported native PowerPoint chart'},transparentBackground:true}];
-      }else if(all(node,'tbl',A).length===1)items=table(node,box,scale,warnings);
+      }else if(all(node,'tbl',A).length===1){items=table(node,box,scale,warnings,!nativeTableAdded);if(items.some(b=>b.kind==='table'))nativeTableAdded=true}
       else fail('Unsupported graphic frame');
      }
      if(!items.length)warnings.push('Object '+(j+1)+' has no reconstructable content');
@@ -140,12 +140,14 @@
    if(all(root,'timing',P).length||all(root,'transition',P).length)warnings.push('Original transitions and animations omitted');
    warnings.push('Master/layout decoration, notes and theme inheritance are not imported');
    if(!blocks.length){warnings.push('No editable objects; retained an empty slide in deck order');blocks.push({id:'blank-'+i,kind:'shape',shapeType:'rectangle',x:32,y:32,width:24,height:24,fillOpacity:0,transparentBackground:true})}
+   const nativeTable=blocks.find(b=>b.kind==='table'&&b.localTable),tableData=nativeTable?.localTable;
+   if(nativeTable)delete nativeTable.localTable;
    const normalized=typeof InfographicStudio!=='undefined'?InfographicStudio.normalize({format:actual,blocks}):{format:actual,blocks};
    if(normalized.blocks.some((b,j)=>Math.abs(b.x-blocks[j].x)>.01||Math.abs(b.y-blocks[j].y)>.01||Math.abs(b.width-blocks[j].width)>.01||Math.abs(b.height-blocks[j].height)>.01))warnings.push('Some geometry fitted to supported editor bounds');
-   const first=blocks.find(b=>b.localTable),decimals=blocks.reduce((max,b)=>(b.localTable?.rows||[]).reduce((m,r)=>r.slice(1).reduce((p,v)=>{if(!Number.isFinite(v))return p;const [a,e='0']=String(v).toLowerCase().split('e');return Math.min(8,Math.max(p,(a.split('.')[1]?.length||0)-Number(e)))},m),max),0),firstText=blocks.find(b=>b.kind==='text'),title=(firstText?.body.split('\n')[0]||'Slide '+(i+1)).slice(0,150);
+   const first=tableData||blocks.find(b=>b.localTable)?.localTable,decimals=[...blocks,...(tableData?[{localTable:tableData}]:[])].reduce((max,b)=>(b.localTable?.rows||[]).reduce((m,r)=>r.slice(1).reduce((p,v)=>{if(!Number.isFinite(v))return p;const [a,e='0']=String(v).toLowerCase().split('e');return Math.min(8,Math.max(p,(a.split('.')[1]?.length||0)-Number(e)))},m),max),0),firstText=blocks.find(b=>b.kind==='text'),title=(firstText?.body.split('\n')[0]||'Slide '+(i+1)).slice(0,150);
    const visibility=api.slideVisibility(root);
    if(visibility!=='visible')warnings.push('Hidden/invalid slide retained as skipped');
-   slides.push({index:i+1,title,warnings:[...new Set(warnings)],objectCount:blocks.length,project:{title,subtitle:'',type:'bar',headers:first?.localTable.headers||['Category','Value'],rows:first?.localTable.rows||[],color:'#6076a8',decimals,background:rgb(child(child(child(root,'cSld',P),'bg',P),'bgPr',P))||'#ffffff',source:'Imported PowerPoint deck',sourceLinks:[],sourceNote:'',link:'',projectKind:'slide',skipPresentation:visibility!=='visible',infographic:normalized}});
+   slides.push({index:i+1,title,warnings:[...new Set(warnings)],objectCount:blocks.length,project:{title,subtitle:'',type:'bar',headers:first?.headers||['Category','Value'],rows:first?.rows||[],color:'#6076a8',decimals,background:rgb(child(child(child(root,'cSld',P),'bg',P),'bgPr',P))||'#ffffff',source:'Imported PowerPoint deck',sourceLinks:[],sourceNote:'',link:'',projectKind:'slide',skipPresentation:visibility!=='visible',infographic:normalized}});
   }
   return {name:file.name.slice(0,200),slides,originalAspectRatio:ratio};
  }

@@ -30,7 +30,7 @@ try{
  assert.ok(result.slides[0].project.infographic.blocks.some(b=>b.kind==='shape'&&b.fill==='#336699'));
  assert.ok(result.slides[0].project.infographic.blocks.some(b=>b.kind==='image'&&b.asset.startsWith('data:image/png;base64,')));
  const chart=result.slides[1].project.infographic.blocks.find(b=>b.kind==='chart');assert.ok(chart,JSON.stringify(result.slides[1].warnings));assert.deepEqual(chart.localTable.rows,[['North',3],['South',0],['West',4]]);
- const table=result.slides[2].project.infographic.blocks.find(b=>b.kind==='table');assert.ok(table,JSON.stringify(result.slides[2].warnings));assert.deepEqual(table.localTable.rows,[['North',120],['South',0]]);
+ const table=result.slides[2].project.infographic.blocks.find(b=>b.kind==='table');assert.ok(table,JSON.stringify(result.slides[2].warnings));assert.equal(table.localTable,undefined);assert.deepEqual(result.slides[2].project.rows,[['North',120],['South',0]]);
  assert.ok(result.slides[3].warnings.some(w=>w.includes('empty slide')));
  // Independently mutate a copy only: hidden shape must not appear, external image is never fetched or copied.
  const unsafe=await source.eval(`(async()=>{const f=await fetch('${base}/fixtures/mixed.pptx').then(r=>r.arrayBuffer()),z=await JSZip.loadAsync(f);
@@ -52,7 +52,13 @@ try{
  assert.equal(live.length,4);assert.deepEqual(live[1].rows,[['North',3],['South',0],['West',4]]);
  await imp.eval('update({infographic:{...state.infographic,blocks:state.infographic.blocks.map(b=>b.kind==="text"?{...b,body:"Edited heading"}:b)}})');
  assert.ok(await imp.eval('ChartformDeck.getSlides()[0].svg.includes("Edited heading")'));
+ await imp.eval('document.querySelector("#slideList").children[2].click();document.querySelector("#ribbonChart").click();[...document.querySelectorAll("#slideCommands button")].find(b=>b.textContent.trim()==="Data").click()');
+ await poll(()=>imp.eval(`!!document.querySelector('#sheet input[data-row="1"][data-column="1"]')`),'table data editor');
+ await imp.eval(`(()=>{const cell=document.querySelector('#sheet input[data-row="1"][data-column="1"]');cell.value="125";cell.dispatchEvent(new Event("input",{bubbles:true}));document.querySelector("#applySheet").click()})()`);
+ await poll(()=>imp.eval('ChartformDeck.getSlides()[2].project.rows[0][1]===125'),'native table data applied');
+ assert.ok(await imp.eval('ChartformDeck.getSlides()[2].svg.includes("125")'));
  await imp.call('Page.reload');await poll(()=>imp.eval('ChartformDeck.getSlideCount()===4'),'reload');
  assert.ok(await imp.eval('ChartformDeck.getSlides()[0].svg.includes("Edited heading")'));
- assert.deepEqual(api,[]);assert.deepEqual(errors,[]);console.log('PASS: complete four-slide import, editable text and shape, raster, verified native chart and numeric table, empty slide retained, explicit review, hidden/external rejected, edit and reload persistence.');
+ assert.equal(await imp.eval('ChartformDeck.getSlides()[2].project.rows[0][1]'),125);
+ assert.deepEqual(api,[]);assert.deepEqual(errors,[]);console.log('PASS: complete four-slide import, editable text and shape, raster, verified native chart and directly edited native numeric table, empty slide retained, explicit review, hidden/external rejected, edit and reload persistence.');
 }finally{source?.close();imp?.close();chrome.kill();server.close();await sleep(800);await fs.rm(out,{recursive:true,force:true,maxRetries:5,retryDelay:250}).catch(()=>{})}
