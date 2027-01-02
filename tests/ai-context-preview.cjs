@@ -25,6 +25,9 @@ const safe=manifest=>assert.doesNotMatch(JSON.stringify(manifest),/SECRET|finger
  assert.equal((await checkFresh(scoped,only)).state,'prepared');assert.equal((await checkFresh(scoped,only.replace('SECRET PROMPT','new'))).state,'review');
  assert.equal(await isFresh({...scoped},only),false);assert(Object.isFrozen(scoped)&&Object.isFrozen(scoped.included)&&Object.isFrozen(scoped.omitted));
  const sent=[],reviews=[];
+ assert.equal((await prepare(only,{resolution:'resolved'})).state,'prepared');
+ assert.equal(await dispatch(only,{resolution:'resolved',fetcher:async()=>assert.fail('No project consent')} ).then(()=>false,e=>e.name==='ContextCancelled'),true);
+ assert.equal(await require('../ai-context-preview.js').confirmProject(scoped,{projectKey:{},current:()=>true}), 'cancel');
  const fetcher=async(url,options)=>{assert.equal(url,'/api/chart');sent.push(options.body);return {ok:true}};
  const gate=(body,review,options={})=>dispatch(body,{resolution:'resolved',fetcher,review,...options});
  await gate(only,async manifest=>{reviews.push(manifest);safe(manifest);return 'send'});

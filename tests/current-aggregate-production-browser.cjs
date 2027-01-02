@@ -32,8 +32,8 @@ const root=path.resolve(__dirname,'..');
   await ask(p,route,'What is the total Revenue?',/all current table rows: 120\./);
   if(w===320){
    const count=provider.length;await submit(p,route,'What is the total Revenue using only forecast.xlsx?');
-   const review=p.locator('dialog.cfScopeReview[open],section.cfScopeReview,section.cfScopeInline');await review.waitFor();assert.match(await review.textContent(),/forecast.xlsx/);assert.doesNotMatch(await review.textContent(),/PRIVATE_DATASET|PRIVATE_HEADER|4242/);assert.equal(provider.length,count);
-   await review.getByRole('button',{name:'Send to AI',exact:true}).click();await settled(p);assert.equal(provider.length,count+1);const sent=JSON.parse(provider.at(-1).body);assert.deepEqual(sent.datasets.map(t=>t.name),['forecast.xlsx · Approved sheet']);assert.doesNotMatch(provider.at(-1).body,/unrelated.xlsx|PRIVATE_DATASET|PRIVATE_HEADER/);assert.equal(sent.chart,null);assert.equal(await p.evaluate(()=>chatHistory.at(-1).message),'SYNTHETIC explicit uploaded scope response');
+   const review=p.locator('dialog.cfProjectConsent[open]');await review.waitFor();assert.match(await review.textContent(),/forecast.xlsx/);assert.doesNotMatch(await review.textContent(),/PRIVATE_DATASET|PRIVATE_HEADER|4242/);assert.equal(provider.length,count);
+   await review.getByRole('button',{name:'Allow for this project',exact:true}).click();await settled(p);assert.equal(provider.length,count+1);const sent=JSON.parse(provider.at(-1).body);assert.deepEqual(sent.datasets.map(t=>t.name),['forecast.xlsx · Approved sheet']);assert.doesNotMatch(provider.at(-1).body,/unrelated.xlsx|PRIVATE_DATASET|PRIVATE_HEADER/);assert.equal(sent.chart,null);assert.equal(await p.evaluate(()=>chatHistory.at(-1).message),'SYNTHETIC explicit uploaded scope response');
   }
   await seed(p,{...chart,headers:['Region','Revenue','revenue']});await ask(p,route,'What is the total Revenue?',/unique exact numeric header/);
   await seed(p,{...chart,rows:[...chart.rows,['north',4,2]],sourceRows:[]});await ask(p,route,'What is the total Revenue for North?',/ambiguous near-identical labels/);

@@ -1,7 +1,9 @@
 # Hosted AI tool scope
 
-The browser context review describes the exact serialized browser request. It
-is not a claim about provider retention or every downstream transformation.
+The browser requires informed, revocable consent for extra context in the open
+project and conversation, then validates each exact serialized browser request.
+The grant is memory-only and resets on project/chat changes or reload. It is not
+a claim about provider retention or every downstream transformation.
 Both the local Node bridge and hosted Worker use `generateChart`, which
 validates supplied context and independently restricts provider tools:
 
@@ -30,7 +32,7 @@ validates supplied context and independently restricts provider tools:
 
 The metadata-only guard protects the model boundary. It cannot undo an old
 browser's transmission of rows to the Chartform backend; the browser's own
-scope resolver and exact-body review remain necessary. No hidden project,
+scope resolver, current project consent and exact-body validation remain necessary. No hidden project,
 chat, or upload data is recovered by these backend routes.
 
 Regression checks use `node tests/chart-ai.mjs` and

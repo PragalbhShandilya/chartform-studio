@@ -20,7 +20,7 @@ function fixture(){
  const sibling={title:'SIBLING_TITLE_PRIVATE',source:'other.docx',type:'bar',headers:['Category','SIBLING_HEADER_PRIVATE'],rows:[['SIBLING_PRIVATE',98765]],infographic:null};
  const context=vm.createContext({
   datasetFiles,chatHistory,location:{hostname:'synthetic.local'},maxProjectSlides:30,ChartformExplicitSort,ChartformExplicitFilter,ChartformExplicitAggregate,ChartformRatioIntent,ChartformUnitScaleIntent,ChartformTwoSourceReconcile,
-  ChartformContextPreview:{dispatch:(body,options)=>gate.dispatch(body,{...options,review:async manifest=>{reviewed.push(manifest);return typeof decision==='function'?decision(manifest):decision;}})},
+  aiProjectConsentScope:Object.freeze({}),refreshAIProjectConsentControls:()=>{},ChartformContextPreview:{dispatch:(body,options)=>gate.dispatch(body,{...options,review:async manifest=>{reviewed.push(manifest);return typeof decision==='function'?decision(manifest):decision;}})},
   state,slideDeck:[{project:state},{project:sibling}],activeSlide:0,editingInfoChart:false,
   currentSlideProject:()=>state,preferredAIFormat:()=> 'chart',TextEncoder,InfographicStudio:{maxBlocks:80},pendingNewAISlide:null,
   olderAIConversation:[{role:'user',message:'OLDER_PRIVATE'}],

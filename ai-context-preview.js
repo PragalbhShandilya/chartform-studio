@@ -2,7 +2,7 @@
  * dispatch sends only the exact approved body and never stores raw context. */
 (function(root){
  'use strict';
- const tokens=new WeakMap(),reviews=new WeakSet();
+ const tokens=new WeakMap(),reviews=new WeakSet(),projectGrants=new WeakSet(),pendingGrants=new WeakSet();
  const fail=()=>{throw new Error('Unknown request shape')};
  const array=value=>Array.isArray(value)?value:fail();
  const object=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:fail();
@@ -119,130 +119,32 @@
  async function checkFresh(manifest,currentBody){
   return await isFresh(manifest,currentBody)?manifest:status('The request has changed. Review its context again before sending.');
  }
- const css=`
-.cfScope{box-sizing:border-box;min-width:0;margin:2px 0;color:#e1e5ec;font:500 12px/1.45 system-ui,sans-serif;border:1px solid #4f5867;border-radius:8px;background:#202630}
-#chatPanel>.cfScope{flex:none;margin:0 10px 6px}#aiView .ai-chat-card>.cfScope{margin:0 0 6px}
-.cfScope summary{min-height:32px;box-sizing:border-box;display:list-item;cursor:pointer;padding:6px 10px;color:#e1e5ec;overflow-wrap:anywhere}
-.cfScope :is(summary,.scopeBody):focus-visible{outline:2px solid #b6c8ff;outline-offset:2px;border-radius:5px}
-.cfScope .scopeBody{padding:1px 10px 10px;display:grid;gap:8px;overflow-wrap:anywhere;max-height:min(45vh,320px);overflow:auto}
-.cfScope h4{margin:0;font:600 11px/1.35 system-ui,sans-serif;color:#b9c2d2}
-.cfScope ul{padding-left:1.1rem;margin:3px 0 0;display:grid;gap:3px;font-weight:400}
-.cfScope p{margin:0;color:#cdd5df;font-size:12px}.cfScope p.scopeWarn{color:#ffd6a0;font-weight:600}
-@media(max-width:560px){.cfScope summary{min-height:40px;padding:10px}}
-`;
- function render(host,manifest){
-  const d=host.ownerDocument,make=(tag,copy,klass)=>{const el=d.createElement(tag);if(copy!=null)el.textContent=copy;if(klass)el.className=klass;return el};
-  if(!d.getElementById('cfScopePrototypeStyle')){const style=make('style',css);style.id='cfScopePrototypeStyle';d.head.append(style);}
-  const prior=host.previousElementSibling?.classList.contains('cfScope')?host.previousElementSibling:null;
-  const element=make('details',null,'cfScope'),valid=tokens.has(manifest);
-  element.open=prior?.open||!valid;
-  const summary=make('summary','AI context · '+(valid?manifest.summary:'Review needed'));element.append(summary);
-  const body=make('div',null,'scopeBody');body.tabIndex=0;body.setAttribute('role','region');body.setAttribute('aria-label','AI request context details');
-  const addList=(title,entries)=>{if(!entries.length)return;const section=make('section'),heading=make('h4',title),list=make('ul');for(const text of entries)list.append(make('li',text));section.append(heading,list);body.append(section)};
-  if(valid){body.append(make('p','Destination: '+manifest.destination));addList('Included in this browser request',manifest.included);addList('Not included in this browser request',manifest.omitted);}
-  else body.append(make('p',reviews.has(manifest)?manifest.reason:'Resolve and verify request scope before sending.','scopeWarn'));
-  body.append(make('p','This describes the browser request only.'));
-  element.append(body);const focused=prior?.querySelector('summary')===d.activeElement;
-  if(prior)prior.replaceWith(element);else host.before(element);
-  if(focused)summary.focus();
-  return element;
- }
- // Native modal only contains counts, selected names, and categories.
- // Cancel is the initial focus. No raw payload is ever attached to the DOM.
- function confirmContext(manifest,{signal,conversation}={}){
-  const doc=globalThis.document;
-  if(!doc?.body||typeof doc.createElement!=='function')throw Error('AI context review is unavailable. No request was sent.');
-  if(signal?.aborted)signal.throwIfAborted();
-  const make=(tag,copy,klass)=>{const element=doc.createElement(tag);if(copy!=null)element.textContent=copy;if(klass)element.className=klass;return element;};
-  if(!doc.getElementById('cfScopeReviewStyle')){
-   const style=make('style',css+`
-.cfScopeReview{max-width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;padding:18px;color:#e1e5ec;background:#202630;border:1px solid #626c79;border-radius:12px}
-.cfScopeReview::backdrop{background:rgba(0,0,0,.55)}.cfScopeReview h2{font:650 18px/1.35 system-ui,sans-serif;margin:0 0 6px;color:inherit}.cfScopeReview p,.cfScopeReview li{font:400 13px/1.45 system-ui,sans-serif;overflow-wrap:anywhere;margin:0}.cfScopeReview ul{padding-left:20px;display:grid;gap:5px;margin:8px 0 14px}.cfScopeReview .cfScopeControls{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:16px}.cfScopeReview button{min-height:36px;padding:7px 10px;font:600 12px/1.3 system-ui,sans-serif;border:1px solid #657184;border-radius:6px;color:#e1e5ec;background:#29313e;cursor:pointer}.cfScopeReview button.cfScopeSend{background:#e5e9ef;color:#141b25}.cfScopeReview button:focus-visible{outline:2px solid #b6c8ff;outline-offset:2px}.cfScopeReview details{font:400 12px/1.4 system-ui,sans-serif;margin:10px 0}.cfScopeReview summary{cursor:pointer}
-`);style.id='cfScopeReviewStyle';doc.head.append(style);
+ // Consent is scoped to an opaque, in-memory open-project identity. It is
+ // never persisted, inferred from a prior request, or carried to a new project.
+ const projectKeyValid=key=>key!==null&&typeof key==='object';
+ const hasProjectConsent=key=>projectKeyValid(key)&&projectGrants.has(key);
+ function revokeProjectConsent(key){if(projectKeyValid(key))projectGrants.delete(key);}
+ function confirmProject(manifest,{signal,projectKey,current=()=>false,onGrant=()=>{}}={}){
+  const liveScope=()=>{try{return tokens.has(manifest)&&projectKeyValid(projectKey)&&current()===true&&!signal?.aborted}catch{return false}};
+  if(!liveScope())return Promise.resolve('cancel');
+  if(hasProjectConsent(projectKey))return Promise.resolve('send');
+  if(pendingGrants.has(projectKey))return Promise.resolve('cancel');
+  const doc=globalThis.document;if(!doc?.body||typeof doc.createElement!=='function')return Promise.resolve('cancel');
+  const make=(tag,text,klass)=>{const el=doc.createElement(tag);if(text!=null)el.textContent=text;if(klass)el.className=klass;return el};
+  if(!doc.getElementById('cfProjectConsentStyle')){
+   const css=make('style',`dialog.cfProjectConsent{box-sizing:border-box;width:min(408px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:18px;background:#202630;color:#e1e5ec;border:1px solid #626c79;border-radius:12px}dialog.cfProjectConsent::backdrop{background:rgba(0,0,0,.55)}.cfProjectConsent h2{font:650 17px/1.35 system-ui;margin:0 0 8px;color:inherit}.cfProjectConsent p{font:400 13px/1.5 system-ui;margin:0 0 8px;color:inherit}.cfProjectConsent .cfProjectConsentActions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:12px}.cfProjectConsent button{min-height:44px;padding:8px 12px;font:600 13px/1.35 system-ui;border:1px solid #657184;border-radius:8px;color:inherit;background:#29313e;cursor:pointer}.cfProjectConsent button.cfProjectAllow{background:#e3e4fe;color:#16151d}.cfProjectConsent button:focus-visible{outline:2px solid #b6c8ff;outline-offset:2px}`);css.id='cfProjectConsentStyle';doc.head.append(css);
   }
-  // A chat request belongs in the thread, beside the message being sent.
-  // Other workflows (for example a meeting review in its own dialog) keep
-  // their existing modal. The exact request still waits for explicit Send.
-  const log=conversation&&doc.getElementById(conversation);
-  const inline=Boolean(log?.getClientRects().length&&!doc.querySelector('dialog[open]'));
-  const dialog=make(inline?'section':'dialog',null,'cfScopeReview');
-  const title=make(inline?'summary':'h2',inline?'Share with AI · '+manifest.summary:'Review AI context');
-  title.id='cfScopeReviewHeading';dialog.setAttribute('aria-labelledby',title.id);
-  const summary=make('p',manifest.destination),body=make('ul');
-  for(const item of manifest.included)body.append(make('li',item));
-  const omitted=make('details');omitted.append(make('summary','Not included'));
-  const list=make('ul');for(const item of manifest.omitted)list.append(make('li',item));omitted.append(list);
-  const controls=make('div',null,'cfScopeControls'),cancel=make('button','Cancel'),send=make('button','Send to AI','cfScopeSend');
-  cancel.type=send.type='button';controls.append(cancel);
-  const narrow=manifest.canNarrow?make('button','Exclude existing slides & previous chat'):null;
-  if(narrow){narrow.type='button';controls.append(narrow);}
-  controls.append(send);
-  if(inline){
-   const details=make('details');
-   details.append(title,summary,body,omitted);
-   if(narrow){details.append(narrow);narrow.className='cfScopeNarrow';}
-   dialog.append(details,controls);
-   log.append(dialog);
-   log.scrollTop=log.scrollHeight;
-  }else{
-   dialog.append(title,summary,body,omitted,controls);
-   doc.body.append(dialog);
-  }
-  return new Promise((resolve,reject)=>{
-   let settled=false;const previous=doc.activeElement;
-   const routeChanged=()=>settle('cancel');
-   const escape=event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();settle('cancel');}};
-   const settle=(choice,error)=>{
-    if(settled)return;
-    settled=true;
-    if(inline){
-     doc.removeEventListener('keydown',escape,true);
-     globalThis.removeEventListener('hashchange',routeChanged);
-    }
-    signal?.removeEventListener?.('abort',aborted);
-    if(dialog.open)dialog.close();
-    dialog.remove();
-    if(previous?.isConnected)previous.focus?.({preventScroll:true});
-    if(error)reject(error);else resolve(choice);
-   };
-   const aborted=()=>settle('cancel',signal?.reason||Error('AI request stopped.'));
-   cancel.onclick=e=>{if(e.isTrusted)settle('cancel')};send.onclick=e=>{if(e.isTrusted)settle('send')};if(narrow)narrow.onclick=e=>{if(e.isTrusted)settle('narrow')};
-   dialog.addEventListener('cancel',event=>{event.preventDefault();settle('cancel')});dialog.addEventListener('close',()=>settle('cancel'));
-   signal?.addEventListener?.('abort',aborted,{once:true});
-   if(signal?.aborted){aborted();return;}
-   try{
-    if(inline){
-     doc.addEventListener('keydown',escape,true);
-     globalThis.addEventListener('hashchange',routeChanged,{once:true});
-    }else dialog.showModal();
-    cancel.focus({preventScroll:true});
-   }catch{settle('cancel',Error('AI context review could not open. No request was sent.'));}
-  });
- }
- // In a real composer, show extra context inline rather than raising a
- // modal. A trusted explicit approval still applies to this exact body only.
- function confirmInline(manifest,{signal,host,current=()=>false}={}){
-  if(!tokens.has(manifest)||!host?.isConnected||typeof current!=='function'||!current()||signal?.aborted)return Promise.resolve('cancel');
-  const doc=host.ownerDocument,make=(tag,text,klass)=>{const e=doc.createElement(tag);if(text!=null)e.textContent=text;if(klass)e.className=klass;return e};
-  const box=make('section',null,'cfScopeInline');box.setAttribute('role','region');box.setAttribute('aria-label','Review included AI context');box.append(make('strong','Review included context'),make('p',manifest.destination));
-  const included=make('ul');for(const item of manifest.included)included.append(make('li',item));box.append(included);
-  const omitted=make('details');omitted.append(make('summary','Not included'));const list=make('ul');for(const item of manifest.omitted)list.append(make('li',item));omitted.append(list);box.append(omitted);
-  const controls=make('div',null,'cfScopeInlineActions'),cancel=make('button','Cancel'),send=make('button','Send to AI');cancel.type=send.type='button';controls.append(cancel);
-  const narrow=manifest.canNarrow?make('button','Exclude existing slides & previous chat'):null;if(narrow){narrow.type='button';controls.append(narrow)}controls.append(send);box.append(controls);host.before(box);
-  return new Promise(resolve=>{let settled=false,timer=null,observer=null;const previous=doc.activeElement,settle=choice=>{if(settled)return;settled=true;clearInterval(timer);observer?.disconnect();signal?.removeEventListener?.('abort',abort);box.remove();if(previous?.isConnected)previous.focus?.({preventScroll:true});resolve(choice)},abort=()=>settle('cancel'),live=()=>{try{return tokens.has(manifest)&&box.isConnected&&host.isConnected&&box.nextElementSibling===host&&current()&&!signal?.aborted}catch{return false}};
-   // Protect the reviewed visible text from DOM changes, including a changed
-   // review summary before a genuine click.
-   const exactMarkup=()=>{const copy=box.cloneNode(true);copy.querySelector('details').removeAttribute('open');return copy.outerHTML};const markup=exactMarkup();
-   const changed=records=>records.some(r=>!(r.target===omitted&&r.type==='attributes'&&r.attributeName==='open'));
-   observer=new MutationObserver(records=>{if(changed(records))settle('cancel')});observer.observe(box,{attributes:true,subtree:true,childList:true,characterData:true});
-   const choose=(e,choice)=>{if(!e.isTrusted)return;if(!live()||changed(observer.takeRecords())||exactMarkup()!==markup){settle('cancel');return}settle(choice)};
-   // Opening the accessibility disclosure does not alter scope, but the
-   // exact visible manifest must still match after accounting for open.
-   omitted.addEventListener('toggle',()=>{if(!live())settle('cancel')});
-   cancel.addEventListener('click',e=>{if(e.isTrusted)settle('cancel')});send.addEventListener('click',e=>choose(e,'send'));if(narrow)narrow.addEventListener('click',e=>choose(e,'narrow'));
-   box.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.isTrusted){e.preventDefault();e.stopPropagation();settle('cancel')}});
-   signal?.addEventListener?.('abort',abort,{once:true});timer=setInterval(()=>{if(!live())settle('cancel')},100);
-   if(!live()){settle('cancel');return}cancel.focus({preventScroll:true});
+  const dialog=make('dialog',null,'cfProjectConsent'),title=make('h2','Allow AI access to this project?');title.id='cfProjectConsentHeading';dialog.setAttribute('aria-labelledby',title.id);
+  dialog.append(title,make('p','This request: '+manifest.summary),make('p','When you send a request, Chartform may send the relevant current slides, chart data, chat history, and selected files, images or notes to OpenAI.'),make('p','Your permission covers this open project and conversation, including future edits and selected attachments. It ends when you open another project or chat, reload, or revoke access in the Project or Recent chats menu. Unselected uploads and other projects are not authorized. Only approve if you have permission to share the project content.'));
+  const actions=make('div',null,'cfProjectConsentActions'),cancel=make('button','Cancel'),allow=make('button','Allow for this project','cfProjectAllow');cancel.type=allow.type='button';actions.append(cancel,allow);dialog.append(actions);doc.body.append(dialog);pendingGrants.add(projectKey);
+  return new Promise(resolve=>{let settled=false,timer=null,observer=null,markup=null;const previous=doc.activeElement;
+   const live=()=>liveScope()&&dialog.isConnected&&dialog.open;
+   const settle=choice=>{if(settled)return;settled=true;pendingGrants.delete(projectKey);clearInterval(timer);observer?.disconnect();signal?.removeEventListener?.('abort',abort);globalThis.removeEventListener?.('hashchange',abort);if(dialog.open)dialog.close();dialog.remove();if(previous?.isConnected)previous.focus?.({preventScroll:true});resolve(choice)};
+   const abort=()=>settle('cancel');
+   cancel.addEventListener('click',e=>{if(e.isTrusted)abort()});allow.addEventListener('click',e=>{if(!e.isTrusted)return;if(!live()||observer?.takeRecords().length||dialog.outerHTML!==markup){abort();return}projectGrants.add(projectKey);try{onGrant()}catch{}settle('send')});
+   dialog.addEventListener('cancel',e=>{e.preventDefault();abort()});dialog.addEventListener('close',abort);
+   signal?.addEventListener?.('abort',abort,{once:true});globalThis.addEventListener?.('hashchange',abort,{once:true});
+   try{dialog.showModal();markup=dialog.outerHTML;observer=new MutationObserver(()=>abort());observer.observe(dialog,{attributes:true,subtree:true,childList:true,characterData:true});timer=setInterval(()=>{if(!live())abort()},100);if(!live()){abort();return}cancel.focus({preventScroll:true})}catch{abort()}
   });
  }
  function narrowedBody(body){
@@ -251,9 +153,9 @@
   return JSON.stringify(parsed);
  }
  // The caller supplies only the final immutable serialized browser body.
- // A review decision never authorizes a different body or subsequent deck
- // request. A narrower choice produces another exact review, not auto-send.
- async function dispatch(body,{resolution,signal,review=confirmContext,fetcher=globalThis.fetch,current=()=>true}={}){
+ // The supplied project review is an explicit, revocable session grant. The
+ // exact resolved body and owner must still be verified on every request.
+ async function dispatch(body,{resolution,signal,review=()=>Promise.resolve('cancel'),fetcher=globalThis.fetch,current=()=>true}={}){
   let preparedBody=body,forceReview=false;
   for(let attempt=0;attempt<2;attempt++){
    signal?.throwIfAborted?.();if(current()!==true)throw Object.assign(Error('AI request context changed. No request was sent.'),{name:'ContextCancelled'});
@@ -269,6 +171,6 @@
   }
   throw Error('AI request context needs another review. No request was sent.');
  }
- const api=freeze({prepare,isFresh,checkFresh,render,dispatch,confirmInline});
+ const api=freeze({prepare,isFresh,checkFresh,dispatch,confirmProject,hasProjectConsent,revokeProjectConsent});
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ChartformContextPreview=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
