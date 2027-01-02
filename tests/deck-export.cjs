@@ -125,11 +125,12 @@ async function check() {
    ]
  };
 
- const nativeBlob = await exporter.powerPoint([{ ...slides[0], project: nativeProject }], 'Review');
+ const nativeBlob = await exporter.powerPoint([{ ...slides[0], folio:{text:'2 / 4',position:'right',color:'#ffffff'}, project: nativeProject }], 'Review');
  const nativeZip = await context.JSZip.loadAsync(await nativeBlob.arrayBuffer());
 
  const nativeSlideXml = await nativeZip.file('ppt/slides/slide1.xml').async('string');
  assert(nativeSlideXml.includes('<c:chart'));
+ assert(nativeSlideXml.includes('2 / 4')&&nativeSlideXml.includes('Page number'));
  assert(nativeSlideXml.includes('Quarterly results'));
  assert(nativeSlideXml.includes('roundRect'));
  assert(nativeSlideXml.includes('<p:timing>'));
@@ -393,8 +394,7 @@ async function check() {
  assert.match(pdfText, /^%PDF-/);
  assert.match(pdfText, /\/Count 2\b/);
  assert.match(pdfText, /\/Title \(Quarterly review\)/);
- assert.match(pdfText, /\/MediaBox \[0 0 615\. 360\.\]/);
- assert.match(pdfText, /\/MediaBox \[0 0 615\. 840\.\]/);
+ assert.deepEqual([...pdfText.matchAll(/\/MediaBox \[([^\]]+)\]/g)].map(m=>m[1]),['0 0 960. 540.','0 0 960. 540.']);
  console.log('Deck export checks passed for PowerPoint SVG and PNG fallback, PDF, ordering, and aspect ratios.');
 }
 

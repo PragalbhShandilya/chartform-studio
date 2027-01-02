@@ -360,7 +360,7 @@ assert.ok(!renderFlow(customizedFlow,customizedPlan,0).includes('data-build-key=
 const rate={...initial,rows:[['A',0],['B',10]]};assert.equal(I.metric(rate,{series:1,stat:'growth'}),null);rate.rows[0][1]=-5;assert.equal(I.metric(rate,{series:1,stat:'growth'}),null);
 assert.equal(I.metric({...initial,rows:[['A',null]]},{series:1,stat:'average'}),null);
 const malicious=I.normalize({format:'portrait',blocks:[{id:'<img>',kind:'text',body:'<script>alert(1)</script>',x:-100,y:Infinity,width:900,height:5000,color:'url(evil)',chartOptions:{color:'" onload="alert(1)',unknown:'bad',grid:false}}]});
-assert.equal(malicious.blocks[0].color,'#f5f5f5');assert.equal(malicious.blocks[0].chartOptions.color,undefined);assert.equal(malicious.blocks[0].chartOptions.grid,false);assert.ok(malicious.blocks[0].x>=16);assert.ok(malicious.blocks[0].width<=780);
+assert.equal(malicious.blocks[0].color,'#f5f5f5');assert.equal(malicious.blocks[0].chartOptions.color,undefined);assert.equal(malicious.blocks[0].chartOptions.grid,false);assert.equal(malicious.blocks[0].x,0);assert.equal(malicious.blocks[0].width,820);assert.ok(malicious.blocks[0].y+malicious.blocks[0].height<=1060);
 const text=I.render({...initial,infographic:malicious},()=>'<svg/>');assert.ok(!text.includes('<script>alert'));assert.ok(text.includes('&lt;script&gt;'));
 const transparentProject={...initial,background:'#162738',infographic:I.layout('scorecard')};
 const canvasBackdrop=/<\/style><rect width="820" height="\d+" fill="#162738"\/>/;

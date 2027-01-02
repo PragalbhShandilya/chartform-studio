@@ -175,7 +175,7 @@ const InfographicStudio=(()=>{
  const lineDirections=['down','up','horizontal','vertical'];
  const lineDashes=['solid','dashed','dotted'];
  const kinds=['text','metric','chart','flow','timeline','wordcloud','image','shape','table','bubbles'];
- const formats={portrait:1060,landscape:480,square:820};
+ const formats={portrait:1060,landscape:480,square:820,widescreen:820*9/16};
  const maxBlocks=80;
  const textFonts=Object.freeze({
   system:['System','system-ui,sans-serif'],
@@ -298,11 +298,11 @@ const InfographicStudio=(()=>{
    }:{};
    const table=b.kind==='table'?normalizeTableOptions(b):{};
    const bubbles=b.kind==='bubbles'?normalizeBubbleOptions(b):{};
-   const width=clamp(b.width,minimumBlockWidth(b.kind,shapeType,b.body),780,350),h=clamp(b.height,minimumBlockHeight(b.kind,shapeType,b.body),height-40,180);
+   const width=clamp(b.width,minimumBlockWidth(b.kind,shapeType,b.body),820,350),h=clamp(b.height,minimumBlockHeight(b.kind,shapeType,b.body),height,180);
    const rotation=Number.isFinite(b.rotation)?{rotation:clamp(b.rotation,-180,180,0)}:{};
    const fit=b.kind==='text'&&(b.autoSize||b.autoRotate)?{autoSize:b.autoSize===true,autoRotate:b.autoRotate===true,
     textMaxWidth:clamp(b.textMaxWidth,24,780,width),textMaxHeight:clamp(b.textMaxHeight,10,height-40,h)}:{};
-   return {...fit,...(b.locked===true?{locked:true}:{}),...(panelLocalTable(b.localTable)?{localTable:panelLocalTable(b.localTable)}:{}),...(/^group-[a-f0-9-]{36}$/.test(b.groupId)?{groupId:b.groupId,subgroups:Array.isArray(b.subgroups)?b.subgroups.filter(id=>/^group-[a-f0-9-]{36}$/.test(id)).slice(0,15):[]}:{}),...frameOptions(b),...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),...(Object.hasOwn(b,'formulaUnits')?{formulaUnits:Array.isArray(b.formulaUnits)?b.formulaUnits.slice(0,9).map(item=>item&&typeof item==='object'?{column:typeof item.column==='string'&&item.column.length<=1000?item.column:null,unit:typeof item.unit==='string'?item.unit.slice(0,101):null,period:typeof item.period==='string'?item.period.slice(0,101):null}:null):null}:{}),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,16,804-width,32),y:clamp(b.y,16,height-h-24,32),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,16,804-width,32)/820*100,y:clamp(b.y,16,height-h-24,32)/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
+   return {...fit,...(b.locked===true?{locked:true}:{}),...(panelLocalTable(b.localTable)?{localTable:panelLocalTable(b.localTable)}:{}),...(/^group-[a-f0-9-]{36}$/.test(b.groupId)?{groupId:b.groupId,subgroups:Array.isArray(b.subgroups)?b.subgroups.filter(id=>/^group-[a-f0-9-]{36}$/.test(id)).slice(0,15):[]}:{}),...frameOptions(b),...(Number.isFinite(b.layer)?{layer:b.layer}:{}),id,kind:b.kind,...shape,...hub,...table,...bubbles,...rotation,...(b.kind==='image'&&hex(b.imageStroke,null)?{imageStroke:b.imageStroke,imageStrokeWidth:clamp(b.imageStrokeWidth,0,24,1)}:{}),...(b.kind==='text'&&Object.hasOwn(textFonts,b.fontFamily)?{fontFamily:b.fontFamily}:{}),wordStyles:Array.isArray(b.wordStyles)?b.wordStyles.slice(0,100).map(w=>({word:String(w.word||'').slice(0,180),dx:clamp(w.dx,-780,780,0),dy:clamp(w.dy,-1000,1000,0),size:Number(w.size)>0?clamp(w.size,10,120,0):0,rotation:clamp(w.rotation,-180,180,0),color:hex(w.color,b.color||'#f5f5f5'),hidden:w.hidden===true})):[],chartOptions:chartOptions(b.chartOptions),title:String(b.title||'').slice(0,180),body:String(b.body||'').slice(0,2000),chartType:charts.includes(b.chartType)?b.chartType:'bar',chartSeries:Array.isArray(b.chartSeries)?[...new Set(b.chartSeries.filter(i=>Number.isInteger(i)&&i>0&&i<=8))]:[],series:Math.round(clamp(b.series,0,8,1)),stat:stats.includes(b.stat)?b.stat:'last',operation:operations.includes(b.operation)?b.operation:'value',formula:String(b.formula||'').slice(0,1000),...(Object.hasOwn(b,'formulaUnits')?{formulaUnits:Array.isArray(b.formulaUnits)?b.formulaUnits.slice(0,9).map(item=>item&&typeof item==='object'?{column:typeof item.column==='string'&&item.column.length<=1000?item.column:null,unit:typeof item.unit==='string'?item.unit.slice(0,101):null,period:typeof item.period==='string'?item.period.slice(0,101):null}:null):null}:{}),completeRows:b.completeRows!==false,metricFormat:['percent','signed'].includes(b.metricFormat)?b.metricFormat:'number',secondarySeries:Math.round(clamp(b.secondarySeries,1,8,2)),x:clamp(b.x,0,820-width,Math.min(32,820-width)),y:clamp(b.y,0,height-h,Math.min(32,height-h)),width,height:h,fontWeight:b.fontWeight===400?400:b.fontWeight===700||b.body?.includes('{{title}}')?700:400,italic:b.italic===true,underline:b.underline===true,textAlign:['left','center','right'].includes(b.textAlign)?b.textAlign:'left',highlight:/^#[a-f0-9]{6}$/i.test(b.highlight||'')?b.highlight:null,fontSize:clamp(b.fontSize,8,b.kind==='text'?180:88,b.kind==='metric'?42:b.kind==='text'?24:18),color:hex(b.color,'#f5f5f5'),fill:hex(b.fill,'#17191f'),transparentBackground:typeof b.transparentBackground==='boolean'?b.transparentBackground:b.kind==='text'||b.kind==='timeline'||b.kind==='image'&&Boolean(b.asset||b.body==='reference'),asset:/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(b.asset||'')?b.asset:'',animateChart:b.animateChart===true,crop:validReferenceCrop(b.crop)?Object.fromEntries(cropFields.map(key=>[key,b.crop[key]])):{x:clamp(b.x,0,820-width,Math.min(32,820-width))/820*100,y:clamp(b.y,0,height-h,Math.min(32,height-h))/height*100,width:width/820*100,height:h/height*100},imageFit:b.imageFit==='contain'?'contain':'cover',imageClip:b.imageClip==='circle'?'circle':'rectangle'};
   });
   return {format,blocks};
  }
@@ -1526,12 +1526,12 @@ const InfographicStudio=(()=>{
     const height=formats[api.project().infographic.format];
     const grip=drag.grip,anchors={...(/[we]/.test(grip)?{x:grip.includes('w')?0:1}:{}),...(/[ns]/.test(grip)?{y:grip.includes('n')?0:1}:{})};
     const edge=b.rotation?snapRotatedGrip(drag.root,b,grip,drag.targets,dx,dy,event.shiftKey):snapAlignment(drag.root,b,drag.targets,dx,dy,{},event.shiftKey,anchors);
-    drag.changes=resizeFrame(b,drag.grip,edge.x,edge.y,minimumBlockWidth(b.kind,b.shapeType,b.body),minimumBlockHeight(b.kind,b.shapeType,b.body),780,height-40);
+    drag.changes=resizeFrame(b,drag.grip,edge.x,edge.y,minimumBlockWidth(b.kind,b.shapeType,b.body),minimumBlockHeight(b.kind,b.shapeType,b.body),820,height);
     const next=drag.changes;
-    next.x=Math.max(16,Math.min(804-next.width,next.x));
-    next.y=Math.max(16,Math.min(height-24-next.height,next.y));
+    next.x=Math.max(0,Math.min(820-next.width,next.x));
+    next.y=Math.max(0,Math.min(height-next.height,next.y));
    }else if(drag.resize){
-    const limits={x:[minimumBlockWidth(b.kind,b.shapeType,b.body)-b.width,Math.min(780,804-b.x)-b.width],y:[minimumBlockHeight(b.kind,b.shapeType,b.body)-b.height,formats[api.project().infographic.format]-24-b.y-b.height]};
+    const limits={x:[minimumBlockWidth(b.kind,b.shapeType,b.body)-b.width,820-b.x-b.width],y:[minimumBlockHeight(b.kind,b.shapeType,b.body)-b.height,formats[api.project().infographic.format]-b.y-b.height]};
     const edge=snapAlignment(drag.root,b,drag.targets,clamp(dx,...limits.x,0),clamp(dy,...limits.y,0),limits,event.shiftKey,{x:1,y:1});
     drag.changes={width:b.width+edge.x,height:b.height+edge.y};
    }else{
@@ -1539,7 +1539,7 @@ const InfographicStudio=(()=>{
     const left=Math.min(...moving.map(item=>item.x)),top=Math.min(...moving.map(item=>item.y));
     const right=Math.max(...moving.map(item=>item.x+item.width)),bottom=Math.max(...moving.map(item=>item.y+item.height));
     const height=formats[api.project().infographic.format];
-    const limits={x:[16-left,804-right],y:[16-top,height-24-bottom]};
+    const limits={x:[-left,820-right],y:[-top,height-bottom]};
     const snapped=snapAlignment(drag.root,{x:left,y:top,width:right-left,height:bottom-top},drag.targets,
      clamp(dx,...limits.x,0),clamp(dy,...limits.y,0),limits,event.shiftKey);
     drag.changes={x:b.x+snapped.x,y:b.y+snapped.y};
@@ -1902,6 +1902,7 @@ function chartNumber(value,project,notation='standard'){
 }
 // Base project fields for imports, AI and resets. The Studio welcome chart overrides these in freshStudioProject.
 const initial = {
+ projectKind:'slide',
  readout:null,comparisonAnnotation:null,comparisonChartId:null,comparisonAnnotationSource:null,comparisonFiltered:false,comparisonIdentityConflict:false,
  infographic:null,comparisonFrom:null,comparisonTo:null,comparisonScale:'values',sourceLinks:[],sourceRows:[],sourceRetrievedAt:'',webDataEdited:false,detachedLegends:{},queryAudit:null,referenceImage:'',referenceName:'',projectName:'Untitled project',title:'Revenue by quarter', subtitle:'Illustrative example · ₹ crore',
  histogramMin:'',histogramMax:'',histogramBinCount:'',histogramPercent:false,scatterTrendline:false,scatterResiduals:false,heatmapLimit:'',waterfallTotal:false,waterfallOpening:'',dataLabels:false,dataLabelPosition:'auto',dataLabelContent:'value',dataLabelSize:'auto',dataLabelDensity:'auto',dataLabelRotation:'none',roundStartAngle:'',donutHoleRatio:'',donutCenterLabel:'total',columnDepth:false,barWidth:'',axisLabelSize:'',chartHeight:'',decimals:2,showBases:false,baseCaption:'Base (n)',dataBases:[],
@@ -2010,7 +2011,7 @@ function installSlideDeck({active,slides},preserveAIProjectConsent=false){
 try{
  installSlideDeck(readSlideDeck(recoveredStudio?.deck,project=>{
   if(!recoverableProject(project))throw Error('Invalid recovered slide');
-  return project;
+  return project.projectKind?project:{...project,projectKind:project.infographic?.format&&project.infographic.format!=='widescreen'?'infographic':'slide'};
  }));
 }catch{}
 function currentSlideProject(){return editingInfoChart?.project||state}
@@ -2035,7 +2036,7 @@ window.ChartformDeck=Object.freeze({
    if(nativeSummaryProject(current))throw Object.assign(Error('Executive summary slide export is not supported. Select other slides or present in Chartform.'),{code:'EXECUTIVE_SUMMARY_EXPORT'});
    const project=copyProjects?structuredClone(current):current;
    const appearance=transparent?{...project,transparentBackground:true}:project;
-   return {name:String(project.title??'').trim()||'Slide '+(index+1),project:appearance,svg:svg(-1,appearance),width:820,height:chartHeight(project),background:project.background,hidden:project.skipPresentation===true};
+   return {name:String(project.title??'').trim()||'Slide '+(index+1),folio:project.pageNumber?pageFolio(project,index,slideDeck.length):null,project:appearance,svg:svg(-1,appearance),width:820,height:chartHeight(project),background:project.background,hidden:project.skipPresentation===true};
   });
  }
 });
@@ -2520,8 +2521,9 @@ function render(){
  $('barOnlySizing').hidden=!['bar','horizontal'].includes(state.type);
  $('barWidth').placeholder=String(barSlotWidth(state)??(state.type==='bar'?.74:.72));
  $('axisLabelSize').placeholder=String(chartTickSize(state));
+ $('chartHeight').closest('label').hidden=state.projectKind!=='infographic';
  $('chartHeight').placeholder=String(chartCanvasHeight(state));
- $('dimensions').textContent='820 × '+chartHeight(state);
+ $('dimensions').textContent=state.projectKind==='infographic'?'820 × '+chartHeight(state):'Widescreen · 16:9';
  $('canvasBackground').value=state.background;
  $('canvasTransparent').checked=state.transparentBackground===true;
  $('chart').classList.toggle('transparent-canvas',state.transparentBackground===true);
@@ -3402,6 +3404,7 @@ function readoutLayer(project,height,hoverIndex,editable=false,animate=null){
 // layouts, dense rankings and non-chart slides intact inside the same frame.
 const widescreenPlot=Symbol('widescreen plot');
 function presentationLayout(project){
+ if(project.projectKind==='infographic')return project;
  if(!['line','bar','horizontal','area'].includes(project.type)||project.infographic||project.showBases||project.comparisonAnnotation||
     project._panelWidth||project.chartFrame||project.rows?.length>12||project.chartHeight||project.overlays?.length||project.markers?.length||
     Object.keys(project.elementPositions||{}).length||Object.keys(project.legendPositions||{}).length)return project;
@@ -3411,6 +3414,9 @@ function chartCanvasHeight(project){
  if(project[widescreenPlot])return 820*9/16;
  const panelHeight=proportionSetting(project._panelChartHeight,230,760);
  if(panelHeight!==undefined)return panelHeight;
+ if(project.projectKind==='slide'&&!project._panelWidth){
+  return 820*9/16-(project.showBases?72:0)-(project.comparisonAnnotation!=null?ChartformComparisonAnnotationUI.bandHeight:0)
+ }
  if(!['bar','horizontal'].includes(project.type))return 480;
  // A ranking is a list. Each category needs a line, even after the
  // standard 480px frame runs out of room. Embedded panels own their bounds.
@@ -4008,8 +4014,8 @@ function startChartElementDrag(event,group){
 function moveChartElement(event){
  const drag=chartElementDrag;
  if(!drag||event.pointerId!==drag.pointer)return;
- const scale=chartFrameOf(state,drag.height).scale;
- const dx=(event.clientX-drag.x)*820/drag.bounds.width/scale,dy=(event.clientY-drag.y)*drag.height/drag.bounds.height/scale;
+ const frame=drag.group?.closest('[data-plot-frame]')?chartFrameOf(state,drag.height):{scale:1,scaleY:1};
+ const dx=(event.clientX-drag.x)*820/drag.bounds.width/frame.scale,dy=(event.clientY-drag.y)*drag.height/drag.bounds.height/frame.scaleY;
  if(!drag.changes&&Math.hypot(dx,dy)<2)return;
  const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
  if(drag.resize){
@@ -4321,9 +4327,10 @@ function chartFrameOf(project,height){
  const scale=Number.isFinite(f.scale)?Math.max(.15,Math.min(4,f.scale)):1;
  // Offset applies to the plot, which has its own margins inside the slide.
  const pos=(n,max)=>Number.isFinite(n)?Math.max(-max,Math.min(max,n)):0;
- return {x:pos(f.x,820),y:pos(f.y,height),scale};
+ const scaleY=Number.isFinite(f.scaleY)?Math.max(.15,Math.min(4,f.scaleY)):scale;
+ return {x:pos(f.x,820),y:pos(f.y,height),scale,scaleY};
 }
-function frameTransform(f){return 'translate('+f.x+' '+f.y+') scale('+f.scale+')'}
+function frameTransform(f){return 'translate('+f.x+' '+f.y+') scale('+f.scale+(f.scaleY===f.scale?'':' '+f.scaleY)+')'}
 function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progress=null,editable=false,preparedBuildPlan=null,annotation=null){
  if(stateSnapshot.colourRules?.length&&!stateSnapshot.activeRules)stateSnapshot=colourSnapshot(stateSnapshot);
  const animating=stateSnapshot.motion==='build'&&(animated||progress!==null);
@@ -4488,7 +4495,9 @@ function renderSlideSvg(focusIndex=-1,stateSnapshot=state,animated=false,progres
  const sourceWarning=state._panelWidth?'':unverifiedAIDataNotice(state);
  const creditText=sourceWarning?sourceWarning+(state.source==='AI-derived data'&&safeChartSources(state).length?' Original sources are references only.':''):state.sourceNote&&(state.sourceLinks?.length||state.importPptxSourceCredit===true)?state.sourceNote:'';
  const credit=creditText?label(34,canvasHeight-7,short(creditText,state.aiComposition?98:112),'data-source-credit="true" font-size="'+(state.aiComposition?12:9)+'" fill="'+muted+'"'):'';
- const wrap=content=>'<svg data-domain="'+domain.join(',')+'"'+(secondary?' data-secondary-domain="'+secondary.domain.join(',')+'"':'')+' data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+backdrop+editableGridMarkup(content,rule,editable)+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null,legend.boxes,plot)+categoryBaseLayer(state,{left,top,right,bottom})+'</g>'+headings+chartLegendLayer(state,editable,legend)+axisTitles+credit+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable,null,false,extraMotion)+'</g>'+readoutLayer(state,height,undefined,editable,extraMotion)+'</svg>';
+ const attachedAxes=!state._panelWidth&&!state.infographic&&state.projectKind!=='infographic';
+ const axisGroup=chartLegendLayer(state,editable,legend)+axisTitles;
+ const wrap=content=>'<svg data-domain="'+domain.join(',')+'"'+(secondary?' data-secondary-domain="'+secondary.domain.join(',')+'"':'')+' data-x-domain="'+[xMin,xMax].join(',')+'" data-plot="'+[left,top,right,bottom].join(',')+'" xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 820 '+height+'" role="img" aria-label="'+escape(state.title)+'" font-family="'+(Object.hasOwn(chartFonts,state.chartFont)?chartFonts[state.chartFont]:chartFonts.system)+'" fill="'+ink+'"><style>.markpoint:hover{opacity:.65}'+motionCss+'</style>'+backdrop+editableGridMarkup(content,rule,editable)+dataLabelLayer(state,labelRecords,motion&&motion!=='build'?' motion-fade':'',frame===null||motion==='build'?'':opacity(frame),motion==='build'?buildLabel:null,legend.boxes,plot)+categoryBaseLayer(state,{left,top,right,bottom})+(attachedAxes?axisGroup:'')+'</g>'+headings+(attachedAxes?'':axisGroup)+credit+chartNoteLayer(state,{left,right,top,bottom,x},editable)+'<g aria-label="Chart overlays" pointer-events="'+(editable?'auto':'none')+'">'+chartOverlays(state,editable,null,false,extraMotion)+'</g>'+readoutLayer(state,height,undefined,editable,extraMotion)+'</svg>';
  const plotLeft=left;
  const clipStart=range||xRange||secondaryRange?'<svg x="'+plotLeft+'" y="'+top+'" width="'+(right-plotLeft)+'" height="'+(bottom-top)+'" viewBox="'+plotLeft+' '+top+' '+(right-plotLeft)+' '+(bottom-top)+'" style="overflow:hidden">':'';
  const clipEnd=clipStart?'</svg>':'';
@@ -6772,7 +6781,10 @@ function conflictingChartEdit(edits){
  return '';
 }
 function preferredAIFormat(){
- return 'slide';
+ if(typeof location!=='undefined'&&location.hash==='#ai'&&typeof $==='function'&&$('aiOutputMode')){
+  return $('aiOutputMode').value==='infographic'?'infographic':'slide';
+ }
+ return typeof state!=='undefined'&&state.projectKind==='infographic'?'infographic':'slide';
 }
 function requestsNewAISlide(prompt){
  return /\b(?:new|another|separate) slide\b/i.test(prompt)
@@ -7132,6 +7144,7 @@ function verifyAIRequestOutput(project,result,previous){
 }
 // Validate a proposed change before updating the active chart or inserting a new slide.
 function applyAIChartChanges(changes,newSlide,verification){
+ if(typeof preferredAIFormat==='function'&&typeof location!=='undefined'&&location.hash==='#ai')changes={...changes,projectKind:preferredAIFormat()};
  if(verification){
   const base=newSlide?initial:state,candidate={...base,...changes};
   if(candidate.infographic)candidate.infographic=InfographicStudio.normalize(candidate.infographic);
@@ -7939,7 +7952,7 @@ async function chartAssistant(prompt,signal,progress=()=>{},layout=null,{newSlid
  // Start a first chart with neutral axes and readouts. The welcome
  // slide's dollar-millions caption would mislabel unrelated values.
  const defaults=hasAIChart()?{}:{...structuredClone(initial),subtitle:'',projectName:state.projectName};
- const patch={...defaults,xTitle:'',yTitle:'',...chart,infographic:null,...(decimals===undefined?{}:{decimals})};
+ const patch={...defaults,...(typeof location!=='undefined'&&location.hash==='#ai'?{projectKind:preferredAIFormat()}:{}),xTitle:'',yTitle:'',...chart,infographic:null,...(decimals===undefined?{}:{decimals})};
  if(layout&&progress.preview){
   patch.infographic=InfographicStudio.resultLayout(layout,{...state,...patch});
   if(state.readout?.enabled)patch.readout={...state.readout,enabled:false};
@@ -8707,6 +8720,11 @@ function renderSlideStrip(){
  $('slideBack').disabled=activeSlide===0;
  $('slideForward').disabled=activeSlide===slideDeck.length-1;
  const list=$('slideList'),selection=chosenSlides();
+ const presenterCount=deckExportProjects().filter(p=>p?.presenterSlide===true).length;
+ let heading=list.querySelector('#presenterSection');
+ if(heading&&list.children.length!==slideDeck.length+1){heading.remove();heading=null}
+ if(heading&&!presenterCount){heading.remove();heading=null}
+ if(heading)heading.remove();
  while(list.children.length>slideDeck.length){
   const button=list.lastElementChild;
   URL.revokeObjectURL(button.firstElementChild.src);
@@ -8745,6 +8763,7 @@ function renderSlideStrip(){
    slideThumbnails.set(button,project);
    const paint=()=>{
     if(!button.isConnected||slideThumbnails.get(button)!==project)return;
+    thumbnail.style.backgroundColor=project.transparentBackground?'transparent':project.background||'';
     const old=thumbnail.src;
     thumbnail.src=URL.createObjectURL(new Blob([svg(-1,project)],{type:'image/svg+xml'}));
     if(old)URL.revokeObjectURL(old);
@@ -8755,15 +8774,29 @@ function renderSlideStrip(){
   // Existing thumbnail nodes remain mounted; avoid rewriting identical
   // labels and accessibility attributes on every chart render.
   const pressed=String(selection.includes(index)),current=String(index===activeSlide),skipped=String(project.skipPresentation===true);
-  const beginsPresenter=project.presenterSlide===true&&!slideDeck[index-1]?.project?.presenterSlide;
-  button.toggleAttribute('data-presenter-start',beginsPresenter);
-  const ariaLabel=(beginsPresenter?'Presenter mode slides · ':'')+'Slide '+(index+1)+' of '+slideDeck.length+': '+title,tooltip=title+(project.skipPresentation?' · Skipped in presentation':'');
+  const extra=project.presenterSlide===true;
+  button.toggleAttribute('data-presenter',extra);
+  button.hidden=extra&&list.dataset.folded==='true';
+  const ariaLabel=(extra?'Presenter slide · ':'')+'Slide '+(index+1)+' of '+slideDeck.length+': '+title,tooltip=title+(project.skipPresentation?' · Skipped in presentation':'');
   if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
   if(button.getAttribute('aria-current')!==current)button.setAttribute('aria-current',current);
   if(button.dataset.skipped!==skipped)button.dataset.skipped=skipped;
   if(button.getAttribute('aria-label')!==ariaLabel)button.setAttribute('aria-label',ariaLabel);
   if(button.title!==tooltip)button.title=tooltip;
   if(button.lastElementChild.textContent!==title)button.lastElementChild.textContent=title;
+ }
+ if(presenterCount){
+  const toggle=heading||document.createElement('button');
+  toggle.id='presenterSection';toggle.type='button';
+  toggle.textContent='Presenter slides ('+presenterCount+')';
+  toggle.setAttribute('aria-expanded',String(list.dataset.folded!=='true'));
+  toggle.onclick=()=>{
+   const folded=list.dataset.folded!=='true';
+   if(folded&&state.presenterSlide){const next=deckExportProjects().findIndex(p=>!p.presenterSlide);if(next<0||!prepareSlideChange())return;storeCurrentSlide();showSlide(next)}
+   list.dataset.folded=String(folded);toggle.setAttribute('aria-expanded',String(!folded));
+   list.querySelectorAll('[data-presenter]').forEach(b=>b.hidden=folded)
+  };
+  list.append(toggle)
  }
  const full=slideDeck.length>=maxProjectSlides;
  $('addSlides').disabled=full;
@@ -8778,9 +8811,12 @@ function renderSlideStrip(){
  for(const id of ['renameSlide','duplicateSlide','moveSlideLeft','moveSlideRight','removeSlide','skipSlide','speakerNotes'])$(id).hidden=multi;
  $('duplicateSlide').disabled=full;
  $('pasteSlide').disabled=full;
- $('moveSlideLeft').disabled=activeSlide===0;
- $('moveSlideRight').disabled=activeSlide===slideDeck.length-1;
- $('removeSlide').disabled=slideDeck.length===1;
+ $('moveSlideLeft').disabled=activeSlide===0||!!slideDeck[activeSlide-1]?.project?.presenterSlide;
+ $('moveSlideRight').disabled=activeSlide===slideDeck.length-1||!!slideDeck[activeSlide+1]?.project?.presenterSlide;
+ $('promoteSlide').hidden=multi||!state.presenterSlide;
+ $('removeSlide').textContent=state.presenterSlide?'Delete':'Remove slide';
+ if(state.presenterSlide&&!multi)for(const id of ['moveSlideLeft','moveSlideRight','skipSlide'])$(id).hidden=true;
+ $('removeSlide').disabled=slideDeck.length===1||(!state.presenterSlide&&presenterCount===slideDeck.length-1);
  $('restoreSlide').hidden=!removedSlide;
  $('restoreSlide').disabled=full;
 }
@@ -8811,6 +8847,7 @@ function showSlide(index,indices=null,anchor=null){
  const projectName=state.projectName;
  const {project,undo=[],redo=[],baseline:previousBaseline=null}=slideDeck[index];
  activeSlide=index;
+ if(project.presenterSlide)$('slideList').dataset.folded='false';
  clearSlideEditor();
  baseline=previousBaseline;
  const nameHistory=history=>history.map(entry=>entry.projectName===projectName?entry:{...entry,projectName});
@@ -8927,7 +8964,7 @@ function openCalculatedSummaryDraft(){
  });
 }
 function openDeckProject(project,readProject=value=>value){
- const readSlide=value=>{const {deck:portableDeck,...slide}=readProject(value);return {...structuredClone(initial),...slide};};
+ const readSlide=value=>{const {deck:portableDeck,...slide}=readProject(value);const kind=slide.projectKind==='slide'||slide.projectKind==='infographic'?slide.projectKind:slide.infographic?.format&&slide.infographic.format!=='widescreen'?'infographic':'slide';return {...structuredClone(initial),...slide,projectKind:kind};};
  const deck=readSlideDeck(project?.deck,readSlide);
  const root=readSlide(project);
  // A portable file may contain a duplicated identity not created by the
@@ -8942,10 +8979,11 @@ function openDeckProject(project,readProject=value=>value){
  clearSlideEditor();
  baseline=null;
  applyState(root);
+ $('aiOutputMode')?.syncProject?.();
 }
 function addProjectSlides(projects,next=activeSlide+1,selectBatch=false){
  storeCurrentSlide();
- slideDeck.splice(next,0,...projects.map(project=>({project:comparisonNewSlide(project)})));
+ slideDeck.splice(next,0,...projects.map(project=>({project:comparisonNewSlide({pageNumber:state.pageNumber,...project,projectKind:state.projectKind||project.projectKind||'slide'})})));
  showSlide(next,selectBatch?projects.map((_,i)=>next+i):null);
  notice('Added '+projects.length+(projects.length===1?' slide':' slides'));
 }
@@ -8986,7 +9024,7 @@ $('addSlidesForm').onsubmit=event=>{
     motion:'none',motionElements:{},motionElementOrder:[]};
   }
   const name='Slide';
-  const infographic=mode==='blank'?InfographicStudio.normalize({format:'landscape',blocks:[]}):
+  const infographic=mode==='blank'?InfographicStudio.normalize({format:state.projectKind==='infographic'?'portrait':'widescreen',blocks:[]}):
    mode==='infographic'&&$('slideLayout').value!=='focus'?InfographicStudio.layout($('slideLayout').value):null;
   return {...structuredClone(initial),title:name+' '+(activeSlide+index+2),
    subtitle:'',source:'Custom data',headers:['Category','Value'],rows:[['Add a category',null]],infographic};
@@ -9026,23 +9064,26 @@ function reorderThumbnails(indices,gap,source){
  const list=$('slideList');
  let drag=null,frame=0,suppress=false;
  function paint(){
-  const {clientY:y}=drag.event,buttons=[...list.children],box=list.getBoundingClientRect();
-  const gap=buttons.findIndex(b=>{const r=b.getBoundingClientRect();return y<r.top+r.height/2});
-  drag.gap=gap<0?buttons.length:gap;
+  const {clientX:x,clientY:y}=drag.event,buttons=[...list.querySelectorAll('[data-slide]:not([data-presenter])')],box=list.getBoundingClientRect();
+  const horizontal=getComputedStyle(list).flexDirection==='row';
+  drag.ghost.style.transform='translate3d('+(x-drag.ox)+'px,'+(y-drag.oy)+'px,0)';
+  const gap=buttons.findIndex(b=>{const r=b.getBoundingClientRect();return horizontal?x<r.left+r.width/2:y<r.top+r.height/2});
+  drag.gap=gap<0?Number(buttons.at(-1).dataset.slide)+1:Number(buttons[gap].dataset.slide);
   for(const [i,b] of buttons.entries()){
-   b.classList.toggle('moving',drag.indices.includes(i));
+   b.classList.toggle('moving',drag.indices.includes(Number(b.dataset.slide)));
    b.classList.toggle('drop-above',gap===i);
    b.classList.toggle('drop-below',gap<0&&i===buttons.length-1);
   }
-  const speed=y<box.top+28?-7:y>box.bottom-28?7:0;
+  const speed=horizontal?(x<box.left+28?-7:x>box.right-28?7:0):y<box.top+28?-7:y>box.bottom-28?7:0;
   if(speed){
-   const old=list.scrollTop;list.scrollTop+=speed;
-   if(list.scrollTop!==old)frame=requestAnimationFrame(paint);
+   const key=horizontal?'scrollLeft':'scrollTop',old=list[key];list[key]+=speed;
+   if(list[key]!==old)frame=requestAnimationFrame(paint);
   }
  }
  function end(commit){
   const data=drag;drag=null;cancelAnimationFrame(frame);
   if(!data?.moving)return;
+  data.ghost.remove();
   suppress=true;setTimeout(()=>suppress=false,0);
   for(const b of list.children)b.classList.remove('moving','drop-above','drop-below');
   const r=list.getBoundingClientRect(),{clientX:x,clientY:y}=data.event;
@@ -9053,12 +9094,23 @@ function reorderThumbnails(indices,gap,source){
   const b=e.target.closest('[data-slide]');
   if(!b||e.button||!e.isPrimary||e.metaKey||e.ctrlKey||e.shiftKey)return;
   const source=Number(b.dataset.slide),selected=chosenSlides();
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,source,deck:slideDeck,indices:selected.includes(source)?selected:[source]};
+  if(b.hasAttribute('data-presenter'))return;
+  const rect=b.getBoundingClientRect();
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,source,deck:slideDeck,ox:e.clientX-rect.left,oy:e.clientY-rect.top,width:rect.width,indices:selected.includes(source)?selected.filter(i=>!list.children[i].hasAttribute('data-presenter')):[source]};
  });
  list.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return;
   if(!drag.moving&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
-  if(!drag.moving){list.setPointerCapture(e.pointerId);drag.moving=true}
+  if(!drag.moving){
+   list.setPointerCapture(e.pointerId);drag.moving=true;
+   const ghost=drag.ghost=document.createElement('div');
+   ghost.className='slide-drag-preview';ghost.setAttribute('aria-hidden','true');
+   ghost.style.width=drag.width+'px';
+   const thumb=list.children[drag.source];
+   ghost.append(thumb.firstElementChild.cloneNode(),document.createTextNode(thumb.lastElementChild.textContent));
+   if(drag.indices.length>1)ghost.dataset.count=drag.indices.length;
+   document.body.append(ghost)
+  }
   drag.event=e;cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);
  });
  document.addEventListener('pointerup',e=>{
@@ -9126,7 +9178,7 @@ $('duplicateSlide').onclick=()=>{
 function moveCurrentSlide(offset){
  $('slideActions').hidePopover();
  const next=activeSlide+offset;
- if(next<0||next>=slideDeck.length||!prepareSlideChange())return;
+ if(next<0||next>=slideDeck.length||state.presenterSlide||slideDeck[next]?.project?.presenterSlide||!prepareSlideChange())return;
  storeCurrentSlide();
  const [slide]=slideDeck.splice(activeSlide,1);
  slideDeck.splice(next,0,slide);
@@ -9139,9 +9191,20 @@ function moveCurrentSlide(offset){
 }
 $('moveSlideLeft').onclick=()=>moveCurrentSlide(-1);
 $('moveSlideRight').onclick=()=>moveCurrentSlide(1);
+$('promoteSlide').onclick=()=>{
+ $('slideActions').hidePopover();
+ if(!state.presenterSlide||!prepareSlideChange())return;
+ storeCurrentSlide();
+ const [entry]=slideDeck.splice(activeSlide,1);
+ const promote=p=>({...p,presenterSlide:false,skipPresentation:false});
+ entry.project=promote(entry.project);entry.undo=entry.undo.map(promote);entry.redo=entry.redo.map(promote);
+ const end=slideDeck.findIndex(s=>s.project.presenterSlide);
+ const target=end<0?slideDeck.length:end;
+ slideDeck.splice(target,0,entry);showSlide(target);persistStudioRecovery()
+};
 $('removeSlide').onclick=()=>{
  $('slideActions').hidePopover();
- if(slideDeck.length<2||!prepareSlideChange())return;
+ if(slideDeck.length<2||(!state.presenterSlide&&deckExportProjects().filter(p=>!p.presenterSlide).length<2)||!prepareSlideChange())return;
  storeCurrentSlide();
  removedSlide={index:activeSlide,slide:slideDeck.splice(activeSlide,1)[0]};
  showSlide(Math.min(activeSlide,slideDeck.length-1));
@@ -9169,6 +9232,7 @@ function resetWorkingProject(nextChatId=newAIChatId()){
  clearVagueFollowup();
  $('prompt').value='';$('floatingPrompt').value='';
  aiChatId=nextChatId;aiChartDismissed=false;
+ if($('aiOutputMode'))$('aiOutputMode').value='slide';
  setAIImage(null);
  $('aiPrompt').value='';$('aiPrompt').style.height='';
  $('aiStatus').textContent='';
@@ -9786,6 +9850,9 @@ function aiChartMotionTransform(before,after,matrix){
 }
 function replaceAIChart(project,animate){
  const chart=$('aiChart');
+ chart.dataset.kind=project.projectKind==='infographic'?'infographic':'slide';
+ chart.style.backgroundColor=project.transparentBackground?'transparent':project.background;
+ paintFolio(chart,project,activeSlide);
  const previous=chart.querySelector(':scope > svg');
  const lastProject=renderedAIProject;
  const sameLayout=animate&&previous&&lastProject&&(project.infographic||lastProject.infographic
@@ -9897,7 +9964,7 @@ function renderAIChart(){
    renderedAIProject=state;
   }
  }
- else{renderedAIProject=null;$('aiChart').replaceChildren();const placeholder=document.createElement('p');placeholder.className='ai-chart-placeholder';placeholder.textContent='Your chart will appear here once the data and scope are ready';$('aiChart').append(placeholder);}
+ else{renderedAIProject=null;delete $('aiChart').dataset.kind;delete $('aiChart').dataset.folio;$('aiChart').style.backgroundColor='';$('aiChart').replaceChildren();const placeholder=document.createElement('p');placeholder.className='ai-chart-placeholder';placeholder.textContent='Your chart will appear here once the data and scope are ready';$('aiChart').append(placeholder);}
  if(wasHidden&&!hideResult&&canAnimateAI())result.animate([{opacity:0},{opacity:1}],aiChartTransition);
  const values=$('aiChartValues');
  if(values){
@@ -10162,6 +10229,7 @@ function withdrawChatDraft(pending,input,historyBefore){
 }
 function setAIRequestActive(active){
  $('aiSend').disabled=active;
+ if($('aiOutputMode'))$('aiOutputMode').disabled=active;
  aiEditResult.disabled=active;
  if(aiStop){
   aiStop.hidden=!active;
@@ -10800,7 +10868,8 @@ $('newProjectForm').onsubmit=async event=>{
   assistantRequest?.abort();
   referenceRequest++;
   selectedChartObjects.clear();formulaDrafts.clear();selectedInfoBlocks.clear();
-  openDeckProject({...initial,...image,infographic:$('newProjectLayout').value==='focus'?null:$('newProjectLayout').value==='blank'?{format:'landscape',blocks:[]}:InfographicStudio.layout($('newProjectLayout').value),projectName:name,title:name,subtitle:'',headers:['Category','Value'],rows:[['Add a category',null]],source:'Custom data',link:''});
+  const projectKind=$('newProjectKind').value;
+  openDeckProject({...initial,...image,projectKind,infographic:$('newProjectLayout').value==='focus'?null:$('newProjectLayout').value==='blank'?{format:projectKind==='infographic'?'portrait':'widescreen',blocks:[]}:InfographicStudio.layout($('newProjectLayout').value),projectName:name,title:name,subtitle:'',headers:['Category','Value'],rows:[['Add a category',null]],source:'Custom data',link:''});
   $('prompt').value='';
   $('newProjectDialog').close();
   location.hash='studio';
@@ -11938,13 +12007,15 @@ function exportSlideIndices(){
 }
 function resetDeckExportScope(){
  exportScopeEpoch++;deckExportBusy=false;deckExportInvalid='';deckExportSnapshot=captureDeckExportSnapshot();resetNativePercentExport();$('nativePercentFormat').disabled=false;$('nativePercentConfirm').disabled=false;
- $('deckExportAll').checked=true;$('deckExportSelected').checked=false;
+ const extra=deckExportProjects().some(p=>p.presenterSlide);
+ $('deckExportAll').checked=!extra;$('deckExportSelected').checked=extra;
  const list=$('deckExportSlideList');list.replaceChildren();
  slideDeck.forEach((slide,index)=>{
   const project=index===activeSlide?currentSlideProject():slide.project;
   const label=document.createElement('label'),input=document.createElement('input'),caption=document.createElement('span');
   input.type='checkbox';input.value=String(index);input.setAttribute('aria-label','Slide '+(index+1)+': '+(String(project.title??'').trim()||'Untitled slide')+(project.skipPresentation?' (hidden in slideshow)':''));
-  caption.textContent=input.getAttribute('aria-label');label.append(input,caption);list.append(label);
+  input.checked=extra&&!project.presenterSlide;
+  caption.textContent=(project.presenterSlide?'Presenter · ':'')+input.getAttribute('aria-label');label.append(input,caption);list.append(label);
  });
  $('deckExportScope').disabled=false;
 }
@@ -12521,6 +12592,7 @@ function renderCommandView(project){
  const markup=svg(-1,presentationLayout(project),false,null,false,null);const stage=document.createElement('div');stage.innerHTML=markup;
  if(stage.children.length!==1||stage.firstElementChild.localName!=='svg'||!stage.querySelector('[data-chart-row]'))throw Error('Invalid chart view');
  stage.querySelectorAll('[data-chart-row],[data-hover-value]').forEach(mark=>mark.setAttribute('tabindex','0'));
+ deckStage.style.backgroundColor=!project.transparentBackground&&/^#[a-f0-9]{6}$/i.test(project.background)?project.background:'';
  deckStage.replaceChildren(stage.firstElementChild);syncShowArrows();animatePresenterChart(previous,deckStage.firstElementChild);
 }
 // Read the plotted table only. This path never starts a command or grants audience access.
@@ -12586,7 +12658,7 @@ function presenterTableRequest(session,command){
   let answer=result.text;
   if(result.chart){
    if(!presenterEdits||slideDeck.length+presenterEdits.copies.length>=maxProjectSlides)return held('There is no room for another slide. The original chart is unchanged.');
-   const project={...structuredClone(initial),...result.chart,source:table.name,sourceNote:table.name+' · Presenter snapshot',projectName:session.master.projectName,
+   const project={...structuredClone(initial),...result.chart,source:table.name,sourceNote:table.name+' · Presenter snapshot',projectName:session.master.projectName,projectKind:session.master.projectKind||'slide',pageNumber:session.master.pageNumber,
     color:session.master.color,background:session.master.background,chartFont:session.master.chartFont||'system',dataLabels:result.chart.rows.length<=12,decimals:result.chart.rows.some(r=>!Number.isInteger(r[1]))?2:0};
    if(!recoverableProject(project))throw Error();
    renderCommandView(project);session.view=project;session.tableView=true;
@@ -12731,6 +12803,7 @@ function drawSlide(index,{completeBuild=false}={}){
  const direction=deckDialog.open&&index<showing?-1:1;
  cancelPresenterFrame();clearShowCommand();deckDialog.querySelectorAll('.presenter-ghost').forEach(el=>el.remove());showing=index;
  const project=showProject(index);
+ paintFolio(deckStage,project,index);
  deckStage.style.backgroundColor=!rehearsal&&!project.transparentBackground&&/^#[a-f0-9]{6}$/i.test(project.background)?project.background:'';
  laserDot.hidden=true;
  showPlan=project.motion==='build'&&project.motionTrigger==='click'?chartBuildPlan(project):null;
@@ -12785,7 +12858,7 @@ function stepShow(direction){
 }
 function presentationProjects(){return slideDeck.map((s,i)=>i===activeSlide?currentSlideProject():s.project)}
 function presentationSelection(){
- return $('presentationSelected').checked?[...$('presentationSlideList').querySelectorAll('input:checked:not(:disabled)')].map(input=>Number(input.value)):presentationChoices.flatMap((entry,i)=>entry.hidden?[]:[i]);
+ return $('presentationSelected').checked?[...$('presentationSlideList').querySelectorAll('input:checked:not(:disabled)')].map(input=>Number(input.value)):presentationChoices.flatMap((entry,i)=>entry.hidden||entry.project.presenterSlide?[]:[i]);
 }
 function presentationChoicesMatch(){
  const projects=presentationProjects();
@@ -12805,7 +12878,7 @@ function openPresentationScope(){
  presentationChoices.forEach((entry,i)=>{
   const label=document.createElement('label'),input=document.createElement('input'),name=document.createElement('span');
   input.type='checkbox';input.value=String(i);input.disabled=entry.hidden;
-  name.textContent='Slide '+(i+1)+': '+(entry.title.trim()||'Untitled slide')+(entry.hidden?' (skipped)':'');
+  name.textContent=(entry.project.presenterSlide?'Presenter slide ':'Slide ')+(i+1)+': '+(entry.title.trim()||'Untitled slide')+(entry.hidden?' (skipped)':'');
   label.append(input,name);list.append(label);
  });
  $('presentationAll').checked=true;updatePresentationScope();$('presentationScope').showModal();
@@ -12836,7 +12909,7 @@ function startDeckShow(start,scope=null,rehearse=false){
  stopPlayback();pauseMotion();
  if(!rehearse)storeCurrentSlide();
  const visible=rehearse?presentationProjects().flatMap((project,i)=>project.skipPresentation?[]:[i]):slideDeck.flatMap((s,i)=>s.project.skipPresentation?[]:[i]);
- showOrder=scope===null?visible:visible.filter(i=>scope.includes(i));
+ showOrder=scope===null?visible.filter(i=>!slideDeck[i].project.presenterSlide):visible.filter(i=>scope.includes(i));
  if(!showOrder.length||scope!==null&&(new Set(scope).size!==scope.length||showOrder.length!==scope.length)){if($('presentationScope').open){$('presentationScopeStatus').textContent='Choose at least one current visible slide.';$('startPresentationScope').disabled=$('startRehearsalScope').disabled=true;}else notice('Include at least one slide in the presentation');return;}
  // A scoped show holds only the chosen project references in deck order. A
  // later editor reorder cannot swap the already chosen slide for another one.
@@ -12974,14 +13047,26 @@ const chartExplorer=$('chart');
 // can change the pointer position when a drag begins.
 $('openRules').before($('selectionTools'));
 $('openSelectionAlignment').textContent='Arrange ▾';
-// One selection surface for the main chart. A single uniform scale keeps
-// circles round, type legible and all marks in the same coordinate system.
+// Side handles move one edge only. Corner handles preserve proportions.
+function resizedPlot(f,box,g,dx,dy,h){
+ const {width:w,height}=box;
+ const a=g?.includes('e')?1:g?.includes('w')?-1:0,b=g?.includes('s')?1:g?.includes('n')?-1:0;
+ const maxX=Math.min(4/f.scale,(a<0?box.x+w:820-box.x)/w);
+ const maxY=Math.min(4/f.scaleY,(b<0?box.y+height:h-box.y)/height);
+ let sx=1,sy=1;
+ if(a&&b)sx=sy=boundSlideValue(1+(a*w*dx+b*height*dy)/(w*w+height*height),Math.max(.15/f.scale,.15/f.scaleY),Math.min(maxX,maxY));
+ else if(a)sx=boundSlideValue(1+a*dx/w,.15/f.scale,maxX);
+ else if(b)sy=boundSlideValue(1+b*dy/height,.15/f.scaleY,maxY);
+ const x=g?box.x+(a<0?w*(1-sx):0):boundSlideValue(box.x+dx,0,820-w);
+ const y=g?box.y+(b<0?height*(1-sy):0):boundSlideValue(box.y+dy,0,h-height);
+ return {x,y,sx,sy,next:{x:f.x+(x-box.x)+(f.x-box.x)*(sx-1),y:f.y+(y-box.y)+(f.y-box.y)*(sy-1),scale:f.scale*sx,scaleY:f.scaleY*sy}}
+}
 let wholeSelected=false,wholeDrag=null;
 // Only the rendered marks, ticks, grid and data labels determine selection.
 function plotBox(root){
  const b=root.querySelector('[data-plot-frame]').getBBox();
  const f=chartFrameOf(state,root.viewBox.baseVal.height);
- return {x:f.x+b.x*f.scale,y:f.y+b.y*f.scale,width:b.width*f.scale,height:b.height*f.scale};
+ return {x:f.x+b.x*f.scale,y:f.y+b.y*f.scaleY,width:b.width*f.scale,height:b.height*f.scaleY};
 }
 function paintWhole(){
  const root=chartExplorer.querySelector(':scope>svg');
@@ -13031,17 +13116,10 @@ chartExplorer.addEventListener('pointermove',e=>{
  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(d.m);
  const {frame:f,grip:g,h}=d;
  const {x:dx,y:dy}=InfographicStudio.snapAlignment(d.root,d.box,d.targets,p.x-d.origin.x,p.y-d.origin.y,{},e.shiftKey,g?snapGrip(g):null);
- const box=d.box,w=box.width,height=box.height;
- let x=box.x+dx,y=box.y+dy,ratio=1;
- if(g){
-  const a=g.includes('e')?1:g.includes('w')?-1:0,b=g.includes('s')?1:g.includes('n')?-1:0;
-  ratio=boundSlideValue(1+(a*w*dx+b*height*dy)/Math.max(1,(a*w)**2+(b*height)**2),.15/f.scale,Math.min(4/f.scale,816/w,(h-4)/height));
-  x=box.x+(1-ratio)*w*(1-a)/2;y=box.y+(1-ratio)*height*(1-b)/2;
- }
- x=boundSlideValue(x,2,818-w*ratio);y=boundSlideValue(y,2,h-2-height*ratio);
- d.next={x:x+(f.x-box.x)*ratio,y:y+(f.y-box.y)*ratio,scale:f.scale*ratio};
- d.art.setAttribute('transform',frameTransform(d.next));
- d.surface.setAttribute('transform','translate('+x+' '+y+') scale('+ratio+') translate('+(-box.x)+' '+(-box.y)+')');
+ const box=d.box,{x,y,sx,sy,next}=resizedPlot(f,box,g,dx,dy,h);
+ d.next=next;
+ d.art.setAttribute('transform',frameTransform(next));
+ d.surface.setAttribute('transform','translate('+x+' '+y+') scale('+sx+' '+sy+') translate('+(-box.x)+' '+(-box.y)+')');
  globalThis.chartformDragFrame?.([d.art]);
 },true);
 for(const event of ['pointerup','pointercancel','lostpointercapture'])chartExplorer.addEventListener(event,e=>{
@@ -14157,7 +14235,7 @@ function drawPlayhead(){
  $('chartInteractionHelp').textContent=display.infographic?'Drag blocks · resize from the bottom-right corner · Shift-click to select several · right-click to format':gesture+(lineTypes.includes(display.type)?' | Shift-drag lines to compare':'')+' | Right-click or Shift+F10 to format';
 
  selectChartOverlay(overlayIndex);
- fitNewSurface();
+ fitNewSurface(display);
  if($('sheetChartPreview').open)drawSheetChartPreview();
  if($('pointCompare').open)renderPointComparison();
  syncComparisonAnnotation(renderedComparison);
@@ -14356,7 +14434,12 @@ $('playMotion').onclick=()=>{
 // Stage resizing is handled by ResizeObserver. Replacing marks at the same
 // aspect ratio should not force a synchronous layout of the entire workspace.
 let fittingChartCanvas=false,fittedViewBox=null;
-function fitNewSurface(){
+function fitNewSurface(display=state){
+ const paper=$('slidePaper'),kind=display.projectKind==='infographic'?'infographic':'slide';
+ if(paper.dataset.kind!==kind){paper.dataset.kind=kind;fittedViewBox=null}
+ paintFolio(paper,display,activeSlide);
+ $('slidePaper').style.backgroundColor=display.transparentBackground?'transparent':display.background||'';
+
  const box=chartExplorer.firstElementChild?.getAttribute('viewBox');
  if(!box||box!==fittedViewBox)fitChartCanvas();
  else refreshMultipleSelection();
@@ -14377,7 +14460,11 @@ function fitChartCanvas(){
   const style=getComputedStyle(stage);
   const paddingX=parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
   const paddingY=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
-  const ratio=root.viewBox.baseVal.width/root.viewBox.baseVal.height;
+  // Zoom the paper, then fit the artwork inside it. Keeping the artwork
+  // as its own hit target preserves drag coordinates for portrait imports.
+  const contentRatio=root.viewBox.baseVal.width/root.viewBox.baseVal.height;
+  const ratio=$('slidePaper').dataset.kind==='infographic'?contentRatio:16/9;
+  $('slidePaper').style.aspectRatio=String(ratio);
   const desktop=window.matchMedia('(min-width:1101px)').matches&&!$('studioView').classList.contains('full-data');
   if(desktop){
    const monitor=stage.closest('.monitor');
@@ -14394,7 +14481,8 @@ function fitChartCanvas(){
   const compact=!desktop&&window.matchMedia('(min-width:561px) and (max-width:1100px)').matches&&!$('studioView').classList.contains('full-data');
   const fit=desktop?Math.min(width,height*ratio):compact?
    compactCanvasFit(width,ratio,window.innerHeight,stage.getBoundingClientRect().top+window.scrollY,paddingY):width;
-  chartExplorer.style.width=fit*Number($('zoom').value)/100+'px';
+  $('slidePaper').style.width=fit*Number($('zoom').value)/100+'px';
+  chartExplorer.style.width=(100*Math.min(1,contentRatio/ratio))+'%';
   chartExplorer.style.maxWidth='none';
   refreshMultipleSelection();
  }finally{fittingChartCanvas=false}
@@ -17103,6 +17191,7 @@ function syncInfographicControls(){
  $('infographicPanel').hidden=$('inspectorSection').value!=='infographicPanel';
  for(const el of $('infographicPanel').children)el.hidden=!doc&&!el.contains($('infoLayout'))&&el.id!=='infoApplyLayout';
  $('infoFormat').value=doc?.format||'portrait';
+ $('infoFormat').closest('label').hidden=!doc||state.projectKind!=='infographic';
  const list=$('infoBlockSelect'),active=[...selectedInfoBlocks].find(id=>doc?.blocks.some(b=>b.id===id))||doc?.blocks[0]?.id;
  // An inspector fallback is not an explicit click into a saved group.
  if(active&&!selectedInfoBlocks.size&&overlayIndex<0&&!selectedChartObjects.size&&!doc.blocks.find(b=>b.id===active)?.groupId)selectedInfoBlocks.add(active);
@@ -17511,13 +17600,14 @@ function previewMetricFormula(){
 
 function setupInfographicStudio(){
  const inspector=$('inspectorSection');
- const output=document.createElement('select');output.id='aiOutputMode';output.setAttribute('aria-label','Slide destination');output.innerHTML='<option value="slide">Current slide</option><option value="new-slide">New slide</option>';$('aiSend').before(output);
+ const output=document.createElement('select');output.id='aiOutputMode';output.setAttribute('aria-label','Project type and destination');output.innerHTML='<option value="slide">Slides</option><option value="infographic">Infographic</option><option value="new-slide">New slide</option>';$('aiSend').before(output);
  const fitFormat=()=>{const label=output.selectedOptions[0]?.textContent||'Current slide';output.style.width=Math.min(172,Math.max(108,label.length*6.1+34))+'px';output.title=label;};
  output.addEventListener('change',fitFormat);fitFormat();
+ output.syncProject=()=>{output.value=state.projectKind==='infographic'?'infographic':'slide';fitFormat()};output.syncProject();
  const option=document.createElement('option');option.value='infographicPanel';option.textContent='Slide layout';inspector.prepend(option);
 
  const panel=document.createElement('div');panel.id='infographicPanel';panel.className='inspector-section';panel.hidden=true;
- panel.innerHTML='<label>Page format<select id="infoFormat"><option value="portrait">Portrait · 820 × 1060</option><option value="landscape">Landscape · 820 × 480</option><option value="square">Square · 820 × 820</option></select></label><label>Layout<select id="infoLayout"></select></label><button id="infoApplyLayout" type="button">Apply layout to current data</button><p id="infoSelectionHint" class="status"></p><label>Selected block<select id="infoBlockSelect"></select></label><div id="infoBlockFields"><span id="infoKind" class="eyebrow"></span><label>Block name<input id="infoTitle" maxlength="180"></label><label id="infoBodyField">Visible text<textarea id="infoBody" rows="4" maxlength="2000"></textarea></label><div class="info-two"><label>X<input id="infoX" type="number" step="1"></label><label>Y<input id="infoY" type="number" step="1"></label><label>Width<input id="infoWidth" type="number" min="80" step="1"></label><label>Height<input id="infoHeight" type="number" min="40" step="1"></label></div><div class="info-text-tools"><button id="infoBold" type="button" aria-label="Bold" aria-pressed="false"><b>B</b></button><button id="infoItalic" type="button" aria-label="Italic" aria-pressed="false"><i>I</i></button><button id="infoUnderline" type="button" aria-label="Underline" aria-pressed="false"><u>U</u></button><select id="infoTextAlign" aria-label="Text alignment"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></div><label>Font<select id="infoFontFamily"><option value="inherit">Use chart font</option></select></label><label>Highlight<input id="infoHighlight" type="color" value="#fff19a"></label><button id="infoClearHighlight" type="button">Clear highlight</button><div class="info-two"><label id="infoRotationField">Rotation<input id="infoRotation" type="number" min="-180" max="180" step="any"></label><label>Text size<input id="infoFontSize" type="number" min="8" max="180"></label><label>Text colour<input id="infoColor" type="color"></label><label>Background<input id="infoFill" type="color"></label><label class="inline"><input id="infoTransparentBackground" type="checkbox">Transparent background</label><label>Data series<select id="infoSeries"></select></label></div><div id="infoMetricFields"><label>Calculation<select id="infoOperation"><option value="value">One column</option><option value="difference">Difference · A − B</option><option value="addition">Addition · A + B</option><option value="ratio">Ratio of totals · A ÷ B</option><option value="percentage">Percentage of totals · A ÷ B</option><option value="formula">Formula</option></select></label><label id="infoSecondaryField">Second column (B)<select id="infoSecondarySeries"></select></label><label id="infoAggregationField">Aggregation<select id="infoStat"></select></label><div id="infoFormulaFields"><label>Formula<textarea id="infoFormula" rows="3" maxlength="1000" spellcheck="false" placeholder="SUM([Revenue]) − SUM([Cost])"></textarea></label><div class="info-two"><label>Insert column<select id="infoFormulaColumn"><option value="">Choose…</option></select></label><label>Suffix<select id="infoMetricFormat"><option value="number">None</option><option value="percent">%</option><option value="signed">Signed</option></select></label></div><label class="inline" title="Use the same complete rows across all columns referenced in this formula"><input id="infoCompleteRows" type="checkbox" checked>Use complete rows</label><div class="info-two"><button id="infoApplyFormula" type="button">Apply formula</button><button id="infoDiscardFormula" type="button" hidden>Discard draft</button></div><p id="infoFormulaStatus" class="status" role="status"></p></div></div><div id="infoChartFields"><button id="infoEditChart" type="button">Open full chart editor</button><button id="openPanelSourceRefresh" type="button" hidden>Refresh panel from dataset</button><button id="detachSharedPanel" type="button" hidden>Detach as independent panel</button><label>Chart type<select id="infoChartType"></select></label><label class="inline"><input id="infoAnimateMarks" type="checkbox">Animate individual chart marks</label></div><div id="infoCloudFields"><p class="status"></p><button id="infoResetCloud" type="button" title="Reset individual word positions, colours and sizes">Reset word layout</button></div><div id="infoImageFields"><label>Image shape<select id="infoImageClip"><option value="rectangle">Rectangle</option><option value="circle">Circle</option></select></label><button id="infoReplaceImage" type="button">Add or replace image</button><input id="infoImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>';
+ panel.innerHTML='<label>Content layout<select id="infoFormat"><option value="portrait">Portrait · 820 × 1060</option><option value="landscape">Landscape · 820 × 480</option><option value="square">Square · 820 × 820</option></select></label><label>Layout<select id="infoLayout"></select></label><button id="infoApplyLayout" type="button">Apply layout to current data</button><p id="infoSelectionHint" class="status"></p><label>Selected block<select id="infoBlockSelect"></select></label><div id="infoBlockFields"><span id="infoKind" class="eyebrow"></span><label>Block name<input id="infoTitle" maxlength="180"></label><label id="infoBodyField">Visible text<textarea id="infoBody" rows="4" maxlength="2000"></textarea></label><div class="info-two"><label>X<input id="infoX" type="number" step="1"></label><label>Y<input id="infoY" type="number" step="1"></label><label>Width<input id="infoWidth" type="number" min="80" step="1"></label><label>Height<input id="infoHeight" type="number" min="40" step="1"></label></div><div class="info-text-tools"><button id="infoBold" type="button" aria-label="Bold" aria-pressed="false"><b>B</b></button><button id="infoItalic" type="button" aria-label="Italic" aria-pressed="false"><i>I</i></button><button id="infoUnderline" type="button" aria-label="Underline" aria-pressed="false"><u>U</u></button><select id="infoTextAlign" aria-label="Text alignment"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></div><label>Font<select id="infoFontFamily"><option value="inherit">Use chart font</option></select></label><label>Highlight<input id="infoHighlight" type="color" value="#fff19a"></label><button id="infoClearHighlight" type="button">Clear highlight</button><div class="info-two"><label id="infoRotationField">Rotation<input id="infoRotation" type="number" min="-180" max="180" step="any"></label><label>Text size<input id="infoFontSize" type="number" min="8" max="180"></label><label>Text colour<input id="infoColor" type="color"></label><label>Background<input id="infoFill" type="color"></label><label class="inline"><input id="infoTransparentBackground" type="checkbox">Transparent background</label><label>Data series<select id="infoSeries"></select></label></div><div id="infoMetricFields"><label>Calculation<select id="infoOperation"><option value="value">One column</option><option value="difference">Difference · A − B</option><option value="addition">Addition · A + B</option><option value="ratio">Ratio of totals · A ÷ B</option><option value="percentage">Percentage of totals · A ÷ B</option><option value="formula">Formula</option></select></label><label id="infoSecondaryField">Second column (B)<select id="infoSecondarySeries"></select></label><label id="infoAggregationField">Aggregation<select id="infoStat"></select></label><div id="infoFormulaFields"><label>Formula<textarea id="infoFormula" rows="3" maxlength="1000" spellcheck="false" placeholder="SUM([Revenue]) − SUM([Cost])"></textarea></label><div class="info-two"><label>Insert column<select id="infoFormulaColumn"><option value="">Choose…</option></select></label><label>Suffix<select id="infoMetricFormat"><option value="number">None</option><option value="percent">%</option><option value="signed">Signed</option></select></label></div><label class="inline" title="Use the same complete rows across all columns referenced in this formula"><input id="infoCompleteRows" type="checkbox" checked>Use complete rows</label><div class="info-two"><button id="infoApplyFormula" type="button">Apply formula</button><button id="infoDiscardFormula" type="button" hidden>Discard draft</button></div><p id="infoFormulaStatus" class="status" role="status"></p></div></div><div id="infoChartFields"><button id="infoEditChart" type="button">Open full chart editor</button><button id="openPanelSourceRefresh" type="button" hidden>Refresh panel from dataset</button><button id="detachSharedPanel" type="button" hidden>Detach as independent panel</button><label>Chart type<select id="infoChartType"></select></label><label class="inline"><input id="infoAnimateMarks" type="checkbox">Animate individual chart marks</label></div><div id="infoCloudFields"><p class="status"></p><button id="infoResetCloud" type="button" title="Reset individual word positions, colours and sizes">Reset word layout</button></div><div id="infoImageFields"><label>Image shape<select id="infoImageClip"><option value="rectangle">Rectangle</option><option value="circle">Circle</option></select></label><button id="infoReplaceImage" type="button">Add or replace image</button><input id="infoImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>';
  const shapeFields=document.createElement('fieldset');
  shapeFields.id='infoShapeFields';
  shapeFields.innerHTML='<legend>Shape</legend><label>Type<select id="infoShapeType"><option value="rectangle">Rectangle</option><option value="ellipse">Ellipse</option><option value="line">Line</option><option value="quarterCircle">Quarter circle</option><option value="path">Custom path</option></select></label><label>Direction<select id="infoLineDirection"><option value="">Auto</option><option value="down">Down diagonal</option><option value="up">Up diagonal</option><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></label><label>Line style<select id="infoLineDash"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></label><label>Stroke colour<input id="infoStroke" type="color"></label><label>Stroke width<input id="infoStrokeWidth" type="number" min="0" max="24" step="any" placeholder="Auto"></label><label>Corner radius<input id="infoCornerRadius" type="number" min="0" max="100" step="any" placeholder="Auto"></label>';
@@ -19500,22 +19590,23 @@ function measureGroup(rows){
 function groupTransform(m,t,unit){
  const {item:b,x,y,w,h,info,live,text,line,font}=m;
  const {cx,cy,dx,dy,angle,scale:s}=t,a=angle*Math.PI/180,c=Math.cos(a)*s,d=Math.sin(a)*s;
- const X=cx+dx+(x-cx)*c-(y-cy)*d,Y=cy+dy+(x-cx)*d+(y-cy)*c;
+ const sx=t.sx??s,sy=t.sy??s;
+ const X=cx+dx+(x-cx)*c*sx/s-(y-cy)*d,Y=cy+dy+(x-cx)*d+(y-cy)*c*sy/s;
  const rotation=((m.angle+angle+900)%360)-180;
- const width=w*s,height=h*s;
+ const width=w*sx,height=h*sy;
  if(info)return {x:X-width/2,y:Y-height/2,width,height,rotation,...(b.kind==='text'?{fontSize:font*s}:{})};
  if(live)return {x:(X-width/2+4)/8.2,y:Y/unit,width:width-8,height,rotation,size:font*s};
  if(line){
-  const vx=b.width*8.2*c-b.height*unit*d,vy=b.width*8.2*d+b.height*unit*c;
+  const vx=b.width*8.2*c*sx/s-b.height*unit*d,vy=b.width*8.2*d+b.height*unit*c*sy/s;
   return {x:(X-vx/2)/8.2,y:(Y-vy/2)/unit,width:vx/8.2,height:vy/unit};
  }
  if(text){
   const size=Math.max(8,Math.min(72,Math.round(font*s*100)/100));
   const fitted=b.autoSize||b.autoRotate;
   return {x:(X-width/2+(fitted?4:0))/8.2,y:(Y+(fitted?size+3-height/2:size*.35))/unit,
-   fontSize:size,width:(b.width||0)*s,height:(b.height||0)*s,centerTurn:true,angle:rotation};
+   fontSize:size,width:(b.width||0)*sx,height:(b.height||0)*sy,centerTurn:true,angle:rotation};
  }
- return {x:X/8.2,y:Y/unit,width:b.width*s,height:b.height*s,angle:rotation};
+ return {x:X/8.2,y:Y/unit,width:b.width*sx,height:b.height*sy,angle:rotation};
 }
 function paintSlideGroup(){
  const svg=chartExplorer.querySelector(':scope>svg');
@@ -19531,7 +19622,7 @@ function paintSlideGroup(){
  const l=g.left-4,r=g.right+4,t=g.top-4,b=g.bottom+4,turn=t>34?t-23:b+34<g.unit*100?b+23:t+22;
  const stem=turn>b?b:t;
  controls.innerHTML='<rect x="'+l+'" y="'+t+'" width="'+(r-l)+'" height="'+(b-t)+'" fill="none" stroke="#b5baff" stroke-dasharray="5 3" pointer-events="none"/>'+
- [[l,t,'nw'],[r,t,'ne'],[l,b,'sw'],[r,b,'se']].map(([x,y,k])=>'<circle data-group-action="'+k+'" cx="'+x+'" cy="'+y+'" r="5" fill="#fff" stroke="#6971ed" style="cursor:'+k+'-resize"/>').join('')+
+ [[l,t,'nw'],[r,t,'ne'],[l,b,'sw'],[r,b,'se'],[g.cx,t,'n'],[g.cx,b,'s'],[l,g.cy,'w'],[r,g.cy,'e']].map(([x,y,k])=>'<circle data-group-action="'+k+'" cx="'+x+'" cy="'+y+'" r="5" fill="#fff" stroke="#6971ed" style="cursor:'+k+'-resize"/>').join('')+
  '<path stroke="#b5baff" d="M'+g.cx+' '+stem+'V'+turn+'"/><g data-group-action="rotate" style="cursor:grab" transform="translate('+g.cx+' '+turn+')"><title>Rotate group</title><circle r="12" fill="#25283c" stroke="#b5baff"/><path d="M5 -2a5.5 5.5 0 1 0 0 5M5 -7v5h-5" stroke="white" stroke-width="1.6" fill="none"/></g>';
  svg.append(controls);
 }
@@ -19604,7 +19695,13 @@ function paintSlideGroup(){
    scale=Math.max(.1,1+(dx*u+dy*v)/(u*u+v*v||1));dx=dy=0;
   }
   const box={x:g.left,y:g.top,width:g.right-g.left,height:g.bottom-g.top};
-  if(!action){
+  let sx=scale,sy=scale;
+  if(action?.length===1){
+   const g0=snapGrip(action),snap=InfographicStudio.snapAlignment(drag.svg,box,drag.targets,p.x-start.x,p.y-start.y,{},e.shiftKey,g0);
+   sx=g0.x==null?1:Math.max(.1,1+(g0.x?1:-1)*snap.x/Math.max(1,box.width));
+   sy=g0.y==null?1:Math.max(.1,1+(g0.y?1:-1)*snap.y/Math.max(1,box.height));
+   scale=1;
+  }else if(!action){
    ({x:dx,y:dy}=InfographicStudio.snapAlignment(drag.svg,box,drag.targets,dx,dy,{},e.shiftKey));
   }else if(action!=='rotate'){
    // Pick a single scale from the nearest edge. Independent horizontal
@@ -19621,7 +19718,8 @@ function paintSlideGroup(){
     InfographicStudio.snapAlignment(drag.svg,box,drag.targets,w*(scale-1),h*(scale-1),{},false,{[best.axis]:grip[best.axis]});
    }
   }
-  const t={cx,cy,dx,dy,angle,scale};
+  if(action?.length!==1)sx=sy=scale;
+  const t={cx,cy,dx,dy,angle,scale,sx,sy};
   // Intersect the permitted translations for all members. A rotated
   // caption may extend left of its own anchor even when the ink fits.
   // Move the entire group by the minimum correction, never just one item.
@@ -19633,28 +19731,28 @@ function paintSlideGroup(){
    let l=0,r=820,u=0,b=height;
    if(m.info){
     if(m.item.kind==='chart'&&(z.width<80||z.height<80))return;
-    l=16;r=804-z.width;u=16;b=height-24-z.height;
+    l=0;r=820-z.width;u=0;b=height-z.height;
    }else if(m.text){
-    l=8;r=820-m.w*scale;u=z.fontSize+7;b=height-1-m.h*scale+z.fontSize;
+    l=8;r=820-m.w*sx;u=z.fontSize+7;b=height-1-m.h*sy+z.fontSize;
    }else if(m.live){
     l=8;r=812-z.width;u=z.height/2;b=height-u;
    }
    left=Math.max(left,l-x);right=Math.min(right,r-x);
    top=Math.max(top,u-y);bottom=Math.min(bottom,b-y);
    const a=(m.angle+angle)*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a));
-   const w=(m.w*c+m.h*s)*scale/2,h=(m.h*c+m.w*s)*scale/2;
+   const w=(m.w*sx*c+m.h*sy*s)/2,h=(m.h*sy*c+m.w*sx*s)/2;
    const rad=angle*Math.PI/180;
-   const mx=cx+dx+scale*((m.x-cx)*Math.cos(rad)-(m.y-cy)*Math.sin(rad));
-   const my=cy+dy+scale*((m.y-cy)*Math.cos(rad)+(m.x-cx)*Math.sin(rad));
-   left=Math.max(left,5+w-mx);right=Math.min(right,815-w-mx);
-   top=Math.max(top,5+h-my);bottom=Math.min(bottom,height-5-h-my);
+   const mx=cx+dx+sx*((m.x-cx)*Math.cos(rad)-(m.y-cy)*Math.sin(rad));
+   const my=cy+dy+sy*((m.y-cy)*Math.cos(rad)+(m.x-cx)*Math.sin(rad));
+   left=Math.max(left,w-mx);right=Math.min(right,820-w-mx);
+   top=Math.max(top,h-my);bottom=Math.min(bottom,height-h-my);
   }
   drag.blocked=left>right||top>bottom;
   if(drag.blocked)return;
   t.dx=dx+=Math.min(right,Math.max(left,0));
   t.dy=dy+=Math.min(bottom,Math.max(top,0));
   drag.t=t;
-  const tr='translate('+(cx+dx)+' '+(cy+dy)+') rotate('+angle+') scale('+scale+') translate('+(-cx)+' '+(-cy)+')';
+  const tr='translate('+(cx+dx)+' '+(cy+dy)+') rotate('+angle+') scale('+sx+' '+sy+') translate('+(-cx)+' '+(-cy)+')';
   for(const m of g.members)m.node.setAttribute('transform',tr+' '+m.old);
   controls?.setAttribute('transform',tr);
   globalThis.chartformDragFrame?.(g.members.map(m=>m.node));
@@ -19685,6 +19783,66 @@ function paintSlideGroup(){
   stop(e);setSlideGroup(e.shiftKey);
  },true);
 })();
+
+// Folios are calculated at display/export time, never baked into chart data.
+function pageFolio(project,index,count){
+ const p=project.pageNumber;
+ if(!p)return null;
+ const projects=deckExportProjects();
+ count=projects.filter(q=>!!q?.presenterSlide===!!project.presenterSlide).length;
+ index=projects.slice(0,index).filter(q=>!!q?.presenterSlide===!!project.presenterSlide).length;
+ if(!p||!['number','total'].includes(p.mode)||!Number.isInteger(p.start)||p.start<0||p.start>999||(!index&&p.skip))return null;
+ const position=['left','center','right'].includes(p.position)?p.position:'right';
+ return {position,text:String(p.start+index)+(p.mode==='total'?' / '+(p.start+count-1):''),color:liveInk(project)}
+}
+function paintFolio(node,project,index){
+ const f=pageFolio(project,index,slideDeck.length);
+ if(!f){delete node.dataset.folio;return}
+ node.dataset.folio=f.text;node.dataset.align=f.position;node.style.setProperty('--folio',f.color)
+}
+const designPresets=[
+ ['Original',null,null,null],
+ ['Midnight','#111827','#7dd3fc','system'],
+ ['Journal','#ffffff','#a83231','georgia'],
+ ['Pacific','#ffffff','#00736c','arial'],
+ ['Indigo','#191733','#b9adff','trebuchet']
+];
+function openDesign(numbers){
+ if(!prepareSlideChange()||nativeSummaryProject(state))return;
+ const dialog=$('slideDesign'),p=state.pageNumber;
+ const projects=deckExportProjects(),deck=slideDeck;
+ $('designChoices').replaceChildren();
+ designPresets.forEach(([name,bg,accent,font],i)=>{
+  const tile=document.createElement('label'),radio=document.createElement('input'),preview=document.createElement('span');
+  radio.type='radio';radio.name='preset';radio.value=i;radio.checked=!i;
+  preview.textContent='Aa';preview.style.cssText='background:'+(bg||state.background)+';color:'+(accent||state.color)+';font-family:'+(chartFonts[font]||'system-ui');
+  tile.append(radio,preview,i?name:'Keep style');$('designChoices').append(tile)
+ });
+ $('designNumber').value=p?.mode||'';$('designPosition').value=p?.position||'right';$('designStart').value=p?.start??1;$('designSkip').checked=!!p?.skip;
+ const sync=()=>{for(const id of ['designPosition','designStart','designSkip'])$(id).disabled=!$('designNumber').value};
+ $('designNumber').onchange=sync;sync();
+ $('designAll').disabled=deck.length<2||deck.some(s=>s.roomId)||projects.some(nativeSummaryProject);
+
+ $('designForm').onsubmit=e=>{
+  e.preventDefault();
+  const all=e.submitter?.value==='all';
+  if(deck!==slideDeck||projects.length!==deck.length||deckExportProjects().some((p,i)=>p!==projects[i])||(all&&$('designAll').disabled)){dialog.close();notice('Reopen Design to review the current slides');return}
+  const [,background,color,chartFont]=designPresets[Number($('designForm').elements.preset.value)];
+  const mode=$('designNumber').value,patch={pageNumber:mode?{mode,start:$('designStart').valueAsNumber,skip:$('designSkip').checked,position:$('designPosition').value}:null};
+  if(background)Object.assign(patch,{background,color,chartFont,transparentBackground:false});
+  if(all&&projects.some(p=>globalThis.StudioArrange?.blocked(p,patch))){notice('Unlock the selected objects before applying this theme');return}
+  if(update(patch)===false)return;
+  if(all){
+   deck.forEach((s,i)=>{
+    if(i===activeSlide)return;
+    s.undo=[...(s.undo||[]),s.project].slice(-40);s.redo=[];s.project={...s.project,...patch}
+   });
+   renderSlideStrip();persistStudioRecovery()
+  }
+  dialog.close()
+ };
+ dialog.showModal();if(numbers)$('designNumber').focus()
+}
 
 (function slideRibbon(){
  const bar=document.createElement('section');
@@ -19908,6 +20066,10 @@ function paintSlideGroup(){
    button('Layout',()=>section('infographicPanel'));button('Data',()=>openRibbonDataEditor(true));button('Elements',elements);
    divider();button('Copy style',copyStyle);button('Paste style',pasteStyle).id='pasteStyle';sync();
   },
+  Design(){
+   button('Themes',()=>openDesign(false));button('Page numbers',()=>openDesign(true));divider();
+   button('Layout',()=>section('infographicPanel'));
+  },
   Insert(){
    button('Text box',()=>{setOverlayPlacement('text');chartExplorer.focus({preventScroll:true})});
    button('Live text',click('liveAdd'));button('Shapes',openShapeGallery);button('Note',click('annotateChart'));
@@ -20049,6 +20211,7 @@ function paintSlideGroup(){
   Group:'M2 2h20v20H2zM6 6h7v7H6zm5 7v5h7v-7h-5',Ungroup:'M3 3h7v7H3zm11 11h7v7h-7zM16 8l5-5M3 21l5-5',
   'Parent group':'M3 10v11h18V10M12 15V3M7 8l5-5 5 5','Match size':'M3 4h18v16H3zM6 12h12M9 9l-3 3 3 3m6-6 3 3-3 3',
   Play:'M6 3v18l15-9z',Preview:'M2 4h20v14H2zM8 22h8m-4-4v4M10 8v6l5-3z',
+  Themes:'M3 4h18v16H3zM3 9h18M10 9v11','Page numbers':'M4 4h16v16H4zM12 13h6M12 16h6M14 11l-1 7M17 11l-1 7',
   Timing:'M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 8v5l4 2M9 2h6',
   Effects:'M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z',
   'Slide entrance':'M9 4h12v16H9M2 12h14m-5-5 5 5-5 5',
@@ -20060,7 +20223,7 @@ function paintSlideGroup(){
   'Colour rules':'M3 5h18M3 12h18M3 19h18M8 3v4m8 3v4m-6 3v4'
  };
  function packRibbon(){
-  const names={Home:['Clipboard','Slides','Workspace','Formatting'],Insert:['Objects','Charts & media'],Format:['Text & fill','Outline','Canvas'],Arrange:['Order','Grouping','Alignment'],Animations:['Preview','Animation'],'Slide Show':['Start slide show','Set up'],Review:['Review slides'],Chart:['Chart tools','Display','Analysis']};
+  const names={Design:['Appearance','Layout'],Home:['Clipboard','Slides','Workspace','Formatting'],Insert:['Objects','Charts & media'],Format:['Text & fill','Outline','Canvas'],Arrange:['Order','Grouping','Alignment'],Animations:['Preview','Animation'],'Slide Show':['Start slide show','Set up'],Review:['Review slides'],Chart:['Chart tools','Display','Analysis']};
   const children=[...tools.children];let group,index=0;
   for(const el of children){
    if(el.tagName==='I'){el.remove();group=null;continue}

@@ -439,7 +439,8 @@
    const f=p.chartFrame||{},top=(p.title?52:0)+(p.subtitle?26:0);
    add({},'plot',0,()=>{
     const footerHeight=credit?.textContent.trim()?12:0;
-    const frame=box((f.x||0)+16,(f.y||0)+top+8,(slide.width-32)*(f.scale||1),(slide.height-top-20-footerHeight)*(f.scale||1));
+    const sx=f.scale||1,sy=f.scaleY||sx;
+    const frame=box((f.x||0)+16*sx,(f.y||0)+(top+8)*sy,(slide.width-32)*sx,(slide.height-top-20-footerHeight)*sy);
     if(!chart(p,null,frame)) vectors(doc?.querySelector('[data-plot-frame]')||doc?.documentElement);
    });
    for(const field of ['title','subtitle']) if(p[field]){
@@ -457,6 +458,11 @@
    const name=node.getAttribute('data-readout-box'),style=p.readout?.boxes?.[name]||{};
    add(style,'readout:'+name,999,()=>vectors(node));
   }
+  // Register the footer in the same object inventory as native charts,
+  // so it's independently editable and never absorbed by a chart group.
+  const f=slide.folio;
+  if(f)add({},'page-number',10000,()=>put({x:.24,y:7.13,w:powerPointSize.width-.48,h:.22},'Page number',
+    o=>page.addText(f.text,{...o,margin:0,align:f.position,fontSize:11,color:f.color.slice(1)})));
   for (const entry of queue.sort((a,b)=>a.layer-b.layer)){
    owner=entry.element;key=entry.id;
    groups=[owner.groupId,...(owner.subgroups||[])].filter(Boolean);
@@ -1147,15 +1153,27 @@
  async function pdf(slides, title, renderPng) {
   holdExecutiveSummary(slides);holdExactFollowUpTable(slides);
   const JsPDF = await loadLibrary(sources.pdfSrc, () => window.jspdf?.jsPDF);
-  const pageSize = slide => [slide.width * 0.75, slide.height * 0.75];
-  const orientation = slide => slide.width >= slide.height ? 'landscape' : 'portrait';
-  const document = new JsPDF({unit: 'pt', format: pageSize(slides[0]), orientation: orientation(slides[0]), compress: true});
-  document.setProperties({title, creator: 'Chartform'});
-  for (const [index, slide] of slides.entries()) {
-   const format = pageSize(slide);
-   if (index) document.addPage(format, orientation(slide));
-   const image = await renderPng(slide.svg, 3);
-   document.addImage(new Uint8Array(await image.arrayBuffer()), 'PNG', 0, 0, ...format);
+  // PDF points and PowerPoint inches refer to the same physical page.
+  const sizeOf=slide=>slide.project?.projectKind==='infographic'?{width:slide.width*.75,height:slide.height*.75}:{width:powerPointSize.width*72,height:powerPointSize.height*72};
+  const orientation=page=>page.width>=page.height?'landscape':'portrait';
+  const first=sizeOf(slides[0]);
+  const document = new JsPDF({unit:'pt',format:[first.width,first.height],orientation:orientation(first),compress:true});
+  document.setProperties({title, creator:'Chartform'});
+  for (const [index,slide] of slides.entries()) {
+   const page=sizeOf(slide);
+   if (index) document.addPage([page.width,page.height],orientation(page));
+   if (/^#[0-9a-f]{6}$/i.test(slide.background)) {
+    document.setFillColor(slide.background);
+    document.rect(0,0,page.width,page.height,'F');
+   }
+   const {x,y,w,h}=fitSlide(slide,page);
+   const image=await renderPng(slide.svg,3);
+   document.addImage(new Uint8Array(await image.arrayBuffer()),'PNG',x,y,w,h);
+   const f=slide.folio;
+   if(f){
+    document.setTextColor(f.color);document.setFontSize(11);
+    document.text(f.text,f.position==='center'?page.width/2:f.position==='left'?16:page.width-16,page.height-13,{align:f.position});
+   }
   }
   return document.output('blob');
  }

@@ -1447,3 +1447,45 @@ body :is(#introForm,#finishForm,#aiForm,#floatingPromptForm,#promptForm,#showCom
 #showPhoneRemotePanel[hidden],#showPhoneRemoteLink[hidden],#showPhoneRemoteBadge[hidden]{display:none!important}
 #showPhoneRemoteLink:not([hidden]){display:block;width:100%;min-width:0;padding:8px 10px;font:12px system-ui;background:#202a3a;color:#fff;border:1px solid #465369;border-radius:8px;margin:8px 0}
 #deckShow #showPhoneRemoteBadge:not([hidden]){position:absolute;left:10px;top:10px;z-index:16;height:auto;min-height:32px;width:auto;min-width:0;padding:6px 10px;font:500 12px system-ui;color:#fff;background:#101118dc;border-radius:12px}
+
+/* Slide size is fixed. Content can be scaled independently inside the paper. */
+#studioView #slidePaper{
+ width:100%;aspect-ratio:16/9;min-width:0;min-height:0;margin:auto;
+ display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;
+ outline:1px solid var(--canvas-outline);box-shadow:0 12px 45px #0009
+}
+#studioView #slidePaper #chart>svg{box-shadow:none;outline:none;border-radius:0}
+#studioView #slideList button img{width:100%;height:auto;object-fit:contain}
+#slidePaper,#aiChart{position:relative}
+#aiView #aiChart[data-kind=slide]{aspect-ratio:16/9;display:grid;place-items:center;grid-template:minmax(0,1fr)/minmax(0,1fr);padding:0}
+#aiView #aiChart[data-kind=slide]>svg{width:100%;height:100%;max-height:100%}
+:is(#slidePaper,#deckStage,#aiChart)[data-folio]::after{
+ content:attr(data-folio);position:absolute;bottom:2%;right:2%;color:var(--folio);
+ font:500 clamp(10px,1vw,15px)/1 system-ui;font-variant-numeric:tabular-nums;pointer-events:none
+}
+[data-folio][data-align=left]::after{left:2%;right:auto}
+[data-folio][data-align=center]::after{left:0;right:0;text-align:center}
+#slideDesign{width:min(570px,95vw);border:1px solid #383940;background:#18191c;color:white;border-radius:18px;padding:22px;max-height:92dvh;overflow:auto}
+#slideDesign :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:10px}
+#slideDesign h2{font-size:20px;margin:0}
+#slideDesign fieldset{border:none;padding:0;margin:18px 0}
+#slideDesign legend,#slideDesign label{font-size:12px;color:#ccc}
+#designChoices,.designFields{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:8px}
+#designChoices label{position:relative;cursor:pointer;text-align:center}
+#designChoices input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+#designChoices span{display:grid;place-items:center;aspect-ratio:16/10;border-radius:8px;font-size:23px;font-weight:650;margin:3px 0 8px}
+#designChoices input:is(:checked,:focus-visible)+span{outline:2px solid #a9caff;outline-offset:2px}
+.designFields{grid-template-columns:1fr 1.35fr .7fr}
+.designFields :is(select,input){display:block;width:100%;min-width:0;margin-top:6px;height:36px}
+#slideDesign .designSkip{display:flex;align-items:center;gap:8px;margin:16px 0 22px}
+#slideDesign .designSkip input{width:16px;height:16px}
+#slideDesign footer{justify-content:flex-end}
+@media(max-width:520px){#designChoices{grid-template-columns:repeat(3,1fr)}.designFields{grid-template-columns:1fr}#slideDesign footer{flex-wrap:wrap}}
+#studioView #slideList button[data-presenter]{order:2}
+#studioView #slideList button[data-presenter][hidden]{display:none!important}
+#studioView #slideList #presenterSection{order:1;display:flex;justify-content:space-between;align-items:center;white-space:normal;line-height:1.3;text-align:left;background:none;border:0;border-top:1px solid #ffffff24;border-radius:0;font-size:12px;padding:10px 4px;color:#e1e5ec}
+#presenterSection::after{content:'⌄'}
+#presenterSection[aria-expanded=false]::after{content:'›'}
+.slide-drag-preview{box-sizing:border-box;position:fixed;left:0;top:0;z-index:99999;pointer-events:none;padding:6px;background:#1f222b;color:white;box-shadow:0 12px 32px #0009;outline:2px solid #b5baff;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:12px/1.5 system-ui}
+.slide-drag-preview img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;margin-bottom:4px}
+.slide-drag-preview[data-count]::after{content:attr(data-count);position:absolute;top:6px;right:6px;background:#eaeafa;color:#111;padding:2px 6px;border-radius:4px}

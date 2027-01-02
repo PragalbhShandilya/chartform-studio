@@ -129,7 +129,7 @@ mode.value = 'blank';
 count.valueAsNumber = 2;
 submit();
 assert.deepEqual(slides(), ['Legacy chart', 'Slide 2', 'Slide 3']);
-assert.equal(run('state.infographic.format'), 'landscape');
+assert.equal(run('state.infographic.format'), 'widescreen');
 assert.equal(run('state.infographic.blocks.length'), 0);
 assert.equal(run('slideDeck[2].project.infographic.blocks.length'), 0);
 assert.equal(run('recoverableProject(state)'), true);
