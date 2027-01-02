@@ -1916,9 +1916,9 @@ function chartNumber(value,project,notation='standard'){
 function chartImportedPercent(value,project,key){
  const precision=project?.[key];
  if(!['bar','horizontal','line'].includes(project?.type)||!Number.isInteger(precision)||precision<0||precision>8||!Number.isFinite(value))return null;
- const key='imported-literal-percent:'+precision;
- if(!chartNumberFormats.has(key))chartNumberFormats.set(key,new Intl.NumberFormat(undefined,{minimumFractionDigits:precision,maximumFractionDigits:precision,signDisplay:'negative'}));
- return chartNumberFormats.get(key).format(value)+'%';
+ const formatKey='imported-literal-percent:'+precision;
+ if(!chartNumberFormats.has(formatKey))chartNumberFormats.set(formatKey,new Intl.NumberFormat(undefined,{minimumFractionDigits:precision,maximumFractionDigits:precision,signDisplay:'negative'}));
+ return chartNumberFormats.get(formatKey).format(value)+'%';
 }
 // Base project fields for imports, AI and resets. The Studio welcome chart overrides these in freshStudioProject.
 const initial = {
