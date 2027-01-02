@@ -12470,8 +12470,10 @@ function startPresenterEdits(){
 }
 function rememberPresenterView(session,project){
  const batch=presenterEdits;
- if(!batch||!commandScopeCurrent(session)||batch.deck!==slideDeck||project.type===session.master.type)return false;
- const key=session.index+':'+project.type;
+ if(!batch||!commandScopeCurrent(session)||batch.deck!==slideDeck||project===session.master)return false;
+ // Distinguish different data, filters and edits even when types match.
+ const key=JSON.stringify([session.index,project]);
+ if(JSON.stringify(project)===session.witness)return false;
  if(batch.seen.has(key))return true;
  if(slideDeck.length+batch.copies.length>=maxProjectSlides)return false;
  const copy=comparisonNewSlide(structuredClone(project));
@@ -12532,6 +12534,60 @@ function presenterReply(session,question,text){
  status.replaceChildren(parts);
  $('showCommandInput').value='';syncShowCommandComposer();
  $('showCommandInput').focus({preventScroll:true});
+}
+// Use the same complete, unfiltered rows as the dataset viewer. A page is
+// never treated as the whole dataset, even if an import changes mid-query.
+function presenterTableRequest(session,command){
+ const engine=globalThis.ChartformPresenterTable;
+ if(!engine||session.dataOnly||session.miniReportAskOnly||session.route!=='#studio'||session.master.link||session.master.queryAudit||slideDeck.some(s=>s.roomId))return false;
+ const named=command.match(/^from (.+?\.(?:csv|xlsx?)(?: · [^,]+)?),\s*(.+)$/i);
+ const question=named?named[2]:command;
+ const last=named?null:session.topic?.table;
+ const follow=last&&/^(?:what about|how about|and |now |instead |only |of those|among those|for those|compare (?:that|it|this)|break |group |by |use |chart |plot |graph |show (?:that|it|this) as)/i.test(question);
+ if(!named&&!engine.wants(question,follow))return false;
+ const sources=()=>datasetChartTables().filter(t=>/\.(?:csv|xlsx?)$/i.test(t.path));
+ const tables=sources();
+ if(!tables.length&&!named&&!last)return false;
+ const held=text=>{presenterReply(session,command,text);return true};
+ const path=named?.[1]||last?.path||session.master.source;
+ const matches=tables.filter(t=>t.path===path||t.name===path);
+ const table=matches.length===1?matches[0]:!last&&!named&&tables.length===1&&!/\.(csv|xlsx?)$/i.test(path)?tables[0]:null;
+ if(!table)return held('Name one source first, for example “From Orders.csv, total revenue by region”.');
+ const entry=datasetFiles.get(table.path),fingerprint=table.fingerprint;
+ if(!fingerprint||datasetRestoring||entry.pending||entry.importFailed||table.notices?.length||entry.tables.length>1&&path!==table.name)return held('Choose a complete, loaded table with no import warnings.');
+ if(last&&(last.fingerprint!==fingerprint||last.index!==table.index)){session.topic=null;return held('The source changed. Ask the full question again.')}
+ if(!table.count||table.count>50000||table.count*table.columns.length>600000)return held('Use a smaller table for live questions. No partial result was calculated.');
+ const turn=session.turn,view=showViewProject();
+ const current=()=>showCommandSession===session&&session.turn===turn&&view===showViewProject()&&commandScopeCurrent(session)&&!$('showCommandPanel').hidden;
+ const unchanged=()=>datasetFiles.get(table.path)===entry&&entry.fingerprint===fingerprint&&!entry.pending&&!entry.importFailed&&entry.tables?.[table.index]?.columns===table.columns;
+ const rows=[];
+ presenterReply(session,command,'Checking '+table.name+'…');
+ (async()=>{
+  while(rows.length<table.count){
+   const page=await datasetRequest('view',{path:table.path,request:{table:table.index,start:rows.length}});
+   if(!current())return;
+   if(!unchanged()||page.total!==table.count||page.rows.length!==Math.min(200,table.count-rows.length)||JSON.stringify(page.columns)!==JSON.stringify(table.columns))throw Error();
+   rows.push(...page.rows)
+  }
+  if(!current()||!unchanged())return;
+  let result;
+  try{result=engine.query({columns:table.columns,rows},question,follow?last.plan:null)}
+  catch(e){held(e.message);return}
+  let answer=result.text;
+  if(result.chart){
+   if(!presenterEdits||slideDeck.length+presenterEdits.copies.length>=maxProjectSlides)return held('There is no room for another slide. The original chart is unchanged.');
+   const project={...structuredClone(initial),...result.chart,source:table.name,sourceNote:table.name+' · Presenter snapshot',projectName:session.master.projectName,
+    color:session.master.color,background:session.master.background,chartFont:session.master.chartFont||'system',dataLabels:result.chart.rows.length<=12,decimals:result.chart.rows.some(r=>!Number.isInteger(r[1]))?2:0};
+   if(!recoverableProject(project))throw Error();
+   renderCommandView(project);session.view=project;session.tableView=true;
+   $('showCommandReset').disabled=false;
+   answer=rememberPresenterView(session,project)?'Added to Presenter mode slides when you finish. '+answer:'Preview only. '+answer;
+  }
+  session.topic=result.plan?{table:{path:table.path,index:table.index,fingerprint,plan:result.plan}}:null;
+  presenterReply(session,command,answer);
+  $('showQuestion').textContent=command+' · '+table.name
+ })().catch(()=>{if(current())held('I couldn’t verify the complete table. Check the source and try again.')});
+ return true
 }
 async function presenterAverage(session,question,request){
  const {year,measure,filter}=request;
@@ -12603,11 +12659,32 @@ $('showCommandForm').onsubmit=event=>{
  }
  const stats=chartDataQuestion(command,view);
  if(stats){session.topic=null;presenterReply(session,command,stats);return}
- const local=ChartformPresenterChartCommand.answer(view,command,session.topic?.survey?null:session.topic);
+ if(presenterEdits&&!session.dataOnly&&!session.miniReportAskOnly&&!view.queryAudit&&!view.link&&!view.infographic&&['bar','line','horizontal'].includes(view.type)){
+  const change=globalThis.ChartformPresenterTable?.editView(command,view);
+  if(change){
+   if(JSON.stringify(change)===JSON.stringify(view)){presenterReply(session,command,'Already shown.');return}
+   if(slideDeck.length+presenterEdits.copies.length>=maxProjectSlides){presenterReply(session,command,'The deck is full. No change made.');return}
+   try{renderCommandView(change)}catch{presenterReply(session,command,'I couldn’t render that change.');return}
+   session.view=change;session.tableView=true;$('showCommandReset').disabled=false;
+   presenterReply(session,command,rememberPresenterView(session,change)?'Added to Presenter mode slides when you finish.':'Original view.');return
+  }
+ }
+ if(presenterTableRequest(session,command))return;
+ if(session.tableView){
+  const intent=ChartformPresenterCommandRouter.route(command,{current:{type:view.type,metricHeader:view.headers?.[1],singleSeries:view.headers?.length===2}});
+  const type=ChartformPresenterChartCommand.parse(intent.intent==='chart-type'&&intent.status==='intent'?intent.exactCommand:command);
+  if(type&&(!type.from||type.from===view.type)&&view.headers.length===2&&view.motion==='none'){
+   if(type.to===view.type){presenterReply(session,command,'That chart type is already shown.');return}
+   const changed={...view,type:type.to};
+   try{renderCommandView(changed)}catch{presenterReply(session,command,'I couldn’t render that change.');return}session.view=changed;
+   presenterReply(session,command,rememberPresenterView(session,changed)?'Added to Presenter mode slides when you finish.':'Preview only.');return
+  }
+ }
+ const local=ChartformPresenterChartCommand.answer(view,command,session.topic?.survey||session.topic?.table?null:session.topic);
  session.topic=local?.context||null;
  if(local){presenterReply(session,command,local.text);return}
  const routed=ChartformPresenterCommandRouter.route(command,{current:{type:view.type,metricHeader:view.headers?.[1],singleSeries:view.headers?.length===2}});
- if(session.compareOnly||session.miniReportAskOnly||routed.intent!=='chart-type'){
+ if(session.tableView||session.compareOnly||session.miniReportAskOnly||routed.intent!=='chart-type'){
   presenterReply(session,command,/\bwhy\b/i.test(command)?'This slide shows what changed but doesn’t establish a cause.':'I can’t verify that on this slide. Ask for a specific point, a high or low, or a comparison.');return
  }
   if(session.dataOnly&&view.queryAudit?.temporaryLinkedMetricAllPeriods===true){ask?.retire();metric?.hide();$('showCommandStatus').textContent='Reset to the original linked chart before another command. All observed periods view is private.';return}
@@ -12637,7 +12714,7 @@ $('showCommandReset').onclick=()=>{
  if(session.miniReportAskOnly){globalThis.ChartformMiniReportAskUI?.retire();if(globalThis.ChartformMiniReportViewUI?.reset())return;$('showCommandReset').disabled=true;return}
  if(!session.view){if(globalThis.ChartformPresenterAnswerUI?.hasAnswer?.()){globalThis.ChartformPresenterAnswerUI.retire();$('showCommandReset').disabled=true;$('showCommandInput').value='';syncShowCommandComposer();$('showCommandStatus').textContent='Temporary answer cleared. '+(session.dataOnly?'Data questions only.':showCommandPrompt);}return}
  try{renderCommandView(session.master)}catch{$('showCommandStatus').textContent='The original chart could not render. End the presentation to reset.';return}
- session.view=null;session.linkedType?.reset();session.metricBase=null;session.metricBasis=null;globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();globalThis.ChartformPresenterMetricUI?.retire();$('showCommandReset').disabled=true;$('showCommandToggle').removeAttribute('data-temporary');$('showCommandToggle').title='Temporary chart command';$('showCommandInput').value='';syncShowCommandComposer();$('showCommandStatus').textContent='Original chart view restored. '+showCommandPrompt;
+ session.view=null;session.tableView=false;session.linkedType?.reset();session.metricBase=null;session.metricBasis=null;globalThis.ChartformPresenterMetricUI?.clearVerifiedView?.();globalThis.ChartformPresenterMetricUI?.retire();$('showCommandReset').disabled=true;$('showCommandToggle').removeAttribute('data-temporary');$('showCommandToggle').title='Temporary chart command';$('showCommandInput').value='';syncShowCommandComposer();$('showCommandStatus').textContent='Original chart view restored. '+showCommandPrompt;
 };
 function drawSlide(index,{completeBuild=false}={}){
  const direction=deckDialog.open&&index<showing?-1:1;
