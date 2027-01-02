@@ -57,7 +57,7 @@ try{
  await imp.eval(`(()=>{const cell=document.querySelector('#sheet input[data-row="1"][data-column="1"]');cell.value="125";cell.dispatchEvent(new Event("input",{bubbles:true}));document.querySelector("#applySheet").click()})()`);
  await poll(()=>imp.eval('ChartformDeck.getSlides()[2].project.rows[0][1]===125'),'native table data applied');
  assert.ok(await imp.eval('ChartformDeck.getSlides()[2].svg.includes("125")'));
- await imp.call('Page.reload');await poll(()=>imp.eval('ChartformDeck.getSlideCount()===4'),'reload');
+ await imp.call('Page.reload');await poll(()=>imp.eval("performance.getEntriesByType('navigation')[0]?.type==='reload'&&typeof ChartformDeck!=='undefined'&&ChartformDeck.getSlideCount()===4"),'reload');
  assert.ok(await imp.eval('ChartformDeck.getSlides()[0].svg.includes("Edited heading")'));
  assert.equal(await imp.eval('ChartformDeck.getSlides()[2].project.rows[0][1]'),125);
  assert.deepEqual(api,[]);assert.deepEqual(errors,[]);console.log('PASS: complete four-slide import, editable text and shape, raster, verified native chart and directly edited native numeric table, empty slide retained, explicit review, hidden/external rejected, edit and reload persistence.');
