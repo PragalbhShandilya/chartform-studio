@@ -27,7 +27,7 @@ if(width===1440){
  await edge('e',-40,0);const afterX=await p.evaluate(()=>state.chartFrame);assert(afterX.scale<1);assert.equal(afterX.scaleY,1);
  await edge('s',0,-35);const afterY=await p.evaluate(()=>state.chartFrame);assert.equal(afterY.scale,afterX.scale);assert(afterY.scaleY<1);
  assert(await p.evaluate(()=>document.querySelector('#chart [data-plot-frame] [data-chart-element="legend"]')!==null||[...document.querySelectorAll('#chart [data-plot-frame]')].some(e=>e.textContent.includes('Revenue')&&e.textContent.includes('USD'))));
- 
+
 }
 await p.locator('#export').click();assert.equal(await p.locator('#deckExportSlideList input:checked').count(),5);const [dl]=await Promise.all([p.waitForEvent('download',{timeout:30000}),p.locator('#exports [data-export=pptx]').click()]);const file=await fs.readFile(await dl.path());const data=await p.evaluate(async bytes=>{const z=await JSZip.loadAsync(new Uint8Array(bytes));const names=Object.keys(z.files).filter(x=>/^ppt\/slides\/slide\d+\.xml$/.test(x));let pages=[];for(const n of names)pages.push(await z.file(n).async('string'));return {count:names.length,numbered:pages.filter(x=>x.includes('Page number')).length,content:pages.filter(x=>/\d \/ 5/.test(x)).length};},Array.from(file));assert.deepEqual(data,{count:5,numbered:4,content:4});
 const [pdf]=await Promise.all([p.waitForEvent('download',{timeout:30000}),p.locator('#exports [data-export=pdf]').click()]);const raw=(await fs.readFile(await pdf.path())).toString('latin1');assert.equal((raw.match(/\/Type \/Page\b/g)||[]).length,5);const boxes=[...raw.matchAll(/\/MediaBox \[([0-9.]+) ([0-9.]+) ([0-9.]+) ([0-9.]+)\]/g)].map(m=>m.slice(1).map(Number));assert.equal(boxes.length,5);assert(boxes.every(b=>Math.abs(b[2]-960)<.001&&Math.abs(b[3]-540)<.001));

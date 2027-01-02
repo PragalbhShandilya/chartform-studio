@@ -37,3 +37,23 @@ assert.match(query(t,'What was average lead time for those orders?',grouped.plan
 assert.match(query(t,'total cost for the same rows',a.plan).text,/3.33 across 2 rows/);
 assert.throws(()=>query(t,'total cost for those orders'));
 assert.match(query(t,'what about West?',a.plan).text,/5 across 1 row\.$/);
+
+// Never silently add/compare currencies, scales or an explicit mixed basis.
+const money={columns:['Revenue','Region','Currency','Scale'],rows:[['120','US','USD','1'],['100','EU','EUR','1'],['2','US','USD','1000']]};
+for(const request of ['total revenue','average revenue','median revenue','maximum revenue','Chart total revenue by region','total revenue where currency = USD'])assert.throws(()=>query(money,request),/different Currency|different Scale/);
+assert.match(query(money,'total revenue where currency = USD and scale = 1').text,/Currency = USD.*Scale = 1.*120 across 1 row/);
+assert.match(query(money,'how many rows').text,/Row count 3/);
+const heldCompare=query(money,'total revenue where currency = USD and scale = 1');
+assert.throws(()=>query(money,'compare that with 1000',heldCompare.plan),/exact value|different Scale/);
+assert.throws(()=>query(money,'compare that with scale = 1000',heldCompare.plan),/different Scale/);
+const sameScale={...money,rows:[['120','US','USD','1'],['2','US','USD','1.0']]};
+assert.match(query(sameScale,'total revenue').text,/122 across 2 rows/);
+assert.throws(()=>query({...money,rows:[['120','US','','1']]},'total revenue'),/missing/);
+assert.throws(()=>query({columns:['Revenue','Unit'],rows:[['120','M'],['2','m']]},'total revenue'),/different Unit/);
+assert.throws(()=>query({columns:['Net margin','Year'],rows:[['0.25','2024'],['0.30','2025']]},'total net margin'),/Summing rates/);
+assert.throws(()=>query({columns:['Metric','Unit'],rows:[['25','%'],['30','%']]},'total metric'),/Summing rates/);
+assert.match(query({columns:['Metric','Unit'],rows:[['25','%'],['30','%']]},'average metric').text,/Average Metric 27.5/);
+assert.match(query(t,'sum revenue').text,/Raw values; units unverified/);
+assert.match(query({columns:['Revenue','Business Unit'],rows:[['120','East'],['100','West']]},'total revenue').text,/220 across 2 rows/);
+assert.match(query({columns:['Revenue','Revenue Currency'],rows:[['120','USD'],['100','USD']]},'total revenue').text,/Recorded basis: Revenue Currency = USD/);
+console.log('PASS unit/currency/scale/rate holds, count and same-basis positives, raw-unit disclosure');

@@ -12633,10 +12633,10 @@ function presenterTableRequest(session,command){
  const held=text=>{presenterReply(session,command,text);return true};
  const path=named?.[1]||last?.path||session.master.source;
  const matches=tables.filter(t=>t.path===path||t.name===path);
- const table=matches.length===1?matches[0]:!last&&!named&&tables.length===1&&!/\.(csv|xlsx?)$/i.test(path)?tables[0]:null;
- if(!table)return held('Name one source first, for example “From Orders.csv, total revenue by region”.');
+ const table=last?tables.find(t=>t.path===last.path&&t.index===last.index):matches.length===1?matches[0]:!named&&tables.length===1&&!/\.(csv|xlsx?)$/i.test(path)?tables[0]:null;
+ if(!table){if(last){session.topic=null;return held('The source changed. Ask the full question again.')}return held('Name one source first, for example “From Orders.csv, total revenue by region”.')}
  const entry=datasetFiles.get(table.path),fingerprint=table.fingerprint;
- if(!fingerprint||datasetRestoring||entry.pending||entry.importFailed||table.notices?.length||entry.tables.length>1&&path!==table.name)return held('Choose a complete, loaded table with no import warnings.');
+ if(!fingerprint||datasetRestoring||!entry||entry.pending||entry.importFailed||table.notices?.length||!last&&entry.tables.length>1&&path!==table.name)return held('Choose a complete, loaded table with no import warnings.');
  if(last&&(last.fingerprint!==fingerprint||last.index!==table.index)){session.topic=null;return held('The source changed. Ask the full question again.')}
  if(!table.count||table.count>50000||table.count*table.columns.length>600000)return held('Use a smaller table for live questions. No partial result was calculated.');
  const turn=session.turn,view=showViewProject();

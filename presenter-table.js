@@ -32,6 +32,43 @@ function measure(rows,index,op){
  if(n>9007199254740991n||n< -9007199254740991n)fail('This calculation exceeds the supported precision.');
  return Number(n)/1000000/divisor
 }
+// Only explicit measurement metadata is inspected. Never infer currency from a
+// region, convert units, or treat several recorded bases as interchangeable.
+const unitFields=['unit','units','measurement unit','unit of measure','units of measure','uom','currency','currency code','reporting currency','measurement currency','amount currency'];
+const scaleFields=['scale','unit scale','measurement scale','currency scale','multiplier','unit multiplier','basis','measurement basis','reporting basis','calculation basis'];
+const fieldForm=name=>key(name).replace(/[_-]+/g,' ').replace(/\s+/g,' ');
+const rateUnit=value=>/(?:%|‰|\bpercent(?:age)?\b|\b(?:basis points?|bps|ratio|rate)\b|\bper (?:share|unit|person|employee|order|customer|transaction)\b)/i.test(value);
+const rateMetric=name=>/(?:%|‰|\b(?:rate|ratio|percent(?:age)?|cagr|roi|roa|roe|roic|yield)\b|\b(?:gross|net|operating|profit|ebitda) margin\b|\b(?:market|revenue|volume) share\b|\b(?:return|earnings|revenue|profit|cost) per\b|\baverage\b|\bmedian\b)/i.test(name);
+function explicitBasis(columns,names,metric,selected,op){
+ if(op==='Count')return '';
+ const metricName=fieldForm(names[metric]);
+ const specs=names.map((name,index)=>{
+  const field=fieldForm(name),unit=unitFields.some(k=>field===k||field===metricName+' '+k||field===k+' '+metricName),scale=scaleFields.some(k=>field===k||field===metricName+' '+k||field===k+' '+metricName);
+  return {index,unit,scale}
+ }).filter(spec=>spec.index!==metric&&(spec.unit||spec.scale));
+ const recorded=[];
+ for(const {index,unit,scale} of specs){
+  const values=new Map();
+  for(const row of selected){
+   const literal=String(row[index]??'').trim().normalize('NFKC');
+   if(!literal)fail('The recorded '+columns[index]+' is missing for some matching rows. Filter to a complete, consistent basis.');
+   // Unit and scale case can carry meaning (e.g., m versus M). Keep the
+   // literal distinct unless an explicitly numeric scale is equivalent.
+   let normalized=literal;
+   if(scale&&!unit&&/^[+-]?\d+(?:\.\d+)?$/.test(literal)){
+    const [whole,dec='']=literal.replace(/^[+-]/,'').split('.');
+    normalized=(literal.startsWith('-')?'-':'')+(whole.replace(/^0+(?=\d)/,'')||'0')+(dec.replace(/0+$/,'')?'.'+dec.replace(/0+$/,''):'');
+    if(normalized==='-0')normalized='0'
+   }
+   values.set(normalized,literal);
+   if(values.size>1)fail('Matching rows have different '+columns[index]+'. Filter to one recorded unit, currency, scale or basis; no calculation or chart was produced.');
+  }
+  const value=[...values.values()][0];
+  if(op==='Sum'&&rateUnit(value))fail('Summing rates or ratios can be misleading. Ask for an average or use counts.');
+  recorded.push(columns[index]+' = '+value)
+ }
+ return recorded.length?'Recorded basis: '+recorded.join(' · ')+'; no conversion'+(specs.some(s=>s.unit)?'':' (units unverified)'):'Raw values; units unverified'
+}
 function query(table,input,last){
  const {columns,rows}=table,names=columns.map(key);
  if(!rows.length||names.some(n=>!n)||new Set(names).size!==names.length)fail('I need a table with unique column names.');
@@ -67,7 +104,7 @@ function query(table,input,last){
   if(i){plan.metric=i.i;q=q.slice(i.s.length).trim();if(!plan.op||plan.op==='Count')plan.op='Sum'}
  }
  if(!plan.op||plan.op!=='Count'&&plan.metric<0)fail('Name the calculation and column, for example “total revenue by region”.');
- if(plan.op==='Sum'&&/(?:%|\brate\b|\bpercent(?:age)?\b)/.test(names[plan.metric]))fail('Summing rates can be misleading. Ask for an average or use counts.');
+ if(plan.op==='Sum'&&rateMetric(names[plan.metric]))fail('Summing rates or ratios can be misleading. Ask for an average or use counts.');
  // A value can identify a dimension only if it occurs in one column.
  // Explicit "Field = value" filters disambiguate repeated names and years.
  function conditions(text){
@@ -105,14 +142,16 @@ function query(table,input,last){
   if(!selected.length)fail('No rows match all of those filters.');
   return selected
  };
- const selected=select(plan.filters),scope=describe(plan.filters),label=scope?scope+' · ':'';
+ const selected=select(plan.filters),scope=describe(plan.filters);
+ const labelFor=basis=>[scope,basis].filter(Boolean).map(s=>s+' · ').join('');
  const summarize=rs=>measure(rs,plan.metric,plan.op);
  if(compare!==null){
   const pairs=conditions(compare);
   if(pairs.length!==1||!plan.filters.some(([k,v])=>k===pairs[0][0]&&v!==pairs[0][1])||plan.group!==-1)fail('Compare one different value of an active filter on an ungrouped result.');
-  const other=select(merge(plan.filters,pairs)),a=summarize(selected),b=summarize(other);
-  return {plan,text:label+title+' '+format(a)+' ('+rowCount(selected.length)+') vs '+pairs[0][1]+' '+format(b)+' ('+rowCount(other.length)+'). Difference '+format(a-b)+(b>0?' ('+format((a-b)/b*100)+'%)':'')+'.'}
+  const other=select(merge(plan.filters,pairs)),basis=explicitBasis(columns,names,plan.metric,selected.concat(other),plan.op),a=summarize(selected),b=summarize(other);
+  return {plan,text:labelFor(basis)+title+' '+format(a)+' ('+rowCount(selected.length)+') vs '+pairs[0][1]+' '+format(b)+' ('+rowCount(other.length)+'). Difference '+format(a-b)+(b>0?' ('+format((a-b)/b*100)+'%)':'')+'.'}
  }
+ const basis=explicitBasis(columns,names,plan.metric,selected,plan.op),label=labelFor(basis);
  if(plan.group<0){
   if(draw)fail('Which column should I group the chart by?');
   return {plan,text:label+title+' '+format(summarize(selected))+' across '+rowCount(selected.length)+'.'}
@@ -128,7 +167,7 @@ function query(table,input,last){
  const data=[...groups].map(([name,group])=>[name,summarize(group)]);
  const heading=title+' by '+columns[plan.group];
  const text=label+heading+' · '+rowCount(selected.length)+'. '+data.slice(0,6).map(([k,v])=>k+' '+format(v)).join(', ')+(data.length>6?' (first 6 of '+data.length+')':'')+'.';
- return {plan,text,chart:draw?{type,title:heading,subtitle:scope,yTitle:title,headers:[columns[plan.group],title],rows:data}:null}
+ return {plan,text,chart:draw?{type,title:heading,subtitle:[scope,basis].filter(Boolean).join(' · '),yTitle:title,headers:[columns[plan.group],title],rows:data}:null}
 }
 // Narrow visual commands only. Text and arbitrary style strings never
 // become markup. Each new view is materialised as a separate project copy.
